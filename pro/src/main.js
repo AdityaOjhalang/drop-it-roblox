@@ -161,7 +161,10 @@ function camera(name, seconds = 0.9) {
       return;
     }
     if (name === 'street') {
-      // low street-side camera beside the strip: the tower passes across the picture and lands along it
+      // low street-side camera beside the strip: the tower passes across the picture and lands along it.
+      // From there the picture goes with the falling mass, and ends above the pile
+      const [fx, fy] = freeArea('street'), tight = phone() && !sideways();
+      const follow = { fx: tight ? 0.9 : fx, fy, back: tight, end: tight ? { yaw: 0.12, pitch: 0.62 } : { yaw: 0.3, pitch: 0.36 } };
       const zone = building.zones[state.job.goal];
       const blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
       if (phone() && !sideways()) {
@@ -175,12 +178,12 @@ function camera(name, seconds = 0.9) {
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
         }
         const side = 13.5, flat = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flat], target: [-0.5, eye + d * Math.tan(mid), 6] }, seconds);
+        view.jump({ position: [side, eye, flat], target: [-0.5, eye + d * Math.tan(mid), 6], follow }, seconds);
       } else {
         const camZ = Math.max(118, (zone?.z1 ?? 78) + 40);
         const eye = blocks.length ? Math.max(4.6, ...blocks.map((n) => (n.height * (camZ - zs.at(-1))) / Math.max(1, n.z0 - zs.at(-1)) + 1.5)) : 4.6;
         const tgtY = (eye + TALL + 3) * 0.46;
-        view.jump({ position: [23.5, eye, camZ], target: [-1.5, tgtY, 14] }, seconds);
+        view.jump({ position: [23.5, eye, camZ], target: [-1.5, tgtY, 14], follow }, seconds);
       }
       return;
     }

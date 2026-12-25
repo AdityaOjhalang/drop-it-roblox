@@ -7,11 +7,12 @@ export function createCameras(camera, canvas, controls) {
   // grows with the building (see fit)
   const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
-  let aspect = 16 / 9, tween = null, shake = 0, time = 0;
+  let aspect = 16 / 9, tween = null, shake = 0, time = 0, follow = null;
   const keys = new Set(), pointers = new Map(), offs = [];
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
   /** the direction from the target to the camera */
   const back = (out = v) => out.set(Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.yaw) * Math.cos(s.pitch));
+  const lens = (pitch) => 36 + 12 * Math.max(0, Math.min(1, (-pitch - 0.05) / 0.55));
   const spread = () => Math.max(1, (1.55 / aspect) ** 0.8);
 
   function apply() {
@@ -20,8 +21,7 @@ export function createCameras(camera, canvas, controls) {
       if (camera.position.y < 0.6) camera.position.y = 0.6;
       camera.lookAt(s.target);
       // looking steeply upward from near the foot gets a wider lens so tall towers feel monumental
-      const upLook = Math.max(0, Math.min(1, (-s.pitch - 0.05) / 0.55));
-      camera.fov = 36 + upLook * 12;
+      camera.fov = lens(s.pitch);
     } else {
       camera.position.copy(s.pos);
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
@@ -33,6 +33,57 @@ export function createCameras(camera, canvas, controls) {
       camera.rotateZ(Math.sin(time * 37) * shake * 0.012);
     }
     camera.updateProjectionMatrix();
+  }
+
+  /** a tower on its way down stays whole in the free part of the picture; at the end the pile fills its middle */
+  function chase(dt) {
+    const f = follow, points = f.mass(), n = points.length / 3, was = f.from;
+    let top = 0;
+    for (let i = 0; i < n; i++) top = Math.max(top, points[i * 3 + 1]);
+    // how far it is down: 0 while it stands, then the view is the one it was started with
+    const down = Math.max(0, Math.min(1, 1 - top / f.high)), soft = down * down * (3 - 2 * down);
+    let want = [...was.target.toArray(), was.yaw, was.pitch, was.dist];
+    if (down > 0.004) {
+      const yaw = was.yaw + (f.end.yaw - was.yaw) * soft;
+      let pitch = was.pitch + (f.end.pitch - was.pitch) * soft, fit = null;
+      for (let round = 0; round < 3; round++) {
+        fit = frame(points, n, yaw, pitch, f);
+        // the eye stays above the houses it started behind
+        const low = (f.eye - fit.y) / Math.max(1, fit.dist * spread());
+        if (Math.sin(pitch) >= low - 0.002) break;
+        pitch = Math.asin(Math.min(0.9, low));
+      }
+      // unless it may (f.back), it never backs into the houses behind and beside its first place
+      const away = spread() * Math.cos(pitch), room = Math.min((f.at.z - fit.z) / (Math.cos(yaw) * away), Math.sin(yaw) > 0.02 ? (f.at.x - fit.x) / (Math.sin(yaw) * away) : Infinity);
+      if (!f.back) fit.dist = Math.min(fit.dist, Math.max(room, f.near / spread()));
+      const k = Math.min(1, down / 0.14), w = k * k * (3 - 2 * k);
+      want = [fit.x, fit.y, fit.z, yaw, pitch, fit.dist].map((v, i) => want[i] + (v - want[i]) * w);
+    }
+    // eased twice, so neither the place nor the speed of the camera ever jumps
+    const now = [s.target.x, s.target.y, s.target.z, s.yaw, s.pitch, s.dist], k = 1 - Math.exp(-dt * 7);
+    f.mid ??= now;
+    f.mid = f.mid.map((v, i) => v + (want[i] - v) * k);
+    const [x, y, z, yaw, pitch, dist] = now.map((v, i) => v + (f.mid[i] - v) * k);
+    s.target.set(x, y, z); s.yaw = yaw; s.pitch = pitch; s.dist = dist;
+  }
+  /** target and distance at which all points are inside the free part (fx, fy) of the picture, seen from this direction */
+  function frame(points, n, yaw, pitch, { fx, fy, near }) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const v0 = Math.tan((lens(pitch) * Math.PI) / 360), hx = v0 * aspect * fx, hy = v0 * fy;
+    const lo = [], hi = [];
+    let up0 = Infinity, up1 = -Infinity, depth = 0;
+    for (let i = 0; i < n; i++) {
+      const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
+      const a = x * cy - z * sy, b = -x * sy * sp + y * cp - z * cy * sp, c = x * sy * cp + y * sp + z * cy * cp;
+      lo.push(a - c * hx); hi.push(a + c * hx); depth += c / n;
+      up0 = Math.min(up0, b - c * hy); up1 = Math.max(up1, b + 3 * cp + c * hy); // what stands on the roof
+    }
+    // a few pieces that flew far to the side do not count
+    lo.sort((a, b) => a - b); hi.sort((a, b) => b - a);
+    const skip = Math.floor(n * 0.02), left = lo[skip], right = hi[skip];
+    const eye = Math.max((right - left) / (2 * hx), (up1 - up0) / (2 * hy), depth + near);
+    const a = (left + right) / 2, b = (up0 + up1) / 2;
+    return { x: a * cy - b * sy * sp + depth * sy * cp, y: b * cp + depth * sp, z: -a * sy - b * cy * sp + depth * cy * cp, dist: (eye - depth) / spread() };
   }
 
   function toWalk() {
@@ -62,7 +113,7 @@ export function createCameras(camera, canvas, controls) {
   if (controls) {
     canvas.style.touchAction = 'none';
     on(canvas, 'contextmenu', (e) => e.preventDefault());
-    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); tween = null; });
+    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); tween = follow = null; });
     const up = (e) => pointers.delete(e.pointerId);
     on(canvas, 'pointerup', up); on(canvas, 'pointercancel', up);
     on(canvas, 'pointermove', (e) => {
@@ -78,7 +129,7 @@ export function createCameras(camera, canvas, controls) {
       }
       p.x = e.clientX; p.y = e.clientY;
     });
-    on(canvas, 'wheel', (e) => { e.preventDefault(); tween = null; zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); tween = follow = null; zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
     on(window, 'keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
@@ -103,7 +154,7 @@ export function createCameras(camera, canvas, controls) {
     },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
-      tween = null;
+      tween = follow = null;
       const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
       const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
       s.mode = inside ? 'walk' : 'orbit';
@@ -114,6 +165,7 @@ export function createCameras(camera, canvas, controls) {
     },
     jump(to, H, seconds) {
       let goal;
+      follow = null;
       // close and low by the ground floor: where the charges are seen one by one
       if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
       // low at the foot of the building looking dramatically up into the sky (keeps ground/street in frame for scale)
@@ -132,7 +184,10 @@ export function createCameras(camera, canvas, controls) {
       else {
         const p = new THREE.Vector3(...to.position), t = new THREE.Vector3(...to.target), d = p.clone().sub(t), len = d.length();
         const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
-        if (seconds <= 0.05 || inside || len < 0.001) { this.set(to.position, to.target); return; }
+        // to.follow: from here on the picture goes with the falling mass (see chase)
+        const chasing = to.follow && { ...to.follow, high: box.y, eye: p.y, at: p, near: len * 0.55, from: { target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(d.y / len), dist: len / spread() } };
+        if (seconds <= 0.05 || inside || len < 0.001) { this.set(to.position, to.target); follow = chasing || null; return; }
+        follow = chasing || null;
         goal = { mode: 'orbit', target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-0.99, Math.min(0.99, d.y / len))), dist: len / spread() };
       }
       if (goal.mode === 'walk') {
@@ -146,12 +201,13 @@ export function createCameras(camera, canvas, controls) {
       let dy = goal.yaw - s.yaw;
       dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
       tween = { t: 0, seconds: Math.max(0.001, seconds), from: { target: s.target.clone(), pos: s.pos.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist }, goal: { ...goal, yaw: s.yaw + dy } };
+      if (follow) follow.from.yaw = tween.goal.yaw;
     },
     update(dt) {
       time += dt;
       shake *= Math.exp(-dt * 5.2);
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
-        tween = null;
+        tween = follow = null;
         toWalk();
         const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 6) * dt;
         back(fwd).negate();
@@ -169,7 +225,7 @@ export function createCameras(camera, canvas, controls) {
         s.pitch = from.pitch + (goal.pitch - from.pitch) * e;
         s.dist = from.dist + (goal.dist - from.dist) * e;
         if (k >= 1) tween = null;
-      }
+      } else if (follow && s.mode === 'orbit') chase(dt);
       apply();
     },
     dispose() { offs.forEach((f) => f()); },

@@ -282,6 +282,16 @@ export function createView(canvas, building, options = {}) {
     else { cameras.kick((H.size.h > 50 ? 0.62 : 0.26) * strength * near); sound.rumble(d / 160, near * strength); }
   }
 
+  /** the middles of all pieces, now and a moment ahead, for the camera that goes with the fall */
+  function mass() {
+    const ahead = run ? [run.pose(tick), run.pose(Math.min(run.ticks, tick + 26))] : [], out = [];
+    building.bodies.forEach((b, i) => {
+      if (!ahead.length) out.push(...b.pos);
+      for (const pose of ahead) out.push(pose[i * 7], pose[i * 7 + 1], pose[i * 7 + 2]);
+    });
+    return out;
+  }
+
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
 
@@ -353,8 +363,9 @@ export function createView(canvas, building, options = {}) {
       return best && H.members.has(best) ? best : null;
     },
 
-    /** cameras: 'home', {floor}, {column: id}, or {position, target} */
-    jump(to, seconds = 0.9) { cameras.jump(to, H, seconds); },
+    /** cameras: 'home', {floor}, {column: id}, or {position, target}. With follow: {fx, fy, end: {yaw, pitch}}
+     *  the picture goes with the falling house from there: whole and in the free part (fx, fy: half sizes, 1 = all) */
+    jump(to, seconds = 0.9) { cameras.jump(to.follow ? { ...to, follow: { ...to.follow, mass } } : to, H, seconds); },
     inside(floor, seconds = 0.9) { cameras.jump({ inside: floor }, H, seconds); },
     setCamera(position, target) { cameras.set(position, target); },
 
