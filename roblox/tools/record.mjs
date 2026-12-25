@@ -815,6 +815,41 @@ function buildExtraExplainCases(brick, pencil, brickEx, pencilEx, deps) {
       poses,
       tick,
     });
+
+    // the first charges lie on the 5th floor, but the overloaded core on the ground floor gives way
+    const row = ['A4-5', 'B4-5', 'C4-5', 'D4-5'].map((id) => pencil.index.get(id)), late = pencil.index.get('A3-5'), core = pencil.index.get('K1-0');
+    addCase(pencil, 'pencil-first-on-upper', {
+      plan: pencilEx.pencilPlans.sections.good[0][1],
+      setupLoad: (l) => { for (const m of [...row, late, core, groundIdx]) l.gone[m] = 1; },
+      smashed,
+      log: [
+        ...row.map((m) => ({ type: 'blast', tick: 30, member: m })),
+        { type: 'blast', tick: 72, member: late },
+        { type: 'over', tick: 72, member: core, use: 1.6 },
+        { type: 'over', tick: 72, member: pencil.index.get('B1-5'), use: 1.42 },
+        { type: 'fail', tick: 107, member: core },
+        { type: 'release', tick: 107, storey: 0 },
+        { type: 'blast', tick: 126, member: groundIdx },
+      ],
+      poses,
+      tick,
+    });
+  }
+
+  // Brick House: the middle first, then the others, and the last wall gives way without a charge
+  {
+    const walls = brick.members.filter((m) => m.storey === 0 && m.kind === 'wall' && m.id.startsWith('W')).map((m) => brick.index.get(m.id));
+    addCase(brick, 'brick-last-fails', {
+      plan: brickEx.brickPlans.footprint.good[0][1],
+      setupLoad: (l) => { for (const m of walls) l.gone[m] = 1; },
+      log: [
+        ...walls.slice(0, -1).map((m, k) => ({ type: 'blast', tick: 30 + 4 * k, member: m })),
+        { type: 'release', tick: 40, storey: 0 },
+        { type: 'fail', tick: 110, member: walls.at(-1) },
+      ],
+      poses: [...makePose(brick), ...makePose(brick, (_b, _i, pose, p) => { pose[p + 1] = 1.5; })],
+      tick: 1,
+    });
   }
 
   return cases;
@@ -1167,7 +1202,7 @@ async function main() {
       };
     });
 
-    // explain cases (8 Harbour + 1 Brick + 1 Pencil)
+    // explain cases (8 Harbour + 2 Brick + 2 Pencil)
     const explainCases = [
       ...buildExplainCases(examplesMod, building, {
         checkPlan: planMod.checkPlan,

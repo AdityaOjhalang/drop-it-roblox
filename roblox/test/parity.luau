@@ -321,6 +321,7 @@ for _, ec in data.explainCases do
 	trackDiff(res.move[2], exp.move[2], "explain." .. ec.label .. ".move[2]")
 	assertEq(res.early, exp.early, "explain." .. ec.label .. ".early")
 	trackDiff(res.price, exp.price, "explain." .. ec.label .. ".price")
+	assertEq(res.base, exp.base, "explain." .. ec.label .. ".base")
 	assertEq(res.stars, exp.stars, "explain." .. ec.label .. ".stars")
 	assertEq(res.advice, exp.advice, "explain." .. ec.label .. ".advice")
 	assertStringList(res.standing, exp.standing, "explain." .. ec.label .. ".standing")

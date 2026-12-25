@@ -67,8 +67,8 @@ export function summarizeFall(building, res = {}, m = {}) {
     summary = 'Too few supports gave way, so the building stayed up.';
     fallback = 'Charge more supports next to each other.';
   } else if (how === 'partly') {
-    summary = core ? 'The core still stood, so part of the building hung on it.' : 'One part still had supports, so only the rest came down.';
-    fallback = core ? 'Weaken the core and charge it too.' : 'Charge the supports that still stand.';
+    summary = res.base ? 'Only the floors above the cut came down. The floors below it kept their supports.' : core ? 'The core still stood, so part of the building hung on it.' : 'One part still had supports, so only the rest came down.';
+    fallback = res.base ? 'Charge the ground floor too.' : core ? 'Weaken the core and charge it too.' : 'Charge the supports that still stand.';
   } else if (how === 'turned') {
     summary = core ? 'The core still stood, so the building hung on it.' : 'One side held on longest, so the building twisted around it.';
     fallback = core ? 'Weaken the core and charge it too.' : 'Charge the support that held on longest.';
@@ -474,7 +474,9 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       }
       if (uncharged.length > 0) {
         return {
-          text: `The ${noun} next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
+          text: uncharged.length < line.length
+            ? `${uncharged.map((o) => o.short ?? o.id.split('-')[0]).join(' and ')} next to the ${nh.name.toLowerCase()} had no charge and held on longest. Charge ${uncharged.length > 1 ? 'them' : 'it'} too, last.`
+            : `The ${noun} next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
           step: 'charges',
           kind: 'neighbour_columns',
           meta: { neighbour: nh.id, side, missing: uncharged.map((o) => o.id) },

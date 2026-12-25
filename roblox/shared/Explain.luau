@@ -103,6 +103,7 @@ export type ExplainResult = {
 	stars: number,
 	advice: string,
 	causes: { Cause },
+	base: number,
 	move: { number },
 	middleLead: number,
 	blastShock: number,
@@ -870,9 +871,36 @@ local function explain(args: ExplainInput): ExplainResult
 		-- 1. what started it
 		local r = release[1]
 		local s = r.storey :: number
+		-- the first charges may lie on another floor than the one that gave way: then they started it
+		local blasts: { LogEntry } = {}
+		local blastBefore = false
+		for _, l in before do
+			blastBefore = blastBefore or l.type == "blast"
+		end
+		if not blastBefore then
+			for _, l in log do
+				if l.type == "blast" and l.tick <= r.tick then
+					table.insert(blasts, l)
+				end
+			end
+		end
+		local s1 = if #blasts > 0 then what(blasts[1]).storey else s
+		local starters: { LogEntry } = group
+		if #blasts > 0 then
+			starters = {}
+			for _, l in blasts do
+				if what(l).storey == s1 then
+					table.insert(starters, l)
+				end
+			end
+		end
+		local started: { [number]: boolean } = {}
+		for _, l in starters do
+			started[l.member :: number] = true
+		end
 		local over: { { l: LogEntry, order: number } } = {}
 		for idx, l in log do
-			if l.type == "over" and what(l).kind ~= "partition" and l.tick <= r.tick + 2 and what(l).storey == s then
+			if l.type == "over" and what(l).kind ~= "partition" and l.tick <= r.tick + 2 and what(l).storey == s1 and not started[l.member :: number] then
 				table.insert(over, { l = l, order = idx })
 			end
 		end
@@ -887,8 +915,18 @@ local function explain(args: ExplainInput): ExplainResult
 
 		if not early and #before > 0 then
 			local firstMs: { Building.Member } = {}
-			for _, l in group do
+			local startMs: { Building.Member } = {}
+			local laterMs: { Building.Member } = {}
+			local t0 = fired(starters[1].tick)
+			local tLast = t0
+			for _, l in starters do
 				table.insert(firstMs, what(l))
+				if fired(l.tick) <= t0 + 3 then -- a twentieth of a second counts as together
+					table.insert(startMs, what(l))
+				else
+					table.insert(laterMs, what(l))
+					tLast = fired(l.tick)
+				end
 			end
 			local wo = if #firstMs > 0.65 * supports then "almost all supports" else place(memberPositions(firstMs))
 			local tail: string
@@ -917,10 +955,15 @@ local function explain(args: ExplainInput): ExplainResult
 			else
 				tail = " Nothing was left near them to take the load, so the floors above came down."
 			end
-			say(before[1].tick, string.format("%s went first, %s, on the %s.%s", listText(firstMs), wo, grid.names[s + 1], tail), ids)
+			local after = ""
+			if #laterMs > 0 then
+				wo = place(memberPositions(startMs))
+				after = string.format(", then %s within %s s", listText(laterMs), fmtFixed(math.max(0.1, (tLast - t0) / 60), 1))
+			end
+			say(starters[1].tick, string.format("%s went first, %s, on the %s%s.%s", listText(startMs), wo, grid.names[s1 + 1], after, tail), ids)
 		end
 
-		-- 2. where it bent first
+		-- 2. where it bent
 		local hinge: { LogEntry } = {}
 		for _, l in log do
 			if l.type == "hinge" and l.joint ~= nil and l.joint.node >= 0 then
@@ -947,7 +990,7 @@ local function explain(args: ExplainInput): ExplainResult
 			end
 			say(
 				hinge[1].tick,
-				string.format("The floors bent first near %s%s, where the sinking part hung on the part that still stood. It pulled that part along.", grid.letters[ix + 1], grid.numbers[iz + 1]),
+				string.format("The floors bent near %s%s, where the sinking part hung on the part that still stood. It pulled that part along.", grid.letters[ix + 1], grid.numbers[iz + 1]),
 				ids
 			)
 		end
@@ -1042,7 +1085,7 @@ local function explain(args: ExplainInput): ExplainResult
 				local tail = if inwards
 					then "By then the middle was already falling, so the outer walls were pulled inwards."
 					else "The rest was already on its way down."
-				say(late.tick, string.format("%s went last, %s s after the first one. %s", lateM.name, fmtFixed(gap, 1), tail), memberIds(z))
+				say(late.tick, string.format("%s %s last, %s s after the first one. %s", lateM.name, if late.type == "blast" then "went" else "gave way", fmtFixed(gap, 1), tail), memberIds(z))
 			end
 		end
 
@@ -1067,7 +1110,7 @@ local function explain(args: ExplainInput): ExplainResult
 			end
 			say(
 				crushed[1].tick,
-				string.format("When the falling part landed, its %s broke floor by floor, on %d %s.", noun, floorCount, if floorCount > 1 then "floors" else "floor"),
+				string.format("As the falling part came down, its %s broke floor by floor, on %d %s.", noun, floorCount, if floorCount > 1 then "floors" else "floor"),
 				ids
 			)
 		end
@@ -1283,11 +1326,11 @@ local function explain(args: ExplainInput): ExplainResult
 			say(
 				ba.tick,
 				string.format(
-					"It bent on the %s and went %s. The %s followed %s s later, so the tower folded in two sections and lies shorter than it stood.",
+					"It bent on the %s and went %s. The %s %s, so the tower folded in two sections and lies shorter than it stood.",
 					grid.names[tower.upper + 1],
 					if side ~= nil then SIDE[side] else "",
 					grid.names[tower.cut[1] + 1],
-					fmtFixed((bb.tick - ba.tick) / 60, 1)
+					if bb.tick - ba.tick < 6 then "went at the same moment" else string.format("followed %s s later", fmtFixed((bb.tick - ba.tick) / 60, 1))
 				),
 				upperIds
 			)
@@ -1303,7 +1346,7 @@ local function explain(args: ExplainInput): ExplainResult
 			)
 		end
 		local tail = if tooFar and inZonePct < G0.three
-			then string.format(" The free ground ends at %s m.", fmtFixed(endDist, 0))
+			then string.format(" The landing zone ends at %s m.", fmtFixed(endDist, 0))
 			else ""
 		say(tick, string.format("The rubble reaches %s m %s.%s", fmtFixed(tower.reach, 0), if side ~= nil then TURN[side] else "", tail))
 	end
@@ -1475,6 +1518,7 @@ local function explain(args: ExplainInput): ExplainResult
 		stars = stars,
 		advice = advice,
 		causes = causes,
+		base = base,
 		move = { dx, dz },
 		middleLead = lead,
 		blastShock = blastShock,
