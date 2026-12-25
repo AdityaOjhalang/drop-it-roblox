@@ -3,9 +3,10 @@
 import { COLORS } from './rigs.js';
 import { TOOLS } from './tools.js';
 import { step } from './voices.js';
+import { calm as reduced } from '../film/motion.js';
 
 /** game: { tool() → 'cut'|'push'|'brush'|'saw'|'look'|null, floor(), free(id), has(id), begin(), put(id), take(id), done(), refuse(id), name(id), crew() → somebody else brings it } */
-export function createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, reduced, signal, game }) {
+export function createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game }) {
   const el = document.createElement('div');
   el.id = 'hand';
   el.innerHTML = '<canvas width="232" height="232"></canvas><i></i><b></b>';

@@ -5,9 +5,11 @@ import { loadMaterials } from '../look/materials.js';
 import { harbourHouse } from '../look/harbour.js';
 import { box, merge } from '../look/geo.js';
 import { createPost } from '../look/post.js';
-import { HASH, HAZE, LOW_SUN, dawnSky, skyLight } from './dawn.js';
+import { HASH, LOW_SUN, dawnSky, skyLight } from './dawn.js';
+import { HAZE } from '../look/sky.js';
 import { blockAt, buildTown } from './town.js';
 import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
+import { calm as reduced } from '../film/motion.js';
 
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
@@ -108,7 +110,7 @@ async function build(levels, locked, grade, renderer, alive) {
     for (const h of [glass, pencil]) if (h) lamps.push({ at: [h.x, h.size.roofTop + 0.6, h.z] });
     const water = createWater(q.mirror), few = q.detail < 1;
     for (const o of [water, crane, createGulls(few ? 7 : 15), createTraffic(few ? 6 : 12), createBoat(M), createLamps(lamps), createDust(few ? 160 : 420)]) { scene.add(o); k.tick.push(o); }
-    const sun = new THREE.DirectionalLight('#fff0d6', 7.4), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
+    const sun = new THREE.DirectionalLight('#fff3e2', 8.0), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
     sun.castShadow = true;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.14; sun.shadow.radius = 1.8;
     scene.add(sun, sun.target, new THREE.HemisphereLight('#a9cbff', '#a39684', 0.34), key, key.target);
@@ -129,8 +131,8 @@ async function build(levels, locked, grade, renderer, alive) {
   return kit;
 }
 
-/** options: { levels, locked(level), quality: 'auto'|'high'|'light', reduced } */
-export function createCity(canvas, { levels, locked, quality = 'auto', reduced = false }) {
+/** options: { levels, locked(level), quality: 'auto'|'high'|'light' } */
+export function createCity(canvas, { levels, locked, quality = 'auto' }) {
   const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
   const gradeOf = (q) => (q === 'auto' ? (coarse ? 'light' : 'high') : q), grade = gradeOf(quality);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -138,7 +140,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
-  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
   let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
   let free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
 
@@ -219,7 +221,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
     k.sky.material.uniforms.time.value = clock;
     for (const o of k.tick) o.userData.tick(clock, camera);
     if (shadow) { renderer.shadowMap.needsUpdate = true; shadow = false; }
-    post.final.exposure.value = 0.84;
+    post.final.exposure.value = 0.90;
     post.final.time.value = clock % 10;
     renderer.info.reset();
     post.render(k.scene, camera, null);

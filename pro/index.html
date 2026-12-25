@@ -175,6 +175,7 @@ body.inspect #cams{left:470px;bottom:80px}
 #legend span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 #legend i{width:13px;height:13px;border-radius:2px;border:1px solid rgba(30,20,10,.55);display:inline-block}
 #betbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:6px 12px;z-index:6;font:700 14px var(--type);white-space:nowrap}
+body.showing :is(#tray,#scrub,#clip,#top,#legend,#lastframe,#whichTag,#hint,#pointer,#desk){display:none!important}
 body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,body.betting #desk,body.betting #hint,body.betting #legend,body.betting #cams{display:none!important}
 #pointer{position:fixed;width:0;height:0;z-index:6;pointer-events:none}
 #pointer::before{content:"";position:absolute;left:-15px;top:-44px;border:15px solid transparent;border-top:26px solid #ffd23f;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6));animation:bob .7s ease-in-out infinite alternate}
@@ -272,6 +273,8 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   #lastframe{display:none!important}
   body.inspect #clip{display:none}
   body:has(#plunger:not([hidden])) #cams{display:none}
+  body.rolling #desk{display:none} /* the fall has the picture for itself */
+  body.rolling #cams{flex-wrap:wrap}
   #plunger{right:auto;left:calc(50% - 110px);bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:scale(.82);transform-origin:bottom center}
   #count{top:27%;width:230px;padding:20px 12px 12px}
   #count b{font-size:96px}
@@ -519,7 +522,7 @@ body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
   #settings{right:auto;width:460px;top:8px;bottom:8px;translate:none}
   body:not(.menu) #desk{animation:none}
 }
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+html.calm *{animation:none!important;transition:none!important}
 </style>
 </head>
 <body class="menu">

@@ -194,9 +194,9 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
   { side: 1, tall: 0.0, far: 1.0 }, { side: -1, tall: 1.0, far: 1.05 }, { side: 1, tall: 0.25, far: 1.7 },
 ];
 
-/** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot } */
-export function plan(run, building, place, { take = 0, short = false } = {}) {
-  const f = facts(run, building), clock = clockOf(f, true), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
+/** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
+export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
+  const f = facts(run, building), clock = clockOf(f, slow), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
   const g = place.ground, t = { b0: f.b0 === null ? 0 : whenOf(clock, f.b0), b1: f.b1 === null ? 0 : whenOf(clock, f.b1), big: whenOf(clock, f.tick), land: whenOf(clock, f.land) };
   const film = { place, clock, seconds, shots: [], facts: f, t, take, short, rest: [seconds, seconds] };
   const size = max(f.high, f.half[0] * 1.4), tower = f.high > 50;

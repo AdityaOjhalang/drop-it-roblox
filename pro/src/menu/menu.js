@@ -4,6 +4,7 @@ import { money } from '../game/rules.js';
 import { createCity } from './city.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
+import { calm as reduced, setCalm } from '../film/motion.js';
 
 const $ = (s, from = document) => from.querySelector(s);
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -11,7 +12,7 @@ const starText = (n) => `<span class="stars" aria-label="${n} of 3 stars">${'★
 const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="1.5" y="8" width="13" height="9" rx="1.2" fill="currentColor"/></svg>';
 
 /** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics() } */
-export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
+export function createMenu({ levels, state, sounds, host, setSound }) {
   const root = document.createElement('div');
   root.id = 'menu';
   root.hidden = true;
@@ -45,7 +46,7 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
     const old = city, canvas = document.createElement('canvas');
     canvas.className = 'city';
     hold.append(canvas);
-    const mine = city = createCity(canvas, { levels, locked: (l) => !state.isUnlocked(l), quality: state.settings.graphics, reduced });
+    const mine = city = createCity(canvas, { levels, locked: (l) => !state.isUnlocked(l), quality: state.settings.graphics });
     mine.fly(first);
     live = false;
     root.classList.add('blind'); // until the city can be seen the name tags stand in a list
@@ -166,6 +167,8 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
       <div class="line"><span>Graphics</span><span class="seg">${GRAPHICS.map(([k, t]) => btn(`graphics ${k}`, t, s.graphics === k ? 'on' : 'steel', `aria-pressed="${s.graphics === k}"`)).join('')}</span></div>
       <p class="note" id="measured"></p>
       ${flip('slow', 'Slow motion', s.slow ? 'when a house lets go' : 'never by itself', s.slow)}
+      ${flip('film', 'Film', s.film !== false ? 'a camera crew shows the fall' : 'you choose the view yourself', s.film !== false)}
+      ${flip('calm', 'Less motion', reduced ? 'no shaking, no flights, no slow motion' : 'everything moves', reduced)}
       <div class="wipe">${ask ? `<p><b>Tear up all contracts, plans and stars?</b> This cannot be undone.</p><span class="row">${btn('wipe', 'Tear them up', 'red')}${btn('keep', 'Keep them', 'steel')}</span>` : btn('ask', 'Reset progress…', 'steel')}</div>
       <footer>${btn('start', 'Close', 'big')}</footer>`;
     measured();
@@ -267,6 +270,8 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
     job: (id) => { job = level(at).jobs.find((j) => j.id === id); drawSheet(false); $('.page', sheet).classList.add('turned'); refocus(`job ${id}`); },
     mute: () => { state.set('muted', !state.settings.muted); setSound(); drawSettings(); },
     slow: () => { state.set('slow', !state.settings.slow); drawSettings(); },
+    film: () => { state.set('film', state.settings.film === false); drawSettings(); },
+    calm: () => { state.set('calm', !reduced); setCalm(!reduced); drawSettings(); },
     graphics: (v) => {
       if (v === state.settings.graphics) return;
       state.set('graphics', v);
@@ -278,7 +283,7 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, take: null, board: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, take: null, board: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;

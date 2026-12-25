@@ -1,5 +1,7 @@
 // Orbit, zoom, pan, and walking or flying with WASD. One finger turns, two fingers zoom and move.
 import * as THREE from 'three';
+import { calm } from '../film/motion.js';
+import { soundDelay } from './real.js';
 
 export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
 
@@ -14,7 +16,7 @@ export function createCameras(camera, canvas, controls) {
   let film = null, glass = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
   let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
-  const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const late = []; // jolts on their way: the ground and the air bring them with the sound, not with the light
   const keys = new Set(), pointers = new Map(), offs = [];
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   /** the direction from the target to the camera */
@@ -33,7 +35,7 @@ export function createCameras(camera, canvas, controls) {
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
       camera.fov = aspect < 1 ? 78 : 62;
     }
-    const allowShake = shakeScale > 0 && !reducedMotion();
+    const allowShake = shakeScale > 0 && !calm;
     if (allowShake && (hit > 0.002 || tremble > 0.002)) {
       const h = hit * shakeScale, tr = tremble * shakeScale;
       camera.updateMatrixWorld();
@@ -166,7 +168,10 @@ export function createCameras(camera, canvas, controls) {
     setShake(scale) { shakeScale = Math.max(0, Math.min(1, Number(scale) || 0)); },
     /** short sharp blast hit scaled by charge power & closeness, soft-saturated for rapid salvos */
     kickBlast(power = 1, dist = 40, reach = 42, worldPos = null) {
-      if (reducedMotion() || shakeScale <= 0) return;
+      if (calm || shakeScale <= 0) return;
+      late.push({ at: time + soundDelay(dist), power, dist, reach, worldPos: worldPos && { x: worldPos.x, y: worldPos.y, z: worldPos.z } });
+    },
+    blastHere({ power, dist, reach, worldPos }) {
       const near = Math.min(1.65, Math.pow(reach / Math.max(12, dist), 0.72));
       const amt = Math.min(0.95, (0.18 + 0.34 * power) * near);
       hit = Math.min(1.25, hit + amt * (1 - hit * 0.42));
@@ -183,14 +188,17 @@ export function createCameras(camera, canvas, controls) {
     },
     /** long deep seismic tremble when heavy mass lands */
     kickTremble(strength = 1, dist = 45, reach = 50) {
-      if (reducedMotion() || shakeScale <= 0) return;
+      if (calm || shakeScale <= 0) return;
+      late.push({ at: time + soundDelay(dist), strength, dist, reach });
+    },
+    trembleHere({ strength, dist, reach }) {
       const near = Math.min(1.5, Math.pow(reach / Math.max(14, dist), 0.62));
       const amt = Math.min(0.95, 0.42 * strength * near);
       tremble = Math.min(1.2, Math.max(tremble, amt) + amt * 0.35 * (1 - tremble * 0.55));
     },
     /** backwards-compatible generic shake kick */
     kick(amount) {
-      if (reducedMotion() || shakeScale <= 0) return;
+      if (calm || shakeScale <= 0) return;
       hit = Math.min(1.1, hit + amount * 0.7);
       tremble = Math.min(1.0, tremble + amount * 0.4);
     },
@@ -261,6 +269,7 @@ export function createCameras(camera, canvas, controls) {
       time += dt;
       hit *= Math.exp(-dt * 11.5);
       tremble *= Math.exp(-dt * 2.15);
+      for (let i = late.length - 1; i >= 0; i--) if (late[i].at <= time) { const [k] = late.splice(i, 1); k.strength === undefined ? this.blastHere(k) : this.trembleHere(k); }
       if (hit < 0.001) hit = 0;
       if (tremble < 0.001) tremble = 0;
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {

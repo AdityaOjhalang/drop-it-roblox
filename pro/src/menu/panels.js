@@ -1,10 +1,11 @@
 // The panels of the game as things in the hand: every button answers the press, the drawer follows the finger,
 // and the arrow keys walk over the buttons. Works for whatever the game draws; it knows only the panel names.
+import { calm as reduced } from '../film/motion.js';
 const PANELS = '#desk,#top,#floors,#cams,#betbar';
 const LIVE = 'button:not(:disabled),input:not(:disabled),summary';
 
 /** snap: (height, speed, start) → the game puts the drawer where it belongs */
-export function createPanels({ sounds, reduced }) {
+export function createPanels({ sounds }) {
   let pressed = -1e9, held = null, over = null;
   const menuOpen = () => document.body.classList.contains('menu');
   addEventListener('pointerdown', (e) => {

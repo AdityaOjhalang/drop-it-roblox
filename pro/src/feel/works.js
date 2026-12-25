@@ -1,12 +1,13 @@
 // The work on the site as one sees it: the saw with its sparks, the screen that unfolds, the test jet of the water cannon.
 // All of it only shows what the game has already done; nobody waits for it.
 import * as THREE from 'three';
+import { calm as reduced } from '../film/motion.js';
 
 const SPARKS = 260, PUFFS = 150;
 // from the mouth of the cannon towards the foot of the house: x, z, direction (the places of src/look/fx.js)
 const CANNON = { 'glass-tower': [19, 21.8, -0.64, -0.77], 'pencil-office': [11.3, 21.8, -0.55, -0.84], 'brick-house': [15.9, 18.3, -0.74, -0.67] };
 
-export function createWorks(view, building, reduced) {
+export function createWorks(view, building) {
   const root = new THREE.Group(), jobs = [];
   view.scene.add(root);
 

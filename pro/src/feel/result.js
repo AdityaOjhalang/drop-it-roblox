@@ -1,6 +1,7 @@
 // The inspection as a small ceremony: stars are stamped on one by one, the money is counted, crumbs fall from the sheet,
 // and a miss gets a marker drawing. Only decoration: every word and number of the result is on the sheet from the start.
 import { step } from './voices.js';
+import { calm as reduced } from '../film/motion.js';
 
 const RED = 'stroke="#c63d22"', HOUSE = 'M20 54V18h32v36z', HEAP = 'M8 54l8-10 6 3 7-12 8 8 6-6 6 10 7-3 8 10z';
 // [what it is about, the words, the lines of the marker]
@@ -22,7 +23,7 @@ function miss(r, neighbour) {
   return r.wish ? null : 'wish';
 }
 
-export function createResult({ sounds, crowd, money, reduced }) {
+export function createResult({ sounds, crowd, money }) {
   let show = null; // { t0, stars, pay, n: stamped, coin, done }
   const crumbs = (x, y, n) => {
     for (let i = 0; i < n; i++) {
