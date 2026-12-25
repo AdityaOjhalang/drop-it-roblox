@@ -159,6 +159,29 @@ const parts = {
     await wait(3200);
     note('and it ends by itself', await page.evaluate(() => window.game.ui.play === null));
   },
+  // ------------------------------------------------------------ 3: prepare and protect
+  async work() {
+    await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: {} } });
+    await act('step prepare');
+    await wait(1100);
+    const prep = 'window.game.state.plan.prep.length';
+    await press('[data-act^="preview K1"]'); await wait(200); await shot('work-preview');
+    await measured('weaken the core', prep, () => act('doit'), ['pointerup']);
+    await wait(230); await shot('work-saw'); await wait(700); await shot('work-sawn');
+    await press('[data-act^="preview W"]').catch(() => press('[data-act^="preview S"]'));
+    await measured('take a part out', prep, () => act('doit'), ['pointerup']);
+    await wait(160); await shot('work-out');
+    await page.evaluate(() => { const g = window.game; g.state.plan.charges = [...g.view.building.members.values()].filter((m) => m.kind === 'column' && m.floor === 0).map((m) => ({ id: m.id, type: 'cut', base: 0 })); g.state.save(); });
+    await act('step protect'); await wait(1200);
+    const has = (k) => `window.game.state.protect.${k}`;
+    await measured('wrap', has('wrap'), () => act('toggle wrap'), ['pointerup']); await wait(260); await shot('work-wrap');
+    await wait(900); await shot('work-wrapped');
+    await measured('screen', has('screen'), () => act('toggle screen'), ['pointerup']); await wait(180); await shot('work-screen');
+    await wait(600);
+    await measured('water', has('water'), () => act('toggle water'), ['pointerup']); await wait(480); await shot('work-water');
+    const p = await pace(500);
+    note('at least 60 pictures per second at work', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`);
+  },
 };
 
 try {

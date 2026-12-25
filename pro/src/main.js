@@ -18,6 +18,7 @@ import { createPanels } from './menu/panels.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createRigs } from './feel/rigs.js';
+import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
 
 const $ = (s) => document.querySelector(s);
@@ -121,7 +122,8 @@ const take = (id) => { plan().charges = plan().charges.filter((c) => c.id !== id
 function refuse(id) { sounds.play('dull'); say(member.get(id).charges ? 'That part is already taken out.' : `${member.get(id).name} takes no charge.`); }
 // the hand: what it holds now, and what it may do with it
 const ink = createPlanInk();
-let hand = null, rigs = null;
+let hand = null, rigs = null, works = null;
+const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
   tool: () => (ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode === 'brush' ? 'brush' : ui.type) : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
   floor: () => ui.floor, free: takes, has: full, name: (id) => shortName(id), put, take, refuse,
@@ -140,9 +142,17 @@ function setPrep(id, action) {
     triggerEarlyFall();
     return;
   }
-  sound.crack(0.5);
-  setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
+  if (action) work([id], action); else hand.clack(0, true);
   render();
+}
+/** what one sees and hears of it: the saw with its sparks, or the wall that comes down. The loads have moved already */
+function work(ids, action) {
+  const here = ids.filter((id) => ui.floor === null || member.get(id).storey === ui.floor), boxes = here.map((id) => rigs.boxes(id)[0]).filter(Boolean).slice(0, 3);
+  if (action === 'remove' && member.get(ids[0]).kind !== 'stair') { sounds.work('drill'); works.crumble(boxes); sound.crack(0.5); }
+  else boxes.forEach((_, i) => sounds.work('saw', { at: i * 0.6, pitch: note(i) }));
+  if (action === 'weaken') { here.forEach((id, i) => fresh.set(id, Math.min(i, 2) * 0.6)); works.saw(boxes, 1); }
+  else if (member.get(ids[0]).kind === 'stair') { works.saw(boxes, 1); works.crumble(boxes); }
+  setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
 }
 function paintStroke(points) {
   const s = { pts: points, mode: ui.waveMode, per: ui.per };
@@ -620,8 +630,7 @@ const actions = {
       triggerEarlyFall();
       return;
     }
-    sound.crack(0.6);
-    setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
+    if (allWeak) hand.clack(0, true); else work(coreIds, 'weaken');
     render();
   },
   type: (v) => { ui.type = v; ui.mode = 'place'; render(); },
@@ -652,7 +661,15 @@ const actions = {
     [...new Set(plan().charges.map((c) => c.id))].filter((id) => member.get(id).storey === f).forEach((id, i) => { ink.pop(id, true, Math.min(0.5, i * 0.035)); if (i < 12) hand.clack(i, true, i * 0.035); });
   },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
-  toggle: (v) => { edit(() => { protect()[v] = !protect()[v]; }); sound.click(); if (v === 'street' && protect().street) sound.horn(0); },
+  toggle: (v) => {
+    edit(() => { protect()[v] = !protect()[v]; });
+    const on = protect()[v];
+    if (v === 'street') { if (on) sound.horn(0); return; }
+    if (!on) { sounds.work('rip'); return; }
+    if (v === 'wrap') { const ids = [...new Set(plan().charges.map((c) => c.id))]; ids.forEach((id, i) => { fresh.set(id, Math.min(0.6, i * 0.05)); if (i < 5) sounds.work('cloth', { at: i * 0.12, gain: 1 - i * 0.15 }); }); }
+    if (v === 'screen') { works.screen(); [0, 1, 2].forEach((i) => sounds.work('pole', { at: i * 0.2, pitch: note(i) })); }
+    if (v === 'water') { works.water(); sounds.work('jet'); }
+  },
   bet: () => {
     ui.betting = !ui.betting;
     if (ui.betting) { setFloor(null); view.offset = { x: 0, y: 0 }; camera('bet', 0.01); }
@@ -896,6 +913,7 @@ function clearMarks() {
   for (const id of shown.keys()) view.mark(id, null);
   shown.clear();
   rigs.sync(null);
+  works.clear(); fresh.clear();
   view.setUse(null); view.setXray(false); view.setGhost?.(false);
   ground.zone(null); ground.bet(null); ground.house(null);
 }
@@ -921,13 +939,13 @@ function syncMarks() {
   if (wrapped) for (const id of charges.keys()) want.set(id, ['wrapped']);
   if (ui.selected && !prepOf(ui.selected)) want.set(ui.selected, ['chosen']);
   if (ui.preview) want.set(ui.preview.id, ['chosen']);
-  for (const [id, key] of shown) if (!want.has(id)) { view.mark(id, null); shown.delete(id); }
-  for (const [id, [st, extra]] of want) {
-    const key = `${st}${extra ? extra.delay + extra.type : ''}`;
-    if (shown.get(id) === key) continue;
-    view.mark(id, st, extra);
-    shown.set(id, key);
+  for (const id of shown.keys()) if (!want.has(id)) { view.mark(id, null); shown.delete(id); }
+  for (const [id, [st]] of want) {
+    if (shown.get(id) === st && !fresh.has(id)) continue;
+    view.mark(id, st, { fresh: fresh.get(id) });
+    shown.set(id, st);
   }
+  fresh.clear();
 }
 const structure = () => ui.xray || ui.held;
 function syncLoads() {
@@ -1488,6 +1506,7 @@ function frame(now) {
   const secs = now / 1000;
   hand.frame(secs, dt, asleep || away);
   rigs.update(secs);
+  works.update(dt);
   if (planCanvas.isConnected) {
     const s = plan(), f = planFloor();
     const charges = new Map();
@@ -1531,6 +1550,7 @@ const ready = view.ready.then(() => {
   view.pause(asleep); like.dispose();
   if (dead) return;
   rigs = createRigs(view);
+  works = createWorks(view, building, reduced);
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, reduced, signal, game: inHand });
 });
 const api = {
@@ -1553,7 +1573,7 @@ const api = {
   },
   /** towards the place where the city takes over */
   leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
-  sleep() { asleep = true; sound.update(10); view.pause(true); },
+  sleep() { asleep = true; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
     off.abort();
