@@ -98,6 +98,20 @@ const parts = {
     note('one click, one charge', (await charges()).join() === 'B3-0', (await charges()).join());
     await measured('and off again', N, async () => { await down(...a); await wait(40); await up(); });
     note('a second click takes it off', !(await charges()).length);
+    // the crew
+    const e = await plan('E4-0');
+    await down(...e); await wait(40); await up();
+    note('a worker is on the way with it', await page.evaluate(() => window.game.rigs.waiting().length === 1 && window.game.crew.busy));
+    await wait(330); await shot('place-crew');
+    const t0 = Date.now(); await until(() => !window.game.rigs.waiting().length); note('and it is on within 1.5 s', Date.now() - t0 < 1100, `${Date.now() - t0 + 430} ms`);
+    await wait(150); await shot('place-fixed'); await wait(700);
+    { // from near
+      await down(...a); await wait(40); await up(); await wait(900);
+      await page.evaluate(() => { const g = window.game, b = g.view.building.bodies[g.view.building.members.get('B3-0').body].pos; g.view.jump({ position: [b[0] + 5, 4.6, b[2] + 8], target: [b[0] + 0.4, 0.9, b[2]] }, 0.01); });
+      await wait(900); await shot('place-near');
+      const c = await plan('B2-0'); await down(...c); await wait(40); await up(); await wait(420); await shot('place-near-run');
+      await page.evaluate(() => { const g = window.game; g.state.plan.charges = []; g.state.save(); }); await act('floor 0'); await wait(1300);
+    }
     // along a row
     await down(...await plan('A4-0'));
     await glide(await plan('A4-0'), await plan('F4-0'), 14);
@@ -128,6 +142,8 @@ const parts = {
     await down(p0[0] - (touch ? 14 : 18), p0[1] - (touch ? 14 : 18)); await glide([p0[0] - 14, p0[1] - 14], [p1[0] + 12, p1[1] + 12], 16); await shot('place-box'); await up();
     note('a box takes the whole floor', (await charges()).length >= 20, `${(await charges()).length}`);
     await wait(900); await shot('place-all');
+    { const p = await pace(1500); note('at least 60 pictures per second while the crew runs', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`); }
+    const t1 = Date.now(); await until(() => !window.game.rigs.waiting().length); note('the whole floor is done', Date.now() - t1 < 6000, `${Date.now() - t1 + 2400} ms`); await wait(500); await shot('place-all-done');
     const p = await pace(1500);
     note('at least 60 pictures per second with every part charged', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`);
   },

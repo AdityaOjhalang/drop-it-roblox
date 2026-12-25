@@ -1,0 +1,170 @@
+// The crew: four small workers on the open floor. A charge the player has placed is in the plan at once; the nearest
+// worker runs there with it and tapes it on. Only a picture of the plan: nobody waits for them, and leaving the floor
+// finishes all their work in one moment.
+import * as THREE from 'three';
+
+const TALL = 1.22, CELL = 0.5, RUN = 8, STAY = 0.24; // size, metres of the walking grid, m/s, seconds at the column
+const LOOKS = [['#f4f4ee', '#c98a62'], ['#ffc81f', '#8a5636'], ['#ffc81f', '#e8b48e'], ['#2f7fe0', '#5d3a26']]; // helmet, skin
+
+function paint(geo, hex) { const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.index ? geo.toNonIndexed() : geo; }
+function join(list) { const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list.flatMap((o) => [...o.attributes[k].array])), 3)); return g; }
+const box = (w, h, d, x, y, z, hex) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+
+export function createCrew(view, rigs, { sounds, gone }) {
+  const H = view.building, root = new THREE.Group();
+  view.scene.add(root);
+  root.visible = false;
+  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), shell = new THREE.MeshStandardMaterial({ roughness: 0.3 }), skin = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const inst = (geo, mat, n = 4) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.receiveShadow = true; root.add(m); return m; };
+  const vest = '#ff6a12', band = '#f6f7da', jeans = '#27405f', boot = '#2a2019';
+  const body = inst(join([
+    box(0.44, 0.2, 0.27, 0, 0.84, 0, jeans), box(0.47, 0.06, 0.29, 0, 0.95, 0, boot),
+    box(0.52, 0.52, 0.3, 0, 1.23, 0, vest), box(0.535, 0.07, 0.315, 0, 1.1, 0, band), box(0.07, 0.53, 0.315, -0.15, 1.232, 0, band), box(0.07, 0.53, 0.315, 0.15, 1.232, 0, band),
+    box(0.16, 0.1, 0.16, 0, 1.51, 0, '#7a4a30'),
+  ]), cloth);
+  const head = inst(new THREE.SphereGeometry(0.19, 16, 12).scale(1, 1.06, 1).translate(0, 1.69, 0), skin);
+  const face = inst(join([box(0.045, 0.06, 0.03, -0.07, 1.7, 0.18, '#17120e'), box(0.045, 0.06, 0.03, 0.07, 1.7, 0.18, '#17120e'), box(0.13, 0.03, 0.04, 0, 1.6, 0.175, '#4a2a1a')]), cloth);
+  const helmet = inst(join([
+    paint(new THREE.SphereGeometry(0.225, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.75, 0), '#fff'),
+    paint(new THREE.CylinderGeometry(0.255, 0.265, 0.035, 18).translate(0, 1.75, 0.02), '#fff'), box(0.3, 0.03, 0.16, 0, 1.745, 0.24, '#fff'), box(0.07, 0.05, 0.26, 0, 1.96, 0, '#fff'),
+  ]), shell);
+  const arm = inst(join([box(0.15, 0.26, 0.17, 0, -0.11, 0, vest), box(0.135, 0.28, 0.15, 0, -0.36, 0, '#3f6fa8'), box(0.14, 0.13, 0.15, 0, -0.55, 0, '#e9d9a8')]), cloth, 8);
+  const leg = inst(join([box(0.19, 0.62, 0.22, 0, -0.33, 0, jeans), box(0.2, 0.17, 0.32, 0, -0.7, 0.04, boot)]), cloth, 8);
+  const blob = document.createElement('canvas'); blob.width = blob.height = 64;
+  { const g = blob.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
+  const shade = inst(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(blob), transparent: true, depthWrite: false }));
+  LOOKS.forEach(([hat, tone], i) => { helmet.setColorAt(i, new THREE.Color(hat)); head.setColorAt(i, new THREE.Color(tone)); });
+
+  // ---------------- where one can walk: a grid of the open floor, blocked by everything that stands knee-high
+  const x0 = H.xs[0], z0 = H.zs[0], W = Math.round((H.xs.at(-1) - x0) / CELL) + 1, D = Math.round((H.zs.at(-1) - z0) / CELL) + 1;
+  let grid = null, floor = null, key = '';
+  const cx = (i) => x0 + (i % W) * CELL, cz = (i) => z0 + Math.floor(i / W) * CELL;
+  const cell = (x, z) => Math.max(0, Math.min(W - 1, Math.round((x - x0) / CELL))) + W * Math.max(0, Math.min(D - 1, Math.round((z - z0) / CELL)));
+  function survey() {
+    grid = new Uint8Array(W * D);
+    const y = H.levels[floor];
+    for (const p of H.parts) {
+      if (p.f !== floor || p.k !== 'box' || gone(p.id)) continue;
+      const lo = p.c[1] - p.s[1] / 2, hi = p.c[1] + p.s[1] / 2;
+      if (hi < y + 0.45 || lo > y + 1.5 || Math.max(p.s[0], p.s[2]) < 0.12) continue;
+      const c = Math.abs(Math.cos(p.ry ?? 0)), s = Math.abs(Math.sin(p.ry ?? 0)), w = (p.s[0] * c + p.s[2] * s) / 2 + 0.24, d = (p.s[0] * s + p.s[2] * c) / 2 + 0.24;
+      for (let j = Math.max(0, Math.ceil((p.c[2] - d - z0) / CELL)); j <= Math.min(D - 1, (p.c[2] + d - z0) / CELL); j++) for (let i = Math.max(0, Math.ceil((p.c[0] - w - x0) / CELL)); i <= Math.min(W - 1, (p.c[0] + w - x0) / CELL); i++) grid[i + j * W] = 1;
+    }
+  }
+  /** the nearest free cell */
+  function free(x, z) { let best = 0, d = Infinity; for (let i = 0; i < grid.length; i++) if (!grid[i]) { const k = Math.hypot(cx(i) - x, cz(i) - z); if (k < d) { d = k; best = i; } } return best; }
+  /** the way from a place to the first free cell beside a box, corners cut; null when walls close it off */
+  function way(x, z, { c, s }) {
+    const from = grid[cell(x, z)] ? free(x, z) : cell(x, z), came = new Int32Array(W * D).fill(-1), list = [from];
+    came[from] = from;
+    let goal = -1;
+    for (let q = 0; q < list.length && goal < 0; q++) {
+      const i = list[q], gap = Math.hypot(Math.max(0, Math.abs(cx(i) - c[0]) - s[0] / 2), Math.max(0, Math.abs(cz(i) - c[2]) - s[2] / 2));
+      if (gap < 0.95) { goal = i; break; }
+      const a = i % W;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const n = i + dx + dz * W;
+        if (a + dx < 0 || a + dx >= W || n < 0 || n >= W * D || came[n] >= 0 || grid[n] || (dx && dz && (grid[i + dx] || grid[i + dz * W]))) continue;
+        came[n] = i; list.push(n);
+      }
+    }
+    if (goal < 0) return null;
+    const back = [goal];
+    while (back.at(-1) !== from) back.push(came[back.at(-1)]);
+    const cells = back.reverse(), clear = (a, b) => { const n = Math.ceil(Math.hypot(cx(a) - cx(b), cz(a) - cz(b)) / 0.2); for (let k = 1; k < n; k++) if (grid[cell(cx(a) + ((cx(b) - cx(a)) * k) / n, cz(a) + ((cz(b) - cz(a)) * k) / n)]) return false; return true; };
+    const out = [];
+    for (let a = 0; a < cells.length - 1;) { let b = cells.length - 1; while (b > a + 1 && !clear(cells[a], cells[b])) b--; out.push([cx(cells[b]), cz(cells[b])]); a = b; }
+    return out;
+  }
+
+  // ---------------- the four of them
+  const crew = LOOKS.map((_, i) => ({ i, x: 0, z: 0, yaw: 0, step: i * 2, path: [], job: null, fix: 0, rest: 0, joy: -1, leap: null, home: [0, 0], point: 0 }));
+  function arrive(f) {
+    floor = f; survey();
+    const wide = (H.xs.at(-1) - x0) / 2, deep = (H.zs.at(-1) - z0) / 2;
+    crew.forEach((w) => { const c = free((x0 + H.xs.at(-1)) / 2 + (w.i % 2 ? 1 : -1) * wide * 0.62, (z0 + H.zs.at(-1)) / 2 + (w.i > 1 ? 1 : -1) * deep * 0.38); w.home = [cx(c), cz(c)]; [w.x, w.z] = w.home; Object.assign(w, { path: [], job: null, rest: 0, joy: -1, leap: null, yaw: w.i * 1.4 }); });
+    born = 0;
+  }
+  const towards = (w, x, z, k) => { const d = Math.atan2(x - w.x, z - w.z) - w.yaw; w.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; };
+  let born = 0;
+  const M = new THREE.Matrix4(), L = new THREE.Matrix4(), A = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3();
+
+  function send(w, id, waiting) {
+    const b = rigs.boxes(id)[0];
+    w.job = id; w.fix = 0; w.joy = -1;
+    w.path = way(w.x, w.z, b) ?? [];
+    let long = 0, at = [w.x, w.z];
+    for (const p of w.path) { long += Math.hypot(p[0] - at[0], p[1] - at[1]); at = p; }
+    // walled off: a leap over the wall, straight to a free place at the part
+    w.leap = w.path.length || Math.hypot(Math.max(0, Math.abs(w.x - b.c[0]) - b.s[0] / 2), Math.max(0, Math.abs(w.z - b.c[2]) - b.s[2] / 2)) < 1 ? null : { from: [w.x, w.z], to: (() => { const c = free(b.c[0] + Math.sign(w.x - b.c[0]) * (b.s[0] / 2 + 0.7), b.c[2] + Math.sign(w.z - b.c[2]) * (b.s[2] / 2 + 0.7)); return [cx(c), cz(c)]; })(), t: 0 };
+    w.speed = Math.min(26, Math.max(RUN, long / 0.9) * (1 + waiting * 0.09));
+    w.quick = 1 + waiting * 0.12;
+  }
+
+  return {
+    get busy() { return crew.some((w) => w.job); },
+    get crew() { return crew; },
+    /** f: the open floor, or null when nobody is on the site; aim: the part under the pointer; prep: changes when parts were taken out */
+    update(dt, clock, f, aim, prep) {
+      root.visible = f !== null;
+      if (f === null) { if (floor !== null) { floor = null; rigs.settle(); } return; }
+      if (f !== floor) { rigs.settle(); arrive(f); key = prep; } else if (prep !== key) { key = prep; survey(); }
+      born += dt;
+      const waiting = rigs.waiting(), taken = new Set();
+      for (const w of crew) if (w.job) { if (waiting.includes(w.job)) taken.add(w.job); else if (!w.fix) { w.job = null; w.path = []; w.leap = null; } }
+      const open = waiting.filter((id) => !taken.has(id));
+      const far = (w, id) => { const { c } = rigs.boxes(id)[0]; return Math.hypot(w.x - c[0], w.z - c[2]); };
+      for (const n of [...open]) { // the oldest call first, and the nearest one goes
+        const idle = crew.filter((w) => !w.job);
+        if (!idle.length) break;
+        const w = idle.reduce((a, b) => (far(b, n) < far(a, n) ? b : a)), id = open.length > 4 ? open.reduce((a, b) => (far(w, b) < far(w, a) ? b : a)) : n;
+        send(w, id, open.length);
+        open.splice(open.indexOf(id), 1);
+      }
+      const at = aim && rigs.boxes(aim)[0]?.c, guide = at && crew.filter((w) => !w.job).sort((a, b) => far(a, aim) - far(b, aim))[0];
+      const carried = [];
+      for (const w of crew) {
+        let run = 0, y = 0, squat = 0;
+        if (w.leap) {
+          w.leap.t = Math.min(1, w.leap.t + dt / 0.55);
+          const k = w.leap.t, { from: a, to: b } = w.leap;
+          towards(w, b[0], b[1], 1); w.x = a[0] + (b[0] - a[0]) * k; w.z = a[1] + (b[1] - a[1]) * k; y = Math.sin(k * Math.PI) * 2.6; run = 0.4;
+          if (k === 1) w.leap = null;
+        } else if (w.path.length) {
+          let left = (w.job ? w.speed : 2.4) * dt;
+          run = w.job ? 1 : 0.45;
+          while (left > 0 && w.path.length) { const [px, pz] = w.path[0], d = Math.hypot(px - w.x, pz - w.z); if (d > 0.01) towards(w, px, pz, 1 - Math.exp(-dt * 18)); if (d <= left) { [w.x, w.z] = w.path.shift(); left -= d; } else { w.x += ((px - w.x) / d) * left; w.z += ((pz - w.z) / d) * left; left = 0; } }
+          w.step += dt * (w.job ? Math.min(26, w.speed * 2.1) : 7);
+          w.rest = 0;
+        } else if (w.job) {
+          const { c, s } = rigs.boxes(w.job)[0], near = [Math.max(c[0] - s[0] / 2, Math.min(c[0] + s[0] / 2, w.x)), Math.max(c[2] - s[2] / 2, Math.min(c[2] + s[2] / 2, w.z))];
+          towards(w, near[0], near[1], 1 - Math.exp(-dt * 30));
+          if (!w.fix) { rigs.land(w.job); sounds.work('clack', { pitch: 0.75, gain: 0.45 }); sounds.work('tape', { at: 0.05, gain: 0.7 }); sounds.work('lamp', { at: 0.3 }); }
+          w.fix += dt * w.quick; squat = Math.sin(Math.min(1, w.fix / STAY) * Math.PI);
+          if (w.fix > STAY) { w.job = null; w.fix = 0; w.rest = 0; if (!open.length) w.joy = 0; }
+        } else {
+          w.rest += dt;
+          if (w.joy >= 0) { w.joy += dt / 0.5; if (w.joy > 1) w.joy = -1; }
+          else if (w === guide) towards(w, at[0], at[2], 1 - Math.exp(-dt * 9));
+          if (w.rest > 3.5 && Math.hypot(w.x - w.home[0], w.z - w.home[1]) > 1) w.path = way(w.x, w.z, { c: [w.home[0], 0, w.home[1]], s: [0, 0, 0] }) ?? [];
+        }
+        w.point += ((w === guide && !run && w.joy < 0 ? 1 : 0) - w.point) * (1 - Math.exp(-dt * 12));
+        const swing = Math.sin(w.step) * run, joy = w.joy >= 0 ? Math.sin(w.joy * Math.PI) : 0, load = w.job && !w.fix, breath = Math.sin(clock * 2.2 + w.i) * 0.012;
+        const size = TALL * (0.4 + 0.6 * Math.min(1, born / 0.16));
+        y += H.levels[floor] + 0.04 + Math.abs(Math.sin(w.step)) * 0.09 * run + joy * 0.35 - squat * 0.12;
+        M.compose(P.set(w.x, y, w.z), Q.setFromEuler(E.set(0.16 * run + squat * 0.22, w.yaw, 0)), S.setScalar(size));
+        for (const m of [body, head, face, helmet]) m.setMatrixAt(w.i, M);
+        const limb = (mesh, n, x, h, angle, out = 0) => { L.makeRotationFromEuler(E.set(angle, 0, out)); L.setPosition(x, h, 0); mesh.setMatrixAt(n, A.multiplyMatrices(M, L)); };
+        limb(leg, w.i * 2, -0.12, 0.8, swing * 0.95 - squat * 0.3); limb(leg, w.i * 2 + 1, 0.12, 0.8, -swing * 0.95 - squat * 0.3);
+        const work = w.fix ? -1.35 + Math.sin(w.fix * 60) * 0.35 : 0;
+        limb(arm, w.i * 2, -0.34, 1.43, load ? -1.25 : work || -swing * 1.1 - joy * 2.9 + breath, load ? 0.22 : -0.08 - joy * 0.3);
+        limb(arm, w.i * 2 + 1, 0.34, 1.43, load ? -1.25 : work || swing * 1.1 - joy * 2.9 - w.point * 1.5 - breath, load ? -0.22 : 0.08 + joy * 0.3);
+        M.compose(P.set(w.x, H.levels[floor] + 0.09, w.z), Q.identity(), S.setScalar(size * (1 - Math.min(0.5, (y - H.levels[floor]) * 0.2)))); shade.setMatrixAt(w.i, M);
+        if (load) carried.push({ x: w.x + Math.sin(w.yaw) * 0.62, y: y + 1.3, z: w.z + Math.cos(w.yaw) * 0.62, yaw: w.yaw, type: rigs.typeOf(w.job) });
+      }
+      rigs.carry(carried);
+      for (const m of [body, head, face, helmet, arm, leg, shade]) m.instanceMatrix.needsUpdate = true;
+    },
+    dispose() { view.scene.remove(root); },
+  };
+}

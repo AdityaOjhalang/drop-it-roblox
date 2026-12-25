@@ -17,6 +17,7 @@ import { createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
+import { createCrew } from './feel/crew.js';
 import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
@@ -122,11 +123,11 @@ const take = (id) => { plan().charges = plan().charges.filter((c) => c.id !== id
 function refuse(id) { sounds.play('dull'); say(member.get(id).charges ? 'That part is already taken out.' : `${member.get(id).name} takes no charge.`); }
 // the hand: what it holds now, and what it may do with it
 const ink = createPlanInk();
-let hand = null, rigs = null, works = null;
+let hand = null, rigs = null, works = null, crew = null;
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
   tool: () => (ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode === 'brush' ? 'brush' : ui.type) : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
-  floor: () => ui.floor, free: takes, has: full, name: (id) => shortName(id), put, take, refuse,
+  floor: () => ui.floor, free: takes, has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
   begin: () => { state.push(); ui.preview = null; ui.selected = null; }, done: () => changed(),
 };
 function setPrep(id, action) {
@@ -934,7 +935,7 @@ function syncMarks() {
   const charges = new Map(), wrapped = protect().wrap && ui.step === 'protect';
   for (const c of plan().charges) charges.set(c.id, { type: c.type, delay: delayOf(c, plan().floorExtra, member.get(c.id).storey) });
   const showCharges = !structure() && !wrapped && (ui.step === 'job' || ui.step === 'charges' || ui.step === 'protect' || ui.step === 'look');
-  rigs.sync(showCharges ? charges : null, ui.floor, rigsOf === state.key);
+  rigs.sync(showCharges ? charges : null, ui.floor, rigsOf === state.key, !!onSite());
   rigsOf = state.key;
   if (wrapped) for (const id of charges.keys()) want.set(id, ['wrapped']);
   if (ui.selected && !prepOf(ui.selected)) want.set(ui.selected, ['chosen']);
@@ -948,6 +949,8 @@ function syncMarks() {
   fresh.clear();
 }
 const structure = () => ui.xray || ui.held;
+/** the crew works on the open floor while charges are placed */
+const onSite = () => !reduced && !away && ui.phase === 'idle' && ui.step === 'charges' && ui.floor !== null;
 function syncLoads() {
   const on = ui.phase === 'idle' && !ui.betting && (structure() || (ui.step === 'prepare'));
   const live = ui.preview ? preview() : liveUse();
@@ -1505,6 +1508,7 @@ function frame(now) {
   rigs.pulse(order ? order.at : null, order?.live ? order.times : undefined);
   const secs = now / 1000;
   hand.frame(secs, dt, asleep || away);
+  crew.update(dt, secs, onSite() ? ui.floor : null, hand.aim, plan().prep.length);
   rigs.update(secs);
   works.update(dt);
   if (planCanvas.isConnected) {
@@ -1550,11 +1554,12 @@ const ready = view.ready.then(() => {
   view.pause(asleep); like.dispose();
   if (dead) return;
   rigs = createRigs(view);
+  crew = createCrew(view, rigs, { sounds, gone: (id) => prepOf(id) === 'remove' });
   works = createWorks(view, building, reduced);
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, reduced, signal, game: inHand });
 });
 const api = {
-  level, ready, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get tutor() { return tutor; },
+  level, ready, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crew; }, get tutor() { return tutor; },
   /** wake up in this job. from: the place where the camera of the city stands; it goes on from there */
   show(jobId, from) {
     asleep = away = false;

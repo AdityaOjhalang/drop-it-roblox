@@ -4,7 +4,7 @@ import { COLORS } from './rigs.js';
 import { TOOLS } from './tools.js';
 import { step } from './voices.js';
 
-/** game: { tool() → 'cut'|'push'|'brush'|'saw'|'look'|null, floor(), free(id), has(id), begin(), put(id), take(id), done(), refuse(id), name(id) } */
+/** game: { tool() → 'cut'|'push'|'brush'|'saw'|'look'|null, floor(), free(id), has(id), begin(), put(id), take(id), done(), refuse(id), name(id), crew() → somebody else brings it } */
 export function createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, reduced, signal, game }) {
   const el = document.createElement('div');
   el.id = 'hand';
@@ -80,7 +80,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   }
   const clack = (n, on = true, at = 0) => {
     sounds.work(on ? 'clack' : 'rip', { pitch: on ? step(n) : 1 / step(Math.min(4, n)), at });
-    if (on) { sounds.work('tape', { at: at + 0.1, gain: 0.8 }); sounds.work('lamp', { at: at + 0.36 }); }
+    if (on && !game.crew()) { sounds.work('tape', { at: at + 0.1, gain: 0.8 }); sounds.work('lamp', { at: at + 0.36 }); }
     kick = 1;
   };
   const shake = () => { if (!reduced) toy.animate([{ translate: '0' }, { translate: '-6px' }, { translate: '6px' }, { translate: '-3px' }, { translate: '0' }], { duration: 200 }); };
