@@ -2,6 +2,7 @@
 import brickHouse from './buildings/brick-house.js';
 import pencilOffice from './buildings/pencil-office.js';
 import harbourHouse from './buildings/harbour-house.js';
+import glassTower from './buildings/glass-tower.js';
 
 export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
 
@@ -10,6 +11,13 @@ export function expand(table) {
   // high up, several floors may be one piece (floorsPerPiece, from the ground up; the last number repeats)
   const per = table.grid.floorsPerPiece ?? [1], group = [];
   for (let f = 0; f < floors;) { const n = Math.min(floors - f, per[Math.min(group.length, per.length - 1)]); group.push({ first: f, n }); f += n; }
+  // belts: stiff storeys. They cut the building into sections: one ends with each belt, the last one with the roof
+  const at = (f) => group.findIndex((g) => f >= g.first && f < g.first + g.n), belts = table.belts && { ...table.belts, storeys: table.belts.floors.map(at) };
+  if (belts) {
+    belts.section = group.map((_, s) => belts.storeys.filter((b) => b < s).length);
+    belts.over = group.map((g, s) => belts.storeys.find((b) => b >= s && group[b].first - g.first - g.n < belts.under) ?? -1); // the belt close above a storey, or -1
+  }
+  const strong = (s) => (belts && belts.over[s] >= 0 ? belts.strong : 1);
   const S = group.length, levels = [...group.map((g) => g.first * one), floors * one];
   const names = group.map((g) => (g.n === 1 ? floorName(g.first) : `${floorName(g.first)} to ${floorName(g.first + g.n - 1)}`));
   const nx = X.length, nz = Z.length;
@@ -24,7 +32,7 @@ export function expand(table) {
   const inside = (i, j) => i >= 0 && i < nx - 1 && j >= 0 && j < nz - 1;
 
   for (let s = 0; s < S; s++) {
-    const n = group[s].n, H = n * one, tall = H - PLATE, y0 = levels[s], mid = y0 + tall / 2, down = table.taper + (1 - table.taper) * (floors - group[s].first) / floors;
+    const n = group[s].n, H = n * one, tall = H - PLATE, y0 = levels[s], mid = y0 + tall / 2, down = (table.taper + (1 - table.taper) * (floors - group[s].first) / floors) * strong(s);
     for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
       const name = coreAt(i, j) ? 'Stairs and lift' : s === 0 && j === nz - 2 ? table.hall : table.rooms[(i + 2 * j + s) % table.rooms.length];
       rooms.push({ id: roomId(i, j, s), name, storey: s, x0: X[i], x1: X[i + 1], z0: Z[j], z1: Z[j + 1], y0, y1: y0 + tall });
@@ -80,7 +88,7 @@ export function expand(table) {
   const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
   for (const m of members) m.short = m.name.split(',')[0]; // to say or show without the floor
   const { id, name, neighbours, zones, goals, prices } = table;
-  return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, index: new Map(members.map((m, i) => [m.id, i])) };
+  return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, index: new Map(members.map((m, i) => [m.id, i])) };
 }
 
 const tables = new Map(), made = new Map();
@@ -95,3 +103,4 @@ export function getBuilding(id = harbourHouse.id) {
 addBuilding(harbourHouse);
 addBuilding(brickHouse);
 addBuilding(pencilOffice);
+addBuilding(glassTower);

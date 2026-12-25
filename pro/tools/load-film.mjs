@@ -1,4 +1,4 @@
-// node tools/turn.mjs node tools/load-film.mjs fold lay ...   -> out/load/<name>.png : a sheet with side, front and top views
+// node tools/turn.mjs node tools/load-film.mjs fold lay ...   -> out/load/<name>.png : a sheet with side, front and top views. lay:0.5:4 = every 0.5 s, from 4 s on
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
@@ -25,9 +25,9 @@ try {
   await page.goto(`${url}/out/load/index.html`);
   await page.waitForFunction(() => window.film);
   for (const arg of process.argv.slice(2)) {
-    const [name, every = '0.5'] = arg.split(':');
-    const out = await page.evaluate(([p, e, t]) => window.film(p, { every: e, count: 8 }, t), [plans[name], Number(every), tables[name] ?? null]);
-    await page.screenshot({ path: `out/load/${name}.png` });
+    const [name, every = '0.5', from = '0'] = arg.split(':');
+    const out = await page.evaluate(([p, e, t, f]) => window.film(p, { every: e, from: f, count: 8 }, t), [plans[name], Number(every), tables[name] ?? null, Number(from)]);
+    await page.screenshot({ path: `out/load/${name}${from === '0' ? '' : `-${from}`}.png` });
     console.log(name, out.ms, 'ms', out.ticks, 'ticks', out.hash);
   }
 } finally { await browser.close(); server.close(); }

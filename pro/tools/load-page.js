@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { addBuilding, createRun, loadSim, getBuilding } from '../src/sim/index.js';
 
-window.film = async (plan, { every = 0.5, count = 12, w = 260, h = 200 } = {}, table = null) => {
+window.film = async (plan, { every = 0.5, from = 0, count = 12, w = 260, h = 200 } = {}, table = null) => {
   if (table) addBuilding(table);
   await loadSim();
   const t0 = performance.now(), run = createRun(plan);
@@ -26,7 +26,7 @@ window.film = async (plan, { every = 0.5, count = 12, w = 260, h = 200 } = {}, t
   const cams = [[60, 14, 30, 5], [14, 14, 75, 0], [0, 80, 4.01, 4]].map(([x, y, z, tz]) => { const c = new THREE.PerspectiveCamera(33, w / h, 1, 300); c.far = 2000; c.updateProjectionMatrix(); c.position.set(x * zoom, y * zoom, z * zoom); c.lookAt(0, y === 80 ? 0 : 7 * zoom, tz * zoom); return c; });
   let ch = 0;
   for (let k = 0; k < count; k++) {
-    const t = Math.min(run.ticks, run.fireTick + Math.round((k + 1) * every * 60));
+    const t = Math.min(run.ticks, run.fireTick + Math.round((from + (k + 1) * every) * 60));
     while (ch < run.changes.length && run.changes[ch].tick <= t) { const c = run.changes[ch++]; if (c.parts) fill(c.body, c.parts); }
     const p = run.pose(t);
     groups.forEach((g, i) => { g.position.fromArray(p, i * 7); g.quaternion.fromArray(p, i * 7 + 3); });

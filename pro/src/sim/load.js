@@ -57,13 +57,13 @@ export function createLoad(building) {
           continue;
         }
         // 2. the support is gone: over to the neighbours, strong ones take more, far ones much less (two bays: a sixteenth)
-        const help = [];
+        const help = [], belt = building.belts?.over[s] >= 0; // close under a belt every support of the storey helps, however far away
         for (const m of floor[s]) {
           if (gone[m] || members[m].kind === 'partition') continue;
           let d = 99, at = 0;
           for (const o of members[m].nodes) if (near(n, o) < d) { d = near(n, o); at = o; }
-          if (d > LOAD.reach * LOAD.reach || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;
-          const w = strength(m) / (max(d, 0.5) * max(d, 0.5));
+          if (d > LOAD.reach * LOAD.reach && !belt || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;
+          const w = belt ? strength(m) : strength(m) / (max(d, 0.5) * max(d, 0.5));
           help.push([m, w]); sum += w;
         }
         lost.push([l, help]);
@@ -79,6 +79,14 @@ export function createLoad(building) {
         const all = carries[m] + bodies[b].mass * press[b];
         use[m] = carries[m] / strength(m);
         for (const n of members[m].nodes) arrive[n] += all / members[m].nodes.length;
+      }
+      // the braces of a belt spread the load again: below a cut close under a belt every support gets its usual share
+      if (s && lost.length && building.belts?.over[s] >= 0) {
+        const share = new Float64Array(N);
+        let all = 0, sum = 0;
+        for (const m of floor[s - 1]) if (!gone[m] && members[m].kind !== 'partition') for (const n of members[m].nodes) { share[n] += strength(m) / members[m].nodes.length; sum += strength(m) / members[m].nodes.length; }
+        for (const v of arrive) all += v;
+        if (sum) arrive = share.map((v) => v / sum * all);
       }
       // a gap next to an overloaded support is not safe either
       for (const [l, help] of lost) if (help.some(([m]) => use[m] > 1)) loose[l] = 1;
@@ -103,12 +111,12 @@ export function createLoad(building) {
     return count > 1 && (sameX || sameZ);
   }
 
-  /** Over 100 % a member wears out. Returns the ones that give way in this step. */
-  function wear(dt) {
+  /** Over 100 % a member wears out. Returns the ones that give way in this step. feel(m): share of the wear that reaches it */
+  function wear(dt, feel = null) {
     const out = [], line = Array.from({ length: S }, (_, s) => oneLine(s));
     for (let i = 0; i < M; i++) {
       if (load.gone[i] || load.use[i] <= 1) continue;
-      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest) / (line[members[i].storey] ? LOAD.hinge : 1);
+      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest) / (line[members[i].storey] ? LOAD.hinge : 1) * (feel ? feel(i) : 1);
       if (load.harm[i] >= 1) out.push(i);
     }
     return out;

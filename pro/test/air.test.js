@@ -11,7 +11,8 @@ for (const [name, p] of plans) test(`${name}: at the end nothing floats`, () => 
   const run = go(p), { floating, open } = air(p, run), r = run.result;
   assert.deepEqual(floating, []);
   const B = getBuilding(p.building), slabs = B.bodies.filter((b) => b.kind === 'slab').length;
-  if (r.stars === 3) assert.ok(open.length <= 0.12 * slabs, `${open.length} of ${slabs} plates still look like a storey`);
+  // the plates of the Glass Tower are 8 m wide: they bridge more of the rubble
+  if (r.stars === 3) assert.ok(open.length <= (p.building === 'glass-tower' ? 0.15 : 0.12) * slabs, `${open.length} of ${slabs} plates still look like a storey`);
 });
 
 test('numbers above 200 % are not shown, and the core is only named when it towers over the pile', () => {
@@ -25,5 +26,5 @@ test('numbers above 200 % are not shown, and the core is only named when it towe
 });
 
 test('every member has a short name that can be spoken', () => {
-  for (const id of ['harbour-house', 'brick-house', 'pencil-office']) for (const m of getBuilding(id).members) assert.ok(m.name.startsWith(m.short) && !/-\d/.test(m.short), m.short);
+  for (const id of ['harbour-house', 'brick-house', 'pencil-office', 'glass-tower']) for (const m of getBuilding(id).members) assert.ok(m.name.startsWith(m.short) && !/-\d/.test(m.short), m.short);
 });

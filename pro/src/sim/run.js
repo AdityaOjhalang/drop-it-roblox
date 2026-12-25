@@ -36,7 +36,7 @@ export function createRun(plan) {
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
   const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
-  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, ...BUILDING.ties };
+  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, iterations: PHYS.iterations, ...BUILDING.ties };
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, stride = B * POSE_STRIDE;
   const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (18 + floor(levels[S] / 6)) * TICK_HZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
@@ -54,7 +54,7 @@ export function createRun(plan) {
 
   const world = new RAPIER.World({ x: 0, y: -G, z: 0 });
   world.timestep = DT;
-  world.numSolverIterations = PHYS.iterations;
+  world.numSolverIterations = ties.iterations;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   world.createCollider(RAPIER.ColliderDesc.cuboid(200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
   for (const n of neighbours) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
@@ -163,7 +163,20 @@ export function createRun(plan) {
     for (const c of shells[i]) world.removeCollider(c, true);
     const volume = parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
     shells[i] = parts.map((p) => world.createCollider(box(p.pos, p.size).setDensity(b.mass / volume), rigid[i]));
+    brace(m);
     changes.push({ tick, body: i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
+  }
+
+  /** Rule "belt", braces: close under a belt big braces run beside the columns. They keep the floors in place as long as one support of the storey is left. */
+  const braces = Array.from({ length: S }, () => []);
+  function brace(m) {
+    const { storey: s, nodes } = members[m];
+    if (!s || !(BUILDING.belts?.over[s] >= 0)) return;
+    if (members.every((o, i) => o.storey !== s || !o.nodes.length || load.gone[i])) { for (const j of braces[s]) drop(j); return; }
+    for (const n of nodes) for (const a of nodeBodies[s * NODES + n]) for (const b of nodeBodies[(s - 1) * NODES + n]) {
+      if (bodies[a].kind !== 'slab' || bodies[b].kind !== 'slab' || bodies[a].pos[0] !== bodies[b].pos[0] || bodies[a].pos[2] !== bodies[b].pos[2]) continue;
+      braces[s].push(tie(a, b, [nodeAt(s * NODES + n)[0], (levels[s] + levels[s + 1]) / 2, nodeAt(s * NODES + n)[2]], ties.bendCore, s, -1));
+    }
   }
 
   /** Rule "brittle": a partition carries nothing and holds nothing up. It breaks as soon as the supports at one of its ends are gone, or its room is skewed or squeezed. */
@@ -261,6 +274,14 @@ export function createRun(plan) {
     pull(d);
     together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / supports);
   }
+  /** Rule "belt": a collapse eats its way only through a section that lost a storey of its own, more than a few floors under the belt. Elsewhere the belt holds the section together and takes the knock. */
+  const { belts } = BUILDING, open = new Uint8Array(S);
+  const feels = (s) => {
+    if (!belts) return 1;
+    const k = belts.section[s];
+    if (!open[k] && belts.section.some((o, l) => o === k && belts.over[l] < 0 && lost[l].length > supports * belts.share)) { open[k] = 1; log.push({ type: 'open', tick, section: k }); }
+    return open[k] ? 1 : belts.feel;
+  };
   const was = new Float64Array(B);
   /** A floor was stopped hard: that wears the columns below it, the more they carry the more. */
   function land() {
@@ -273,10 +294,10 @@ export function createRun(plan) {
       let stop = 0, n = 0;
       for (const l of d.nodes) for (const i of nodeBodies[d.storey * NODES + l]) if (bodies[i].kind === 'slab' && moving[i]) { stop += max(0, vel[i * 3 + 1] - old[i * 3 + 1] - 0.4); n++; }
       if (!n) continue;
-      // an untouched core that carries little (high up) stays whole, unless its storey landed flat
-      if (d.kind === 'core' && load.weak[m] === 1 && rest[m] < LOAD.coreWhole && !flat.some(Boolean)) continue;
+      // an untouched core that carries little (high up) stays whole, unless its storey landed flat, or its section between two belts breaks up
+      if (d.kind === 'core' && load.weak[m] === 1 && rest[m] < LOAD.coreWhole && !flat.some(Boolean) && !(belts && feels(d.storey) === 1)) continue;
       const p = P(d.body), lying = 2 * (poses[p + 3] * poses[p + 3] + poses[p + 5] * poses[p + 5]); // 1 - cosine of the lean
-      load.harm[m] += stop / n * max(LOAD.least, rest[m]) / LOAD.landing * max(LOAD.rolling, 1 - oneSided * lying / 0.02);
+      load.harm[m] += stop / n * max(LOAD.least, rest[m]) / LOAD.landing * max(LOAD.rolling, 1 - oneSided * lying / 0.02) * feels(d.storey);
       if (load.harm[m] >= 1) broken.push(m);
     }
     const again = new Set();
@@ -313,11 +334,15 @@ export function createRun(plan) {
       // rule "thud": a hard hit takes the bounce away for a third of a second, near the ground for good
       if (ties.thud && stop > 2.5) { if (!slow[i]) { body.setLinearDamping(ties.thud); body.setAngularDamping(ties.thud); } slow[i] = tick + 20; }
       else if (slow[i] && tick > slow[i] && t.y > 6) { slow[i] = 0; body.setLinearDamping(0); body.setAngularDamping(0.15); }
+      // rule "drag": rubble low above the ground slides to a stop, and no piece that was squeezed out flies faster than `most` sideways
+      if (ties.drag && !slow[i] && t.y < 3) body.setLinearDamping(ties.drag);
+      const aside = sqrt(v.x * v.x + v.z * v.z);
+      if (aside > ties.most) body.setLinvel({ x: v.x / aside * ties.most, y: v.y, z: v.z / aside * ties.most }, true);
       if (stop > 2.5 && tick - (hitAt[i] ?? -99) > 12) { hitAt[i] = tick; emit('impact', i, stop / 12 * sqrt(bodies[i].mass / 27)); }
     }
     knocks.push(downward);
     for (let k = 0; k < stride; k++) hash = imul(hash ^ bits[tick * stride + k], 16777619);
-    return energy < 90; // tonnes x (m/s)^2
+    return energy < ties.calm; // tonnes x (m/s)^2
   }
   const slow = new Uint32Array(B), hitAt = {}, knocks = [];
   const hits = neighbours.map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
@@ -401,7 +426,7 @@ export function createRun(plan) {
       if (u > 0.7 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.4, members[m].id); }
       if (u > 1 && told[m] < 2) { told[m] = 2; emit('crack', members[m].body, u - 0.6, members[m].id); log.push({ type: 'over', tick, member: m, use: u }); }
     }
-    for (const m of load.wear(DT)) { emit('fail', members[m].body, 0.6, members[m].id); smash(m, 'fail'); }
+    for (const m of load.wear(DT, belts && ((m) => (moving[members[m].body] ? feels(members[m].storey) : 1)))) { emit('fail', members[m].body, 0.6, members[m].id); smash(m, 'fail'); }
     for (let s = 0; s < released; s++) for (let n = 0; n < NODES; n++) if (load.loose[s * NODES + n]) { release(s); break; }
   }
 
