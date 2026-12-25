@@ -204,7 +204,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       add(box(wx - 1.0, 0.48, wz - 0.55, wx + 1.0, 0.78, wz + 0.55, 'paintflat', { t: 0x2f6c8f }));
       for (const dx of [-0.55, 0.55]) for (const dz of [-0.7, 0.55]) add(bar([wx + dx, 0.36, wz + dz], [wx + dx, 0.36, wz + dz + 0.16], 0.36, 'rubber'));
       add(bar([wx, 0.78, wz], [wx, 1.4, wz], 0.17, 'steel'));
-      add({ ...bar([wx - 0.8, 1.55, wz + 0.28], [wx + 0.8, 2.08, wz - 0.28], 0.58, 'paintflat', { t: 0xd8d5c8 }), r1: 0.46, seg: 20, open: true });
+      add({ ...bar([wx + 0.5, 1.55, wz + 0.65], [wx - 0.5, 2.08, wz - 0.65], 0.58, 'paintflat', { t: 0xd8d5c8 }), r1: 0.46, seg: 20, open: true });
     }
     // Street lamps along both strip streets and front cross-street
     for (let z = -10; z <= 76; z += 17) {
@@ -381,8 +381,8 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       add(box(x - 1.1, 0.5, z - 0.6, x + 1.1, 0.8, z + 0.6, 'paintflat', { t: 0x2f6c8f }));
       for (const dx of [-0.6, 0.6]) for (const dz of [-0.75, 0.6]) add(bar([x + dx, 0.38, z + dz], [x + dx, 0.38, z + dz + 0.18], 0.38, 'rubber'));
       add(bar([x, 0.8, z], [x, 1.45, z], 0.18, 'steel'));
-      add({ ...bar([x - 0.85, 1.6, z + 0.3], [x + 0.85, 2.15, z - 0.3], 0.62, 'paintflat', { t: 0xd8d5c8 }), r1: 0.5, seg: 22, open: true });
-      add(bar([x - 0.6, 1.68, z + 0.21], [x - 0.5, 1.71, z + 0.18], 0.55, 'dark'));
+      add({ ...bar([x + 0.55, 1.6, z + 0.65], [x - 0.55, 2.15, z - 0.65], 0.62, 'paintflat', { t: 0xd8d5c8 }), r1: 0.5, seg: 22, open: true });
+      add(bar([x + 0.38, 1.68, z + 0.45], [x + 0.32, 1.71, z + 0.38], 0.55, 'dark'));
     }
     // site van & floodlight in front-left corner
     {
@@ -726,6 +726,60 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   group.userData.damage = damage;
   group.userData.setGoal = () => {};
   return group;
+}
+
+/** The blast screens a player can buy: tall netting on scaffold between the house and each neighbour beside it. */
+export function buildScreens(M, building) {
+  const root = new THREE.Group(), r = seeded(63), halfW = building.grid.x.at(-1);
+  for (const n of building.neighbours ?? []) {
+    const side = n.x1 < -halfW ? -1 : n.x0 > halfW ? 1 : 0;
+    if (!side) continue;
+    // one metre in front of the neighbour, as long as its wall (a long row only where the house can throw at it)
+    const x = (side < 0 ? n.x1 : n.x0) - side * 1.1, z0 = n.z0 - 1, z1 = Math.min(n.z1 + 1, n.z0 + 34);
+    const bays = Math.round((z1 - z0) / 2.6), bay = (z1 - z0) / bays, lifts = Math.ceil((n.height * 1.15 + 3.6) / 2.1), high = lifts * 2.1;
+    const parts = [], cloth = [[], [], [], []]; // position, colour, normal is computed, index
+    const [pos, col, , idx] = cloth, back = x + side * 0.95;
+    for (let k = 0; k <= bays; k++) {
+      const z = z0 + k * bay;
+      for (const px of [x, back]) {
+        parts.push(bar([px, 0, z], [px, high + (px === x ? 0.5 : 0.1), z], 0.045, 'galv'));
+        parts.push(box(px - 0.16, 0, z - 0.16, px + 0.16, 0.06, z + 0.16, 'wood'));
+      }
+      for (let l = 1; l <= lifts; l++) parts.push(bar([x, l * 2.1, z], [back, l * 2.1, z], 0.035, 'galv'));
+      if (k % 3 === 0) parts.push(bar([back, high * 0.72, z], [back + side * 0.9, 0.05, z], 0.04, 'galv'));
+    }
+    for (let l = 1; l <= lifts; l++) {
+      for (const px of [x, back]) parts.push(bar([px, l * 2.1, z0], [px, l * 2.1, z1], 0.035, 'galv'));
+      parts.push(box(x, l * 2.1 - 0.95, z0, x + side * 0.9, l * 2.1 - 0.9, z1, 'wood'));
+    }
+    for (let k = 0; k < bays; k += 2) parts.push(bar([back, 0.1, z0 + k * bay], [back, Math.min(high, 6.3), z0 + (k + 1) * bay], 0.03, 'galv'));
+    // the netting: one sheet per bay, tied at the poles, bellied out between them
+    const front = x - side * 0.07, NU = 6, NV = lifts * 3;
+    for (let k = 0; k < bays; k++) {
+      const base = pos.length / 3, tint = new THREE.Color('#4a8a79').multiplyScalar(r(1.12, 0.86)), belly = r(0.24, 0.12);
+      for (let v = 0; v <= NV; v++) for (let u = 0; u <= NU; u++) {
+        const f = u / NU, tie = Math.abs(Math.sin((v / 3) * Math.PI)); // tied at every lift
+        const out = Math.sin(f * Math.PI) * belly * (0.4 + 0.6 * tie) + Math.sin(v * 1.7 + u * 2.1 + k) * 0.025;
+        pos.push(front - side * out, 0.12 + (v / NV) * (high + 0.2) - (v === NV ? Math.sin(f * Math.PI) * 0.16 : 0), z0 + (k + f) * bay);
+        const c = tint.clone().multiplyScalar((v % 3 === 0 ? 0.8 : 1) * (u === 0 || u === NU ? 0.72 : 1));
+        col.push(c.r, c.g, c.b);
+        if (u < NU && v < NV) { const a = base + v * (NU + 1) + u; idx.push(a, a + 1, a + NU + 1, a + 1, a + NU + 2, a + NU + 1); }
+      }
+    }
+    const g = new THREE.Group(), byMat = new Map();
+    for (const p of parts) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
+    for (const [name, list] of byMat) g.add(new THREE.Mesh(merge(list, undefined, true), M[name]));
+    const net = new THREE.BufferGeometry();
+    net.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    net.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    net.setIndex(idx);
+    net.computeVertexNormals();
+    g.add(new THREE.Mesh(net, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.7 })));
+    for (const m of g.children) m.castShadow = m.receiveShadow = true;
+    g.userData.goals = n.goals ?? null;
+    root.add(g);
+  }
+  return root;
 }
 
 /** Breakable bakery panes (dark holes + jagged glass teeth + pavement shards) and wall impact scars. */

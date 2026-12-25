@@ -111,7 +111,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   dustMesh.renderOrder = 6;
   overlay.add(dustMesh);
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
-  let dn = 0, amount = 1;
+  let dn = 0, amount = 1, water = false;
   const tint = new THREE.Color();
   function puff(x, y, z, vx, vy, vz, sizeNow, grow, alpha, life, color = '#c4c1ba', drag = 1.6) {
     const o = dust[(dn = (dn + 1) % Math.max(200, Math.round(MAX_DUST * amount)))];
@@ -340,6 +340,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
 
   const api = {
     setQuality(k) { amount = k; },
+    setWater(on) { water = !!on; },
     resize(v) { size.value.copy(v); },
     flash: () => flashAll,
     puff, burst, stones,
@@ -419,7 +420,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     /** one charge: hard bright flash, short orange fire ball, sparks, pressure ring in the dust, wall light, then a ~0.4 s puff */
     blast(x, y, z) {
       calm = -1;
-      spraying = 7;
+      if (water) spraying = 7;
       const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
       const blastScale = isTower ? 1.48 : isBrickBuilding ? 1.18 : 1.06;
       const spawnVisual = (bx, by, bz, nx, nz, sc) => {
@@ -629,7 +630,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       order.forEach((o, i) => {
         const t = o.age / o.life;
         iPos.setXYZ(i, o.x, o.y, o.z);
-        iData.setXYZW(i, o.size, o.alpha * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65), o.rot, o.tex);
+        iData.setXYZW(i, o.size, o.alpha * (water ? 1 : 1.35) * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65), o.rot, o.tex);
         const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * dustSun.x + (o.y - middle.y) * dustSun.y + (o.z - middle.z) * dustSun.z) / 8));
         iColor.setXYZ(i, o.r * (1 + side * (side > 0 ? 0.24 : 0.44)), o.g * (1 + side * (side > 0 ? 0.22 : 0.38)), o.b * (1 + side * (side > 0 ? 0.16 : 0.28)));
       });
@@ -702,8 +703,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       // the water cannon works against the dust
       if (spraying > 0 && dt > 0) {
         spraying -= dt;
-        const wx = isBrickBuilding ? 15.5 : -18, wz = isBrickBuilding ? 18.6 : 13.6, vxSign = isBrickBuilding ? -1 : 1;
-        for (let i = 0; i < 2 * amount; i++) puff(wx, 2.1, wz, vxSign * rand(13, 9), rand(5.5, 3.5), rand(-4, -7), rand(0.3, 0.18), rand(1.1, 0.6), rand(0.45, 0.25), rand(2.4, 1.6), '#dfe8ee', 0.5);
+        // from the mouth of the cannon on the site (see site.js) towards the foot of the house
+        const [wx, wz, dx, dz] = isTower ? [11.3, 21.8, -0.55, -0.84] : isBrickBuilding ? [15.9, 18.3, -0.74, -0.67] : [-18, 13.6, 0.87, -0.5];
+        for (let i = 0; i < 4 * amount; i++) {
+          const v = rand(17, 12);
+          puff(wx, 2.15, wz, dx * v + rand(1.1, -1.1), rand(6.2, 4.2), dz * v + rand(1.1, -1.1), rand(0.3, 0.18), rand(1.2, 0.6), rand(0.6, 0.36), rand(2.4, 1.6), '#dfe8ee', 0.5);
+        }
       }
       for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 18);
       flashAll *= Math.exp(-dt * 42);

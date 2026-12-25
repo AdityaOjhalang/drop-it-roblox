@@ -1009,6 +1009,7 @@ function trayInspect() {
 let lastTray = '';
 function render() {
   const step = ui.step, root = document.body;
+  view.setBought(protect());
   root.classList.toggle('inspect', step === 'inspect');
   root.classList.toggle('betting', ui.betting);
   $('#betbar').hidden = !ui.betting;

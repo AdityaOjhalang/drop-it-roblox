@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { merge, partAt } from './geo.js';
 import { loadMaterials } from './materials.js';
 import { harbourHouse } from './harbour.js';
-import { buildSite, fitUVs } from './site.js';
+import { buildScreens, buildSite, fitUVs } from './site.js';
 import { createSky, SUN_DIR } from './sky.js';
 import { createPost } from './post.js';
 import { createCameras } from './cameras.js';
@@ -48,7 +48,7 @@ export function createView(canvas, building, options = {}) {
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
-  let siteDamage = null;
+  let siteDamage = null, screens = null, bought = { screen: false, water: false };
   let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.94, photo = false;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
@@ -182,9 +182,11 @@ export function createView(canvas, building, options = {}) {
     floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
     site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35, building, goal });
     scene.add(site);
+    scene.add((screens = buildScreens(M, building)));
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
     bodies.attach({ scene, H, materials: M, fx, floors });
+    showBought();
     applyQuality();
     fit();
     // every shader and GPU buffer (including broken slabs, dust, flashes, rubble pools) is warmed up before the first collapse
@@ -194,6 +196,13 @@ export function createView(canvas, building, options = {}) {
     renderer.setAnimationLoop(loop);
     return api;
   })();
+
+  function showBought() {
+    if (!fx) return;
+    for (const g of screens.children) g.visible = bought.screen && (!g.userData.goals || g.userData.goals.includes(goal));
+    fx.setWater(bought.water);
+    dirtyShadow = true;
+  }
 
   function applyQuality() {
     const q = QUALITY[level];
@@ -322,7 +331,14 @@ export function createView(canvas, building, options = {}) {
       if (!next || next === goal) return;
       goal = next;
       site?.userData?.setGoal?.(goal);
+      showBought();
       dirtyShadow = true;
+    },
+    /** what the player has bought: { screen: blast screens beside the house, water: the cannon sprays and holds the dust down } */
+    setBought({ screen = false, water = false }) {
+      if (screen === bought.screen && water === bought.water) return;
+      bought = { screen, water };
+      showBought();
     },
     /** thin glass outline of the whole house (used while drawing the bet from above) */
     setGhost(on) {
