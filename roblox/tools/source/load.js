@@ -59,7 +59,7 @@ export function createLoad(building) {
         // 2. the support is gone: over to the neighbours, strong ones take more, far ones much less (two bays: a sixteenth)
         const help = [];
         for (const m of floor[s]) {
-          if (gone[m]) continue;
+          if (gone[m] || members[m].kind === 'partition') continue;
           let d = 99, at = 0;
           for (const o of members[m].nodes) if (near(n, o) < d) { d = near(n, o); at = o; }
           if (d > LOAD.reach * LOAD.reach || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;

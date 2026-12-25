@@ -6,7 +6,7 @@ export const TICK_HZ = 60; // poses per second of game time
 export const POSE_STRIDE = 7; // x, y, z, qx, qy, qz, qw
 export const DELAY_STEP = 0.1; // seconds
 export const MAX_DELAY = 6; // seconds
-export const SIM_VERSION = 1; // raise it whenever the same plan gives a new result
+export const SIM_VERSION = 5; // raise it whenever the same plan gives a new result
 
 /**
  * A part of the building the player can name, look at, prepare or charge.
@@ -15,6 +15,7 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  *                                  'P1-0' partition, 'S-0' stair and lift
  * @property {'column'|'core'|'wall'|'partition'|'stair'} kind
  * @property {string} name          'B2, ground floor'
+ * @property {string} short         'B2', 'Wall B back', 'Core front wall': the same without the floor, for labels
  * @property {number} storey        0 = ground floor
  * @property {number} body          index in building.bodies (a stair belongs to the body of a core wall)
  * @property {number} strength      tonnes it can carry when untouched
@@ -120,15 +121,18 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  * @property {string[]} members     ids to light up
  *
  * @typedef {object} Result
- * @property {'stands'|'partly'|'folded'|'dropped'|'laid'|'turned'} how
+ * @property {'stands'|'partly'|'folded'|'dropped'|'laid'|'turned'|'tall'} how
  *   stands: nothing big came down. partly: a good part still stands. folded: fell inwards. dropped: straight down in one go.
- *   laid: lay down to one side. turned: it twisted or leaned around something that still stood
+ *   laid: a good part of the weight lies outside the old outline on one side. turned: it twisted or leaned around something that still stood
+ *   tall: no support is left where it began, but the block above stayed in one piece
+ * @property {'x-'|'x+'|'z-'|'z+'|'middle'|'all'|null} first   where the first supports gave way: name this as the reason, never `side`
  * @property {string} title         'It folded inwards.'
  * @property {'x-'|'x+'|'z-'|'z+'|null} side   the side it leaned to, if any
  * @property {number} inZonePct     share of the weight that ended in the zone of the goal (pieces that still stand up do not count)
  * @property {number} fallenPct     share of the weight that came down
  * @property {number} heightLeftPct height of what is left, pile or ruin, in percent of the old height
- * @property {{id:string, name:string, hit:number}[]} neighbours   hit 0..1
+ * @property {{id:string, name:string, hit:number, first:{body:number, member:string|null, tick:number, text:string}|null}[]} neighbours
+ *                                  hit 0..1. first: the piece that came first, when, and the sentence that is also in causes. null: not hit
  * @property {number} shock         0..100: hardest knock on the ground
  * @property {string[]} standing    members that still stand at the end
  * @property {boolean} early        it fell before the first charge, because of the preparation
