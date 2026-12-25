@@ -492,7 +492,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       const perCharge = (building.prices?.cut ?? 1000) + (protect?.wrap ? (prices?.wrap ?? 100) : 0);
       const dropN = Math.max(1, Math.ceil(over / perCharge));
       return {
-        text: `You spent ${money(have)}, the client wants at most ${money(want)}. Leave out ${dropN} charge${dropN > 1 ? 's' : ''} that you can spare.`,
+        text: `You spent ${money(have)}, the client wants at most ${money(want)}. Leave out ${dropN} charge${dropN > 1 ? 's' : ''} at the outer corners, which fire last.`,
         step: 'charges',
         kind: 'wish_drop_charges',
         meta: { extra: dropN, over },

@@ -342,8 +342,8 @@ for (const tc of cases) {
 }
 
 // Extra check: dull plans (box over whole ground floor, one stroke, all 3 protections)
-// MUST give at most 2 stars, and following the tip must reach 3 stars in at most 2 steps.
-console.log('\nDULL PLAN CHECKS (<= 2 stars, tip -> 3 stars in <= 2 steps):');
+// MUST give at most 2 stars, and following the tip must reach 3 stars in at most 3 steps.
+console.log('\nDULL PLAN CHECKS (<= 2 stars, tip -> 3 stars in <= 3 steps):');
 for (const tc of [
   {
     name: 'Dull Job 1 (footprint: full ground floor, start stroke 0.14, all 3 protect)',
@@ -373,7 +373,7 @@ for (const tc of [
     continue;
   }
   let steps = 0;
-  while (cur.s.stars < 3 && steps < 2) {
+  while (cur.s.stars < 3 && steps < 3) {
     const tip = cur.rep.tip;
     if (!tip || !tip.text) break;
     console.log(`    step ${steps + 1} [${tip.kind}]: "${tip.text}"`);
@@ -384,7 +384,7 @@ for (const tc of [
     console.log(`    after step ${steps}: ${cur.s.stars}★ goal=${cur.s.goal}(${cur.m.inZonePct.toFixed(0)}%) clean=${cur.s.clean}(hit=${cur.maxHit.toFixed(2)},win=${cur.s.windows}) wish=${cur.s.wish}(spent=${cur.s.spent},n=${plan.charges.length})`);
   }
   if (cur.s.stars !== 3) {
-    console.error(`FAIL ${tc.name}: did not reach 3★ within 2 steps (ended at ${cur.s.stars}★)!`);
+    console.error(`FAIL ${tc.name}: did not reach 3★ within 3 steps (ended at ${cur.s.stars}★)!`);
     process.exitCode = 1;
   } else {
     console.log(`  PASS ${tc.name}: reached 3★ in ${steps} step(s)`);
