@@ -2,15 +2,19 @@
 import { emptyPlan, findLevel } from './levels.js';
 
 export const KEY = 'dropit-pro-1';
+export const newSettings = () => ({ volume: 0.8, muted: false, graphics: 'auto', slow: true });
 export const newProtect = () => ({ wrap: false, screen: false, water: false, street: false, bet: null });
+const blank = () => ({ level: null, job: null, plans: {}, protect: {}, stars: {}, surcharge: {} });
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 /** storage: localStorage, or anything like it. May be null or throw. */
 export function createState(storage, opts = {}) {
   let data = null;
   try { data = JSON.parse(storage.getItem(KEY)); } catch { /* blocked or broken */ }
-  if (!data?.plans) data = { level: null, job: null, plans: {}, protect: {}, stars: {}, surcharge: {} };
+  if (!data?.plans) data = blank();
   if (!data.surcharge) data.surcharge = {};
+  if (!data.best) data.best = {};
+  data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
   const openAll = !!opts.openAll;
   const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
   if (opts.level && unlocked(findLevel(opts.level))) {
@@ -46,7 +50,20 @@ export function createState(storage, opts = {}) {
     addSurcharge(amount) { data.surcharge[api.key] = api.surcharge + amount; api.save(); },
     clearSurcharge() { if (data.surcharge[api.key]) { data.surcharge[api.key] = 0; api.save(); } },
     stars: (key) => data.stars[key] ?? 0,
-    won(key, stars) { data.stars[key] = Math.max(api.stars(key), stars); api.save(); },
+    /** pay: { pay, charges } of this result; the best pay with the most stars is kept for the contract sheet */
+    won(key, stars, pay) {
+      data.stars[key] = Math.max(api.stars(key), stars);
+      const old = data.best[key];
+      if (pay && stars && (!old || stars > old.stars || (stars === old.stars && pay.pay > old.pay))) data.best[key] = { stars, ...pay };
+      api.save();
+    },
+    best: (key) => data.best[key] ?? null,
+    get settings() { return data.settings; },
+    set(name, value) { data.settings[name] = value; api.save(); },
+    /** nothing played yet: the start screen says Play and not Continue */
+    get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
+    /** all plans, stars and results away; the settings stay */
+    wipe() { undo.length = 0; const { settings } = data; data = { ...blank(), best: {}, settings }; api.save(); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));
