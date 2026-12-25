@@ -1,4 +1,5 @@
-// Runs 40 plans (+ building, wave, previewPrep, explain, rubbleBox/fitPct/money cases)
+// Runs 80 plans (40 Harbour House, 20 Brick House, 20 Pencil Office)
+// (+ building, wave, previewPrep, explain, activeNeighbours, windowCauses, rubbleBox/fitPct/money cases)
 // through the frozen JS source in roblox/tools/source/ and writes roblox/test/plans.luau.
 // Usage: node roblox/tools/record.mjs
 import fs from 'node:fs';
@@ -21,11 +22,15 @@ function prepareTmp() {
     ['contract.js', 'contract.js'],
     ['tune.js', 'sim/tune.js'],
     ['buildings/harbour-house.js', 'sim/buildings/harbour-house.js'],
+    ['buildings/brick-house.js', 'sim/buildings/brick-house.js'],
+    ['buildings/pencil-office.js', 'sim/buildings/pencil-office.js'],
     ['building.js', 'sim/building.js'],
     ['load.js', 'sim/load.js'],
     ['plan.js', 'sim/plan.js'],
     ['explain.js', 'sim/explain.js'],
     ['examples.js', 'sim/examples.js'],
+    ['examples-brick.js', 'sim/examples-brick.js'],
+    ['examples-pencil.js', 'sim/examples-pencil.js'],
     ['game/wave.js', 'game/wave.js'],
     ['rules.js', 'game/rules.js'],
   ];
@@ -35,7 +40,7 @@ function prepareTmp() {
   // Tiny index.js for levels.js
   fs.writeFileSync(
     path.join(tmpDir, 'sim', 'index.js'),
-    `export { getBuilding, addBuilding } from './building.js';\nexport { examples } from './examples.js';\n`,
+    `import { brickExamples, brickPlans } from './examples-brick.js';\nimport { pencilExamples, pencilPlans } from './examples-pencil.js';\nexport { getBuilding, addBuilding } from './building.js';\nexport { examples } from './examples.js';\nexport const levelExamples = { 'brick-house': brickExamples, 'pencil-office': pencilExamples };\nexport const levelPlans = { 'brick-house': brickPlans, 'pencil-office': pencilPlans };\n`,
     'utf8'
   );
   fs.copyFileSync(path.join(sourceDir, 'game', 'levels.js'), path.join(tmpDir, 'game', 'levels.js'));
@@ -64,7 +69,7 @@ function traceFailuresJS(plan, { getBuilding, prepared, checkPlan, LOAD, TICK_HZ
   const NODES = grid.x.length * NZ;
   const DT = 1 / TICK_HZ;
   const LEAD = 30;
-  const MAX_TICKS = (15 + Math.floor(grid.levels[S] / 8)) * TICK_HZ;
+  const MAX_TICKS = (18 + Math.floor(grid.levels[S] / 6)) * TICK_HZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]];
   const bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
 
@@ -176,12 +181,14 @@ function buildPlans(ex, building) {
       inZonePct: plan.charges.length >= 12 ? 93.4 : 2.1,
       fallenPct: plan.charges.length >= 12 ? 98.5 : 0,
       top: 6.4,
+      heightLeftPct: 20.0,
+      early: false,
       neighbours: 0,
       betPct: 25,
       betPays: true,
       surcharge: 0,
     };
-    plans.push({ label, category, plan, floorExtra, protect, jobId, facts });
+    plans.push({ buildingId: 'harbour-house', levelId: 'harbour', label, category, plan: { building: 'harbour-house', ...plan }, floorExtra, protect, jobId, facts });
   };
 
   // 1. none
@@ -275,6 +282,8 @@ function buildPlans(ex, building) {
       ...ex.corePrep(0), ...ex.corePrep(1), ...ex.corePrep(2),
     ],
     charges: [{ id: 'A1-0', type: 'cut', delay: 0 }, { id: 'A4-0', type: 'cut', delay: 0.2 }],
+  }, {
+    facts: { inZonePct: 95, fallenPct: 95, top: 8, heightLeftPct: 25, early: true, neighbours: 0, betPct: 20, betPays: true, surcharge: 0 },
   });
   add('prep-partitions-only', 'tooMuchPrep', {
     goal: 'footprint',
@@ -446,9 +455,6 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
     const LEAD = 30;
     const mass = building.bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0);
 
-    const result = explain({ plan, check, BUILDING: building, load, log, poses, tick, stride, absent, smashed, knocks, mass, hits, early, LEAD });
-
-    // Convert 0-based JS indices in log/hits to 1-based for Luau table
     const logLuau = log.map((e) => {
       const o = { ...e };
       if (o.member !== undefined) o.member = o.member + 1;
@@ -456,8 +462,20 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
       return o;
     });
     const hitsLuau = hits.map((h) => ({ ...h, first: h.first + 1 }));
+    const joints = opts.joints ?? [];
+    const jointsLuau = joints.map((j) => ({ a: j.a + 1, b: j.b + 1, alive: j.alive }));
+
+    const result = explain({ plan, check, BUILDING: building, load, log, poses, tick, stride, absent, smashed, knocks, mass, hits, early, LEAD, joints });
+    const expected = {
+      ...result,
+      neighbours: result.neighbours.map((n) => ({
+        ...n,
+        first: n.first ? { ...n.first, body: n.first.body + 1 } : null,
+      })),
+    };
 
     cases.push({
+      buildingId: building.id,
       label,
       input: {
         plan,
@@ -474,8 +492,9 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
         hits: hitsLuau,
         early,
         LEAD,
+        joints: jointsLuau,
       },
-      expected: result,
+      expected,
     });
   };
 
@@ -536,13 +555,24 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
       { type: 'wasted', tick: 43, member: mIdx(groundCols[1]) },
       { type: 'wasted', tick: 44, member: mIdx(groundCols[2]) },
     ];
+    const core0 = building.bodies.findIndex((b) => b.kind === 'core' && b.storey === 0);
+    const slabUp = building.bodies.findIndex((b) => b.kind === 'slab' && b.storey === 3);
+    const p2High = makePose(building, (b, _i, pose, p) => {
+      if (b.kind === 'slab' && b.storey === 3) pose[p + 1] = 10.0;
+      else pose[p + 1] = 1.2;
+      pose[p + 3] = 0.05; pose[p + 6] = Math.sqrt(1 - 0.05 * 0.05);
+    });
     pack('folded-good', {
       plan: ex.examples.foldWell,
       setupLoad: (l) => { for (const m of groundCols) l.gone[mIdx(m)] = 1; },
       smashed,
       log,
-      poses: [...p0, ...p1, ...p2],
+      poses: [...p0, ...p1, ...p2High],
       tick,
+      joints: [
+        { a: core0, b: slabUp, alive: true },
+        { a: core0, b: slabUp, alive: true },
+      ],
       knocks: new Array(20).fill(totalMass * 9.81 * 0.02),
     });
   }
@@ -575,6 +605,56 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
       tick,
       hits,
       knocks: new Array(20).fill(totalMass * 9.81 * 0.08),
+    });
+  }
+
+  // Case 5: tall block left (no props standing, dropped but tall)
+  {
+    const tick = 1;
+    const p0 = makePose(building);
+    const p1 = makePose(building, (b, _i, pose, p) => {
+      if (b.storey === 0 && b.kind !== 'slab') {
+        pose[p + 1] = 0.2;
+      } else {
+        pose[p + 1] = b.pos[1] - 2.2;
+      }
+    });
+    const groundSupports = building.members.filter((m) => m.storey === 0 && (m.kind === 'column' || m.kind === 'core' || m.kind === 'wall'));
+    const smashed = new Array(B).fill(0);
+    for (const m of groundSupports) smashed[m.body] = 1;
+    const mIdx = (m) => building.index.get(m.id);
+    pack('tall-block', {
+      plan: ex.examples.middleFirst,
+      setupLoad: (l) => { for (const m of groundSupports) l.gone[mIdx(m)] = 1; },
+      smashed,
+      log: [
+        { type: 'release', tick: 30, storey: 0 },
+        ...groundSupports.map((m, k) => ({ type: 'blast', tick: 30 + k * 2, member: mIdx(m) })),
+      ],
+      poses: [...p0, ...p1],
+      tick,
+    });
+  }
+
+  // Case 6: far more than it can carry + early prep
+  {
+    const tick = 1;
+    const p0 = makePose(building);
+    const p1 = makePose(building, (_b, _i, pose, p) => {
+      pose[p + 1] = 1.5;
+    });
+    const c1 = building.index.get('B2-0');
+    const c2 = building.index.get('B3-0');
+    pack('early-far-more', {
+      plan: { goal: 'footprint', prep: [], charges: [{ id: 'A1-0', type: 'cut', delay: 0 }] },
+      setupLoad: (l) => { l.gone[c1] = 1; l.gone[c2] = 1; },
+      early: true,
+      log: [
+        { type: 'over', tick: 0, member: c1, use: 2.8 },
+        { type: 'release', tick: 0, storey: 0 },
+      ],
+      poses: [...p0, ...p1],
+      tick,
     });
   }
 
@@ -633,6 +713,272 @@ function buildExplainCases(ex, building, { checkPlan, prepared, explain }) {
   return cases;
 }
 
+function buildExtraExplainCases(brick, pencil, brickEx, pencilEx, deps) {
+  const cases = [];
+  const addCase = (building, label, opts) => {
+    const B = building.bodies.length;
+    const stride = B * 7;
+    const plan = opts.plan;
+    const check = deps.checkPlan(plan);
+    const load = deps.prepared(plan);
+    if (opts.setupLoad) opts.setupLoad(load, building);
+    load.flow();
+    const absent = opts.absent ?? new Array(B).fill(0);
+    const smashed = opts.smashed ?? new Array(B).fill(0);
+    const knocks = opts.knocks ?? [0, 0, 0];
+    const hits = opts.hits ?? building.neighbours.map((n) => ({ ...n, hit: 0, tick: 0, first: 0 }));
+    const log = opts.log ?? [];
+    const tick = opts.tick ?? 60;
+    const poses = opts.poses;
+    const early = opts.early ?? false;
+    const LEAD = 30;
+    const mass = building.bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0);
+    const joints = opts.joints ?? [];
+
+    const logLuau = log.map((e) => {
+      const o = { ...e };
+      if (o.member !== undefined) o.member = o.member + 1;
+      if (o.joint) o.joint = { a: o.joint.a + 1, b: o.joint.b + 1, node: o.joint.node };
+      return o;
+    });
+    const hitsLuau = hits.map((h) => ({ ...h, first: h.first + 1 }));
+    const jointsLuau = joints.map((j) => ({ a: j.a + 1, b: j.b + 1, alive: j.alive }));
+
+    const result = deps.explain({ plan, check, BUILDING: building, load, log, poses, tick, stride, absent, smashed, knocks, mass, hits, early, LEAD, joints });
+    const expected = {
+      ...result,
+      neighbours: result.neighbours.map((n) => ({
+        ...n,
+        first: n.first ? { ...n.first, body: n.first.body + 1 } : null,
+      })),
+    };
+    cases.push({
+      buildingId: building.id,
+      label,
+      input: {
+        plan, loadGone: Array.from(load.gone), loadWeak: Array.from(load.weak), log: logLuau, poses, tick, stride,
+        absent, smashed, knocks, mass, hits: hitsLuau, early, LEAD, joints: jointsLuau,
+      },
+      expected,
+    });
+  };
+
+  // Brick House: idle partition charge, stands
+  {
+    const l1 = brick.index.get('L1-0');
+    addCase(brick, 'brick-idle-partition', {
+      plan: brickEx.longWalls(),
+      log: [{ type: 'boom', tick: 30, member: l1 }, { type: 'blast', tick: 30, member: l1 }],
+      poses: makePose(brick),
+      tick: 0,
+    });
+  }
+
+  // Pencil Office: slender tower folded over in two sections
+  {
+    const tick = 12;
+    const stride = pencil.bodies.length * 7;
+    const poses = [];
+    for (let t = 0; t <= tick; t++) {
+      const aTop = t === 0 ? 0 : 0.35; // > 26 deg tilt when raised
+      const aLow = t === 0 ? 0 : 0.05;
+      const p = makePose(pencil, (b, _i, pose, k) => {
+        if (t > 0 && t < tick) {
+          if (b.storey >= 6) {
+            pose[k + 1] = b.pos[1] * 0.7;
+            pose[k + 3] = Math.sin(aTop); pose[k + 6] = Math.cos(aTop);
+          } else {
+            pose[k + 3] = Math.sin(aLow); pose[k + 6] = Math.cos(aLow);
+          }
+        } else if (t === tick) {
+          pose[k + 1] = 2.0;
+          pose[k + 2] += 22.0;
+          pose[k + 3] = Math.sin(0.6); pose[k + 6] = Math.cos(0.6);
+        }
+      });
+      poses.push(...p);
+    }
+    const groundIdx = pencil.index.get('A4-0');
+    const upperIdx = pencil.index.get('A4-5');
+    const smashed = new Array(pencil.bodies.length).fill(0);
+    smashed[pencil.members[groundIdx].body] = 1;
+    smashed[pencil.members[upperIdx].body] = 1;
+    addCase(pencil, 'pencil-tower-sections', {
+      plan: pencilEx.pencilPlans.sections.good[0][1],
+      setupLoad: (l) => { l.gone[groundIdx] = 1; l.gone[upperIdx] = 1; },
+      smashed,
+      log: [
+        { type: 'release', tick: 30, storey: 5 },
+        { type: 'blast', tick: 30, member: upperIdx },
+        { type: 'blast', tick: 156, member: groundIdx },
+      ],
+      poses,
+      tick,
+    });
+  }
+
+  return cases;
+}
+
+function buildBrickPlans(exB, building) {
+  const plans = [];
+  const add = (label, category, plan, extra = {}) => {
+    const floorExtra = extra.floorExtra ?? Array(building.grid.storeys).fill(0);
+    const protect = extra.protect ?? { wrap: false, screen: false, water: false };
+    const jobId = extra.jobId ?? (plan.goal === 'away' ? 'away' : 'footprint');
+    const facts = extra.facts ?? {
+      inZonePct: plan.charges.length >= 10 ? 88.5 : 4.0,
+      fallenPct: plan.charges.length >= 10 ? 96.0 : 0,
+      top: 7.5,
+      heightLeftPct: 20.8,
+      early: false,
+      neighbours: 0,
+      betPct: 20,
+      betPays: true,
+      surcharge: 0,
+    };
+    plans.push({ buildingId: 'brick-house', levelId: 'brick', label: 'brick-' + label, category, plan: { building: 'brick-house', ...plan }, floorExtra, protect, jobId, facts });
+  };
+  add('none-empty', 'none', { goal: 'footprint', prep: [], charges: [] }, {
+    facts: { inZonePct: 0, fallenPct: 0, top: 36, heightLeftPct: 100, early: false, neighbours: 0, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('fold-good', 'good', exB.brickPlans.footprint.good[0][1], { protect: { wrap: true, screen: true, water: true } });
+  add('fold-second', 'good', exB.brickPlans.footprint.second[0][1], {
+    facts: { inZonePct: 92, fallenPct: 97, top: 12, heightLeftPct: 33.3, early: false, neighbours: 0, betPct: 10, betPays: true, surcharge: 0 },
+  });
+  add('fold-ground-only', 'good', exB.fold({ on: [0], step: 1 }));
+  add('fold-pile-fail', 'bad', exB.fold({ on: [0, 3], step: 0.7 }), {
+    facts: { inZonePct: 95, fallenPct: 98, top: 12, heightLeftPct: 33.3, early: false, neighbours: 0, betPct: 20, betPays: true, surcharge: 0 },
+  });
+  add('away-good', 'good', exB.brickPlans.away.good[0][1], { protect: { wrap: true, screen: false, water: true } });
+  add('away-second', 'good', exB.brickPlans.away.second[0][1]);
+  add('away-obvious', 'bad', exB.brickPlans.away.obvious[0][1], {
+    facts: { inZonePct: 25, fallenPct: 96, top: 10, heightLeftPct: 27, early: false, neighbours: 1, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('long-walls', 'bad', exB.longWalls(), {
+    facts: { inZonePct: 0, fallenPct: 0, top: 36, heightLeftPct: 100, early: false, neighbours: 0, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('few-B', 'bad', exB.few());
+  add('few-F', 'bad', exB.brickPlans.away.few[0][1]);
+  add('rough', 'bad', exB.rough());
+  add('rough-away', 'bad', exB.roughAway());
+  add('rough-away-core2', 'bad', exB.roughAway({ core: 2 }));
+  add('at-once', 'bad', exB.atOnce(exB.fold({ on: [0], step: 0.6 })));
+  add('early-prep-all-walls', 'tooMuchPrep', {
+    goal: 'footprint',
+    prep: building.members.filter((m) => m.storey === 0 && m.kind === 'wall').map((m) => ({ id: m.id, action: 'remove' })),
+    charges: [],
+  }, {
+    facts: { inZonePct: 90, fallenPct: 90, top: 9, heightLeftPct: 25, early: true, neighbours: 0, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('partitions-removed', 'tooMuchPrep', {
+    goal: 'footprint',
+    prep: [0, 1, 2, 3].map((s) => ({ id: `L1-${s}`, action: 'remove' })),
+    charges: [{ id: 'L1-4', type: 'cut', delay: 0.1 }, { id: 'L2-0', type: 'push', delay: 0.2 }],
+  });
+  add('invalid-partition-push', 'invalid', {
+    goal: 'footprint',
+    prep: [{ id: 'L1-0', action: 'weaken' }],
+    charges: [{ id: 'L1-0', type: 'cut', delay: 0.1 }, { id: 'L1-0', type: 'cut', delay: 0.2 }],
+  });
+  add('push-cross-wall', 'bad', {
+    goal: 'away',
+    prep: [{ id: 'S-0', action: 'remove' }, { id: 'K1-0', action: 'weaken' }],
+    charges: [
+      { id: 'WF1-0', type: 'push', delay: 0.0 },
+      { id: 'WF2-0', type: 'push', delay: 0.2 },
+      { id: 'WE1-0', type: 'cut', delay: 0.4 },
+      { id: 'WE2-0', type: 'cut', delay: 0.4 },
+    ],
+  });
+  add('weak-cores-0-to-5', 'tooMuchPrep', {
+    goal: 'footprint',
+    prep: [0, 1, 2, 3, 4, 5].flatMap((s) => [{ id: `K1-${s}`, action: 'weaken' }, { id: `K2-${s}`, action: 'weaken' }]),
+    charges: [{ id: 'WC2-0', type: 'cut', delay: 0 }, { id: 'WD2-0', type: 'cut', delay: 0.3 }],
+  });
+  if (plans.length !== 20) throw new Error(`Expected 20 brick plans, got ${plans.length}`);
+  return plans;
+}
+
+function buildPencilPlans(exP, building) {
+  const plans = [];
+  const add = (label, category, plan, extra = {}) => {
+    const floorExtra = extra.floorExtra ?? Array(building.grid.storeys).fill(0);
+    const protect = extra.protect ?? { wrap: false, screen: false, water: false };
+    const jobId = extra.jobId ?? (plan.goal === 'sections' ? 'sections' : 'strip');
+    const facts = extra.facts ?? {
+      inZonePct: plan.charges.length >= 10 ? 82.0 : 5.0,
+      fallenPct: plan.charges.length >= 10 ? 97.0 : 0,
+      top: 16.0,
+      heightLeftPct: 20.8,
+      early: false,
+      neighbours: 0,
+      betPct: 25,
+      betPays: true,
+      surcharge: 0,
+    };
+    plans.push({ buildingId: 'pencil-office', levelId: 'pencil', label: 'pencil-' + label, category, plan: { building: 'pencil-office', ...plan }, floorExtra, protect, jobId, facts });
+  };
+  add('none-empty', 'none', { goal: 'strip', prep: [], charges: [] }, {
+    facts: { inZonePct: 0, fallenPct: 0, top: 76.8, heightLeftPct: 100, early: false, neighbours: 0, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('strip-good', 'good', exP.pencilPlans.strip.good[0][1], { protect: { wrap: true, screen: true, water: true } });
+  add('strip-second', 'good', exP.pencilPlans.strip.second[0][1]);
+  add('strip-obvious', 'bad', exP.pencilPlans.strip.obvious[0][1]);
+  add('strip-few', 'bad', exP.pencilPlans.strip.few[0][1]);
+  add('strip-beginner', 'bad', exP.pencilPlans.strip.beginner[0][1]);
+  add('strip-hinge-3', 'bad', exP.lay(3, { step: 0.6 }));
+  add('strip-hinge-6', 'bad', exP.lay(6, { step: 0.6 }));
+  add('sections-good', 'good', exP.pencilPlans.sections.good[0][1], { protect: { wrap: true, screen: true, water: true } });
+  add('sections-second', 'good', exP.pencilPlans.sections.second[0][1]);
+  add('sections-obvious', 'bad', exP.pencilPlans.sections.obvious[0][1], {
+    facts: { inZonePct: 60, fallenPct: 98, top: 15, heightLeftPct: 19.5, early: false, neighbours: 1, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('sections-few', 'bad', exP.pencilPlans.sections.few[0][1]);
+  add('sections-beginner', 'bad', exP.pencilPlans.sections.beginner[0][1]);
+  add('sections-rough', 'bad', exP.rough('sections'));
+  add('sections-no-hinge', 'bad', exP.noHinge());
+  add('sections-together', 'bad', exP.sections([[9, 0], [0, 0]]));
+  add('sections-pile-fail', 'bad', exP.pencilPlans.sections.good[0][1], {
+    facts: { inZonePct: 90, fallenPct: 95, top: 40, heightLeftPct: 52.0, early: false, neighbours: 0, betPct: 10, betPays: true, surcharge: 0 },
+  });
+  add('upper-group-2floors', 'good', exP.lay(10, { step: 0.5 }, 'strip'), {
+    facts: { inZonePct: 40, fallenPct: 45, top: 42, heightLeftPct: 55.0, early: false, neighbours: 0, betPct: 0, betPays: false, surcharge: 0 },
+  });
+  add('prep-overload-cols', 'tooMuchPrep', {
+    goal: 'strip',
+    prep: building.members.filter((m) => m.storey === 0 && (m.kind === 'column' || m.kind === 'core')).map((m) => ({ id: m.id, action: 'weaken' })),
+    charges: [{ id: 'A4-0', type: 'push', delay: 0.0 }],
+  });
+  add('invalid-bad-goal', 'invalid', {
+    goal: 'carpark',
+    prep: [],
+    charges: [{ id: 'A4-0', type: 'cut', delay: 0.2 }],
+  });
+  if (plans.length !== 20) throw new Error(`Expected 20 pencil plans, got ${plans.length}`);
+  return plans;
+}
+
+function makeBuildingCheck(b) {
+  return {
+    id: b.id,
+    memberCount: b.members.length,
+    bodyCount: b.bodies.length,
+    roomCount: b.rooms.length,
+    totalMass: b.bodies.reduce((s, x) => s + x.mass, 0),
+    holdsCount: b.bodies.filter((x) => x.holds).length,
+    shortCheck: [0, 10, 20, b.members.length - 1].map((i) => ({ idx: i + 1, short: b.members[i].short })),
+    sampleMembers: [0, 10, 20, Math.min(50, b.members.length - 1), Math.min(100, b.members.length - 1), b.members.length - 1].map((i) => {
+      const m = b.members[i];
+      return { idx: i + 1, id: m.id, kind: m.kind, name: m.name, short: m.short, storey: m.storey, strength: m.strength, pos: m.pos, body: m.body + 1 };
+    }),
+    sampleBodies: [0, 25, Math.min(60, b.bodies.length - 1), Math.min(150, b.bodies.length - 1), b.bodies.length - 1].map((i) => {
+      const x = b.bodies[i];
+      return { idx: i + 1, id: x.id, kind: x.kind, mass: x.mass, holds: x.holds, mate: x.mate !== undefined ? x.mate + 1 : null, pos: x.pos, size: x.size, heavy: x.heavy ?? null, partCount: x.parts.length, hasBalcony: !!x.balcony };
+    }),
+  };
+}
+
 async function main() {
   prepareTmp();
   try {
@@ -643,23 +989,34 @@ async function main() {
     const planMod = await import(pathToFileURL(path.join(tmpDir, 'sim', 'plan.js')).href + q);
     const explainMod = await import(pathToFileURL(path.join(tmpDir, 'sim', 'explain.js')).href + q);
     const examplesMod = await import(pathToFileURL(path.join(tmpDir, 'sim', 'examples.js')).href + q);
+    const brickExMod = await import(pathToFileURL(path.join(tmpDir, 'sim', 'examples-brick.js')).href + q);
+    const pencilExMod = await import(pathToFileURL(path.join(tmpDir, 'sim', 'examples-pencil.js')).href + q);
     const waveMod = await import(pathToFileURL(path.join(tmpDir, 'game', 'wave.js')).href + q);
     const rulesMod = await import(pathToFileURL(path.join(tmpDir, 'game', 'rules.js')).href + q);
     const levelsMod = await import(pathToFileURL(path.join(tmpDir, 'game', 'levels.js')).href + q);
 
-    const building = buildingMod.getBuilding('harbour-house');
-    const level = levelsMod.findLevel('harbour');
-    const jobsById = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
+    const harbour = buildingMod.getBuilding('harbour-house');
+    const brick = buildingMod.getBuilding('brick-house');
+    const pencil = buildingMod.getBuilding('pencil-office');
+    const building = harbour;
+    const levelsById = Object.fromEntries(levelsMod.LEVELS.map((l) => [l.id, l]));
 
-    const planSpecs = buildPlans(examplesMod, building);
-    if (planSpecs.length !== 40) throw new Error(`Expected 40 plans, got ${planSpecs.length}`);
+    const planSpecs = [
+      ...buildPlans(examplesMod, harbour),
+      ...buildBrickPlans(brickExMod, brick),
+      ...buildPencilPlans(pencilExMod, pencil),
+    ];
+    if (planSpecs.length !== 80) throw new Error(`Expected 80 plans, got ${planSpecs.length}`);
 
     const recordedPlans = planSpecs.map((spec) => {
+      const b = buildingMod.getBuilding(spec.buildingId);
+      const lvl = levelsById[spec.levelId];
+      const jobsById = Object.fromEntries(lvl.jobs.map((j) => [j.id, j]));
       const check = planMod.checkPlan(spec.plan);
       const live = planMod.liveUse(spec.plan);
-      const gamePlan = levelsMod.fromSim(spec.plan, building.grid.storeys);
+      const gamePlan = levelsMod.fromSim(spec.plan, b.grid.storeys);
       gamePlan.floorExtra = spec.floorExtra;
-      const fired = rulesMod.simPlan(gamePlan, building).charges;
+      const fired = rulesMod.simPlan(gamePlan, b).charges;
       const job = jobsById[spec.jobId];
       const sc = rulesMod.score(
         job,
@@ -667,7 +1024,7 @@ async function main() {
         fired,
         spec.protect,
         { ...spec.facts, price: check.price },
-        level.prices
+        lvl.prices
       );
       const fail = traceFailuresJS(spec.plan, {
         getBuilding: buildingMod.getBuilding,
@@ -678,6 +1035,8 @@ async function main() {
       });
 
       return {
+        buildingId: spec.buildingId,
+        levelId: spec.levelId,
         label: spec.label,
         category: spec.category,
         plan: spec.plan,
@@ -691,18 +1050,20 @@ async function main() {
           price: check.price,
           warning: check.warning,
           warningText: check.warningText,
-          useArray: building.members.map((m) => check.use[m.id]),
+          useArray: b.members.map((m) => check.use[m.id]),
           tight: check.tight,
         },
         expectedLive: {
-          movedArray: building.members.map((m) => live.moved[m.id]),
+          movedArray: b.members.map((m) => live.moved[m.id]),
           loose: live.loose,
         },
         expectedScore: {
           goal: sc.goal,
           clean: sc.clean,
           wish: sc.wish,
+          wishRaw: sc.wishRaw,
           down: sc.down,
+          pileOk: sc.pileOk,
           windows: sc.windows,
           spent: sc.spent,
           betPaid: sc.betPaid,
@@ -714,22 +1075,36 @@ async function main() {
       };
     });
 
-    // Building summary parity check
-    const buildingCheck = {
-      memberCount: building.members.length,
-      bodyCount: building.bodies.length,
-      roomCount: building.rooms.length,
-      totalMass: building.bodies.reduce((s, b) => s + b.mass, 0),
-      holdsCount: building.bodies.filter((b) => b.holds).length,
-      sampleMembers: [0, 10, 20, 50, 100, building.members.length - 1].map((i) => {
-        const m = building.members[i];
-        return { idx: i + 1, id: m.id, kind: m.kind, name: m.name, storey: m.storey, strength: m.strength, pos: m.pos, body: m.body + 1 };
-      }),
-      sampleBodies: [0, 25, 60, 150, building.bodies.length - 1].map((i) => {
-        const b = building.bodies[i];
-        return { idx: i + 1, id: b.id, kind: b.kind, mass: b.mass, holds: b.holds, mate: b.mate !== undefined ? b.mate + 1 : null, pos: b.pos, size: b.size };
-      }),
-    };
+    // Building summary parity checks for all three houses
+    const buildingChecks = [makeBuildingCheck(harbour), makeBuildingCheck(brick), makeBuildingCheck(pencil)];
+    const buildingCheck = buildingChecks[0];
+
+    // activeNeighbours cases
+    const activeNeighboursCases = [
+      { buildingId: 'harbour-house', goal: 'footprint', expected: rulesMod.activeNeighbours(harbour, 'footprint').map((n) => n.id) },
+      { buildingId: 'brick-house', goal: 'footprint', expected: rulesMod.activeNeighbours(brick, 'footprint').map((n) => n.id) },
+      { buildingId: 'brick-house', goal: 'away', expected: rulesMod.activeNeighbours(brick, 'away').map((n) => n.id) },
+      { buildingId: 'pencil-office', goal: 'strip', expected: rulesMod.activeNeighbours(pencil, 'strip').map((n) => n.id) },
+      { buildingId: 'pencil-office', goal: 'sections', expected: rulesMod.activeNeighbours(pencil, 'sections').map((n) => n.id) },
+    ];
+
+    // windowCauses cases
+    const wcFired = [
+      { id: 'A1-0', type: 'push', delay: 0.0 },
+      { id: 'A2-0', type: 'push', delay: 0.0 },
+      { id: 'A3-0', type: 'cut', delay: 0.0 },
+      { id: 'A4-0', type: 'cut', delay: 0.0 },
+      { id: 'B1-0', type: 'cut', delay: 0.0 },
+      { id: 'B2-0', type: 'cut', delay: 0.0 },
+      { id: 'B3-0', type: 'cut', delay: 0.0 },
+      { id: 'B4-0', type: 'cut', delay: 0.0 },
+    ];
+    const windowCausesCases = [
+      { label: 'unprotected', fired: wcFired, protect: { wrap: false, screen: false }, expected: rulesMod.windowCauses(wcFired, { wrap: false, screen: false }) },
+      { label: 'wrap-only', fired: wcFired, protect: { wrap: true, screen: false }, expected: rulesMod.windowCauses(wcFired, { wrap: true, screen: false }) },
+      { label: 'screen-only', fired: wcFired, protect: { wrap: false, screen: true }, expected: rulesMod.windowCauses(wcFired, { wrap: false, screen: true }) },
+      { label: 'both', fired: wcFired, protect: { wrap: true, screen: true }, expected: rulesMod.windowCauses(wcFired, { wrap: true, screen: true }) },
+    ];
 
     // Wave / paint cases
     const posOf = (id) => building.members[building.index.get(id)].pos;
@@ -792,12 +1167,19 @@ async function main() {
       };
     });
 
-    // explain cases
-    const explainCases = buildExplainCases(examplesMod, building, {
-      checkPlan: planMod.checkPlan,
-      prepared: planMod.prepared,
-      explain: explainMod.explain,
-    });
+    // explain cases (8 Harbour + 1 Brick + 1 Pencil)
+    const explainCases = [
+      ...buildExplainCases(examplesMod, building, {
+        checkPlan: planMod.checkPlan,
+        prepared: planMod.prepared,
+        explain: explainMod.explain,
+      }),
+      ...buildExtraExplainCases(brick, pencil, brickExMod, pencilExMod, {
+        checkPlan: planMod.checkPlan,
+        prepared: planMod.prepared,
+        explain: explainMod.explain,
+      }),
+    ];
 
     // rubbleBox + fitPct + money cases
     const rubblePose1 = makePose(building, (b, i, pose, p) => {
@@ -822,6 +1204,9 @@ async function main() {
 
     const payload = {
       buildingCheck,
+      buildingChecks,
+      activeNeighboursCases,
+      windowCausesCases,
       plans: recordedPlans,
       waveCases,
       previewCases,
