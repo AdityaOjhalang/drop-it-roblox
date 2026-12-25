@@ -87,7 +87,7 @@ export async function loadMaterials(renderer) {
   const M = {
     // outside
     frame: pbr('concrete', 3, { color: '#f4f7fa', sat: 0.15, streak: 0.22, grime: 0.35, blotch: 0.22, chip: '0.17, 0.17, 0.17' }),
-    brick: pbr('brick', 1.15, { color: '#eeb09c', sat: 1, streak: 0.14, grime: 0.3, blotch: 0.3, normal: 1.3 }),
+    brick: pbr('brick', 1.15, { color: '#ffac80', sat: 1.12, streak: 0.14, grime: 0.3, blotch: 0.3, normal: 1.3 }),
     render: pbr('plaster', 2.4, { color: '#f1efe9', sat: 0.4, streak: 0.22, grime: 0.35, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
     paint: pbr('metal', 1.4, { color: '#3d5c64', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
     roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),

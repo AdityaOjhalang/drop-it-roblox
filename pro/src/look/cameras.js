@@ -4,6 +4,8 @@ import * as THREE from 'three';
 export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
 
 export function createCameras(camera, canvas, controls) {
+  // grows with the building (see fit)
+  const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
   let aspect = 16 / 9, tween = null, shake = 0, time = 0;
   const keys = new Set(), pointers = new Map(), offs = [];
@@ -50,7 +52,7 @@ export function createCameras(camera, canvas, controls) {
     at.y = Math.max(0.5, at.y);
   }
   function zoom(factor) {
-    if (s.mode === 'orbit') s.dist = Math.max(4, Math.min(140, s.dist * factor));
+    if (s.mode === 'orbit') s.dist = Math.max(4, Math.min(Math.max(140, box.y * 4), s.dist * factor));
     else s.pos.addScaledVector(back(), Math.log(factor) * 6);
   }
 
@@ -88,12 +90,19 @@ export function createCameras(camera, canvas, controls) {
     setAspect(a) { aspect = a; },
     /** a blast shakes the camera */
     kick(amount) { shake = Math.min(0.42, shake + amount); },
-    inside() { const p = camera.position; return Math.abs(p.x) < 15.2 && Math.abs(p.z) < 7.7 && p.y < 19.2; },
+    inside() { const p = camera.position; return Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y; },
+    /** a taller building is seen from further away */
+    fit(size) {
+      Object.assign(box, { x: size.w / 2 + 0.2, y: size.h, z: size.d / 2 + 1.4 });
+      home.dist = Math.max(HOME.dist, size.h * 2.3);
+      home.target = [0, Math.max(HOME.target[1], size.h * 0.43), HOME.target[2]];
+      s.target.set(...home.target); s.dist = home.dist;
+    },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
       tween = null;
       const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
-      const inside = Math.abs(p.x) < 15.2 && Math.abs(p.z) < 7.7 && p.y < 19.2;
+      const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
       s.mode = inside ? 'walk' : 'orbit';
       s.pos.copy(p); s.target.copy(t);
       s.dist = len / spread();
@@ -102,12 +111,14 @@ export function createCameras(camera, canvas, controls) {
     },
     jump(to, H, seconds) {
       let goal;
-      if (to === 'home') goal = { mode: 'orbit', ...HOME, target: new THREE.Vector3(...HOME.target) };
+      // close and low by the ground floor: where the charges are seen one by one
+      if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
+      if (to === 'home') goal = { mode: 'orbit', ...home, target: new THREE.Vector3(...home.target) };
       else if (to.floor !== undefined) goal = { mode: 'orbit', target: new THREE.Vector3(0, H.levels[to.floor] + 0.8, 0), yaw: s.mode === 'orbit' ? s.yaw : 0.55, pitch: 0.78, dist: 34 };
       else if (to.column) {
         const m = H.bodies[H.members.get(to.column).body];
         goal = { mode: 'orbit', target: new THREE.Vector3(m.pos[0], m.pos[1], m.pos[2]), yaw: s.yaw, pitch: 0.34, dist: 8 };
-      } else if (to.inside !== undefined) goal = { mode: 'walk', pos: new THREE.Vector3(-13.6, H.levels[to.inside] + 1.65, 0.6), yaw: -1.83, pitch: -0.02, dist: 6 };
+      } else if (to.inside !== undefined) goal = { mode: 'walk', pos: new THREE.Vector3(H.xs[0] + 1.4, H.levels[to.inside] + 1.65, 0.6), yaw: -1.83, pitch: -0.02, dist: 6 };
       else { this.set(to.position, to.target); return; }
       if (goal.mode === 'walk') {
         if (s.mode !== 'walk') { s.mode = 'walk'; s.pos.copy(camera.position); }

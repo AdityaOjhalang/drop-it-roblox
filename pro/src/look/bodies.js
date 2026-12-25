@@ -18,6 +18,9 @@ export function createBodies(building) {
   let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
   const glazed = new Set();
+  /** what a hurt piece shows besides what the run reports: torn ends on columns, a ragged edge or two on slabs */
+  const wear = list.map((b, i) => (b.kind === 'slab' ? [['x+', 'z+'], ['x-', 'z+'], ['x+', 'z-'], ['x-', 'z-']][i % 4] : b.material === 'concrete' ? ['y+', 'y-'] : []));
+  const torn = new Uint8Array(N);
   const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N);
   const last = new Float32Array(N * 3);
 
@@ -36,6 +39,7 @@ export function createBodies(building) {
     applied = 0; evented = 0; moving = false;
     changed.clear();
     loose.fill(0);
+    torn.fill(0);
     since.fill(-1);
     broke.fill(0);
     list.forEach((b, i) => last.set(b.pos, i * 3));
@@ -142,6 +146,7 @@ export function createBodies(building) {
   }
   /** the state of a body after change c */
   const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
+  const worn = (i, s) => next(s, { brokenFaces: wear[i] });
   function show(i, meshes) {
     for (const m of shown.get(i) ?? []) m.visible = false;
     for (const m of meshes) m.visible = true;
@@ -158,7 +163,11 @@ export function createBodies(building) {
       const s = next(state.get(c.body), c);
       state.set(c.body, s);
       build(c.body, s);
+      build(c.body, worn(c.body, s));
     }
+    // and the worn look of every piece that moves before the run ends
+    const end = run.pose(run.ticks);
+    list.forEach((b, i) => { if (wear[i].length && b.pos[1] - end[i * 7 + 1] > 0.45) build(i, worn(i, state.get(i))); });
   }
 
   const quat = new THREE.Quaternion(), v = new THREE.Vector3();
@@ -196,6 +205,10 @@ export function createBodies(building) {
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const hurt = drop > 0.45 || lean > 0.012;
         if (since[i] < 0 && hurt && H.falls.has(i)) since[i] = tick;
+        if (hurt && !torn[i] && wear[i].length) {
+          torn[i] = 1;
+          show(i, build(i, worn(i, changed.get(i))));
+        }
         if (since[i] >= 0) {
           const want = Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
           if (want > broke[i]) {
@@ -212,7 +225,7 @@ export function createBodies(building) {
         const c = run.changes[applied++], old = changed.get(c.body);
         const state = next(old, c);
         changed.set(c.body, state);
-        show(c.body, build(c.body, state));
+        show(c.body, build(c.body, torn[c.body] ? worn(c.body, state) : state));
         if (c.parts) { data[c.body * 16 + 11] = 0; data[c.body * 16 + 3] = 0; }
       }
       while (evented < run.events.length && run.events[evented].tick <= tick) onEvent(run.events[evented++]);

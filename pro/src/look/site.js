@@ -55,6 +55,7 @@ export function buildSite(M, { detail = 1 } = {}) {
     for (let k = 0; k < 5; k++) add({ k: 'box', c: [x + r(0.6, -0.6), h * 0.4, z + r(0.6, -0.6)], s: [h, h * 0.8, h], ry: r(7), rx: r(0.7, -0.7), rz: r(0.7, -0.7), m: 'grass', t: shade(0.3) });
   }
   group.add(hills(r));
+  group.add(city());
   // loose stones on the site
   for (let i = 0; i < 800 * (detail < 1 ? 0.15 : 1); i++) {
     const x = r(23, -21), z = r(13, -15), s = r(0.2, 0.05);
@@ -284,6 +285,33 @@ export function buildSite(M, { detail = 1 } = {}) {
 }
 
 /** two ridges far away, fading into the haze */
+/** the big city far off: a few tall blocks, pale with distance so that the building of the job stands out */
+function city() {
+  const out = new THREE.Group(), r = seeded(212);
+  const face = (wall, pane) => canvasTexture(64, 64, (g) => {
+    g.fillStyle = wall; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = pane; g.fillRect(8, 12, 48, 38);
+    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(8, 12, 48, 9);
+    g.fillStyle = wall; g.fillRect(30, 12, 4, 38);
+  });
+  const skins = [['#c9ced4', '#54728c'], ['#b9a99a', '#4b5a68'], ['#8fa6b8', '#3d607e'], ['#d8d6d0', '#66808f']]
+    .map(([a, b]) => new THREE.MeshStandardMaterial({ map: face(a, b), color: '#a9bcd6', roughness: 0.55, metalness: 0.15 }));
+  // [x, z, width, depth, height], all behind or beside what the home view shows
+  const towers = [[-190, -150, 26, 22, 96], [-120, -235, 30, 24, 128], [-30, -270, 22, 22, 74], [45, -215, 34, 20, 58], [135, -250, 24, 24, 110],
+    [-260, -40, 24, 30, 82], [-215, 80, 28, 22, 54], [-75, -190, 30, 18, 44], [210, -150, 26, 26, 66], [-300, -160, 34, 26, 62], [90, -320, 28, 28, 150], [230, 30, 24, 24, 50]];
+  towers.forEach(([x, z, w, d, h], i) => {
+    for (const [sw, sd, y0, y1] of [[w, d, 0, h], [w * 0.55, d * 0.55, h, h + 3 + r(9)]]) {
+      const geo = new THREE.BoxGeometry(sw, y1 - y0, sd), uv = geo.attributes.uv, n = geo.attributes.normal;
+      // one picture per window: 3.2 m high, 3 m wide
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * Math.round((Math.abs(n.getX(k)) > 0.5 ? sd : sw) / 3), n.getY(k) ? 0 : uv.getY(k) * Math.round((y1 - y0) / 3.2));
+      const mesh = new THREE.Mesh(geo, skins[i % skins.length]);
+      mesh.position.set(x, (y0 + y1) / 2, z);
+      out.add(mesh);
+    }
+  });
+  return out;
+}
+
 function hills(r) {
   const out = new THREE.Group();
   for (const [radius, height, color] of [[430, 30, '#77747c'], [620, 62, '#93909c']]) {

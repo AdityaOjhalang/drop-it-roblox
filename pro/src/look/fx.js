@@ -46,7 +46,9 @@ function puffAtlas() {
 }
 
 export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M }) {
+  const halfW = H.size.w / 2, halfD = H.size.d / 2;
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
+  const dustSun = new THREE.Vector3(0.78, 0.6, 0.18).normalize();
   const size = { value: new THREE.Vector2(1, 1) }, sunView = { value: new THREE.Vector3() }, depthU = { value: depth };
   const near = { value: camera.near }, far = { value: camera.far };
   const LINEAR = /* glsl */`
@@ -92,10 +94,10 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         vec2 n = vRot * (t.rg * 2.0 - 1.0);
         vec3 normal = vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
         // wrapped light: the sunward side glows warm, the far side and the underside stay cool and dark
-        float lit = clamp(dot(normal, sunView) * 0.62 + 0.4, 0.0, 1.0);
+        float lit = clamp(dot(normal, sunView) * 0.85 + 0.3, 0.0, 1.0);
         float low = smoothstep(0.0, 9.0, vY);
-        vec3 shade = vec3(0.23, 0.27, 0.36) * (0.75 + 0.45 * low);
-        vec3 light = vec3(1.27, 1.25, 1.21);
+        vec3 shade = vec3(0.15, 0.19, 0.29) * (0.75 + 0.45 * low);
+        vec3 light = vec3(1.38, 1.32, 1.22);
         vec3 col = vColor * mix(shade, light, lit * lit * (0.6 + 0.4 * low));
         // thin edges against the sun shine
         col += vec3(1.0, 0.9, 0.72) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.5;
@@ -186,6 +188,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   // every charge really lights the walls round it. A fixed number of lamps, so that no shader is made again
   const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffd7a0', 0, 36, 1.7));
   scene.add(...lamps);
+  let calm = -1;
   let ln = 0, fn = 0, flashAll = 0, spraying = 0;
 
   // ---------------- sunlight shafts through the windows
@@ -244,11 +247,11 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   function burst(x, y, z, n, speed, color, sizeNow, spread = 1) {
     for (let i = 0; i < n; i++) {
       const a = rand(7), v = rand(speed, speed * 0.2);
-      puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(14, 8), color);
+      puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(9, 5), color);
     }
   }
   /** where rubble comes to rest: a mound over the footprint, flat ground outside */
-  const heap = (x, z) => Math.max(0.02, rand(1.2, -0.3) * Math.max(0, 1 - Math.max(Math.abs(x) / 17, Math.abs(z) / 9)) * 2);
+  const heap = (x, z) => Math.max(0.02, rand(1.2, -0.3) * Math.max(0, 1 - Math.max(Math.abs(x) / (halfW + 2), Math.abs(z) / (halfD + 2))) * 2);
   function stones(x, y, z, n, speed, brick, scale = 1, dark = 1) {
     for (let i = 0; i < n * amount; i++) {
       const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = (Math.pow(rand(), 2.4) * 0.95 + 0.09) * scale;
@@ -289,16 +292,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     chunk(piece, pos, quat, rest, v, size, off) {
       const at = p.set(piece.c[0] + off[0] - rest[0], piece.c[1] + off[1] - rest[1], piece.c[2] + off[2] - rest[2]).applyQuaternion(quat);
       const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
-      const out = Math.hypot(x / 15, z / 7) || 1, push = rand(2.6, 0.3);
+      const out = Math.hypot(x / halfW, z / halfD) || 1, push = rand(2.6, 0.3);
       const kind = KIND[piece.m] ?? 'metal';
-      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / 15 / out) * push + rand(0.6, -0.6), vy: v[1] * 0.7 + rand(1, -0.6), vz: v[2] + (z / 7 / out) * push + rand(0.6, -0.6),
+      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / halfW / out) * push + rand(0.6, -0.6), vy: v[1] * 0.7 + rand(1, -0.6), vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
         rx: 0, ry: 0, rz: 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0], sy: size[1], sz: size[2] }, new THREE.Color().setScalar(rand(1, 0.75)));
       if (rand() < 0.07) puff(x, y, z, rand(2, -2), rand(1, -0.5), rand(2, -2), rand(0.8, 0.4), rand(1.6, 0.8), 0.55, rand(5, 3), '#b8ada0');
     },
     /** one charge: flash, shock ring, a jet of dust and chips out of the face, sparks, paper */
     blast(x, y, z) {
+      calm = -1;
       spraying = 7;
-      const out = Math.hypot(x / 15, z / 7) || 1, ox = x / 15 / out, oz = z / 7 / out;
+      const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
       const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
       f.age = 0;
       f.sprite.position.set(x + ox * 0.9, y, z + oz * 0.9);
@@ -337,11 +341,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       if (type === 'impact') {
         burst(x, Math.max(0.6, y), z, Math.round((6 + 26 * strength) * amount), 4 + 9 * strength, y < 4 ? '#bbb8b3' : '#c6c4c0', 1.2 + 2.4 * strength, 2);
         stones(x, Math.max(0.3, y), z, 16 + 50 * strength, 2 + 6 * strength, rand() < 0.4);
+        if (strength > 0.5) calm = 0;
         if (strength > 0.5 && y < 5) {
           // the cloud that rolls out along the ground
-          for (let i = 0; i < 44 * amount; i++) {
-            const a = Math.atan2(z / 7, x / 15) + rand(1.5, -1.5), v = rand(17, 6) * strength;
-            puff(x + Math.cos(a) * 2, rand(1.6, 0.4), z + Math.sin(a) * 2, Math.cos(a) * v, rand(0.7, 0.05), Math.sin(a) * v, rand(3, 1.8), rand(2.6, 1.4), rand(0.85, 0.6), rand(20, 11), '#b6b4b0', 0.5);
+          for (let i = 0; i < 60 * amount; i++) {
+            const a = Math.atan2(z / halfD, x / halfW) + rand(1.6, -1.6), v = rand(32, 6) * strength;
+            puff(x + Math.cos(a) * 2, rand(1.6, 0.4), z + Math.sin(a) * 2, Math.cos(a) * v, rand(0.7, 0.05), Math.sin(a) * v, rand(2.8, 1.6), rand(3.4, 1.8), rand(0.62, 0.38), rand(10, 6), '#b6b4b0', 0.55);
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
@@ -361,6 +366,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (const lamp of lamps) lamp.intensity = 0;
       flashAll = 0;
       spraying = 0;
+      calm = -1;
     },
     update(dt, clock, { inside, cut }) {
       // shafts show where one can see into the building
@@ -371,13 +377,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (const mesh of shafts.children) mesh.visible = cut === null || mesh.userData.floor <= cut;
 
       camera.getWorldDirection(dirv);
-      sunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+      sunView.value.copy(dustSun).transformDirection(camera.matrixWorldInverse);
       order.length = 0;
+      if (calm >= 0) calm += dt;
+      const wind = calm > 3 ? 1 : 0, clear = calm > 3 ? Math.max(0, 1 - (calm - 3) / 4) : 1;
       for (const o of dust) {
         if (!o.live) continue;
         if ((o.age += dt) >= o.life) { o.live = false; continue; }
         const k = Math.exp(-o.drag * dt);
-        o.vx *= k; o.vz *= k; o.vy = o.vy * k - 0.09 * dt; // it settles
+        o.vx = o.vx * k - wind * 4.5 * dt; o.vz = o.vz * k + wind * 1.5 * dt; o.vy = o.vy * k - 0.09 * dt; // it settles
         o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
         const rest = o.size * 0.35;
         if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.5); o.vy = Math.max(0, o.vy); }
@@ -393,9 +401,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       order.forEach((o, i) => {
         const t = o.age / o.life;
         iPos.setXYZ(i, o.x, o.y, o.z);
-        iData.setXYZW(i, o.size, o.alpha * Math.min(1, o.age / 0.12) * Math.pow(1 - t, 1.3), o.rot, o.tex);
-        const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * sunDir.x + (o.y - middle.y) * sunDir.y + (o.z - middle.z) * sunDir.z) / 9));
-        iColor.setXYZ(i, o.r * (1 + side * 0.34), o.g * (1 + side * 0.28), o.b * (1 + side * 0.18));
+        iData.setXYZW(i, o.size, o.alpha * clear * Math.min(1, o.age / 0.12) * Math.pow(1 - t, 1.8), o.rot, o.tex);
+        const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * dustSun.x + (o.y - middle.y) * dustSun.y + (o.z - middle.z) * dustSun.z) / 8));
+        iColor.setXYZ(i, o.r * (1 + side * (side > 0 ? 0.3 : 0.52)), o.g * (1 + side * (side > 0 ? 0.27 : 0.46)), o.b * (1 + side * (side > 0 ? 0.2 : 0.32)));
       });
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }

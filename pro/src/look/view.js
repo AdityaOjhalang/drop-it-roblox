@@ -29,10 +29,7 @@ export function createView(canvas, building, options = {}) {
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 900);
   const sun = new THREE.DirectionalLight('#fff3e2', 4.4);
-  sun.position.copy(SUN_DIR).multiplyScalar(90).add(new THREE.Vector3(0, 0, 6));
-  sun.target.position.set(0, 0, 6);
-  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 40, bottom: -40, near: 20, far: 200 });
-  sun.shadow.bias = -0.0004;
+    sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 1.6;
   sun.castShadow = true;
@@ -58,6 +55,21 @@ export function createView(canvas, building, options = {}) {
 
   const ghost = {};
   const casts = new Set(['glass', 'mesh']);
+
+  /** the sun's shadow picture just covers the ground round the site, the building and the building's shadow */
+  function fitSun(h) {
+    const centre = new THREE.Vector3(0, h / 3, 0);
+    sun.target.position.copy(centre);
+    sun.position.copy(SUN_DIR).multiplyScalar(h * 2 + 80).add(centre);
+    const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Object3D.DEFAULT_UP.constructor(0, 1, 0)).setPosition(sun.position).invert();
+    const box = new THREE.Box3(), v = new THREE.Vector3(), shift = [-h * SUN_DIR.x / SUN_DIR.y, -h * SUN_DIR.z / SUN_DIR.y];
+    const corners = [];
+    for (const x of [-42, 42]) for (const z of [-24, 36]) corners.push([x, 0, z]);
+    for (const x of [-18, 18]) for (const z of [-10, 10]) corners.push([x, h + 5, z], [x + shift[0], 0, z + shift[1]]);
+    for (const c of corners) box.expandByPoint(v.set(...c).applyMatrix4(view));
+    Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: Math.max(1, -box.max.z - 5), far: -box.min.z + 5 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
 
   function chunkMaterial(c) {
     if (!xray) return M[c.mat];
@@ -139,6 +151,10 @@ export function createView(canvas, building, options = {}) {
     }
     createSky(renderer, scene);
     H = harbourHouse(building);
+    fitSun(H.size.h);
+    cameras.fit(H.size);
+    // the air is as clear over the longer way to a tall building
+    scene.fog.density *= Math.sqrt(Math.min(1, 20 / H.size.h));
     floors = H.levels.slice(0, -1).map(() => { const g = new THREE.Group(); house.add(g); return g; });
     const map = new Map();
     for (const p of H.parts) {
@@ -245,7 +261,7 @@ export function createView(canvas, building, options = {}) {
   function feel({ type, x, y, z, strength = 1 }) {
     if (type !== 'blast' && !(type === 'impact' && strength > 0.3)) return;
     const d = camera.position.distanceTo(at.set(x, y, z)), near = Math.min(1.5, 30 / Math.max(10, d));
-    if (type === 'blast') { cameras.kick(0.13 * near); sound.boom(d / 160, near); }
+    if (type === 'blast') { cameras.kick(0.32 * near); sound.boom(d / 160, near); }
     else { cameras.kick(0.2 * strength * near); sound.rumble(d / 160, near * strength); }
   }
 

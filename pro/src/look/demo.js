@@ -1,11 +1,14 @@
 // look.html: the view alone, with the load model's building and a ready plan, to look at and to photograph.
 import { createView } from './view.js';
+import { standIn } from './standin.js';
 import * as sim from '../sim/index.js';
 import { plans } from '../../tools/load-plans.mjs';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector('canvas');
-const view = createView(canvas, sim.getBuilding(), { quality: params.get('q') ?? 'auto', onPick: (id) => choose(id) });
+// ?floors=24 shows a tall stand-in
+const floorsAsked = Number(params.get('floors'));
+const view = createView(canvas, floorsAsked ? standIn(sim.getBuilding(), floorsAsked) : sim.getBuilding(), { quality: params.get('q') ?? 'auto', onPick: (id) => choose(id) });
 let chosen = null, xray = false, floor = null, slow = false;
 
 function choose(id) {
@@ -33,7 +36,7 @@ const actions = {
   xray: () => { xray = !xray; view.setXray(xray); view.setUse(xray ? usePercent() : null); },
   inside: () => view.inside(floor ?? 2),
   home: () => view.jump('home'),
-  fire: async () => { const r = await run(); view.setPose(Math.max(0, r.fireTick - 60)); view.play(); },
+  fire: async () => { const r = await run(); view.jump('street'); view.setPose(Math.max(0, r.fireTick - 20)); view.setTime(0.3); view.play(); setTimeout(() => { view.setTime(slow ? 0.25 : 1); view.jump('home'); }, 4500); },
   slow: () => { slow = !slow; view.setTime(slow ? 0.25 : 1); },
   reset: () => view.setRun(null),
 };

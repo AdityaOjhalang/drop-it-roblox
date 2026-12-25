@@ -6,9 +6,16 @@ import { box, bar, raw, seeded } from './geo.js';
 
 const PLATE = 0.42, SLAB = 0.18, OUT = 0.28;
 
+/** what differs from building to building besides its data: facade colours and the sign over the door */
+export const STYLES = {
+  'harbour-house': { sign: 'houseSign', bands: 0xd9661f },
+  default: { sign: null, bands: 0xd9661f },
+};
+
 export function harbourHouse(building) {
   const { x: xs, z: zs, storeys: F, height: H, letters, numbers } = building.grid;
   const r = seeded(1964);
+  const style = STYLES[building.id] ?? STYLES.default;
   const HB = (zs[1] - zs[0]) / 2; // half a bay in z
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = F * H;
   const parts = [], windows = [], labels = [], members = new Map();
@@ -26,7 +33,8 @@ export function harbourHouse(building) {
     return bodyOf.get(k) ?? -1;
   };
   const core = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
-  const coreX = [3, 9], coreZ = [zs[1], zs[2]], mid = coreZ[1] - 1.1;
+  // the core stands in the bay that has no slab
+  const coreAt = (core[0]?.pos[0] ?? 6) - 3, coreX = [coreAt, coreAt + 6], coreZ = [zs[1], zs[2]], mid = coreZ[1] - 1.1;
   const inCore = (i, j) => !bodyOf.has(slabId(i, j, 0));
 
   // facade coordinates: u along the wall, d inwards from the outer face
@@ -87,7 +95,7 @@ export function harbourHouse(building) {
     const o = use(m.id); f = m.storey;
     const [x, , z] = o.pos, w = o.size[0], y = f * H, edge = Math.abs(x) === x1 || Math.abs(z) === z1;
     add(box(x - w / 2, y, z - w / 2, x + w / 2, y + H - PLATE, z + w / 2, edge ? 'frame' : 'column', { t: shade(0.1), st: 'column' }));
-    for (const [a, c] of [[0.02, 0.2], [H - PLATE - 0.22, H - PLATE - 0.08]]) add(box(x - w / 2 - 0.008, y + a, z - w / 2 - 0.008, x + w / 2 + 0.008, y + c, z + w / 2 + 0.008, 'paintflat', { t: 0xd9661f, skip: [2, 3] }));
+    for (const [a, c] of [[0.02, 0.2], [H - PLATE - 0.22, H - PLATE - 0.08]]) add(box(x - w / 2 - 0.008, y + a, z - w / 2 - 0.008, x + w / 2 + 0.008, y + c, z + w / 2 + 0.008, 'paintflat', { t: style.bands, skip: [2, 3] }));
     // the survey's grid mark, sprayed on
     const name = m.id.split('-')[0];
     for (const [dx, dz, ry] of [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]]) {
@@ -141,11 +149,11 @@ export function harbourHouse(building) {
     };
     if (sk.material === 'glass') {
       // ground floor to the car park: tall windows and the entrance
-      if (bayNo === 2) {
+      if (bayNo === Math.floor((along ? NX : NZ) / 2)) {
         both(a, a + 0.8, y, head); both(c - 0.8, c, y, head);
         window_(side, a + 0.8, mid, y + 0.04, head - 0.04, 2); window_(side, mid, c - 0.8, y + 0.04, head - 0.04, 2);
         fbox(side, a + 0.2, c - 0.2, head - 0.02, head + 0.1, -1.4, 0.1, 'frame');
-        fbox(side, mid - 1.7, mid + 1.7, head + 0.11, head + 0.53, -0.14, -0.08, 'houseSign', { fit: 1 });
+        if (style.sign) fbox(side, mid - 1.7, mid + 1.7, head + 0.11, head + 0.53, -0.14, -0.08, style.sign, { fit: 1 });
         for (const u of [a + 0.4, c - 0.4]) add(bar(fpoint(side, u, head + 0.05, -1.25).toArray(), fpoint(side, u, head + 0.75, -0.05).toArray(), 0.022, 'steel'));
       } else { both(a, c, y, y + 0.45); window_(side, a, c, y + 0.54, head, 4); }
     } else if (!along) {
@@ -218,12 +226,12 @@ export function harbourHouse(building) {
       if (k === 0 && front) {
         // the stair door and the lift doors are in the front half
         const za = pz - sz / 2, zb = pz + sz / 2;
-        for (const [a, c] of [[3, 3.7], [4.8, 6.3], [7.8, 9]]) add(box(a, y, za, c, y + H, zb, 'column', { t: shade(0.08), st: 'core' }));
-        add(box(3.7, y + 2.15, za, 4.8, y + H, zb, 'column', { st: 'core' }));
-        add(box(6.3, y + 2.2, za, 7.8, y + H, zb, 'column', { st: 'core' }));
-        add(box(6.36, y, zb - 0.12, 7.03, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
-        add(box(7.07, y, zb - 0.12, 7.74, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
-        add(box(3.72, y, zb, 3.77, y + 2.1, zb + 0.9, 'wood', { t: 0x8d6a50, d: 1 }));
+        for (const [a, c] of [[0, 0.7], [1.8, 3.3], [4.8, 6]].map((v) => v.map((x) => coreAt + x))) add(box(a, y, za, c, y + H, zb, 'column', { t: shade(0.08), st: 'core' }));
+        add(box(coreAt + 0.7, y + 2.15, za, coreAt + 1.8, y + H, zb, 'column', { st: 'core' }));
+        add(box(coreAt + 3.3, y + 2.2, za, coreAt + 4.8, y + H, zb, 'column', { st: 'core' }));
+        add(box(coreAt + 3.36, y, zb - 0.12, coreAt + 4.03, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
+        add(box(coreAt + 4.07, y, zb - 0.12, coreAt + 4.74, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
+        add(box(coreAt + 0.72, y, zb, coreAt + 0.77, y + 2.1, zb + 0.9, 'wood', { t: 0x8d6a50, d: 1 }));
       } else add(box(px - sx / 2, y, pz - sz / 2, px + sx / 2, y + H, pz + sz / 2, 'column', { t: shade(0.08), st: 'core' }));
     });
     // spray mark on the core
@@ -235,14 +243,14 @@ export function harbourHouse(building) {
     if (f >= F - 1) continue;
     const y = f * H, n = 9, rise = H / 2 / n, run = 0.26, zf = mid;
     for (let k = 0; k < n; k++) {
-      add(box(3.45, y + k * rise, zf - (k + 1) * run, 4.65, y + (k + 1) * rise, zf - k * run, 'screed'));
-      add(box(4.8, y + H / 2 + k * rise, zf - n * run + k * run, 6.0, y + H / 2 + (k + 1) * rise, zf - n * run + (k + 1) * run, 'screed'));
+      add(box(coreAt + 0.45, y + k * rise, zf - (k + 1) * run, coreAt + 1.65, y + (k + 1) * rise, zf - k * run, 'screed'));
+      add(box(coreAt + 1.8, y + H / 2 + k * rise, zf - n * run + k * run, coreAt + 3, y + H / 2 + (k + 1) * rise, zf - n * run + (k + 1) * run, 'screed'));
     }
-    add(box(3.4, y + H / 2 - 0.18, coreZ[0] + 0.3, 6.1, y + H / 2, zf - n * run, 'screed'));
-    for (const x of [4.68, 4.77]) add(bar([x, y + 0.95, zf], [x, y + H / 2 + 0.95, zf - n * run], 0.025, 'paint'));
+    add(box(coreAt + 0.4, y + H / 2 - 0.18, coreZ[0] + 0.3, coreAt + 3.1, y + H / 2, zf - n * run, 'screed'));
+    for (const x of [coreAt + 1.68, coreAt + 1.77]) add(bar([x, y + 0.95, zf], [x, y + H / 2 + 0.95, zf - n * run], 0.025, 'paint'));
   }
   // the lift shaft's side towards the stair
-  for (f = 0; f < F; f++) { id = null; b = stairs.get(f) ?? -1; add(box(6.15, f * H, coreZ[0] + 0.3, 6.3, f * H + H, mid, 'column', { t: 0xcccccc })); }
+  for (f = 0; f < F; f++) { id = null; b = stairs.get(f) ?? -1; add(box(coreAt + 3.15, f * H, coreZ[0] + 0.3, coreAt + 3.3, f * H + H, mid, 'column', { t: 0xcccccc })); }
 
   interior();
   roof();
@@ -368,10 +376,10 @@ export function harbourHouse(building) {
     // the core bay has no slab of its own: lift house on the core
     const front = core.find((m) => m.pos[2] > 0);
     id = `K2-${f}`; b = bodyOf.get(id) ?? front?.body ?? -1;
-    add(box(3, top - PLATE, coreZ[0], 9, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
-    add(box(3.2, top, coreZ[0] + 0.2, 8.8, top + 2.5, coreZ[1] - 0.1, 'render'));
-    add(box(3, top + 2.5, coreZ[0], 9, top + 2.7, coreZ[1] + 0.1, 'frame'));
-    add(box(4, top, coreZ[1] - 0.12, 5, top + 2.0, coreZ[1] - 0.06, 'paint'));
+    add(box(coreAt, top - PLATE, coreZ[0], coreAt + 6, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
+    add(box(coreAt + 0.2, top, coreZ[0] + 0.2, coreAt + 5.8, top + 2.5, coreZ[1] - 0.1, 'render'));
+    add(box(coreAt, top + 2.5, coreZ[0], coreAt + 6, top + 2.7, coreZ[1] + 0.1, 'frame'));
+    add(box(coreAt + 1, top, coreZ[1] - 0.12, coreAt + 2, top + 2.0, coreZ[1] - 0.06, 'paint'));
     // water tank on a steel stand
     const tx = -4, tz = zs[0] + HB;
     use(slabId(1, 0, f));
