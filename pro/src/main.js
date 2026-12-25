@@ -1200,7 +1200,7 @@ function hint() {
     return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(), tr = $('#tray').getBoundingClientRect(); if (!r.width || r.bottom < tr.top + 10 || r.top > tr.bottom - 10) return null; return [r.left + r.width / 2, r.top + r.height / 2]; } };
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
-  if ((looking || step === 'prepare') && plan().prep.filter((p) => p.action === 'weaken').length < 2) {
+  if ((looking || step === 'prepare' || (step === 'charges' && !plan().charges.length)) && plan().prep.filter((p) => p.action === 'weaken').length < 2) {
     return { text: say_.weaken, at: at('[data-act="doit"]', '[data-act^="preview K1"]', '[data-act^="preview K2"]', '[data-act="step prepare"]') };
   }
   if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own.replace(/\.$/, '')} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
