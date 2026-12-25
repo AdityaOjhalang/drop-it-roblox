@@ -281,6 +281,26 @@ const parts = {
     note(`${count} buttons answer within 100 ms`, !bad.length && count > 30, bad.join('; ').slice(0, 900));
     await act('step charges'); await wait(700); if (!touch) { const [x, y] = await middle('[data-act="type push"]'); await move(x, y); await wait(200); await shot('buttons-hover'); await page.mouse.down(); await wait(120); await shot('buttons-press'); await page.mouse.up(); }
   },
+  // ------------------------------------------------------------ for people who asked for less motion, and with the sound off
+  async calm() {
+    await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: { 'harbour:footprint': 1 } } }, { reducedMotion: 'reduce' });
+    const moving = () => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+    await page.evaluate(() => { const g = window.game; g.state.plan.charges = []; g.state.protect.street = true; g.state.save(); });
+    await act('step charges'); await wait(900);
+    await down(...await plan('B3-0')); await wait(40); await up(); await wait(60);
+    note('calm: the charge is on at once, nobody runs', await page.evaluate(() => window.game.state.plan.charges.length === 1 && !window.game.rigs.waiting().length && !window.game.crew.busy));
+    await act('mute'); await wait(100); const n = await page.evaluate(() => window.sounded());
+    await down(...await plan('C3-0')); await wait(40); await up(); await act('step prepare'); await act('step fire'); await act('clear'); await wait(400);
+    note('muted: nothing of the hand sounds', await page.evaluate((k) => window.game.state.settings.muted && window.sounded() - k, n) < 40);
+    if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');
+    await until(() => window.game.ui.phase === 'plunger'); await wait(200);
+    note('calm: nothing moves by itself on the sheets', await moving() === 0);
+    const b = await page.locator('#handle').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    await down(x, y); await glide([x, y], [x, y + 150], 10); await up();
+    await until(() => window.game.ui.phase === 'done'); await wait(120);
+    note('calm: the result stands there finished', await moving() === 0 && await page.evaluate(() => document.querySelector('.score .pay').textContent === document.querySelector('tr.total td:last-child').textContent));
+    await shot('calm-result');
+  },
 };
 
 try {
