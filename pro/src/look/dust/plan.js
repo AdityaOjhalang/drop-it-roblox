@@ -149,7 +149,7 @@ export function planDust(run, H, high) {
       x /= floors[s].length; z /= floors[s].length;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const off = r(0.7, -0.7);
-        add({ layer: 5, t0: t / 60 + r(0.1), x: x + dx * halfW * 0.9 + dz * off * halfW, z: z + dz * halfD * 0.9 + dx * off * halfD, y0: y, dx, dz, v: v * r(1, 0.55), r0: r(1.4, 0.8), r1: r(4.2, 2.4) * (isTower ? 1.3 : 0.8), alpha: r(0.85, 0.45), tone: r(0.35) });
+        add({ layer: 5, t0: t / 60 + r(0.1), x: x + dx * halfW * 0.9 + dz * off * halfW, z: z + dz * halfD * 0.9 + dx * off * halfD, y0: y, dx, dz, v: v * r(1, 0.55), r0: r(1.4, 0.8), r1: r(4.2, 2.4) * (isTower ? 1.3 : 0.8) * (y > 30 ? 1.7 : 1), alpha: r(0.85, 0.45) * (y > 30 ? 0.55 : 1), tone: 0 });
       }
     }
     before = now;
@@ -167,7 +167,7 @@ export function planDust(run, H, high) {
         if (mark - y < 7 || speed < 4) continue;
         mark = y;
         const side = r(1) < 0.5 ? -1 : 1, back = r(1) < 0.55;
-        add({ layer: 5, t0: t / 60 + r(0.3), x: back ? r(halfW, -halfW) : side * halfW * 1.15, z: back ? -halfD * 1.25 : r(halfD * 0.4, -halfD), y0: y + r(5, 1), dx: back ? r(0.5, -0.5) : side, dz: back ? -1 : -r(0.5), v: r(7, 2), sink: 1.3, r0: r(3.6, 2.6), r1: r(9, 6), alpha: r(0.4, 0.24), tone: r(0.3) });
+        add({ layer: 5, t0: t / 60 + r(0.3), x: back ? r(halfW, -halfW) : side * halfW * 1.15, z: back ? -halfD * 1.25 : r(halfD * 0.4, -halfD), y0: y + r(5, 1), dx: back ? r(0.5, -0.5) : side, dz: back ? -1 : -r(0.5), v: r(7, 2), sink: 1.3, r0: r(3.6, 2.6), r1: r(9, 6), alpha: r(0.4, 0.24), tone: 0 });
       }
     }
   }

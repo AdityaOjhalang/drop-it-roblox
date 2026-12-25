@@ -91,38 +91,47 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float f0 = floor(vData.x), f1 = min(63.0, f0 + 1.0), t = vData.x - f0;
         vec4 lit; vec3 fire;
         if (kind < 0.5) { SHOW(lightA, fireA, moveA) } else if (kind < 1.5) { SHOW(lightB, fireB, moveB) } else { SHOW(lightC, fireC, moveC) }
-        // the same turning noise, soft edges and light as the dust (dust/volume.js), so that smoke and dust are one thing
+        // old smoke: the same turning noise, soft edges and light as the dust (dust/volume.js). A burning ball keeps its own look.
+        float hot = smoothstep(0.1, 0.7, vData.y), keep = vData.z;
         vec3 at = vW * 0.11 + vec3(0.0, -time * 0.09, time * 0.04), toSun = sunWorld * 0.13;
         float big = texture(dustNoise, at).r, small = texture(dustNoise, at * 2.9).r, lumps = big * 0.62 + small * 0.38;
         float lumpsSun = texture(dustNoise, at + toSun).r * 0.62 + texture(dustNoise, (at + toSun) * 2.9).r * 0.38;
         // thin places go first, so old smoke tears open instead of fading as a card
-        float keep = vData.z, dense = fire.g + (lumps - 0.46) * 1.1 * (1.0 - fire.g * 0.45);
-        float cover = smoothstep((1.0 - keep) * 0.7 - 0.02, (1.0 - keep) * 0.7 + 0.85, dense) * smoothstep(0.0, 0.3, fire.g) * min(1.0, keep * 1.6) * soft;
+        float dense = fire.g + (lumps - 0.46) * 1.1 * (1.0 - fire.g * 0.45);
+        float torn0 = (1.0 - keep) * 0.75;
+        float cover = mix(smoothstep((1.0 - keep) * 0.7 - 0.02, (1.0 - keep) * 0.7 + 0.85, dense) * smoothstep(0.0, 0.3, fire.g), smoothstep(torn0, torn0 + 0.25 + 0.75 * keep, fire.g), hot) * min(1.0, keep * 1.6) * soft;
         float side = vSun.x > 0.0 ? lit.r * vSun.x : lit.g * -vSun.x;
         float direct = side * 0.95 + lit.b * max(0.0, vSun.y) * 1.1 + fire.b * max(0.0, vSun.z) * 0.7 + (1.0 - fire.g) * max(0.0, -vSun.z) * 0.4;
         float relief = clamp(0.6 + (lumps - lumpsSun) * 3.4, 0.05, 1.4);
-        vec3 light = vec3(1.0, 0.93, 0.83) * mix(direct, 0.55, 0.45) * relief * 2.1 * vTint.a
-          + mix(vec3(0.17, 0.155, 0.145), vec3(0.4, 0.45, 0.55), lit.b) * (0.35 + 0.65 * fire.b) * (0.55 + 0.6 * lumps) * 1.2;
+        vec3 light = mix(vec3(1.0, 0.93, 0.83) * mix(direct, 0.55, 0.45) * relief * 2.1 * vTint.a
+            + mix(vec3(0.17, 0.155, 0.145), vec3(0.42, 0.45, 0.5), lit.b) * (0.35 + 0.65 * fire.b) * (0.55 + 0.6 * lumps) * 1.2,
+          vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + mix(vec3(0.6, 0.52, 0.44), vec3(0.43, 0.46, 0.5), smoothstep(0.15, 0.85, fire.g)) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b), hot);
         for (int i = 0; i < 4; i++) {
           float reach = max(1.0, uBlastPos[i].w), d = max(0.0, 1.0 - distance(uBlastPos[i].xyz, vW) / reach);
           light += uBlastCol[i] * d * d * d * (0.4 + 0.6 * fire.b);
         }
         float heat = -2.5 * log(max(0.004, 1.0 - fire.r * fire.r)) * vData.y;
         heat /= 1.0 + heat * 0.24;
-        // the fire is torn: white holes with ragged yellow edges, black smoke right beside them
+        heat *= smoothstep(0.0, 0.32, heat);
+        // the fire is torn: a few soft white holes and a little black smoke right beside them
         float torn = texture(dustNoise, vW * 0.21 + vec3(0.0, -time * 0.45, 0.0)).r * 0.65 + small * 0.35;
-        float black = (1.0 - smoothstep(0.3, 0.52, torn)) * smoothstep(0.02, 0.5, heat);
-        heat *= mix(0.1, 1.75, smoothstep(0.34, 0.6, torn));
-        heat *= smoothstep(0.04, 0.45, heat);
-        light *= 1.0 - black * 0.8;
+        light *= 1.0 - 0.45 * (1.0 - smoothstep(0.2, 0.42, torn)) * hot;
+        heat *= mix(0.75, 1.8, smoothstep(0.25, 0.65, torn));
         // no drawn outline: the thin cold rim of a burning ball is clear air, only thick black smoke stays
-        cover *= 1.0 - smoothstep(0.1, 0.7, vData.y) * (1.0 - smoothstep(0.03, 0.45, heat)) * (1.0 - smoothstep(0.4, 0.9, fire.g));
+        cover *= 1.0 - hot * (1.0 - smoothstep(0.03, 0.45, heat)) * (1.0 - smoothstep(0.4, 0.9, fire.g));
         // cold smoke is thinner and greyer than the fire's black, so that it goes over into the dust
         float cold = 1.0 - smoothstep(0.02, 0.5, vData.y);
         cover *= 1.0 - 0.22 * cold;
         light = light * (1.0 + 0.35 * cold) + vec3(0.14, 0.13, 0.125) * cold;
-        vec3 glow = vec3(heat * 1.9, pow(heat, 1.4) * 0.56, pow(heat, 2.2) * 0.085);
-        gl_FragColor = vec4(vTint.rgb * light * mix(vec3(1.3, 1.22, 1.06), vec3(1.0), smoothstep(0.0, 0.7, cover)) * cover + glow * soft * min(1.0, keep * 2.0), cover);
+        vec3 glow = vec3(heat * 2.2, pow(heat, 1.3) * 0.86, pow(heat, 2.0) * 0.2);
+        vec3 body = vTint.rgb * light * mix(vec3(1.5, 1.36, 1.08), vec3(1.0), smoothstep(0.0, 0.7, cover));
+        // thin old smoke is grey: a dark or coloured veil would stand as blue or orange spots in the sky
+        float high = smoothstep(12.0, 28.0, vW.y), luma = dot(body, vec3(0.3, 0.6, 0.1));
+        float thin = (1.0 - smoothstep(0.02, 0.4, heat)) * max(1.0 - smoothstep(0.15, 0.75, cover), high);
+        cover *= 1.0 - 0.35 * high * thin;
+        glow *= 1.0 - high * thin;
+        body = mix(body, vec3(1.02, 1.0, 0.97) * max(luma, 0.34), thin);
+        gl_FragColor = vec4(body * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,
   });
   const mesh = new THREE.Mesh(quad, material);
@@ -199,6 +208,11 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       const o = openings[Math.min(i, openings.length - 1)], away = size * rand(0.24, 0.12), wide = rand(1.25, 0.9);
       take({ kind: rand() < 0.42 ? BALL : TORN, x: o.x + o.nx * away + o.nz * rand(1, -1) * size * 0.14, y: Math.max(size * 0.2, o.y + size * rand(0.12, 0.0)), z: o.z + o.nz * away + o.nx * rand(1, -1) * size * 0.14, size: size * (i ? rand(0.75, 0.5) : rand(1.02, 0.78)), wide, tall: 1.02 / wide, heat: b.fire * rand(1.2, 0.9), tint: smokeTint,
         mirror: rand() < 0.5 ? -1 : 1, tilt: rand(0.6, -0.6), rate: rand(1.35, 1.05), wait: i * rand(0.07, 0.03), fade: [0.6, 1.4], vx: o.nx * size * 0.5, vz: o.nz * size * 0.5, vy: 0.4 });
+    }
+    // black smoke stands above and beside the fire
+    if (quality > 0.5 && budget > 0.45) {
+      const side = rand(1, -1) * size * 0.5;
+      take({ kind: TORN, x: first.x + first.nx * size * 0.25 + first.nz * side, y: first.y + size * rand(0.75, 0.5), z: first.z + first.nz * size * 0.25 - first.nx * side, size: size * rand(0.8, 0.6), heat: 0, tint: smokeTint, mirror: rand() < 0.5 ? -1 : 1, tilt: rand(0.5, -0.5), rate: 1.1, behind: 1, wait: 0.06 + rand(0.05), cover: 0.85, fade: [0.5, 1.4], vy: 1.2 });
     }
     // dust that is knocked off the wall and rolls low along the ground
     if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.13, z: first.z + first.nz * size * 0.2, size: size * dusty * 1.1, wide: rand(1.7, 1.25), tall: rand(0.95, 0.7), heat: 0, tint: pale, mirror: rand() < 0.5 ? -1 : 1, tilt: 0, rate: 0.95, behind: 1, wait: 0.09, cover: 0.7, fade: [0.3, 1.35], vx: first.nx * size * 0.9, vz: first.nz * size * 0.9 });
