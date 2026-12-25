@@ -258,6 +258,37 @@ try {
     assert.equal(cloud.stayCloud.cloudN, 0, 'stay-up building makes no cloud');
     await p.close();
   }
+
+  // Brick House 2.5 s check: no puff above the falling roof while the house goes down
+  {
+    const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`${pathToFileURL('release/look.html').href}?q=pc&building=brick-house&goal=footprint`);
+    await p.waitForFunction(() => window.__look, null, { timeout: 90000 });
+    const brickDust = await p.evaluate(async () => {
+      const L = window.__look, v = L.view, dm = v.scene.userData.dustMesh;
+      v.pause(true);
+      const run = await L.run(L.sim.levelExamples['brick-house'].footprint.good);
+      v.setRun(run);
+      v.setCamera([27, 4, 46], [0, 18, 0]);
+      let maxOverRoof = -999;
+      for (let t = run.fireTick; t <= run.fireTick + 160; t += 2) {
+        v.setPose(t);
+        v.render(2 / 60);
+        const pose = run.pose(t);
+        let roofTop = 0;
+        v.building.bodies.forEach((b, i) => { roofTop = Math.max(roofTop, pose[i * 7 + 1] + b.size[1] * 0.5); });
+        const n = dm.geometry.instanceCount, pa = dm.geometry.attributes.iPos.array, da = dm.geometry.attributes.iData.array;
+        for (let i = 0; i < n; i++) maxOverRoof = Math.max(maxOverRoof, pa[i * 3 + 1] + da[i * 4] * 0.5 - roofTop);
+      }
+      run.dispose();
+      return { maxOverRoof: +maxOverRoof.toFixed(2) };
+    });
+    console.log('brick mid-fall dust', brickDust);
+    assert.ok(brickDust.maxOverRoof <= 0, `brick dust puffed ${brickDust.maxOverRoof}m above roof during fall`);
+    await p.close();
+  }
   assert.deepEqual(errors, []);
   console.log('ok');
 } finally {

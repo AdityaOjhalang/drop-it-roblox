@@ -67,15 +67,18 @@ function puffAtlas() {
           const i = y * S + x, at = (a, b) => h[Math.max(0, Math.min(S - 1, b)) * S + Math.max(0, Math.min(S - 1, a))];
           const u = ((x + 0.5) / S) * 2 - 1, v = ((y + 0.5) / S) * 2 - 1;
           const hv = h[i];
-          // multi-scale normal: broad dome slope + turbulent billowing ridges
-          const gx = (at(x - 6, y) - at(x + 6, y)) * 2.8 + (at(x - 2, y) - at(x + 2, y)) * 2.6;
-          const gy = (at(x, y + 6) - at(x, y - 6)) * 2.8 + (at(x, y + 2) - at(x, y - 2)) * 2.6;
-          const nx = gx + u * 0.62;
-          const ny = gy - v * 0.62;
-          const avg = (at(x - 9, y) + at(x + 9, y) + at(x, y - 9) + at(x, y + 9)) * 0.25;
-          const ao = Math.max(0, Math.min(1, 0.45 + (hv - avg) * 4.8 + hv * 0.72 + (rough[i] - 0.5) * 0.32));
-          // graded turbulent density: thick opaque core, feathered wispy turbulent rim (no hard cartoon cutout)
-          const alpha = smoothstep(0.015, 0.34, hv);
+          // broad smooth dome curvature + gentle billowing folds (no crunchy popcorn noise or dark outline cracks)
+          const gx = (at(x - 7, y) - at(x + 7, y)) * 2.5 + (at(x - 2, y) - at(x + 2, y)) * 1.2;
+          const gy = (at(x, y + 7) - at(x, y - 7)) * 2.5 + (at(x, y + 2) - at(x, y - 2)) * 1.2;
+          const nx = gx + u * 0.68;
+          const ny = gy - v * 0.68;
+          const avg = (at(x - 10, y) + at(x + 10, y) + at(x, y - 10) + at(x, y + 10)) * 0.25;
+          const innerAo = Math.max(0.2, Math.min(1, 0.56 + (hv - avg) * 2.4 + hv * 0.52 + (rough[i] - 0.5) * 0.16));
+          // fade AO gently to neutral at puff edges so overlapping puffs melt softly without thin dark cracks
+          const edgeMask = smoothstep(0.06, 0.36, hv);
+          const ao = 0.82 * (1 - edgeMask) + innerAo * edgeMask;
+          // soft feathered billowing silhouette
+          const alpha = smoothstep(0.01, 0.45, hv);
           const o = i * 4;
           img.data[o] = Math.round(128 + Math.max(-1, Math.min(1, nx)) * 127);
           img.data[o + 1] = Math.round(128 + Math.max(-1, Math.min(1, ny)) * 127);
@@ -136,28 +139,33 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       void main() {
         vec4 t = texture2D(map, vUv);
         if (t.a < 0.01) discard;
+        float zScene = sceneZ();
         // soft intersection with walls/ground and near-camera fade; full density against sky
-        float soft = clamp((sceneZ() - vZ) / (vSize * mix(0.50, 0.45, vMode)) + 0.18, 0.0, 1.0) * smoothstep(2.0, 8.0, vZ);
-        float groundFade = smoothstep(-0.4, 0.4, vY);
+        float soft = clamp((zScene - vZ) / (vSize * mix(0.50, 0.48, vMode)) + 0.16, 0.0, 1.0) * smoothstep(2.0, 8.0, vZ);
+        float groundFade = smoothstep(-0.4, 0.45, vY);
         // as cloud puffs clear (vAlpha drops below 0.68), erode edges inward along turbulent noise so they wisp apart instead of leaving ghost circles
         float dissolve = vMode * (1.0 - clamp(vAlpha / 0.68, 0.0, 1.0)) * 0.62;
-        float eroded = smoothstep(dissolve, dissolve + mix(0.55, 0.46, vMode), t.a);
-        float alphaCurve = mix(vAlpha, smoothstep(0.0, 0.72, vAlpha), vMode);
-        float a = min(mix(0.76, 0.93, vMode), eroded * alphaCurve * soft * groundFade);
+        float eroded = smoothstep(dissolve, dissolve + mix(0.58, 0.56, vMode), t.a);
+        float alphaCurve = mix(vAlpha, smoothstep(0.0, 0.74, vAlpha), vMode);
+        float a = min(mix(0.76, 0.88, vMode), eroded * alphaCurve * soft * groundFade);
         if (a < 0.008) discard;
         vec2 n = vRot * (t.rg * 2.0 - 1.0);
-        vec3 normal = normalize(vec3(n, sqrt(max(0.06, 1.0 - dot(n, n)))));
-        // high-contrast sculptural sun vs shadow volume: bright warm sunlit ridges, deep cool-warm shadow undersides & crevices
+        vec3 normal = normalize(vec3(n, sqrt(max(0.08, 1.0 - dot(n, n)))));
+        // deep sculptural sun vs cool-dark shadow & underside shading; keep highlights well below clipping so grey clouds stay rich, never flat white popcorn
         float ndl = dot(normal, sunView);
-        float sunSide = smoothstep(-0.22, 0.82, ndl);
-        float ao = mix(0.50, 1.12, t.b);
-        float heightLit = mix(0.76, 1.08, smoothstep(0.5, 11.0, vY));
-        vec3 shadeCol = mix(vec3(0.30, 0.28, 0.28), vec3(0.24, 0.23, 0.26), vMode) * ao;
-        vec3 lightCol = mix(vec3(1.14, 1.08, 0.99), vec3(1.22, 1.12, 0.97), vMode) * mix(0.84, 1.12, t.b) * heightLit;
-        vec3 col = vColor * mix(shadeCol, lightCol, pow(sunSide, 1.25));
-        // crisp sunlit silver-lining on thin turbulent wisps only
-        float rim = (1.0 - eroded) * smoothstep(0.05, 0.9, ndl) * 0.22;
-        col += vec3(0.95, 0.85, 0.68) * rim * (0.3 + 0.7 * vMode);
+        float sunSide = smoothstep(-0.25, 0.82, ndl);
+        float underShade = mix(0.52, 1.04, smoothstep(-0.68, 0.55, normal.y));
+        float ao = mix(0.70, 1.06, t.b);
+        float heightLit = mix(0.58, 1.04, smoothstep(0.6, 12.0, vY));
+        vec3 shadeCol = mix(vec3(0.24, 0.25, 0.28), vec3(0.17, 0.195, 0.265), vMode) * ao;
+        vec3 lightCol = mix(vec3(1.12, 1.06, 0.96), vec3(1.26, 1.18, 1.04), vMode) * mix(0.88, 1.08, t.b) * heightLit * underShade;
+        vec3 col = vColor * mix(shadeCol, lightCol, pow(sunSide, 1.40));
+        // gentle soft-knee highlight ceiling so sunlit crests pop (~72-80% sRGB) without overexposing past 85%
+        col = col / (1.0 + col * 0.36);
+        // over vivid blue sky, counter red+blue pink shift so brown/ochre dust keeps its earthy tone on thin wisps
+        float overSky = smoothstep(320.0, 700.0, zScene);
+        col = mix(col, vec3(col.r * 0.94, col.g * 1.06, col.b * 0.78), overSky * (1.0 - a * 0.55));
+        a = mix(a, min(0.92, a * 1.14), overSky * vMode);
         gl_FragColor = vec4(col, a);
       }`,
   }));
@@ -473,11 +481,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       if (y < 14 && rand() < 0.07) puff(x, y, z, rand(2, -2), rand(0.6, -0.8), rand(2, -2), rand(0.75, 0.35), rand(1.3, 0.6), 0.45, rand(2.6, 1.6), '#b8ada0');
     },
-    /** brick wall smashes into loose brick chunks and warm terracotta dust */
+    /** brick wall smashes into loose brick chunks and earthy brown dust (low crush zone only so nothing puffs above a falling roof) */
     brickSmash(x, y, z, vy = 0) {
       stones(x, Math.max(0.4, y), z, 10, 4.8, true, 0.65, 0.95, y >= 5 ? vy : null);
-      for (let i = 0; i < 6 * amount; i++) {
-        puff(x + rand(1.1, -1.1), Math.max(0.35, y + rand(0.7, -0.5)), z + rand(1.1, -1.1), rand(3.5, -3.5), rand(1.4, -0.6), rand(3.5, -3.5), rand(1.1, 0.6), rand(1.8, 0.9), rand(0.55, 0.32), rand(6, 3.5), '#c7a492', 1.8);
+      if (y < 14) {
+        for (let i = 0; i < 6 * amount; i++) {
+          puff(x + rand(1.1, -1.1), Math.max(0.35, y + rand(0.5, -0.5)), z + rand(1.1, -1.1), rand(3.5, -3.5), Math.min(0.2, vy * 0.4) - rand(0.6, 0), rand(3.5, -3.5), rand(1.0, 0.55), rand(1.4, 0.7), rand(0.52, 0.30), rand(2.6, 1.6), '#9e8162', 2.0);
+        }
       }
     },
     /** one charge: hard bright flash, short orange fire ball, sparks, pressure ring in the dust, wall light, then a ~0.4 s puff */
@@ -507,7 +517,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         lamp.distance = isTower ? 30 : 44;
         lamp.intensity = 520 * (isTower ? 1.1 : sc);
         // tight ~0.45 s smoke puff right at the charge point so rings & rows read cleanly
-        const puffCol = isBrickBuilding ? '#e2c5b4' : '#e0dbd2';
+        const puffCol = isBrickBuilding ? '#b49878' : '#b8b3a8';
         for (let i = 0; i < Math.max(4, Math.round(7 * amount)); i++) {
           const pv = rand(8.5, 2.5) * sc;
           puff(bx + rand(0.35, -0.35), Math.max(0.35, by + rand(0.45, -0.35)), bz + rand(0.35, -0.35), nx * pv + rand(2.2, -2.2), rand(2.2, -0.4), nz * pv + rand(2.2, -2.2), rand(0.85, 0.45) * sc, rand(1.9, 1.0) * sc, rand(0.76, 0.56), rand(0.78, 0.48), puffCol, 3.8);
@@ -534,7 +544,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         spawnVisual(vx, y + 0.15, vz, nx, nz, blastScale * 0.94);
         for (let i = 0; i < 12 * amount; i++) {
           const v = rand(18, 6);
-          puff(vx + rand(0.7, -0.7), Math.max(0.4, y + rand(0.5, -0.4)), vz + rand(0.7, -0.7), nx * v + rand(2.8, -2.8), rand(1.8, -0.6), nz * v + rand(2.8, -2.8), rand(0.95, 0.5), rand(1.6, 0.8), rand(0.55, 0.34), rand(2.4, 1.2), isBrickBuilding ? '#d4b8a6' : '#d2cec6', 2.4);
+          puff(vx + rand(0.7, -0.7), Math.max(0.4, y + rand(0.5, -0.4)), vz + rand(0.7, -0.7), nx * v + rand(2.8, -2.8), rand(1.8, -0.6), nz * v + rand(2.8, -2.8), rand(0.95, 0.5), rand(1.6, 0.8), rand(0.55, 0.34), rand(2.4, 1.2), isBrickBuilding ? '#a6896b' : '#b2aea6', 2.4);
         }
         for (let i = 0; i < 32 * amount; i++) {
           const a = rand(1.1, -1.1), v = rand(26, 9);
@@ -550,7 +560,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (d < 14 && d > 0.1) { o.vx += (dx / d) * (14 - d) * 1.1; o.vz += (dz / d) * (14 - d) * 1.1; }
       }
       // crisp outward pressure ring of dust around the blast
-      const bCol = isBrickBuilding ? '#d8bfb0' : '#d8d5ce';
+      const bCol = isBrickBuilding ? '#ad9070' : '#b8b4ab';
       for (let i = 0; i < 20 * amount; i++) {
         const a = (i / 20) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.7 : 1);
         puff(x + Math.cos(a) * 1.1, Math.max(0.3, y - 0.6), z + Math.sin(a) * 1.1, Math.cos(a) * v, rand(0.3, -0.1), Math.sin(a) * v, rand(0.7, 0.4) * blastScale, rand(1.3, 0.7), rand(0.5, 0.3), rand(2.2, 1.2), bCol, 3.4);
@@ -558,7 +568,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       // short-lived directional ejection plume (clears fast so later fall stays crisp)
       for (let i = 0; i < 14 * amount; i++) {
         const v = rand(16, 4);
-        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.6, -0.5)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3, -3), rand(2.2, -1.0), oz * v + rand(3, -3), rand(0.85, 0.45) * blastScale, rand(1.6, 0.8), rand(0.55, 0.36), rand(3.4, 1.8), isBrickBuilding ? '#cfb4a4' : '#cfccc5', 2.2);
+        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.6, -0.5)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3, -3), rand(2.2, -1.0), oz * v + rand(3, -3), rand(0.85, 0.45) * blastScale, rand(1.6, 0.8), rand(0.55, 0.36), rand(3.4, 1.8), isBrickBuilding ? '#a48768' : '#b0aca3', 2.2);
       }
       stones(x + ox * 0.6, y, z + oz * 0.6, 40, 13, isBrickBuilding, 0.42, isBrickBuilding ? 0.9 : 0.7);
       for (let i = 0; i < 48 * amount; i++) {
@@ -574,7 +584,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         return;
       }
       if (type === 'impact') {
-        const impCol = isBrickBuilding ? (y < 4 ? '#bfa08e' : '#cbb0a0') : (y < 4 ? '#b7b4ae' : '#c3c0ba');
+        const impCol = isBrickBuilding ? (y < 4 ? '#977a5c' : '#a38668') : (y < 4 ? '#8d8981' : '#9a968e');
         // keep early-fall impact puffs compact & short-lived so the falling structure stays clear before the big landing cloud erupts
         burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + 6 * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
         stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
@@ -583,7 +593,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (strength > 0.45 && y < 6) {
           // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
           const nRoll = cloudPuffs.length ? (isTower ? 10 : 8) : (isTower ? 36 : 28);
-          const rollCol = isBrickBuilding ? '#c4a38f' : '#b8b2a6';
+          const rollCol = isBrickBuilding ? '#9c7f60' : '#8b877f';
           for (let i = 0; i < nRoll * amount; i++) {
             const a = Math.atan2(z / halfD, x / halfW) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
             puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.4, 1.4), rollCol, 1.1);
@@ -595,15 +605,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        if (y < 14) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.42, 0.3);
+        if (y < 14) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#a48768' : '#9c9890', 0.42, 0.3);
         stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
       } else if (type === 'creak') {
-        for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, '#cfc6b6', 0.2);
+        if (y < 14) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#a4886a' : '#a8a296', 0.2);
       } else if (type === 'release') {
-        burst(x, y, z, Math.round(18 * amount), 7, isBrickBuilding ? '#c4a999' : '#c0bdb6', 1.2, 4);
+        burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#9e8061' : '#96928a', 1.1, 3.5);
         for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },
@@ -693,10 +703,10 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       const baseSize = (isTower ? 4.3 : isTall ? 3.5 : 2.7) * (0.65 + 0.35 * strength);
       const cr = seeded(917);
       const totalN = isTower ? 390 : 350;
-      // grounded natural dust albedos (deeper than pure cream so sunlit crests stay bright & warm while shadows have strong contrast)
-      const colMain = new THREE.Color(isBrickBuilding ? '#b4876f' : '#a8a092');
-      const colWarm = new THREE.Color(isBrickBuilding ? '#c99c82' : '#beb5a5');
-      const colCore = new THREE.Color(isBrickBuilding ? '#7d5c4d' : '#716a60');
+      // grounded natural dust albedos: warm earthy brown for brick (no pink shift over blue sky) and sculpted mid-grey stone for concrete/tower (< 85% brightness)
+      const colMain = new THREE.Color(isBrickBuilding ? '#a07d5d' : '#858077');
+      const colWarm = new THREE.Color(isBrickBuilding ? '#b6906d' : '#a29c8e');
+      const colCore = new THREE.Color(isBrickBuilding ? '#5c4736' : '#44474e');
       const tmpC = new THREE.Color();
 
       // build cumulative weight table to sample actual landing impact locations
@@ -886,15 +896,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       order.forEach((o, i) => {
         iPos.setXYZ(i, o.x, o.y, o.z);
         iData.setXYZW(i, o.size, o.curAlpha, o.rot, o.tex);
-        // strong macro 3D self-shadowing across the whole cloud: bright warm upper-sunward crest, deeper shaded foot & leeward side
-        const sx = (o.x - refX) / macroScale, sy = (o.y - 4.0) / Math.max(4.5, H.size.h * 0.24), sz = (o.z - refZ) / macroScale;
-        const side = Math.max(-1, Math.min(1, sx * dustSun.x + sy * dustSun.y * 1.15 + sz * dustSun.z));
-        const sunBoost = o.isCloud ? (side > 0 ? 0.34 : 0.50) : (side > 0 ? 0.20 : 0.36);
+        // strong macro 3D self-shadowing across the whole cloud: warm sunlit upper-sunward crests, distinctly darker & cooler shadow side and underside
+        const sx = (o.x - refX) / macroScale, sy = (o.y - 4.2) / Math.max(4.5, H.size.h * 0.24), sz = (o.z - refZ) / macroScale;
+        const side = Math.max(-1, Math.min(1, sx * dustSun.x + sy * dustSun.y * 1.25 + sz * dustSun.z));
+        const sunBoost = o.isCloud ? (side > 0 ? 0.36 : 0.62) : (side > 0 ? 0.20 : 0.36);
+        const coolShadow = o.isCloud && side < 0 ? -side * 0.16 : 0;
         iColor.setXYZ(
           i,
-          o.r * (1 + side * sunBoost),
-          o.g * (1 + side * sunBoost * 0.90),
-          o.b * (1 + side * sunBoost * 0.74),
+          o.r * Math.max(0.24, 1 + side * sunBoost - coolShadow * 0.5),
+          o.g * Math.max(0.26, 1 + side * sunBoost * 0.92),
+          o.b * Math.max(0.28, 1 + side * sunBoost * 0.72 + coolShadow),
         );
       });
       quad.instanceCount = order.length;
