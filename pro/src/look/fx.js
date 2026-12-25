@@ -422,21 +422,27 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       calm = -1;
       if (water) spraying = 7;
       const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
-      const blastScale = isTower ? 1.48 : isBrickBuilding ? 1.18 : 1.06;
+      // a tall house is seen from far away: the fire grows with the distance, so that it stays as big in the picture
+      const far = isTower ? Math.max(1, Math.min(2.3, Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z) / 52)) : 1;
+      const blastScale = isTower ? 1.48 * far : isBrickBuilding ? 1.18 : 1.06;
       const spawnVisual = (bx, by, bz, nx, nz, sc) => {
         const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
         f.age = 0;
         f.scale = sc;
         f.spin = rand(6.28);
         f.sprite.position.set(bx, by + 0.12, bz);
-        f.fire.position.set(bx + nx * 0.25, by + 0.15, bz + nz * 0.25);
+        const ahead = isTower ? 2.2 : 0.25; // the bigger ball stands before the wall, not half in it
+        f.fire.position.set(bx + nx * ahead, by + (isTower ? 1.1 : 0.15), bz + nz * ahead);
         f.fire.material.rotation = f.spin;
         f.ring.position.set(bx, Math.max(0.25, by - 0.5), bz);
         f.vRing.position.set(bx + nx * 0.45, by + 0.1, bz + nz * 0.45);
         f.vRing.rotation.set(0, Math.atan2(nx, nz), 0);
         const lamp = lamps[(ln = (ln + 1) % LAMPS)];
-        lamp.position.set(bx + nx * 0.9, by + 0.3, bz + nz * 0.9);
-        lamp.intensity = 520 * sc;
+        // further out and stronger at a tower, so that the light climbs the facade over several floors
+        const reach = isTower ? 2.4 : 0.9;
+        lamp.position.set(bx + nx * reach, by + (isTower ? 1.6 : 0.3), bz + nz * reach);
+        lamp.distance = isTower ? 30 : 44;
+        lamp.intensity = 520 * (isTower ? 1.1 : sc);
         // tight ~0.45 s smoke puff right at the charge point so rings & rows read cleanly
         const puffCol = isBrickBuilding ? '#e2c5b4' : '#e0dbd2';
         for (let i = 0; i < Math.max(4, Math.round(7 * amount)); i++) {
@@ -483,7 +489,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       // crisp outward pressure ring of dust around the blast
       const bCol = isBrickBuilding ? '#d8bfb0' : '#d8d5ce';
       for (let i = 0; i < 20 * amount; i++) {
-        const a = (i / 20) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.25 : 1);
+        const a = (i / 20) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.7 : 1);
         puff(x + Math.cos(a) * 1.1, Math.max(0.3, y - 0.6), z + Math.sin(a) * 1.1, Math.cos(a) * v, rand(0.3, -0.1), Math.sin(a) * v, rand(0.7, 0.4) * blastScale, rand(1.3, 0.7), rand(0.5, 0.3), rand(2.2, 1.2), bCol, 3.4);
       }
       // short-lived directional ejection plume (clears fast so later fall stays crisp)
@@ -493,7 +499,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       stones(x + ox * 0.6, y, z + oz * 0.6, 40, 13, isBrickBuilding, 0.42, isBrickBuilding ? 0.9 : 0.7);
       for (let i = 0; i < 48 * amount; i++) {
-        const a = rand(7), u = rand(0.95, -0.35), v = rand(28, 8) * (isTower ? 1.2 : 1), k = Math.sqrt(1 - u * u);
+        const a = rand(7), u = rand(0.95, -0.35), v = rand(28, 8) * (isTower ? 1.7 : 1), k = Math.sqrt(1 - u * u);
         sparks.take({ x: x + ox * 0.6, y, z: z + oz * 0.6, vx: Math.cos(a) * k * v + ox * 9, vy: u * v, vz: Math.sin(a) * k * v + oz * 9, life: rand(0.62, 0.16) });
       }
       for (let i = 0; i < (isTower ? 14 : 6) * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(8, -8), vy: rand(6, 0), vz: rand(8, -8), g: 1.1, life: rand(6.0, 3.5) });
@@ -637,6 +643,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }
 
+      const sparkW = isTower ? 1.8 : 0.72;
       for (const set of [...rocks, ...loose, glass, paper, sparks]) {
         let n = 0;
         const isSpark = set === sparks, isPaper = set === paper;
@@ -657,7 +664,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
               o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
             }
           }
-          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(0.72, 0.72, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
+          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(sparkW, sparkW, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
           else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); if (o.q0) q.multiply(o.q0); s.set(o.sx, o.sy, o.sz); }
           set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
           set.mesh.setColorAt(n, o.color);
@@ -673,18 +680,18 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         f.age += dt;
         const sc = f.scale;
         // 1. hard bright white-yellow flash (~0.095 s)
-        const k = f.age / 0.095;
+        const k = f.age / (isTower ? 0.13 : 0.095);
         f.sprite.visible = k < 1;
         f.sprite.scale.setScalar((2.3 + k * 2.6) * sc);
         f.sprite.material.opacity = Math.max(0, 1 - k * k);
         // 2. short vivid orange fire ball (~0.28 s), cooling from bright orange-gold to smoky ember
-        const fk = f.age / 0.28;
+        const fk = f.age / (isTower ? 0.42 : 0.28);
         f.fire.visible = fk < 1;
         if (fk < 1) {
           const swell = Math.pow(fk, 0.4);
           f.fire.scale.setScalar((1.5 + swell * 3.4) * sc);
           f.fire.material.rotation = f.spin + fk * 0.65;
-          f.fire.material.color.setRGB(3.2 - fk * 1.6, 1.55 - fk * 1.12, 0.38 - fk * 0.32);
+          f.fire.material.color.setRGB(3.2 - fk * 1.6, 1.55 - fk * 0.92, 0.38 - fk * 0.32);
           f.fire.material.opacity = Math.min(1, fk * 10) * Math.pow(1 - fk, 1.3);
         }
         // 3. pressure ring in the dust (ground shock ring + tight, brief blast-wave ripple — never giant cartoon rings)
@@ -710,7 +717,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           puff(wx, 2.15, wz, dx * v + rand(1.1, -1.1), rand(6.2, 4.2), dz * v + rand(1.1, -1.1), rand(0.3, 0.18), rand(1.2, 0.6), rand(0.6, 0.36), rand(2.4, 1.6), '#dfe8ee', 0.5);
         }
       }
-      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 18);
+      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * (isTower ? 11 : 18));
       flashAll *= Math.exp(-dt * 42);
     },
   };
