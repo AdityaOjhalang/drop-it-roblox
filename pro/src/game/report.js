@@ -60,7 +60,7 @@ export function summarizeFall(building, res = {}, m = {}) {
   let summary;
   let fallback;
   if (res.early) {
-    summary = 'The preparation took too much away, so it fell before you fired.';
+    summary = how === 'stands' ? 'The preparation took too much away, so supports broke before you fired.' : 'The preparation took too much away, so it fell before you fired.';
     fallback = 'Weaken less.';
   } else if (how === 'stands') {
     summary = 'Too few supports gave way, so the building stayed up.';

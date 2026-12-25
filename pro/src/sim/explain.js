@@ -120,9 +120,9 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   const noun = members.some((m) => m.kind === 'column') ? 'columns' : 'walls';
   const idle = log.filter((l) => l.type === 'boom' && what(l).kind === 'partition'), idleText = `${list(idle.map(what))} only divide${new Set(idle.map((l) => l.member)).size > 1 ? '' : 's'} rooms`;
 
-  if (early && release.length) {
-    const over = log.filter((l) => l.type === 'over' && l.tick <= release[0].tick);
-    say(release[0].tick, `The preparation took too much away. ${over.length ? `${what(over[0]).name} had to carry ${round(over[0].use * 100)} %.` : ''} The building moved before you fired.`, over.map((l) => what(l).id));
+  if (early) {
+    const at = release[0]?.tick ?? 0, over = log.filter((l) => l.type === 'over' && l.tick <= at);
+    say(at, `The preparation took too much away. ${over.length ? `${what(over[0]).name} had to carry ${round(over[0].use * 100)} %.` : ''} ${release.length ? 'The building moved' : 'Supports broke'} before you fired.`, over.map((l) => what(l).id));
   }
   for (const l of log.filter((e) => e.type === 'held')) if (!load.gone[l.member]) say(l.tick, `One charge was not enough for the ${crossing(what(l)).toLowerCase()} on the ${grid.names[what(l).storey]}. Weaken it first, or use two.`, [what(l).id]);
 
@@ -136,7 +136,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
       const best = members.map((m, i) => [m, load.use[i]]).filter(([m]) => m.kind !== 'stair' && m.kind !== 'partition').sort((a, b) => b[1] - a[1])[0];
       say(tick, `${list(blown)} went, but the neighbours took the load. ${best[0].name} works hardest now: ${round(best[1] * 100)} %. Nothing went over 100 %.`, [...blown.map((m) => m.id), ...(busy.length ? busy : [best]).slice(0, 5).map(([m]) => m.id)]);
       say(tick, 'Take more supports next to each other, so that the load has nowhere to go.', busy.slice(0, 5).map(([m]) => m.id));
-    } else if (!plan.charges?.length) say(tick, 'Nothing was fired, so it stands.');
+    } else if (!plan.charges?.length) say(tick, early ? 'The supports beside them took over the load, so the rest still stands. But nobody may go in there again.' : 'Nothing was fired, so it stands.');
   } else {
     // 1. what started it
     const r = release[0], s = r.storey;
@@ -234,7 +234,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
           : top > G0.pile * high ? `A block ${top.toFixed(0)} m high is left. Weaken the core on the upper floors, or charge an upper floor as well.`
             : worst >= 0.1 ? 'A neighbour got a scratch.' : 'Bring more of the rubble into the zone.';
   const title = stump ? 'The top went over, the lower floors still stand.' : tower && how === 'laid' && tower.sections > 1 ? `It folded over in two sections, ${TURN[side]}.` : tower && how === 'laid' && far <= 0.17 * high ? `It leaned ${TURN[side]} and broke up on the way.` : tower && how === 'folded' ? 'It sank into its own ground.' : {
-    stands: 'It still stands.', slid: `It came down on its own ground and slid ${TURN[side]}.`, partly: base ? `${floorsBelow(base)} still ${base > 1 ? 'stand' : 'stands'}.` : 'Only a part came down.', tall: 'It dropped, but a tall block is left.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
+    stands: early ? 'Something broke, but it still stands.' : 'It still stands.', slid: `It came down on its own ground and slid ${TURN[side]}.`, partly: base ? `${floorsBelow(base)} still ${base > 1 ? 'stand' : 'stands'}.` : 'Only a part came down.', tall: 'It dropped, but a tall block is left.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
     dropped: burst ? 'It dropped at once and burst apart.' : 'It dropped straight down.', laid: `It lay down ${SIDE[side] ?? ''}.`,
   }[how === 'folded' || how === 'dropped' ? (far > 0.17 * high ? 'slid' : how) : how];
   return { how, title, side, inZonePct, fallenPct, heightLeftPct: top / (high) * 100, first, neighbours: hits.map(({ id, name, hit, text, ...n }) => ({ id, name, hit, first: text ? { body: n.first, member: bodies[n.first].member, tick: n.tick, text } : null })), shock, standing, early, price: check.price, stars, advice, causes, move: [dx, dz], middleLead: lead, blastShock };

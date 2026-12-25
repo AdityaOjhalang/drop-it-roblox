@@ -30,7 +30,7 @@ function warn(building, use) {
   const warningText = {
     safe: 'The prepared building stands safely.', careful: `${m} works hard now: ${Math.round(top * 100)} %.`,
     danger: `${m} is close to its limit: ${Math.round(top * 100)} %. Do not take more away.`,
-    falls: `${m} cannot carry this: ${Math.round(top * 100)} %. It will fall before you fire.`,
+    falls: `${m} cannot carry this: ${Math.round(top * 100)} %. It breaks before you fire.`,
   }[warning];
   return { warning, warningText, tight: list.map((e) => e[0]) };
 }
