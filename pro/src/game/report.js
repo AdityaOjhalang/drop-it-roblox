@@ -67,8 +67,8 @@ export function summarizeFall(building, res = {}, m = {}) {
     summary = 'Too few supports gave way, so the building stayed up.';
     fallback = 'Charge more supports next to each other.';
   } else if (how === 'partly') {
-    summary = core ? 'The core still stood, so part of the building hung on it.' : 'One part still had supports, so only the rest came down.';
-    fallback = core ? 'Weaken the core and charge it too.' : 'Charge the supports that still stand.';
+    summary = res.base ? 'Only the floors above the cut came down. The floors below it kept their supports.' : core ? 'The core still stood, so part of the building hung on it.' : 'One part still had supports, so only the rest came down.';
+    fallback = res.base ? 'Charge the ground floor too.' : core ? 'Weaken the core and charge it too.' : 'Charge the supports that still stand.';
   } else if (how === 'turned') {
     summary = core ? 'The core still stood, so the building hung on it.' : 'One side held on longest, so the building twisted around it.';
     fallback = core ? 'Weaken the core and charge it too.' : 'Charge the support that held on longest.';

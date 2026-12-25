@@ -851,6 +851,8 @@ function buildSiteDamage(M, panes) {
     if (isBakery) halo.rotation.y = Math.PI / 2;
     g.add(halo);
 
+    if (hit.hit <= 0.1) { halo.scale.setScalar(0.55); return g; } // only a light touch: a dusty mark, no hole
+
     // irregular smashed brick gouge
     const shape = new THREE.Shape();
     const pts = [[-0.85, -0.42], [-0.25, -0.72], [0.5, -0.58], [0.9, -0.1], [0.7, 0.52], [0.1, 0.72], [-0.55, 0.6], [-0.88, 0.16]];

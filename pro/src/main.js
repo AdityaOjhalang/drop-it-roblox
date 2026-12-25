@@ -827,7 +827,7 @@ const btn = (act, text, cls = '', more = '') => `<button class="btn ${cls}" data
 const sw = (key, title, text) => `<button class="btn steel switch ${protect()[key] ? 'on' : ''}" data-act="toggle ${key}"><i></i><span>${title}<br><small>${text}</small></span></button>`;
 const starText = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
 
-function loadWords(u) { return u > 1 ? 'too much: it will give way' : u > 0.9 ? 'close to its limit' : u > 0.7 ? 'working hard' : u > 0.4 ? 'working' : 'taking it easy'; }
+function loadWords(u) { return u > 1 ? 'too much: it will give way' : u > 0.9 ? 'close to its limit' : u > 0.5 ? 'working hard' : u > 0.43 ? 'working' : 'resting'; }
 function memberInfo(id) {
   const m = member.get(id), use = liveUse().use[id];
   if (m.kind === 'stair') return `<div class="info"><b>${m.name}</b><br>It stiffens the core (the thick walls around the stairs). Cut out, the core walls carry less.</div>`;
@@ -865,7 +865,7 @@ function trayJob() {
     return `<div class="sheet level-card">${head}<div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`;
   }).join('');
   return `<h2>${job.client} · ${job.place}</h2>
-    <p><b>Goal:</b> ${job.brief}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
+    <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
     ${intro}${startNote}${hintBox}
     <h2 class="board">Contract board</h2>${board}`;
 }
@@ -915,7 +915,7 @@ function trayPrepare() {
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
-  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div>${foot}</div></div>`;
+  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
 }
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
@@ -974,7 +974,7 @@ function trayInspect() {
   if (r.early) cleanReasons.push('nobody had closed the street yet');
   else {
     if (!r.down) cleanReasons.push('building still stands');
-    else for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
+    for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const goalDetail = r.early
@@ -986,7 +986,7 @@ function trayInspect() {
         : `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed`;
   const starNote = `<ul class="starlist">
     <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${goalDetail}</li>
-    <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, no damage next door' : cleanReasons.join('; ')}</li>
+    <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (counts only when the goal is met)'}` : cleanReasons.join('; ')}</li>
     <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}${!r.goal && r.wishRaw ? ' (counts only when the goal is met)' : ''}</li>
   </ul>`;
   const tipBlock = !r.ball && r.stars >= 3
@@ -1225,7 +1225,7 @@ function hint() {
     if (step === 'inspect') return ui.result.learned ? { text: ui.result.stars >= 3 ? say_.clean : say_.learned, at: at('[data-act="own"]') } : { text: 'Not yet. Read why, then change one thing.', at: at('[data-act="change"]') };
     if (plan().stroke) {
       if (step === 'job') return null;
-      if (step === 'fire') return { text: 'Now the plunger again.', at: at('[data-act="clear"]') };
+      if (step === 'fire') return { text: 'Sound the siren. Then the plunger again.', at: at('[data-act="clear"]') };
       if (!protect().street) return { text: 'Close the street first.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
       return { text: 'That is your order. Fire it.', at: at('[data-act="step fire"]') };
     }

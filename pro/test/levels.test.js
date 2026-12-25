@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkPlan, createRun, getBuilding, levelExamples, liveUse, loadSim } from '../src/sim/index.js';
+import { checkPlan, createRun, examples, getBuilding, levelExamples, levelPlans, liveUse, loadSim } from '../src/sim/index.js';
 import { away as layAway, fold as foldBrick } from '../src/sim/examples-brick.js';
 
 await loadSim();
@@ -44,4 +44,12 @@ test('brick-house, away: a careless stroke still reaches the goal, middle first 
     const r = go({ ...foldBrick({ on, step }), goal: 'away' }).result;
     assert.ok(r.stars < 2 && r.inZonePct < away.two - 3, `middle first ${on}, ${step} s: ${r.inZonePct.toFixed(1)} %`);
   }
+});
+
+test('the reasons name what went first, and only that', () => {
+  const ring = structuredClone(examples.middleFirst);
+  for (const c of ring.charges) if (c.id[0] === 'K') c.delay = 0.2;
+  assert.match(go(ring).result.causes.map((c) => c.text).join('\n'), /^C2 and C3 went first, in the middle, on the ground floor, then Core back wall and Core front wall within 0\.2 s\./m);
+  const tower = go(levelPlans['pencil-office'].sections.good[0][1]).result.causes;
+  assert.match(tower[0].text, /^A4, B4, C4 and D4 went first, at the front, on the 5th floor/);
 });
