@@ -1,15 +1,19 @@
 // The course of the demolition dust: a pure function of the run and the time, so slow motion, pause and going back
 // show the same picture for the same moment. Game values only, made up to look right.
 import { seeded } from '../geo.js';
+import { MIX, cloudHeight, dustFront, dustLeft, jetReach, jetSpeed, smokeDark } from '../real.js';
 
-// How big, fast and long: the numbers of the course in one place. [low house, 28 m and more, tower from 50 m]
+// How the dust runs is taken from real demolitions (../real.js). Here is only how much the game bends it,
+// so that the street fits and the pile can be read. [low house, 28 m and more, tower from 50 m]
 const COURSE = {
+  reach: [0.9, 0.75, 0.4], // share of the real run of the front
+  most: [0.6, 0.55, 0.25], // billows: greatest share of the house height
+  hurry: 12, // the haze thins this many times faster than in life
+  look: MIX.film, // the smoke of the charges, black beside the fire
   wind: [-1.25, 0.5], // m/s, a light breeze
   size: [1.0, 1.35, 2.7], // times the size of one roll of dust
-  reach: [19, 25, 56], // m the front runs out
-  climb: [0.58, 0.48, 0.25], // share of the house height the billows reach
   long: [1, 1.15, 1.45], // times how long the thick cloud holds
-  clear: 2.8, // s: once the result shows, what is left of the thick cloud thins to 1/e in this time
+  clear: [1.3, 4.5], // s: once the result shows, the thick cloud thins to 1/e in this time: over the pile, and far from it
 };
 const PATH = 14;
 const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
@@ -67,8 +71,8 @@ export function planDust(run, H, high) {
 
   const k = isTower ? 2 : H.size.h >= 28 ? 1 : 0, long = COURSE.long[k];
   const size = COURSE.size[k] * (0.7 + 0.3 * strength);
-  const reach = COURSE.reach[k] * (0.5 + 0.5 * strength);
-  const climb = H.size.h * COURSE.climb[k] * (0.5 + 0.5 * strength);
+  const h = H.size.h, flow = { energy: strength, reach: COURSE.reach[k] }, top = { energy: strength, most: COURSE.most[k] };
+  const reach = dustFront(4, h, flow).r, climb = cloudHeight(4, h, top);
   const list = [];
   const add = (o) => list.push(Object.assign(o, { rank: (list.length * 0.61803398875) % 1 }));
   const N = isTower ? 420 : 360;
@@ -88,9 +92,11 @@ export function planDust(run, H, high) {
       const l = Math.hypot(dx, dz) || 1;
       dx /= l; dz /= l;
       o.reach = reach * later * r(1.25, 0.35);
-      o.path = way(high, x, z, dx, dz, o.reach * 1.25);
-      o.tau = r(1.5, 0.8); o.y0 = r(1.1, 0.5);
-      o.climb = climb * r(0.34, 0.02); o.lift = 1.1;
+      o.share = r(1.1, 0.3) * later;
+      o.run = dustFront(14, h, flow).r * o.share;
+      o.path = way(high, x, z, dx, dz, o.run);
+      o.h = h; o.flow = flow; o.y0 = r(1.1, 0.5);
+      o.climb = climb * r(0.34, 0.02); o.lift = 1.1; o.top = top; o.frac = r(0.34, 0.02);
       o.r0 = size * r(1.5, 0.8); o.r1 = size * (1.8 + 3.6 * grain);
       o.alpha = r(0.85, 0.5); o.hold = r(1.8, 0.8); o.fade = r(2.6, 1.4);
     } else if (layer === 1) {
@@ -98,27 +104,72 @@ export function planDust(run, H, high) {
       const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1;
       o.x = x; o.z = z; o.dx = dx / l + r(0.4, -0.4); o.dz = dz / l + r(0.4, -0.4);
       o.reach = reach * r(0.45, 0.08); o.tau = r(1.6, 0.9); o.y0 = r(2.0, 0.8);
-      o.climb = climb * later * (0.08 + 0.92 * Math.pow(r(), 1.7)); o.lift = 0.25;
+      o.frac = Math.min(1.1, later * (0.1 + 0.9 * Math.pow(r(), 1.5))); o.h = h; o.top = top; o.lift = 0.25;
       o.r0 = size * r(1.6, 0.9); o.r1 = size * (1.7 + 3.8 * grain);
       o.alpha = r(0.8, 0.45); o.hold = r(2.2, 1.0); o.fade = r(3.0, 1.6);
     } else {
       x += r(spanX, -spanX) * 0.55; z += r(spanZ, -spanZ) * 0.55;
       o.x = x; o.z = z; o.dx = r(1, -1); o.dz = r(1, -1);
       o.reach = reach * 0.14; o.tau = 1.2; o.y0 = r(1.8, 0.6);
-      o.climb = climb * r(0.3, 0.05);
+      o.frac = r(0.3, 0.05); o.h = h; o.top = top;
       o.r0 = size * r(2.0, 1.2); o.r1 = size * r(4.0, 2.4);
       o.alpha = r(0.95, 0.65); o.hold = r(1.8, 0.9); o.fade = r(2.6, 1.5); o.tone = r(0.6, 0.2);
     }
     o.hold *= long; o.fade *= long;
     // the thick cloud: how long it counts as the landing cloud (it clears around the end of the run)
-    o.count = Math.max(1.2, Math.min(endT + r(1.9, 1.2) - t0, (o.hold + o.fade * 1.1) * (isTower ? 2.2 : 1)));
+    o.count = Math.max(1.2, Math.min(endT + r(1.9, 1.2) - t0, (o.hold + o.fade * 1.1) * (isTower ? 1.6 : 1)));
     add(o);
   }
 
   // a thin haze stays over the pile, some of it for good
   for (let i = 0; i < 46; i++) {
     const x = cx + r(spanX, -spanX) * 1.25, z = cz + r(spanZ, -spanZ) * 1.25;
-    add({ layer: 3, t0: main + r(1.4, -0.3), x, z, y0: r(2.6, 0.8), climb: climb * r(0.3, 0.05), r0: size * r(3.4, 2.2), r1: size * r(7.0, 4.0), alpha: r(0.2, 0.1) * (0.6 + 0.4 * strength), tone: r(0.25), phase: r(6.28), stays: i % 3 === 0 });
+    add({ layer: 3, t0: main + r(1.4, -0.3), x, z, y0: r(2.6, 0.8), climb: climb * r(0.3, 0.05), r0: size * r(3.4, 2.2), r1: size * r(7.0, 4.0), alpha: r(0.22, 0.12) * (0.6 + 0.4 * strength), tone: r(0.25), phase: r(6.28), stays: i % 3 === 0 });
+  }
+
+  // where a storey closes, the air in it shoots out of the openings and takes its dust along
+  const floors = [];
+  H.bodies.forEach((b, i) => { if (b.kind === 'slab') (floors[b.storey] ??= []).push(i); });
+  const level = (s, pose) => floors[s].reduce((a, i) => a + (pose ? pose[i * 7 + 1] : H.bodies[i].pos[1]), 0) / floors[s].length;
+  const shut = new Set();
+  let before = run.pose(run.fireTick ?? 0);
+  for (let t = (run.fireTick ?? 0) + 6; t <= run.ticks; t += 6) {
+    const now = run.pose(t);
+    for (let s = 0; s < floors.length; s++) {
+      if (!floors[s] || shut.has(s) || (s && !floors[s - 1])) continue;
+      const tall = level(s) - (s ? level(s - 1) : 0), gap = level(s, now) - (s ? level(s - 1, now) : 0);
+      if (gap > tall * 0.6) continue;
+      shut.add(s);
+      const y = (s ? level(s - 1, now) : 0) + gap * 0.5, was = level(s, before) - (s ? level(s - 1, before) : 0);
+      if (y < 5) continue; // lower down it is all one with the cloud
+      const v = jetSpeed((was - gap) * 10, H.size.w * H.size.d, 0.3 * 2 * (H.size.w + H.size.d) * tall);
+      if (v < 3) continue;
+      let x = 0, z = 0;
+      for (const i of floors[s]) { x += now[i * 7]; z += now[i * 7 + 2]; }
+      x /= floors[s].length; z /= floors[s].length;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const off = r(0.7, -0.7);
+        add({ layer: 5, t0: t / 60 + r(0.1), x: x + dx * halfW * 0.9 + dz * off * halfW, z: z + dz * halfD * 0.9 + dx * off * halfD, y0: y, dx, dz, v: v * r(1, 0.55), r0: r(1.4, 0.8), r1: r(4.2, 2.4) * (isTower ? 1.3 : 0.8), alpha: r(0.85, 0.45), tone: r(0.35) });
+      }
+    }
+    before = now;
+  }
+
+  // the falling storeys drag a curtain of dust that hangs behind and beside the house; its front stays clear to watch
+  if (isTower) {
+    for (let s = 1; s < floors.length; s++) {
+      if (!floors[s]) continue;
+      let mark = level(s), last = mark;
+      for (let t = (run.fireTick ?? 0) + 12; t <= run.ticks; t += 12) {
+        const y = level(s, run.pose(t)), speed = (last - y) * 5;
+        last = y;
+        if (y < 8) break;
+        if (mark - y < 7 || speed < 4) continue;
+        mark = y;
+        const side = r(1) < 0.5 ? -1 : 1, back = r(1) < 0.55;
+        add({ layer: 5, t0: t / 60 + r(0.3), x: back ? r(halfW, -halfW) : side * halfW * 1.15, z: back ? -halfD * 1.25 : r(halfD * 0.4, -halfD), y0: y + r(5, 1), dx: back ? r(0.5, -0.5) : side, dz: back ? -1 : -r(0.5), v: r(7, 2), sink: 1.3, r0: r(3.6, 2.6), r1: r(9, 6), alpha: r(0.4, 0.24), tone: r(0.3) });
+      }
+    }
   }
 
   // dark smoke of the charges near the ground, turning pale as it mixes into the dust
@@ -126,14 +177,19 @@ export function planDust(run, H, high) {
     if (e.type !== 'blast' || e.y > (isTower ? 30 : 60)) continue;
     const dx = e.x, dz = e.z, l = Math.hypot(dx / halfW, dz / halfD) || 1;
     for (let k = 0; k < 2; k++) {
-      add({ layer: 4, t0: e.tick / 60 + 0.45 + k * 0.2, x: e.x, z: e.z, y0: Math.max(0.8, e.y), dx: (dx / halfW / l) * r(4.5, 1.5) + r(1, -1), dz: (dz / halfD / l) * r(4.5, 1.5) + r(1, -1), climb: r(4.5, 1.5) * (1 + k), r0: size * r(1.2, 0.7), r1: size * r(3.2, 2.0), alpha: r(1.3, 0.9) / (1 + k * 0.4), tone: 1 });
+      add({ layer: 4, t0: e.tick / 60 + 0.2 + k * 0.25, x: e.x, z: e.z, y0: Math.max(0.8, e.y), dx: (dx / halfW / l) * r(4.5, 1.5) + r(1, -1), dz: (dz / halfD / l) * r(4.5, 1.5) + r(1, -1), climb: r(4.5, 1.5) * (1 + k), r0: size * r(1.2, 0.7), r1: size * r(3.2, 2.0), alpha: r(1.3, 0.9) / (1 + k * 0.4), tone: 1 });
     }
   }
-  return { list, cx, cz, end: endT };
+  /** how far the dust has come over the ground at time t: the street, cars and roofs turn pale that far */
+  const ground = (t) => {
+    const age = t - main;
+    return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r, amount: strength * (1 - Math.exp(-age / 4)) };
+  };
+  return { list, cx, cz, spanX, spanZ, end: endT, ground };
 }
 
 /** Puts particle p at time t into out; false when it is not there. water: smaller and shorter. */
-export function dustAt(p, t, water, out, end = 1e9) {
+export function dustAt(p, t, water, out, plan) {
   const age = t - p.t0;
   if (age <= 0) return false;
   const size = water ? 0.76 : 1, far = water ? 0.68 : 1, long = water ? 0.7 : 1;
@@ -145,7 +201,8 @@ export function dustAt(p, t, water, out, end = 1e9) {
     x = p.x + Math.sin(age * 0.11 + p.phase) * 2.2 + COURSE.wind[0] * blown * 0.12;
     z = p.z + Math.cos(age * 0.09 + p.phase) * 1.6 + COURSE.wind[1] * blown * 0.12;
     y = p.y0 + p.climb * far * (1 - Math.exp(-age / 5));
-    a = p.alpha * fadeIn * (p.stays ? 0.55 + 0.45 * Math.exp(-age / 14) : Math.exp(-age / (11 * long)));
+    const left = dustLeft(age / long, COURSE.hurry);
+    a = p.alpha * fadeIn * (p.stays ? 0.55 + 0.45 * left : 0.3 * Math.exp(-age / 30) + 0.7 * left);
   } else if (p.layer === 4) {
     const go = 1 - Math.exp(-age * 1.4);
     r = (p.r0 + (p.r1 - p.r0) * go + age * 0.18) * size;
@@ -153,12 +210,20 @@ export function dustAt(p, t, water, out, end = 1e9) {
     z = p.z + p.dz * go * far + COURSE.wind[1] * blown;
     y = p.y0 + p.climb * go * far;
     a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - 0.8) / (2.6 * long));
-    tone = Math.max(0.1, 1 - age / 3.2);
+    tone = smokeDark(age + 0.45, COURSE.look);
+  } else if (p.layer === 5) {
+    const out1 = jetReach(age, p.v) * far;
+    r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.1)) + age * 0.2) * size;
+    x = p.x + p.dx * out1 + COURSE.wind[0] * blown;
+    z = p.z + p.dz * out1 + COURSE.wind[1] * blown;
+    y = Math.max(r * 0.3, p.y0 - age * age * (p.sink ?? 0.35)); // the hanging curtain sinks
+    a = p.alpha * fadeIn * Math.exp(-age / ((p.sink ? 2.2 : 1.4) * long));
   } else {
-    const go = 1 - Math.exp(-age / (p.tau * 0.75));
+    const go = 1 - Math.exp(-age / (p.tau * 0.75)), ease0 = 1 - Math.exp(-age / 0.6);
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.3)) + age * 0.22) * size;
     if (p.path) {
-      const at = Math.min(PATH - 0.001, (go * far + Math.min(0.25, age * 0.018)) * (PATH / 1.25)), i = at | 0, f = at - i;
+      const gone = (dustFront(age, p.h, p.flow).r * (1 - Math.exp(-age / 0.45)) * p.share * far) / p.run;
+      const at = Math.min(PATH - 0.001, gone * PATH), i = at | 0, f = at - i;
       x = p.path[i * 2] * (1 - f) + p.path[i * 2 + 2] * f;
       z = p.path[i * 2 + 1] * (1 - f) + p.path[i * 2 + 3] * f;
     } else {
@@ -166,9 +231,9 @@ export function dustAt(p, t, water, out, end = 1e9) {
     }
     x += COURSE.wind[0] * blown; z += COURSE.wind[1] * blown;
     // the front stays low while it is pressed out, then it climbs
-    y = p.y0 + p.climb * far * (1 - Math.exp(-Math.max(0, age - p.lift) / 1.5)) + age * 0.12;
+    y = p.y0 + cloudHeight(age, p.h, p.top) * p.frac * far * ease0 * (p.path ? ease((age - p.lift) / 2) : 1) + age * 0.1;
     y = Math.max(r * 0.28, y);
-    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - end + 1) / COURSE.clear);
+    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - plan.end + 1) / (COURSE.clear[0] + (COURSE.clear[1] - COURSE.clear[0]) * ease(Math.hypot((x - plan.cx) / plan.spanX, (z - plan.cz) / plan.spanZ) - 1.2)));
     // old dust spreads out into a veil, it does not stay behind as small balls
     const spread = Math.max(0, age - p.hold * long * 0.7);
     r *= 1 + spread * 0.1;

@@ -8,9 +8,9 @@ import { createFireballSystem } from './fireball.js';
 import { createShockSystem } from './shock.js';
 import { createBlastDebris } from './debris.js';
 
-export function createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights, lump, dust, puff, glass, stones }) {
+export function createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights, lump, dust, puff, glass, stones, noise, pale }) {
   const ctx = { ...createBlastContext(H), lump };
-  const fireball = createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights });
+  const fireball = createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights, noise, pale });
   const shock = createShockSystem({ camera, ctx, dust, puff });
   const debris = createBlastDebris({ scene, ctx, glass, puff });
 

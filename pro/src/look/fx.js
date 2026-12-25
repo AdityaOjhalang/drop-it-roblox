@@ -86,9 +86,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   scene.userData.dustMesh = dustMesh;
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, water = false;
-  let plan = null, planned = false, runTime = 0, activeRun = null;
+  let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
+  const pale = isBrickBuilding ? '#83695f' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
-    pale: isBrickBuilding ? '#83695f' : '#817c73', smoke: '#26221f' });
+    pale, smoke: '#26221f', roll: H.size.h * 0.25 });
+  // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells
+  const jetVolume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value, pale, smoke: '#26221f', dims: [40, 96], order: 4.9, roll: 0 });
+  const jets = Array.from({ length: 800 }, () => ({ x: 0, y: 0, z: 0, r: 0, a: 0, tone: 0 }));
   // what goes into the volume this frame
   const poured = Array.from({ length: MAX_DUST + 900 }, () => ({ x: 0, y: 0, z: 0, r: 0, a: 0, tone: 0 }));
   const cloudItems = Array.from({ length: 700 }, () => ({ x: 0, y: 0, z: 0, size: 0, curAlpha: 0, rot: 0, tex: 4, depth: 0, r: 0.8, g: 0.7, b: 0.6 }));
@@ -265,7 +269,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     }
   }
 
-  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), dust, puff, glass, stones });
+  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), dust, puff, glass, stones, noise: volume.noise, pale });
 
   /** once per run, when it has been computed: the course of its dust (not inside a frame of the fall, if it can be) */
   function makePlan() {
@@ -275,9 +279,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   }
 
   const api = {
-    setQuality(k) { amount = k; blastSys.setQuality(k); volume.setQuality(k); },
+    setQuality(k) { amount = k; blastSys.setQuality(k); volume.setQuality(k); jetVolume.setQuality(k); },
     setWater(on) { water = !!on; },
-    resize(v) { size.value.copy(v); blastSys.resize(v); volume.resize(v); },
+    resize(v) { size.value.copy(v); blastSys.resize(v); volume.resize(v); jetVolume.resize(v); },
     flash: () => blastSys.flash(),
     exposureKick: () => blastSys.exposureKick(),
     shockWaves: blastSys.shockWaves,
@@ -447,6 +451,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       blastSys.warm();
       Object.assign(poured[0], { x: 0, y: 2, z: 0, r: 2, a: 0.01, tone: 0 });
       volume.build(poured, 1);
+      jetVolume.build(poured, 1);
       renderOnce();
       this.reset();
     },
@@ -473,6 +478,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       blastSys.reset();
       runTime = 0;
       volume.hide();
+      jetVolume.hide();
       spraying = 0;
       calm = -1;
     },
@@ -516,15 +522,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
 
       // the planned dust at this moment (play, slow motion, going back and jumping all read the same plan)
       makePlan();
+      let jetCount = 0;
       if (plan) {
         const share = amount < 0.99 ? Math.max(0.42, amount) : 1, grow = Math.pow(1 / share, 0.3);
-        let shown = 0;
+        let shown = 0, m = 0;
         for (const p of plan.list) {
           if (p.rank >= share || n >= poured.length) continue;
-          const q = poured[n];
-          if (!dustAt(p, runTime, water, q, plan.end)) continue;
-          n++;
+          const q = p.layer === 5 ? jets[m] : poured[n];
+          if (!q || !dustAt(p, runTime, water, q, plan)) continue;
           q.r *= grow;
+          if (p.layer === 5) { jetCount = ++m; continue; }
+          n++;
           if (p.layer < 3 && runTime - p.t0 < p.count * (water ? 0.72 : 1) && shown < cloudItems.length) {
             const c = cloudItems[shown++];
             c.x = q.x; c.y = q.y; c.z = q.z; c.size = q.r; c.curAlpha = q.a; c.depth = 0;
@@ -532,8 +540,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       }
+      // dust settles on the street, cars and roofs as far as the cloud has come (site.js, if it can)
+      const settled = plan?.ground(runTime) ?? (grounded ? { x: 0, z: 0, radius: 0, amount: 0 } : null);
+      if (settled) {
+        const site = scene.children.find((o) => o.userData.setDust || o.setDust);
+        (site?.userData.setDust ?? site?.setDust)?.call(site, settled.x, settled.z, settled.radius * (water ? 0.68 : 1), settled.amount * (water ? 0.6 : 1));
+        grounded = settled.amount > 0;
+      }
       volume.time(runTime);
       volume.build(poured, n);
+      jetVolume.time(runTime);
+      jetVolume.build(jets, plan ? jetCount : 0);
 
       order.sort(byDepth);
       if (order.length > MAX_DUST) order.length = MAX_DUST;

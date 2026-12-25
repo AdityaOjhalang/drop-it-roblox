@@ -39,15 +39,15 @@ function noiseBlock() {
   return t;
 }
 
-export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke }) {
+export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke, dims = [96, 32], order = 5, roll = 6 }) {
   const sun = sunDir.clone().normalize();
   const noise = noiseBlock();
-  let NX = 96, NY = 32, NZ = 96, dens, tone, column, above, tex;
+  let NX = dims[0], NY = dims[1], NZ = dims[0], dens, tone, column, above, tex;
   const marchUniforms = {
     grid: { value: null }, noise: { value: noise }, tDepth: { value: depth }, boxMin: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(1, 1, 1) },
     projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, sun: { value: sun }, time: { value: 0 }, cell: { value: 1 },
     pale: { value: new THREE.Color(pale) }, smoke: { value: new THREE.Color(smoke) }, uBlastPos: { value: blastPos }, uBlastCol: { value: blastCol },
-    near: { value: camera.near }, far: { value: camera.far },
+    near: { value: camera.near }, far: { value: camera.far }, roll: { value: roll },
   };
   function allocate(nx, ny, nz) {
     NX = nx; NY = ny; NZ = nz;
@@ -64,11 +64,11 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const march = new THREE.ShaderMaterial({
-    uniforms: marchUniforms, defines: { STEPS: 80 }, depthTest: false, depthWrite: false, vertexShader: VERT,
+    uniforms: marchUniforms, defines: { STEPS: 68 }, depthTest: false, depthWrite: false, vertexShader: VERT,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
       uniform sampler3D grid, noise; uniform sampler2D tDepth; uniform vec3 boxMin, boxSize, sun, pale, smoke; uniform mat4 projInv, camWorld;
-      uniform float time, cell, near, far; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
+      uniform float time, cell, near, far, roll; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
       varying vec2 vUv;
       void main() {
         vec4 v = projInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
@@ -80,7 +80,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
         if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
         float dt = max(cell * 0.45, (t1 - t0) / float(STEPS));
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        float t = t0 + dt * (0.35 + 0.3 * jitter), through = 1.0;
+        float t = t0 + dt * jitter, through = 1.0;
         vec3 sum = vec3(0.0);
         float behind = pow(max(0.0, dot(rd, sun)), 4.0);
         float fine = clamp(cell, 0.6, 1.6);
@@ -99,15 +99,16 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             float lumps = big * 0.76 + small * 0.24;
             // lumps cut into the mass from outside: thick places stay full, thin places break into wisps
             float body = g.r * 2.4;
-            float d = clamp((body - (1.0 - lumps) * 1.45) * 4.0, 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.14;
+            float high = smoothstep(roll * 0.7, roll * 1.6 + 0.01, p.y + (bend.r - 0.4) * 5.0);
+            float d = clamp((body - (1.0 - lumps) * 1.45) * mix(5.5, 2.6, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
             if (d > 0.003) {
               vec3 toSun = sun * (1.3 * fine);
               vec3 sSun = s + sun * 1.1;
               float lumpsSun = texture(noise, sSun * 0.062).r * 0.76 + texture(noise, sSun * 0.17 + bend.bga * 0.12).r * 0.24;
               float outer = texture(grid, (pw + toSun * 2.4 - boxMin) / boxSize).r;
               // relief: brighter where the dust thins towards the sun
-              float relief = clamp(0.55 + (lumps - lumpsSun) * 3.2 + (g.r - outer) * 2.3, 0.0, 1.4);
-              float direct = (0.08 + 0.92 * g.g) * relief;
+              float relief = clamp(0.55 + (lumps - lumpsSun) * 3.8 + (g.r - outer) * 2.3, 0.0, 1.4);
+              float direct = (0.04 + 0.96 * g.g) * relief;
               vec3 light = vec3(1.0, 0.93, 0.83) * direct * 2.25
                 + mix(vec3(0.14, 0.13, 0.125), vec3(0.4, 0.45, 0.55), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.25 + 0.75 * g.b) * (0.55 + 0.6 * lumps);
               // against the sun the thin edge glows
@@ -116,7 +117,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
                 float reach = max(1.0, uBlastPos[k].w), f = max(0.0, 1.0 - distance(uBlastPos[k].xyz, p) / reach);
                 light += uBlastCol[k] * f * f * 1.2;
               }
-              vec3 col = mix(pale, smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
+              vec3 col = mix(pale * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;
               through *= 1.0 - alpha;
@@ -144,11 +145,12 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
       float eye(vec2 uv) { float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
       void main() {
         // from the small picture, taking only neighbours that lie at about the same depth: no halo round edges
-        vec2 at = vUv * small - 0.5, base = floor(at), f = at - base;
+        vec2 at = vUv * small - 0.5;
         float here = eye(vUv), total = 0.0; vec4 sum = vec4(0.0);
-        for (int i = 0; i < 4; i++) {
-          vec2 o = vec2(float(i & 1), float(i >> 1)), uv = (base + o + 0.5) / small;
-          float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y) + 0.001;
+        for (int i = 0; i < 16; i++) {
+          vec2 texel = floor(at) + vec2(float(i & 3), float(i >> 2)) - 1.0, uv = (texel + 0.5) / small;
+          vec2 away = (texel - at) / 1.8;
+          float w = max(0.0, 1.0 - dot(away, away)) + 0.0005;
           w /= 1.0 + abs(eye(uv) - here) / (here * 0.02 + 0.3) * 8.0;
           sum += texture2D(tex, uv) * w; total += w;
         }
@@ -156,7 +158,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
       }`,
   }));
   lay.frustumCulled = false;
-  lay.renderOrder = 5;
+  lay.renderOrder = order;
   lay.visible = false;
   lay.onBeforeRender = (renderer) => {
     const w = Math.max(1, Math.round(res.x * scale)), h = Math.max(1, Math.round(res.y * scale));
@@ -235,7 +237,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
           s = (up[u] * (1 - fx) + up[u + 1] * fx) * (1 - fz) + (up[u + NX] * (1 - fx) + up[u + NX + 1] * fx) * fz;
         }
         now[col] = s + d * path;
-        const sunLeft = Math.exp(-(s + d * path * 0.5) * 0.62), skyLeft = Math.exp(-column[col] * 0.3);
+        const sunLeft = Math.exp(-(s + d * path * 0.5) * 0.8), skyLeft = Math.exp(-column[col] * 0.3);
         column[col] += d * cy;
         const m = o * 4;
         data[m] = d >= 1 ? 255 : d * 255;
@@ -250,13 +252,14 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
 
   return {
     build,
+    noise,
     resize(v) { res.copy(v); },
     setQuality(q) {
       const light = q < 0.5;
       scale = light ? 0.34 : 0.5;
-      const steps = light ? 40 : 80;
+      const steps = light ? 40 : 68;
       if (march.defines.STEPS !== steps) { march.defines.STEPS = steps; march.needsUpdate = true; }
-      const [nx, ny] = light ? [64, 24] : [96, 32];
+      const [nx, ny] = light ? [Math.round(dims[0] * 2 / 3), Math.round(dims[1] * 3 / 4)] : dims;
       if (nx !== NX) allocate(nx, ny, nx);
       last = '';
     },

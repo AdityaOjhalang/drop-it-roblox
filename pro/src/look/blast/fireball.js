@@ -27,7 +27,7 @@ export async function loadBlastSheets(small) {
   return Promise.all([ballLight, ballFire, ballMove, jetLight, jetFire, jetMove, tornLight, tornFire, tornMove].map(load));
 }
 
-export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights }) {
+export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights, noise, pale }) {
   const res = { value: new THREE.Vector2(1, 1) };
   const sun = sunDir.clone().normalize();
   const quad = new THREE.InstancedBufferGeometry();
@@ -44,11 +44,12 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   const material = new THREE.ShaderMaterial({
     uniforms: {
       lightA: { value: sheets[0] }, fireA: { value: sheets[1] }, moveA: { value: sheets[2] }, lightB: { value: sheets[3] }, fireB: { value: sheets[4] }, moveB: { value: sheets[5] }, lightC: { value: sheets[6] }, fireC: { value: sheets[7] }, moveC: { value: sheets[8] },
-      tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
+      dustNoise: { value: noise }, time: { value: 0 }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
     },
     transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
+      varying vec3 sunWorld;
       attribute vec3 iPos, iRight, iUp; attribute vec4 iData, iTint;
       uniform vec3 sun;
       varying vec2 vAt; varying vec3 vW, vSun; varying float vZ, vThick; varying vec4 vData, vTint;
@@ -59,13 +60,15 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         vZ = -mv.z; vThick = length(iUp) * 0.6;
         vec3 eye = normalize(cameraPosition - iPos);
         vSun = vec3(dot(sun, normalize(iRight)), dot(sun, normalize(iUp)), dot(sun, eye));
-        vData = iData; vTint = iTint;
+        vData = iData; vTint = iTint; sunWorld = sun;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
+      precision highp sampler3D;
+      uniform sampler3D dustNoise; uniform float time;
       uniform sampler2D lightA, fireA, moveA, lightB, fireB, moveB, lightC, fireC, moveC, tDepth;
       uniform vec2 res; uniform float near, far; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
-      varying vec2 vAt; varying vec3 vW, vSun; varying float vZ, vThick; varying vec4 vData, vTint;
+      varying vec2 vAt; varying vec3 vW, vSun, sunWorld; varying float vZ, vThick; varying vec4 vData, vTint;
       vec2 cell(float n, vec2 at) { return (vec2(mod(n, 8.0), 7.0 - floor(n / 8.0)) + clamp(at, 0.006, 0.994)) / 8.0; }
       float eyeZ() { float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
       #define SHOW(L, F, M) vec2 a = vAt - (texture2D(M, cell(f0, vAt)).xy - 0.502) * 0.24 * t, b = vAt + (texture2D(M, cell(f1, vAt)).xy - 0.502) * 0.24 * (1.0 - t); \
@@ -88,20 +91,38 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float f0 = floor(vData.x), f1 = min(63.0, f0 + 1.0), t = vData.x - f0;
         vec4 lit; vec3 fire;
         if (kind < 0.5) { SHOW(lightA, fireA, moveA) } else if (kind < 1.5) { SHOW(lightB, fireB, moveB) } else { SHOW(lightC, fireC, moveC) }
+        // the same turning noise, soft edges and light as the dust (dust/volume.js), so that smoke and dust are one thing
+        vec3 at = vW * 0.11 + vec3(0.0, -time * 0.09, time * 0.04), toSun = sunWorld * 0.13;
+        float big = texture(dustNoise, at).r, small = texture(dustNoise, at * 2.9).r, lumps = big * 0.62 + small * 0.38;
+        float lumpsSun = texture(dustNoise, at + toSun).r * 0.62 + texture(dustNoise, (at + toSun) * 2.9).r * 0.38;
         // thin places go first, so old smoke tears open instead of fading as a card
-        float keep = vData.z, cover = smoothstep((1.0 - keep) * 0.75, (1.0 - keep) * 0.75 + 0.25 + 0.75 * keep, fire.g) * min(1.0, keep * 1.6) * soft;
+        float keep = vData.z, dense = fire.g + (lumps - 0.46) * 1.1 * (1.0 - fire.g * 0.45);
+        float cover = smoothstep((1.0 - keep) * 0.7 - 0.02, (1.0 - keep) * 0.7 + 0.85, dense) * smoothstep(0.0, 0.3, fire.g) * min(1.0, keep * 1.6) * soft;
         float side = vSun.x > 0.0 ? lit.r * vSun.x : lit.g * -vSun.x;
         float direct = side * 0.95 + lit.b * max(0.0, vSun.y) * 1.1 + fire.b * max(0.0, vSun.z) * 0.7 + (1.0 - fire.g) * max(0.0, -vSun.z) * 0.4;
-        vec3 light = vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + mix(vec3(0.6, 0.52, 0.44), vec3(0.43, 0.46, 0.5), smoothstep(0.15, 0.85, fire.g)) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b);
+        float relief = clamp(0.6 + (lumps - lumpsSun) * 3.4, 0.05, 1.4);
+        vec3 light = vec3(1.0, 0.93, 0.83) * mix(direct, 0.55, 0.45) * relief * 2.1 * vTint.a
+          + mix(vec3(0.17, 0.155, 0.145), vec3(0.4, 0.45, 0.55), lit.b) * (0.35 + 0.65 * fire.b) * (0.55 + 0.6 * lumps) * 1.2;
         for (int i = 0; i < 4; i++) {
           float reach = max(1.0, uBlastPos[i].w), d = max(0.0, 1.0 - distance(uBlastPos[i].xyz, vW) / reach);
           light += uBlastCol[i] * d * d * d * (0.4 + 0.6 * fire.b);
         }
         float heat = -2.5 * log(max(0.004, 1.0 - fire.r * fire.r)) * vData.y;
         heat /= 1.0 + heat * 0.24;
-        heat *= smoothstep(0.0, 0.32, heat);
+        // the fire is torn: white holes with ragged yellow edges, black smoke right beside them
+        float torn = texture(dustNoise, vW * 0.21 + vec3(0.0, -time * 0.45, 0.0)).r * 0.65 + small * 0.35;
+        float black = (1.0 - smoothstep(0.3, 0.52, torn)) * smoothstep(0.02, 0.5, heat);
+        heat *= mix(0.1, 1.75, smoothstep(0.34, 0.6, torn));
+        heat *= smoothstep(0.04, 0.45, heat);
+        light *= 1.0 - black * 0.8;
+        // no drawn outline: the thin cold rim of a burning ball is clear air, only thick black smoke stays
+        cover *= 1.0 - smoothstep(0.1, 0.7, vData.y) * (1.0 - smoothstep(0.03, 0.45, heat)) * (1.0 - smoothstep(0.4, 0.9, fire.g));
+        // cold smoke is thinner and greyer than the fire's black, so that it goes over into the dust
+        float cold = 1.0 - smoothstep(0.02, 0.5, vData.y);
+        cover *= 1.0 - 0.22 * cold;
+        light = light * (1.0 + 0.35 * cold) + vec3(0.14, 0.13, 0.125) * cold;
         vec3 glow = vec3(heat * 1.9, pow(heat, 1.4) * 0.56, pow(heat, 2.2) * 0.085);
-        gl_FragColor = vec4(vTint.rgb * light * mix(vec3(1.5, 1.36, 1.08), vec3(1.0), smoothstep(0.0, 0.7, cover)) * cover + glow * soft * min(1.0, keep * 2.0), cover);
+        gl_FragColor = vec4(vTint.rgb * light * mix(vec3(1.3, 1.22, 1.06), vec3(1.0), smoothstep(0.0, 0.7, cover)) * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,
   });
   const mesh = new THREE.Mesh(quad, material);
@@ -170,7 +191,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       const dir = [o.nx * c - o.nz * s, 0, o.nx * s + o.nz * c];
       take({ kind: JET, x: o.x - o.nx * 0.5, y: Math.max(0.9, o.y - 0.1), z: o.z - o.nz * 0.5, size: size * k * 1.05, dir, heat: b.fire * rand(1.15, 0.85), tint: smokeTint, rate: rand(1.25, 1.02), wait: i * rand(0.05, 0.02), fade: [0.72, 1.55] });
       // grey dust is blown out of the same opening, a little later and lower
-      if (quality > 0.5 && budget > 0.45) take({ kind: JET, x: o.x - o.nx * 0.3, y: Math.max(0.6, o.y - 1.0), z: o.z - o.nz * 0.3, size: size * k * dusty, dir: [o.nx * c + o.nz * s * 1.6, 0, o.nz * c - o.nx * s * 1.6], heat: 0.02, behind: 1, tint: b.dust, rate: rand(1.0, 0.8), wait: 0.07 + rand(0.05), fade: [0.4, 1.3], cover: 0.8 });
+      if (quality > 0.5 && budget > 0.45) take({ kind: JET, x: o.x - o.nx * 0.3, y: Math.max(0.6, o.y - 1.0), z: o.z - o.nz * 0.3, size: size * k * dusty, dir: [o.nx * c + o.nz * s * 1.6, 0, o.nz * c - o.nx * s * 1.6], heat: 0.02, behind: 1, tint: pale, rate: rand(1.0, 0.8), wait: 0.07 + rand(0.05), fade: [0.4, 1.3], cover: 0.8 });
     }
     // the burst itself, right in front: round, torn, or only the jets
     const bursts = b.reach < 0.3 && front(first, 0) < 0.6 ? 0 : power > 1.1 && budget > 0.5 ? 2 : 1;
@@ -180,11 +201,12 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         mirror: rand() < 0.5 ? -1 : 1, tilt: rand(0.6, -0.6), rate: rand(1.35, 1.05), wait: i * rand(0.07, 0.03), fade: [0.6, 1.4], vx: o.nx * size * 0.5, vz: o.nz * size * 0.5, vy: 0.4 });
     }
     // dust that is knocked off the wall and rolls low along the ground
-    if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.13, z: first.z + first.nz * size * 0.2, size: size * dusty * 1.1, wide: rand(1.7, 1.25), tall: rand(0.95, 0.7), heat: 0, tint: b.dust, mirror: rand() < 0.5 ? -1 : 1, tilt: 0, rate: 0.95, behind: 1, wait: 0.09, cover: 0.7, fade: [0.3, 1.35], vx: first.nx * size * 0.9, vz: first.nz * size * 0.9 });
+    if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.13, z: first.z + first.nz * size * 0.2, size: size * dusty * 1.1, wide: rand(1.7, 1.25), tall: rand(0.95, 0.7), heat: 0, tint: pale, mirror: rand() < 0.5 ? -1 : 1, tilt: 0, rate: 0.95, behind: 1, wait: 0.09, cover: 0.7, fade: [0.3, 1.35], vx: first.nx * size * 0.9, vz: first.nz * size * 0.9 });
   }
 
   function update(dt) {
     clock += dt;
+    material.uniforms.time.value = clock;
     camera.updateMatrixWorld();
     camera.getWorldDirection(look);
     camRight.setFromMatrixColumn(camera.matrixWorld, 0); camUp.setFromMatrixColumn(camera.matrixWorld, 1);
