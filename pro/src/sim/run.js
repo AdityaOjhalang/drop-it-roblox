@@ -339,7 +339,8 @@ export function createRun(plan) {
         log.push({ type: 'hinge', tick, joint: j }); }
       turn(poses, a + 3, j.la.x, j.la.y, j.la.z, at); turn(poses, b + 3, j.lb.x, j.lb.y, j.lb.z, at2);
       const dx = poses[a] + at.x - poses[b] - at2.x, dy = poses[a + 1] + at.y - poses[b + 1] - at2.y, dz = poses[a + 2] + at.z - poses[b + 2] - at2.z;
-      if (w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
+      const slabs = j.node >= 0 && bodies[j.a].kind === 'slab' && bodies[j.b].kind === 'slab', stop = slabs ? max(vel[j.a * 3 + 1] - old[j.a * 3 + 1], vel[j.b * 3 + 1] - old[j.b * 3 + 1]) : 0;
+      if (stop > PHYS.tearHit || w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
         drop(j);
         if (j.node >= 0) { cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
         log.push({ type: 'tear', tick, joint: j });

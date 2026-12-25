@@ -24,6 +24,7 @@ export const PHYS = {
   bars: 0.25, // share of that which is left once it has bent 10 degrees
   tearAngle: 60, // degrees
   tearColumn: 45,
+  tearHit: 1.5, // m/s: a floor stopped harder than this tears from the floor next to it, if no column holds them together any more
   tearGap: 0.45, // m
   stiff: 50,
   iterations: 6,
