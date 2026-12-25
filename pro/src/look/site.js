@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { box, bar, raw, merge, seeded } from './geo.js';
 import { canvasTexture } from './materials.js';
 import { buildTrees, buildSightlines } from './world/trees.js';
+import { buildGroundDetails } from './world/ground.js';
 
 export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
@@ -14,6 +15,8 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   const treeControllers = [];
   const allBuildings = [];
   const allRoads = [];
+  const roadDetails = [];
+  const lawnPatches = [];
   const allZones = Object.values(building?.zones ?? {}).map((z) => ({ x0: z.x0, x1: z.x1, z0: z.z0, z1: z.z1 }));
   const sightlines = buildSightlines(building);
   if (building?.grid) {
@@ -25,7 +28,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     allBuildings.push({ x0: n.x0, x1: n.x1, z0: n.z0, z1: n.z1, goals: n.goals ?? null });
   }
   const regBuilding = (x0, z0, x1, z1, goals = null) => allBuildings.push({ x0, x1, z0, z1, goals });
-  const regRoad = (x0, z0, x1, z1) => allRoads.push({ x0, x1, z0, z1 });
+  const regRoad = (x0, z0, x1, z1, meta = null) => {
+    allRoads.push({ x0, x1, z0, z1 });
+    if (meta) roadDetails.push({ x0, x1, z0, z1, ...meta });
+  };
+  const regLawn = (x0, z0, x1, z1, y = 0) => lawnPatches.push({ x0, x1, z0, z1, y });
   const makeTrees = (spots, shrubSpots = [], extraSkip = null, activeGoal = null) => {
     const bList = activeGoal
       ? allBuildings.filter((b) => !b.goals || b.goals.includes(activeGoal))
@@ -206,7 +213,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     const nsAves = [[-228, -216], [-152, -140], [-76, -64], [64, 76], [140, 152], [216, 228]];
     const ewAves = [[-214, -202], [-134, -122], [-54, -42], [132, 144], [210, 222]];
     for (const [xa, xb] of nsAves) {
-      regRoad(xa, -320, xb, 310);
+      regRoad(xa, -320, xb, 310, Math.abs(xa) <= 90 ? { axis: 'z', y: 0.02, curbY: 0.15 } : null);
       slab(xa, -320, xb, 310, 0.02, 'asphalt');
       slab(xa - 0.35, -320, xa, 310, 0.14, 'paving', { t: 0x9c988f });
       slab(xb, -320, xb + 0.35, 310, 0.14, 'paving', { t: 0x9c988f });
@@ -217,7 +224,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
     for (const [za, zb] of ewAves) {
-      regRoad(-320, za, 320, zb);
+      regRoad(-320, za, 320, zb, za >= -60 && za <= 150 ? { axis: 'x', y: 0.024, curbY: 0.15 } : null);
       slab(-320, za, 320, zb, 0.024, 'asphalt');
       slab(-320, za - 0.35, 320, za, 0.14, 'paving', { t: 0x9c988f });
       slab(-320, zb, 320, zb + 0.35, 0.14, 'paving', { t: 0x9c988f });
@@ -268,6 +275,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     // Skyline strictly lower than the 150 m skyscraper so the target tower dominates the city
     group.add(city(towerHeight * 0.70));
     group.add(makeTrees(outerTrees));
+    group.add(buildGroundDetails(M, r, {
+      detail,
+      roads: roadDetails,
+      lawns: [{ x0: -63, x1: -28, z0: 145, z1: 209, y: 0.07 }, { x0: 28, x1: 63, z0: 145, z1: 209, y: 0.07 }],
+      treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
+      excludeBoxes: [...allBuildings, ...allRoads],
+    }));
 
     // ---------------- Goal-gated places & neighbours
     const goalGroups = [];
@@ -405,6 +419,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
       const inPond = (x, z, rad) => x > -36 - rad && x < 36 + rad && z > 87 - rad && z < 106.5 + rad;
       pg.add(makeTrees(pkTrees, pkShrubs, inPond, parkGoal));
+      pg.add(buildGroundDetails(M, r, {
+        detail,
+        roads: [],
+        lawns: [{ x0: -62, x1: 62, z0: -40, z1: 130, y: 0.045 }],
+        treeBases: treeControllers.at(-1)?.ctrl.placed ?? [],
+        excludeBoxes: [...allBuildings, ...allRoads, { x0: -23, x1: 23, z0: -23, z1: 16 }, { x0: -36, x1: 36, z0: 84, z1: 107 }, { x0: -32, x1: -27, z0: -22, z1: 89 }, { x0: 27, x1: 32, z0: -22, z1: 89 }],
+      }));
       pg.userData.goals = [parkGoal];
       group.add(pg);
       goalGroups.push(pg);
@@ -530,7 +551,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       [146, 155], [204, 213],
     ];
     for (const [xa, xb] of nsStreets) {
-      regRoad(xa, -310, xb, 270);
+      regRoad(xa, -310, xb, 270, Math.abs(xa) <= 80 ? { axis: 'z', y: 0.025, curbY: 0.16 } : null);
       slab(xa, -310, xb, 270, 0.025, 'asphalt');
       slab(xa - 0.32, -310, xa, 270, 0.15, 'paving', { t: 0x9b968d });
       slab(xb, -310, xb + 0.32, 270, 0.15, 'paving', { t: 0x9b968d });
@@ -541,7 +562,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
     for (const [za, zb] of ewStreets) {
-      regRoad(-310, za, 310, zb);
+      regRoad(-310, za, 310, zb, za >= -35 && za <= 105 ? { axis: 'x', y: 0.027, curbY: 0.16 } : null);
       slab(-310, za, 310, zb, 0.027, 'asphalt');
       slab(-310, za - 0.32, 310, za, 0.15, 'paving', { t: 0x9b968d });
       slab(-310, zb, 310, zb + 0.32, 0.15, 'paving', { t: 0x9b968d });
@@ -684,6 +705,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     }
 
     group.add(makeTrees(treeSpots, townShrubs, inClear));
+    group.add(buildGroundDetails(M, r, {
+      detail,
+      roads: roadDetails,
+      lawns: [{ x0: -51, x1: -40, z0: 4, z1: 78, y: 0.08 }, { x0: 40, x1: 51, z0: 4, z1: 78, y: 0.08 }, { x0: -14, x1: 14, z0: 96, z1: 142, y: 0.08 }],
+      treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
+      excludeBoxes: [...allBuildings, ...allRoads],
+    }));
     const damage = buildSiteDamage(M, []);
     group.add(damage.group);
     group.userData.damage = damage;
@@ -714,7 +742,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     slab(-200, frontRoadZ - 3.4, 200, frontRoadZ - 0.3, 0.13, 'paving');
     slab(-200, frontRoadZ - 0.3, 200, frontRoadZ, 0.16, 'paving', { t: 0x9a958c });
     slab(-200, frontRoadZ, 200, frontRoadZ + 9.1, 0.02, 'asphalt');
-    regRoad(-200, frontRoadZ, 200, frontRoadZ + 9.1);
+    regRoad(-200, frontRoadZ, 200, frontRoadZ + 9.1, { axis: 'x', y: 0.02, curbY: 0.16 });
     slab(-200, frontRoadZ + 9.1, 200, frontRoadZ + 9.4, 0.16, 'paving', { t: 0x9a958c });
     slab(-200, frontRoadZ + 9.4, 200, frontRoadZ + 13.1, 0.13, 'paving');
     for (let x = -120; x < 120; x += 5) slab(x, frontRoadZ + 4.5, x + 2.4, frontRoadZ + 4.65, 0.028, 'line', { t: shade(0.2) });
@@ -726,13 +754,14 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     pave(-36, 7, -20, 33.5); // forecourt in front of left neighbour (Music school)
     for (const [x0, z0, x1, z1] of [[-48, -39, 46, -17], [-48, -17, -36, 33.5], [46, -17, 50, 33.5], [-48, -90, 48, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, frontRoadZ + 15, 200, frontRoadZ + 20]]) {
       slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
+      regLawn(x0, z0, x1, z1, -0.015);
     }
     slab(-200, -48, 200, -40, -0.01, 'asphalt');
-    regRoad(-200, -48, 200, -40);
+    regRoad(-200, -48, 200, -40, { axis: 'x', y: -0.01, curbY: 0.11 });
     pave(-200, -50, 200, -48); pave(-200, -40, 200, -38.5);
     for (let x = -150; x < 150; x += 6) slab(x, -44.1, x + 2.6, -43.9, -0.002, 'line', { t: shade(0.2) });
     for (const x of [-56, 52]) {
-      regRoad(x, -160, x + 8, frontRoadZ + 0.1);
+      regRoad(x, -160, x + 8, frontRoadZ + 0.1, { axis: 'z', y: 0.002, curbY: 0.12 });
       slab(x, -160, x + 8, frontRoadZ + 0.1, 0.002, 'asphalt');
       slab(x - 2.4, -160, x, frontRoadZ - 3.4, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, frontRoadZ - 3.4, 0.09, 'paving');
       for (let z = -150; z < frontRoadZ - 6; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
@@ -909,6 +938,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     }
     for (let x = -42; x <= 42; x += 8) brickShrubs.push([x + r(2, -2), -20 + r(3, -3), r(1.2, 0.7)]);
     group.add(makeTrees(brickTrees, brickShrubs, inClear));
+    group.add(buildGroundDetails(M, r, {
+      detail,
+      roads: roadDetails,
+      lawns: lawnPatches,
+      treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
+      excludeBoxes: [...allBuildings, ...allRoads],
+    }));
     const damage = buildSiteDamage(M, []);
     group.add(damage.group);
     group.userData.damage = damage;
@@ -929,7 +965,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   slab(-200, 33.5, 200, 36.6, 0.13, 'paving');
   slab(-200, 36.6, 200, 36.9, 0.16, 'paving', { t: 0x9a958c });
   slab(-200, 36.9, 200, 46, 0.02, 'asphalt');
-  regRoad(-200, 36.9, 200, 46);
+  regRoad(-200, 36.9, 200, 46, { axis: 'x', y: 0.02, curbY: 0.16 });
   slab(-200, 46, 200, 46.3, 0.16, 'paving', { t: 0x9a958c });
   slab(-200, 46.3, 200, 50, 0.13, 'paving');
   for (let x = -120; x < 120; x += 5) slab(x, 41.4, x + 2.4, 41.55, 0.028, 'line', { t: shade(0.2) });
@@ -938,13 +974,16 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   // outside the fence: pavement with a kerb, grass, side roads, a road behind
   const pave = (x0, z0, x1, z1) => slab(x0, z0, x1, z1, 0.07, 'paving', { t: shade(0.1) });
   pave(-25, -19, 35, -16); pave(-25, -16, -22, 33.5); pave(32, -16, 35, 33.5);
-  for (const [x0, z0, x1, z1] of [[-46, -39, -10, -19], [-10, -16.9, 12, -16], [12, -39, 42, -19], [35, -19, 42, 33.5], [-46, -19, -36.5, 33.5], [-36.5, 10, -25, 33.5], [-46, -90, 42, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, 52, 200, 57]]) slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
+  for (const [x0, z0, x1, z1] of [[-46, -39, -10, -19], [-10, -16.9, 12, -16], [12, -39, 42, -19], [35, -19, 42, 33.5], [-46, -19, -36.5, 33.5], [-36.5, 10, -25, 33.5], [-46, -90, 42, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, 52, 200, 57]]) {
+    slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
+    regLawn(x0, z0, x1, z1, -0.015);
+  }
   slab(-200, -48, 200, -40, -0.01, 'asphalt');
-  regRoad(-200, -48, 200, -40);
+  regRoad(-200, -48, 200, -40, { axis: 'x', y: -0.01, curbY: 0.11 });
   pave(-200, -50, 200, -48); pave(-200, -40, 200, -38.5);
   for (let x = -150; x < 150; x += 6) slab(x, -44.1, x + 2.6, -43.9, -0.002, 'line', { t: shade(0.2) });
   for (const x of [-56, 52]) {
-    regRoad(x, -160, x + 8, 37);
+    regRoad(x, -160, x + 8, 37, { axis: 'z', y: 0.002, curbY: 0.12 });
     slab(x, -160, x + 8, 37, 0.002, 'asphalt');
     slab(x - 2.4, -160, x, 33.5, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, 33.5, 0.09, 'paving');
     for (let z = -150; z < 30; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
@@ -1147,6 +1186,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     harbourTrees.push([Math.cos(a) * d, Math.sin(a) * d, r(1.75, 1.0)]);
   }
   group.add(makeTrees(harbourTrees, harbourShrubs));
+  group.add(buildGroundDetails(M, r, {
+    detail,
+    roads: roadDetails,
+    lawns: lawnPatches,
+    treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
+    excludeBoxes: [...allBuildings, ...allRoads],
+  }));
   const damage = buildSiteDamage(M, bakeryPanes);
   group.add(damage.group);
   group.userData.damage = damage;

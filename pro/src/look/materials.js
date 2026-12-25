@@ -12,9 +12,12 @@ import uD from '../../assets/rubble_diff.jpg'; import uN from '../../assets/rubb
 import mD from '../../assets/metal_diff.jpg'; import mN from '../../assets/metal_nor.jpg'; import mR from '../../assets/metal_rough.jpg';
 import wD from '../../assets/wood_diff.jpg'; import wN from '../../assets/wood_nor.jpg'; import wR from '../../assets/wood_rough.jpg';
 import kD from '../../assets/bark_diff.jpg'; import kN from '../../assets/bark_nor.jpg'; import kR from '../../assets/bark_rough.jpg';
+import gD from '../../assets/grass_diff.jpg'; import gN from '../../assets/grass_nor.jpg'; import gR from '../../assets/grass_rough.jpg';
+import vD from '../../assets/pave_diff.jpg'; import vN from '../../assets/pave_nor.jpg'; import vR from '../../assets/pave_rough.jpg';
 import leafBroadUrl from '../../assets/leaf_broad.webp';
 import leafConiferUrl from '../../assets/leaf_conifer.webp';
-Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR], bark: [kD, kN, kR] });
+import grassTuftUrl from '../../assets/grass_tuft.webp';
+Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR], bark: [kD, kN, kR], grass: [gD, gN, gR], pave: [vD, vN, vR] });
 
 export function canvasTexture(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas');
@@ -72,7 +75,7 @@ export async function loadMaterials(renderer) {
     for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
     sets[name] = { map, normalMap, roughnessMap };
   }));
-  const [leafBroadTex, leafConiferTex] = await Promise.all([leafBroadUrl, leafConiferUrl].map(async (u) => {
+  const [leafBroadTex, leafConiferTex, grassTuftTex] = await Promise.all([leafBroadUrl, leafConiferUrl, grassTuftUrl].map(async (u) => {
     const t = await loader.loadAsync(u);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = aniso;
@@ -114,14 +117,14 @@ export async function loadMaterials(renderer) {
     dark: plain('#22211f', 0.75, 0.1),
     rubber: plain('#1b1b1c', 0.9),
     glass: new THREE.MeshStandardMaterial({ color: '#3f8f92', roughness: 0.03, metalness: 0.85, transparent: true, opacity: 0.62, vertexColors: true, depthWrite: false, envMapIntensity: 2.2 }),
-    // ground
-    asphalt: pbr('asphalt', 5, { color: '#7e8186', blotch: 0.35 }),
-    lot: pbr('asphalt', 6, { color: '#a6a9ae', blotch: 0.5 }),
-    gravel: pbr('rubble', 4, { color: '#c9c6bf', sat: 0.4, blotch: 0.45, normal: 1.4 }),
-    paving: pbr('concrete', 2, { color: '#d3d8dc', sat: 0.2, blotch: 0.3 }),
-    grass: pbr('rubble', 2.5, { color: '#628c2e', flat: true, blotch: 0.75, normal: 2 }),
-    earth: pbr('rubble', 9, { color: '#8d8a78', sat: 0.6, blotch: 0.6 }),
-    line: plain('#d8d3bd', 0.85),
+    // ground: rich photo PBR with world-space wear, cracks, tyre tracks, oil stains, reflective puddles & mown grass variation
+    asphalt: asphaltWeather(pbr('asphalt', 4.6, { color: '#7a7e84', rough: 0.92, normal: 1.25, env: 1.35 }), { puddle: 1, laneWear: 1, key: 'road' }),
+    lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#94989e', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
+    gravel: pbr('rubble', 3.4, { color: '#c4bfb6', sat: 0.48, blotch: 0.5, normal: 1.6 }),
+    paving: pbr('pave', 2.4, { color: '#dad6ce', sat: 0.35, blotch: 0.24, normal: 1.15, rough: 0.88 }),
+    grass: grassWeather(pbr('grass', 3.2, { color: '#bfd98c', sat: 1.12, rough: 0.94, normal: 1.45, env: 0.72 })),
+    earth: pbr('rubble', 8.5, { color: '#8a8573', sat: 0.58, blotch: 0.6 }),
+    line: lineWeather(plain('#ded9c6', 0.88)),
     // things
     yellow: pbr('metal', 2.4, { color: '#ffffff', flat: true, rough: 0.8, metal: 0.2, blotch: 0.3, streak: 0.35, grime: 0.6 }),
     paintflat: plain('#ffffff', 0.55, 0.15),
@@ -367,6 +370,122 @@ export async function loadMaterials(renderer) {
   M.bark = pbr('bark', 1.4, { color: '#c9bba8', rough: 0.94, normal: 1.9, blotch: 0.28, grime: 0.35 });
   M.leafBroadTex = leafBroadTex;
   M.leafConiferTex = leafConiferTex;
+  M.grassTuftTex = grassTuftTex;
   M.textures = sets;
   return M;
+}
+
+/** Realistic asphalt shader: tarmac repair patches, branching tar cracks, tyre tracks, oil stains, and shallow sky-mirroring puddles. */
+function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vAWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAWPos;\nfloat aPuddle; float aOil;\n${NOISE}`)
+      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+  {
+    vec2 p = vAWPos.xz;
+    float big = fbm(p * 0.085 + 2.3), med = fbm(p * 0.36 + 7.1), fine = fbm(p * 1.9);
+    // 1. Tarmac repair patches (slightly darker/newer rectangular-ish slabs)
+    vec2 patchCell = floor(p * vec2(0.11, 0.17));
+    float patchId = h21(patchCell + 19.0);
+    vec2 pf = fract(p * vec2(0.11, 0.17));
+    float patchBox = step(0.84, patchId) * smoothstep(0.08, 0.14, pf.x) * (1.0 - smoothstep(0.82, 0.90, pf.x))
+                   * smoothstep(0.10, 0.18, pf.y) * (1.0 - smoothstep(0.80, 0.88, pf.y));
+    diffuseColor.rgb *= 1.0 + (big - 0.5) * 0.34 + (med - 0.5) * 0.18;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.66, patchBox * 0.72);
+    // 2. Branching tar cracks (ridge noise)
+    float cr1 = abs(fbm(p * 0.42 + vec2(3.1, 8.7)) - 0.50);
+    float cr2 = abs(fbm(p * 1.15 + vec2(12.4, 1.9)) - 0.50);
+    float crack = (1.0 - smoothstep(0.004, 0.017, cr1)) * smoothstep(0.32, 0.68, big)
+                + (1.0 - smoothstep(0.003, 0.013, cr2)) * 0.55 * smoothstep(0.45, 0.75, med);
+    diffuseColor.rgb *= 1.0 - clamp(crack, 0.0, 0.85) * 0.62;
+    // 3. Longitudinal tyre wear tracks along both X and Z road lanes
+    float trackX = pow(0.5 + 0.5 * cos(p.y * 2.15), 4.0) * smoothstep(0.25, 0.75, fbm(p * 0.09));
+    float trackZ = pow(0.5 + 0.5 * cos(p.x * 2.15), 4.0) * smoothstep(0.25, 0.75, fbm(p * 0.09 + 5.0));
+    float wear = max(trackX, trackZ) * ${laneWear.toFixed(2)};
+    diffuseColor.rgb *= 1.0 + wear * 0.08 - (1.0 - wear) * 0.03;
+    // 4. Oil stains (small dark low-roughness spots)
+    float oilN = vnoise(p * 0.65 + 31.0) * vnoise(p * 1.4 - 4.0);
+    aOil = smoothstep(0.54, 0.72, oilN);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.04, 0.042, 0.048), aOil * 0.65);
+    // 5. Shallow puddles (a few sparse natural low spots: dark damp rim + physically accurate Fresnel sky glint)
+    float pudN = fbm(p * 0.095 + vec2(17.3, -9.2)) * 0.72 + fbm(p * 0.27 + 4.0) * 0.28;
+    float dampRim = smoothstep(0.68, 0.73, pudN) * ${puddle.toFixed(2)};
+    aPuddle = smoothstep(0.72, 0.76, pudN) * ${puddle.toFixed(2)};
+    diffuseColor.rgb *= mix(1.0, 0.48, dampRim);
+    diffuseColor.rgb *= 0.94 + fine * 0.12;
+  }`)
+      .replace('#include <roughnessmap_fragment>', /* glsl */`#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.28, aOil * 0.75);
+  roughnessFactor = mix(roughnessFactor, 0.025, aPuddle);`)
+      .replace('#include <normal_fragment_maps>', /* glsl */`#include <normal_fragment_maps>
+  normal = normalize(mix(normal, normalize(vNormal), aPuddle * 0.92));`)
+      .replace('#include <dithering_fragment>', /* glsl */`
+  if (aPuddle > 0.02) {
+    vec3 pv = normalize(cameraPosition - vAWPos);
+    vec3 pn = vec3(0.0, 1.0, 0.0);
+    float pfres = 0.04 + 0.96 * pow(1.0 - max(dot(pn, pv), 0.0), 4.5);
+    vec3 pr = reflect(-pv, pn);
+    vec3 pSky = mix(vec3(0.58, 0.69, 0.82), vec3(0.30, 0.50, 0.76), smoothstep(0.02, 0.55, pr.y));
+    float pCloud = smoothstep(0.50, 0.78, fbm(pr.xz / (pr.y + 0.20) * 1.1 + vec2(3.0, 1.0)));
+    pSky = mix(pSky, vec3(0.94, 0.95, 0.96), pCloud * 0.62);
+    float reflAmt = clamp(0.10 + pfres * 0.78, 0.0, 0.76) * aPuddle;
+    gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 - 0.35 * aPuddle), pSky, reflAmt);
+  }
+#include <dithering_fragment>`);
+  };
+  mat.customProgramCacheKey = () => `asphalt-w2-${key}`;
+  return mat;
+}
+
+/** Realistic lawn grass shader: multi-scale natural green variation, worn earth patches, and subtle mowing stripes. */
+function grassWeather(mat) {
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vGWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vGWPos;\n${NOISE}`)
+      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+  {
+    vec2 p = vGWPos.xz;
+    float big = fbm(p * 0.065 + 4.7), med = fbm(p * 0.24 + 13.2), small = fbm(p * 1.1);
+    // Natural colour variation between lush emerald, sunlit meadow green, and warmer dry patches
+    vec3 lush = diffuseColor.rgb * vec3(0.80, 1.04, 0.68);
+    vec3 dry = diffuseColor.rgb * vec3(1.12, 0.98, 0.68);
+    diffuseColor.rgb = mix(lush, dry, smoothstep(0.32, 0.74, big));
+    // Subtle lawn mower stripes (2.2 m wide alternating bands)
+    float stripe = smoothstep(-0.35, 0.35, sin((p.x + p.y * 0.12) * 1.42));
+    diffuseColor.rgb *= mix(0.93, 1.07, stripe * (0.45 + 0.55 * (1.0 - smoothstep(0.55, 0.80, med))));
+    // Worn trampled earth spots (natural footpaths & dry soil patches)
+    float worn = smoothstep(0.74, 0.86, fbm(p * 0.15 + vec2(-8.1, 6.4)) * 0.7 + med * 0.3);
+    vec3 soil = vec3(0.30, 0.24, 0.16) * (0.80 + small * 0.40);
+    diffuseColor.rgb = mix(diffuseColor.rgb, soil, worn * 0.68);
+    diffuseColor.rgb *= 0.92 + small * 0.18;
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'grass-w2';
+  return mat;
+}
+
+/** Worn road paint markings: chipped edges and traffic scuffing so lines look painted on real tarmac. */
+function lineWeather(mat) {
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vLWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vLWPos;\n${NOISE}`)
+      .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+  {
+    float scuff = fbm(vLWPos.xz * 1.8 + 5.2);
+    float fade = fbm(vLWPos.xz * 0.22 + 1.7);
+    float wear = smoothstep(0.28, 0.78, scuff * 0.65 + fade * 0.35);
+    diffuseColor.rgb = mix(vec3(0.24, 0.25, 0.26), diffuseColor.rgb * (0.86 + fade * 0.22), 0.42 + wear * 0.58);
+  }`);
+  };
+  mat.customProgramCacheKey = () => 'line-w2';
+  return mat;
 }

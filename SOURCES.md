@@ -16,6 +16,9 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 | `pro/assets/metal_diff.jpg`, `metal_nor.jpg`, `metal_rough.jpg` | `rusty_metal_02` | https://polyhaven.com/a/rusty_metal_02 | CC0 1.0 |
 | `pro/assets/wood_diff.jpg`, `wood_nor.jpg`, `wood_rough.jpg` | `wood_floor_worn` | https://polyhaven.com/a/wood_floor_worn | CC0 1.0 |
 | `pro/assets/bark_diff.jpg`, `bark_nor.jpg`, `bark_rough.jpg` | `bark_brown_02` | https://polyhaven.com/a/bark_brown_02 | CC0 1.0 |
+| `pro/assets/pave_diff.jpg`, `pave_nor.jpg`, `pave_rough.jpg` | `concrete_pavement_02` | https://polyhaven.com/a/concrete_pavement_02 | CC0 1.0 |
+| `pro/assets/grass_diff.jpg`, `grass_nor.jpg`, `grass_rough.jpg` | `Grass004` (ambientCG) | https://ambientcg.com/a/Grass004 | CC0 1.0 |
+| `pro/assets/grass_tuft.webp` | `Foliage006` (ambientCG) | https://ambientcg.com/a/Foliage006 | CC0 1.0 |
 | `pro/assets/leaf_broad.webp` | `LeafSet005` (ambientCG) | https://ambientcg.com/a/LeafSet005 | CC0 1.0 |
 | `pro/assets/leaf_conifer.webp` | `LeafSet019` (ambientCG) | https://ambientcg.com/a/LeafSet019 | CC0 1.0 |
 
