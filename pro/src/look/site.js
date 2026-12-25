@@ -208,15 +208,40 @@ export function buildSite(M, { detail = 1 } = {}) {
       hull([[x0 - o, eaves, z0 - o], [x0 - o, eaves, z1 + o], [x1 + o, eaves, z0 - o], [x1 + o, eaves, z1 + o], [xm, ridge, z0 - o], [xm, ridge, z1 + o]], m);
     }
   };
-  // bakery
+  // bakery (panes are kept separate so the exact broken count can burst into dark holes + pavement shards)
+  const bakeryPanes = [];
+  const bakeryWin = (x, y, z, w, h, face, frame = 'enamel', group = 'upper') => {
+    const b = (du, dv, su, sv, out, m, t) => add(face === 'z'
+      ? box(x + du, y + dv, z + out - 0.06, x + du + su, y + dv + sv, z + out, m, { t })
+      : box(x + out - 0.06, y + dv, z - du - su, x + out, y + dv + sv, z - du, m, { t }));
+    for (const u of detail < 1 ? [w / 2 - 0.03] : [0, w / 2 - 0.03, w - 0.06]) b(u, 0, 0.06, h, 0.09, frame);
+    for (const v of detail < 1 ? [h * 0.6] : [0, h * 0.6, h - 0.06]) b(0, v, w, 0.06, 0.09, frame);
+    b(-0.1, -0.12, w + 0.2, 0.12, 0.16, 'stone');
+    b(-0.1, h, w + 0.2, 0.2, 0.08, 'stone');
+    const uSplits = [[0.06, w / 2 - 0.03], [w / 2 + 0.03, w - 0.06]];
+    const vSplits = [[0.06, h * 0.6], [h * 0.6 + 0.06, h - 0.06]];
+    for (let vi = 0; vi < vSplits.length; vi++) {
+      for (let ui = 0; ui < uSplits.length; ui++) {
+        const [u0, u1] = uSplits[ui], [v0, v1] = vSplits[vi];
+        const pw = u1 - u0, ph = v1 - v0;
+        const cx = face === 'z' ? x + (u0 + u1) / 2 : x + 0.045;
+        const cy = y + (v0 + v1) / 2;
+        const cz = face === 'z' ? z + 0.045 : z - (u0 + u1) / 2;
+        bakeryPanes.push({ face, cx, cy, cz, pw, ph, group, ui, vi });
+      }
+    }
+  };
   {
     const x0 = -34, x1 = -24, z0 = -8, z1 = 6;
     add(box(x0, 0, z0, x1, 6, z1, 'brick', { t: 0xd9a48e }));
     gable(x0, z0, x1, z1, 6, 9, 'clay', 'x');
     add(box(x0 + 1.5, 7.2, z0 + 3, x0 + 2.4, 10, z0 + 3.9, 'brick', { t: 0x9c6a58 }));
-    for (let i = 0; i < 3; i++) { win(x0 + 0.9 + i * 3, 3.6, z1, 1.6, 1.6, 'z'); win(x1, 3.6, z1 - 1.6 - i * 4, 1.6, 1.6, 'x'); }
+    for (let i = 0; i < 3; i++) {
+      bakeryWin(x0 + 0.9 + i * 3, 3.6, z1, 1.6, 1.6, 'z', 'enamel', `front-${i}`);
+      bakeryWin(x1, 3.6, z1 - 1.6 - i * 4, 1.6, 1.6, 'x', 'enamel', `east-${i}`);
+    }
     add(box(x0 + 0.6, 0.2, z1, x0 + 6, 2.7, z1 + 0.08, 'paint', { t: 0x506b60 }));
-    win(x0 + 0.9, 0.7, z1 + 0.05, 3.2, 1.8, 'z', 'paint');
+    bakeryWin(x0 + 0.9, 0.7, z1 + 0.05, 3.2, 1.8, 'z', 'paint', 'shop');
     add(box(x0 + 4.5, 0.15, z1 + 0.04, x0 + 5.7, 2.5, z1 + 0.14, 'wood', { t: 0x8a5a3c }));
     add(box(x0 + 1.4, 2.85, z1 + 0.05, x0 + 5.8, 3.55, z1 + 0.13, 'bakerySign', { fit: 'u' }));
     for (let k = 0; k < 12; k++) hull([[x0 + 0.6 + k * 0.45, 2.75, z1], [x0 + 1.05 + k * 0.45, 2.75, z1], [x0 + 0.6 + k * 0.45, 2.35, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.35, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.3, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.3, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.7, z1], [x0 + 1.05 + k * 0.45, 2.7, z1]], 'cloth', k % 2 ? 0xe8dfc8 : 0x8f3b32);
@@ -281,7 +306,225 @@ export function buildSite(M, { detail = 1 } = {}) {
   }
 
   group.add(trees(r, detail));
+  const damage = buildSiteDamage(M, bakeryPanes);
+  group.add(damage.group);
+  group.userData.damage = damage;
   return group;
+}
+
+/** Breakable bakery panes (dark holes + jagged glass teeth + pavement shards) and wall impact scars. */
+function buildSiteDamage(M, panes) {
+  const root = new THREE.Group();
+  const rnd = seeded(91);
+  // Order panes so the first ~11 broken panes are unmistakably spread across the shopfront, front upper, and east upper windows
+  const priority = (p) => {
+    const base = {
+      shop: p.ui === 1 ? 0 : 4,
+      'front-2': 1,
+      'east-0': 2,
+      'front-1': 3,
+      'east-1': 5,
+      'front-0': 6,
+      'east-2': 7,
+    }[p.group] ?? 8;
+    // interleave one pane per window first, then second panes, so 11 panes hit both storeys and the shopfront
+    return ((p.vi * 2 + (p.ui ^ p.vi)) % 4) * 10 + base;
+  };
+  const ordered = [...panes].sort((a, b) => priority(a) - priority(b));
+
+  const intactBackMat = new THREE.MeshBasicMaterial({ color: '#33444f' });
+  const holeMat = new THREE.MeshBasicMaterial({ color: '#07090c' });
+  const rimShardMat = new THREE.MeshStandardMaterial({ color: '#d7ecf4', roughness: 0.1, metalness: 0.45, side: THREE.DoubleSide, envMapIntensity: 1.1 });
+  const groundShardMat = new THREE.MeshStandardMaterial({ color: '#c4dfe8', roughness: 0.14, metalness: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.0 });
+  const unitQuad = new THREE.PlaneGeometry(1, 1);
+
+  const paneEntries = ordered.map((p) => {
+    const isZ = p.face === 'z';
+    const intact = new THREE.Group();
+    const back = new THREE.Mesh(unitQuad, intactBackMat);
+    back.position.set(p.cx + (isZ ? 0 : 0.002), p.cy, p.cz + (isZ ? 0.002 : 0));
+    back.scale.set(p.pw, p.ph, 1);
+    if (!isZ) back.rotation.y = Math.PI / 2;
+    const glassMesh = new THREE.Mesh(unitQuad, M.glass);
+    glassMesh.position.set(p.cx + (isZ ? 0 : 0.012), p.cy, p.cz + (isZ ? 0.012 : 0));
+    glassMesh.scale.set(p.pw, p.ph, 1);
+    if (!isZ) glassMesh.rotation.y = Math.PI / 2;
+    intact.add(back, glassMesh);
+    root.add(intact);
+
+    const broken = new THREE.Group();
+    broken.visible = false;
+    // dark hollow opening recessed cleanly inside the white mullions
+    const hole = new THREE.Mesh(unitQuad, holeMat);
+    hole.position.set(p.cx + (isZ ? 0 : 0.004), p.cy, p.cz + (isZ ? 0.004 : 0));
+    hole.scale.set(p.pw + 0.02, p.ph + 0.02, 1);
+    if (!isZ) hole.rotation.y = Math.PI / 2;
+    broken.add(hole);
+
+    // jagged glass teeth sticking out of the frame edges
+    const verts = [];
+    const pushTri = (a, b, c) => {
+      const toW = (u, v, out) => (isZ ? [p.cx + u, p.cy + v, p.cz + out] : [p.cx + out, p.cy + v, p.cz - u]);
+      verts.push(...toW(a[0], a[1], 0.018), ...toW(b[0], b[1], 0.018), ...toW(c[0], c[1], 0.018));
+    };
+    const hw = p.pw / 2, hh = p.ph / 2;
+    // bottom edge teeth
+    pushTri([-hw, -hh], [-hw + p.pw * 0.36, -hh], [-hw + p.pw * 0.14, -hh + p.ph * 0.28]);
+    pushTri([hw - p.pw * 0.34, -hh], [hw, -hh], [hw - p.pw * 0.08, -hh + p.ph * 0.34]);
+    // top/side teeth
+    pushTri([-hw, hh], [-hw + p.pw * 0.32, hh], [-hw + p.pw * 0.08, hh - p.ph * 0.26]);
+    pushTri([hw, hh * 0.3], [hw, hh], [hw - p.pw * 0.26, hh - p.ph * 0.14]);
+    const rimGeo = new THREE.BufferGeometry();
+    rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    rimGeo.computeVertexNormals();
+    broken.add(new THREE.Mesh(rimGeo, rimShardMat));
+
+    // scattered glinting shards on the pavement / ground below this window
+    const gVerts = [];
+    const count = p.group === 'shop' ? 16 : 10;
+    for (let k = 0; k < count; k++) {
+      const spreadU = (rnd(1, -1)) * (p.pw * 0.8 + 0.7);
+      const outD = rnd(2.8, 0.35);
+      const gx = isZ ? p.cx + spreadU : p.cx + outD;
+      const gz = isZ ? p.cz + outD : p.cz - spreadU;
+      const gy = 0.095 + rnd(0.025);
+      const sz = rnd(0.24, 0.08), ang = rnd(6.28);
+      const p0 = [gx, gy, gz];
+      const p1 = [gx + Math.cos(ang) * sz, gy + rnd(0.03), gz + Math.sin(ang) * sz];
+      const p2 = [gx + Math.cos(ang + 1.9) * sz * 0.7, gy + rnd(0.02), gz + Math.sin(ang + 1.9) * sz * 0.7];
+      gVerts.push(...p0, ...p1, ...p2);
+    }
+    const gGeo = new THREE.BufferGeometry();
+    gGeo.setAttribute('position', new THREE.Float32BufferAttribute(gVerts, 3));
+    gGeo.computeVertexNormals();
+    broken.add(new THREE.Mesh(gGeo, groundShardMat));
+
+    root.add(broken);
+    return {
+      intact,
+      broken,
+      pos: [p.cx, p.cy, p.cz],
+      normal: isZ ? [0, 0, 1] : [1, 0, 0],
+    };
+  });
+
+  // Wall impact scars (bakery east wall x=-24, workshop south wall z=-17)
+  const scarGroup = new THREE.Group();
+  root.add(scarGroup);
+  const dustRimMat = new THREE.MeshStandardMaterial({ color: '#8f7d6e', roughness: 0.98, polygonOffset: true, polygonOffsetFactor: -3 });
+  const scarMat = new THREE.MeshStandardMaterial({ color: '#3b2821', roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -4 });
+  const crackMat = new THREE.MeshBasicMaterial({ color: '#211612', polygonOffset: true, polygonOffsetFactor: -5 });
+  const brickChipMat = new THREE.MeshStandardMaterial({ color: '#a86752', roughness: 0.9 });
+  const activeScars = new Map();
+
+  function makeScar(hit) {
+    const g = new THREE.Group();
+    const isBakery = hit.id === 'bakery';
+    const [hx, hy, hz] = hit.pos;
+    const cx = isBakery ? -23.95 : Math.max(-8.5, Math.min(10.5, hx));
+    const cy = Math.max(1.2, Math.min(isBakery ? 4.8 : 3.4, hy));
+    const cz = isBakery ? Math.max(-6.8, Math.min(4.8, hz)) : -16.95;
+
+    // dusty bruised mortar halo around the gouge
+    const outer = new THREE.Shape();
+    const opts = [[-1.15, -0.6], [-0.45, -1.0], [0.6, -0.9], [1.25, -0.2], [1.0, 0.85], [0.2, 1.05], [-0.8, 0.9], [-1.25, 0.25]];
+    opts.forEach(([u, v], i) => (i ? outer.lineTo(u, v) : outer.moveTo(u, v)));
+    outer.closePath();
+    const halo = new THREE.Mesh(new THREE.ShapeGeometry(outer), dustRimMat);
+    halo.position.set(cx, cy, cz);
+    if (isBakery) halo.rotation.y = Math.PI / 2;
+    g.add(halo);
+
+    // irregular smashed brick gouge
+    const shape = new THREE.Shape();
+    const pts = [[-0.85, -0.42], [-0.25, -0.72], [0.5, -0.58], [0.9, -0.1], [0.7, 0.52], [0.1, 0.72], [-0.55, 0.6], [-0.88, 0.16]];
+    pts.forEach(([u, v], i) => (i ? shape.lineTo(u, v) : shape.moveTo(u, v)));
+    shape.closePath();
+    const crater = new THREE.Mesh(new THREE.ShapeGeometry(shape), scarMat);
+    crater.position.set(cx + (isBakery ? 0.008 : 0), cy, cz + (isBakery ? 0 : 0.008));
+    if (isBakery) crater.rotation.y = Math.PI / 2;
+    g.add(crater);
+
+    // short jagged mortar cracks around the gouge
+    const segs = [
+      [0.45, 0.35, 1.05, 0.85], [1.05, 0.85, 1.45, 0.75],
+      [-0.5, 0.3, -1.1, 0.65], [-1.1, 0.65, -1.35, 1.05],
+      [0.35, -0.45, 0.85, -0.95], [-0.4, -0.45, -0.95, -0.8],
+      [-0.75, -0.05, -1.3, -0.25], [0.7, 0.05, 1.25, -0.15],
+    ];
+    for (const [u0, v0, u1, v1] of segs) {
+      const len = Math.hypot(u1 - u0, v1 - v0), ang = Math.atan2(v1 - v0, u1 - u0);
+      const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
+      const barM = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.036), crackMat);
+      barM.position.set(
+        cx + (isBakery ? 0.014 : um),
+        cy + vm,
+        cz + (isBakery ? -um : 0.014),
+      );
+      if (isBakery) barM.rotation.y = Math.PI / 2;
+      barM.rotation.z = ang;
+      g.add(barM);
+    }
+
+    // fallen broken bricks piled at the wall base
+    const bGeo = new THREE.BoxGeometry(0.28, 0.14, 0.16);
+    for (let k = 0; k < 12; k++) {
+      const chip = new THREE.Mesh(bGeo, brickChipMat);
+      const off = (k - 5.5) * 0.28;
+      const out = 0.25 + (k % 4) * 0.35;
+      chip.position.set(
+        isBakery ? -24 + out : cx + off,
+        0.1 + (k % 3) * 0.08,
+        isBakery ? cz + off : -17 + out,
+      );
+      chip.rotation.set(k * 0.5, k * 1.1, k * 0.3);
+      chip.castShadow = true;
+      chip.receiveShadow = true;
+      g.add(chip);
+    }
+    return g;
+  }
+
+  let brokenCount = 0;
+  return {
+    group: root,
+    panes: paneEntries,
+    setWindows(n) {
+      const count = Math.max(0, Math.min(paneEntries.length, Math.round(n || 0)));
+      const newlyBroken = [];
+      for (let i = 0; i < paneEntries.length; i++) {
+        const shouldBreak = i < count;
+        if (shouldBreak && i >= brokenCount) newlyBroken.push(paneEntries[i]);
+        paneEntries[i].intact.visible = !shouldBreak;
+        paneEntries[i].broken.visible = shouldBreak;
+      }
+      brokenCount = count;
+      return newlyBroken;
+    },
+    setWallHits(hits) {
+      const wantIds = new Set((hits ?? []).map((h) => h.id));
+      for (const [id, mesh] of activeScars) {
+        if (!wantIds.has(id)) {
+          scarGroup.remove(mesh);
+          activeScars.delete(id);
+        }
+      }
+      const added = [];
+      for (const h of hits ?? []) {
+        if (!activeScars.has(h.id)) {
+          const m = makeScar(h);
+          scarGroup.add(m);
+          activeScars.set(h.id, m);
+          added.push(h);
+        }
+      }
+      return added;
+    },
+    reset() {
+      this.setWindows(0);
+      this.setWallHits([]);
+    },
+  };
 }
 
 /** the big city far off: varied architectural silhouettes (setbacks, sloped crowns, rounded towers, spires, mid-rise fabric),

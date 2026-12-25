@@ -28,7 +28,7 @@ export const LEVELS = [
       {
         id: 'footprint', goal: 'footprint', title: 'Fold it in', client: 'Harbour Estate Office', place: 'Harbour House, empty since May',
         brief: 'Bring it down inside its own outline. The bakery next door stays open.',
-        wish: 'Spend no more than 28,000.', wishMet: (m) => m.spent <= 28000,
+        wish: 'Spend no more than 28,000.', wishMaxSpent: 28000, wishMet: (m) => m.spent <= 28000,
         budget: 40000, fee: 9000, need: need('footprint'),
         // the taught job: it starts with a finished bad plan; the player only changes the order
         taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys), ownCharges: 16 },
@@ -48,7 +48,7 @@ export const LEVELS = [
       {
         id: 'carpark', goal: 'carpark', title: 'Lay it in the car park', client: 'Harbour Estate Office', place: 'The same building, a second yard behind it',
         brief: 'Lay it over towards the front, into the empty car park.',
-        wish: 'Use at most 16 charges.', wishMet: (m) => m.charges <= 16,
+        wish: 'Use at most 16 charges.', wishMaxCharges: 16, wishMet: (m) => m.charges <= 16,
         budget: 32000, fee: 14000, need: need('carpark'),
       },
     ],

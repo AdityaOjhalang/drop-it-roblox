@@ -9,8 +9,8 @@ import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
 import { LEVELS } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
-import { money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
-import { measure, report } from './game/report.js';
+import { brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
+import { findNeighbourHits, measure, report } from './game/report.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -39,8 +39,8 @@ const loaded = sim.loadSim();
 const ui = {
   step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
   type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.1, stroke: null, box: null,
-  phase: 'idle', run: null, last: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
-  result: null, cause: -1, showWhy: false, loads: true, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
+  phase: 'idle', run: null, runDamage: null, last: null, lastDamage: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
+  result: null, cause: -1, showWhy: false, loads: false, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
 };
 const data = () => state.snapshot();
 // how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
@@ -132,6 +132,14 @@ function camera(name, seconds = 0.9) {
   if (name === 'both') { camera('home', seconds); }
   if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
   if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
+  if (name === 'bakery') {
+    if (portrait) view.jump({ position: [-12.5, 6.2, 20.5], target: [-27.8, 3.1, 2.2] }, seconds);
+    else view.jump({ position: [-14.5, 5.2, 17.5], target: [-27.8, 3.0, 2.5] }, seconds);
+  }
+  if (name === 'carpark-result') {
+    if (portrait) view.jump({ position: [48 * size, TALL * 1.75, 68 * size], target: [0, 3.5, 11] }, seconds);
+    else view.jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
+  }
 }
 function flyToRoom(x, y) {
   const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
@@ -323,7 +331,7 @@ const actions = {
   slow: () => { ui.speed = ui.speed < 1 ? 1 : 0.25; render(); },
   rewind: () => { ui.phase = 'rewind'; ui.playing = false; ui.showLast = false; camera('home'); render(); },
   change: () => go('charges'),
-  replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; ui.showLast = false; view.setRun(ui.run); render(); },
+  replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; ui.showLast = false; view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage); render(); },
   pause: () => { const cur = activeRun(); if (!cur) return; if (ui.tick >= cur.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
   loads: () => { ui.loads = !ui.loads; render(); },
   why: () => { ui.showWhy = !ui.showWhy; render(); },
@@ -333,7 +341,7 @@ const actions = {
     if (want === ui.showLast) return;
     ui.showLast = want;
     const cur = activeRun();
-    if (cur) { view.setRun(cur); ui.tick = Math.min(ui.tick, cur.ticks); view.setPose(ui.tick); }
+    if (cur) { view.setRun(cur); view.setSiteDamage?.(want ? ui.lastDamage : ui.runDamage); ui.tick = Math.min(ui.tick, cur.ticks); view.setPose(ui.tick); }
     render();
   },
   cause: (v) => {
@@ -341,6 +349,7 @@ const actions = {
     ui.showWhy = true;
     ui.showLast = false;
     view.setRun(ui.run);
+    view.setSiteDamage?.(ui.runDamage);
     const c = ui.result.causes[ui.cause];
     jumpTo(Math.max(0, c.tick - 6));
     ui.playing = false; ui.loads = true;
@@ -412,8 +421,8 @@ async function allClear() {
   sound.siren(first ? 2.6 : 4.4);
   clearMarks();
   setFloor(null);
-  if (ui.run) ui.last = ui.run;
-  ui.run = null; ui.result = null;
+  if (ui.run) { ui.last = ui.run; ui.lastDamage = ui.runDamage; }
+  ui.run = null; ui.runDamage = null; ui.result = null;
   ui.fired = fired();
   render();
   await loaded;
@@ -423,7 +432,14 @@ function fire() {
   ui.phase = 'playing';
   plunger.hidden = true;
   plunge.at = 0; plunge.key = false;
+  const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
+  ui.runDamage = {
+    windows: brokenWindows(ui.fired.charges, protect()),
+    blastTick: firstBlast,
+    hits: findNeighbourHits(building, ui.run, FLOOR),
+  };
   view.setRun(ui.run);
+  view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
   sound.stamp(); sound.thump();
   render();
@@ -443,18 +459,22 @@ const activeRun = () => (ui.step === 'inspect' && ui.showLast && ui.last ? ui.la
 function jumpTo(tick) {
   const cur = activeRun();
   if (!cur) return;
-  if (tick < ui.tick) view.setRun(cur); // effects only run forwards
+  if (tick < ui.tick) {
+    view.setRun(cur); // effects only run forwards
+    view.setSiteDamage?.(cur === ui.last ? ui.lastDamage : ui.runDamage);
+  }
   ui.tick = Math.max(0, Math.min(tick, cur.ticks));
   view.setPose(ui.tick);
 }
 function inspect() {
   const job = state.job, run = ui.run, p = ui.fired;
-  const m = measure(building, run, job.goal), rep = report(building, run, p, m, FLOOR);
+  const m = measure(building, run, job.goal, FLOOR);
   const first = !(shots[state.key] > 0);
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge }, prices);
+  const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices });
   const demo = teaching() && tutor === 0;
-  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
     state.won(state.key, s.stars);
@@ -463,9 +483,11 @@ function inspect() {
   }
   surcharge = 0;
   saveStory();
-  ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
+  ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
-  camera(ui.last ? 'home' : 'street', 1.2);
+  if (demo) camera('bakery', 1.2);
+  else if (job.goal === 'carpark') camera('carpark-result', 1.2);
+  else camera(ui.last ? 'home' : 'street', 1.2);
   if (s.stars) for (let i = 0; i < s.stars; i++) setTimeout(() => sound.ding(i), 500 + i * 350);
   render();
 }
@@ -626,12 +648,26 @@ function trayInspect() {
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
+  const cleanReasons = [];
+  if (!r.down) cleanReasons.push('building still stands');
+  else {
+    for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
+    if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
+  }
+  const starNote = `<ul class="starlist">
+    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${state.job.need} % in the zone${r.goal ? ` (${Math.round(r.inZonePct)} %)` : r.down ? ` — got ${Math.round(r.inZonePct)} %` : ' — still standing'}</li>
+    <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, neighbours clear' : cleanReasons.join('; ')}</li>
+    <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}</li>
+  </ul>`;
+  const tipBlock = !r.ball && r.stars >= 3
+    ? `<p class="tryline cleanjob"><b>Clean job.</b>${after && !teaching() ? ' Ready for the next contract.' : ''}</p>`
+    : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${r.summary}</p>
-    ${r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : ''}
+    ${tipBlock}
     ${teach}
     <div class="row">${btn('change', 'Change one thing', 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
     <div class="row">${whyBtn}</div>${whyList}
-    <div class="row">${starText(r.ball ? 0 : r.stars)}<span class="note">${r.goal ? 'goal ✓' : `goal ✗ (${Math.round(r.inZonePct)} % in the zone, ${state.job.need} needed)`} · ${r.clean ? 'clean street ✓' : 'clean street ✗'} · ${r.wish ? 'wish ✓' : 'wish ✗'}</span></div>
+    <div class="row">${starText(r.ball ? 0 : r.stars)}</div>${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
     ${r.ball ? `<div class="info">The crane finished it with the ball. You keep ${money(prices.ball)}.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
 }
@@ -894,7 +930,7 @@ function frame(now) {
     ui.tick = Math.max(0, ui.tick - dt * 60 * 4);
     view.setPose(ui.tick);
     if (ui.tick <= 0) {
-      ui.last = ui.run; ui.run = null; ui.result = null;
+      ui.last = ui.run; ui.lastDamage = ui.runDamage; ui.run = null; ui.runDamage = null; ui.result = null;
       tutor = 1; saveStory();
       protect().street = true;
       leaveFall();

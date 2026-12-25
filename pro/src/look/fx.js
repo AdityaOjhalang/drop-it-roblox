@@ -312,6 +312,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         }
       }
     },
+    /** shards burst out from a single neighbour pane at (x, y, z) along outward normal (nx, nz) */
+    shatterPoint(x, y, z, nx, nz) {
+      for (let i = 0; i < Math.max(6, Math.round(14 * amount)); i++) {
+        const v = rand(6.5, 1.4), k = rand(0.28, 0.07);
+        glass.take({
+          x: x + rand(0.3, -0.3), y: y + rand(0.3, -0.3), z: z + rand(0.3, -0.3),
+          vx: nx * v + rand(1.6, -1.6), vy: rand(2.2, -0.6), vz: nz * v + rand(1.6, -1.6),
+          floor: 0.08, sx: k, sy: k * rand(1.8, 0.6), sz: k,
+        });
+      }
+    },
     /** one piece that has cracked off a moving body */
     debris(piece, pos, quat, rest, v) {
       // nothing comes off in one big sheet: long and wide pieces break up on the way

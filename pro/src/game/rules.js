@@ -25,8 +25,8 @@ export function protectPrice(plan, protect, prices) {
   return wrapped(plan, protect).size * prices.wrap + (protect.screen ? prices.screen : 0) + (protect.water ? prices.water : 0);
 }
 
-/** @param fired the charges with their final delays */
-export function brokenWindows(fired, protect) {
+/** Breakdown of how many windows broke from flying bits vs simultaneous bang. */
+export function windowCauses(fired, protect) {
   const together = new Map();
   let bits = 0;
   for (const c of fired) {
@@ -34,8 +34,16 @@ export function brokenWindows(fired, protect) {
     const slot = Math.round(c.delay * 10);
     together.set(slot, (together.get(slot) ?? 0) + 1);
   }
-  const bang = Math.max(0, ...together.values()) - 6;
-  return (protect.wrap ? 0 : Math.floor(bits / 4)) + (protect.screen || bang <= 0 ? 0 : Math.ceil(bang / 4));
+  const maxTogether = Math.max(0, ...together.values());
+  const bang = maxTogether - 6;
+  const fromBits = protect.wrap ? 0 : Math.floor(bits / 4);
+  const fromBang = protect.screen || bang <= 0 ? 0 : Math.ceil(bang / 4);
+  return { bits: fromBits, bang: fromBang, total: fromBits + fromBang, maxTogether };
+}
+
+/** @param fired the charges with their final delays */
+export function brokenWindows(fired, protect) {
+  return windowCauses(fired, protect).total;
 }
 
 /** Where the rubble lies, as a rectangle on the ground. The outermost 3 % of the weight do not count. */

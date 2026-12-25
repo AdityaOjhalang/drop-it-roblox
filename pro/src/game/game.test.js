@@ -4,8 +4,8 @@ import { createRun, examples, getBuilding, loadSim, checkPlan } from '../sim/ind
 import { LEVELS, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
-import { brokenWindows, fitPct, protectPrice, score, simPlan } from './rules.js';
-import { measure, report, summarizeFall } from './report.js';
+import { brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
+import { measure, planTip, report, summarizeFall } from './report.js';
 import { createState, newProtect } from './state.js';
 import { delayOf, paint, wave } from './wave.js';
 
@@ -137,4 +137,53 @@ test('summarizeFall: plain sentence without percent or id lists for every how', 
   }
   const withAdvice = summarizeFall(B, { how: 'folded', standing: [], advice: 'Charge an upper floor too.' }, { fallenPct: 90, inZonePct: 90, top: 14 });
   assert.equal(withAdvice.tryThis, 'Charge an upper floor too.');
+});
+
+test('planTip: picks first missing star, separates window causes, never contradicts plan', () => {
+  const cols = B.members.filter((m) => m.storey === 0 && m.kind === 'column');
+  const basePlan = {
+    goal: 'footprint',
+    prep: [{ id: 'K1-0', action: 'weaken' }, { id: 'K2-0', action: 'weaken' }],
+    charges: paint([...cols.map((m) => ({ id: m.id, type: 'cut', base: 0 })), { id: 'K1-0', type: 'cut', base: 0 }, { id: 'K2-0', type: 'cut', base: 0 }], pos, [[0, 0], [15, 0]], 'start', 0.12),
+    floorExtra: Array(B.grid.storeys).fill(0),
+  };
+  const fired = simPlan(basePlan, B);
+  // Flying bits only -> wrap
+  const wcBits = windowCauses(fired.charges, { ...newProtect(), screen: true });
+  assert.ok(wcBits.bits > 0 && wcBits.bang === 0);
+  const tipWrap = planTip({
+    building: B, job: JOBS.footprint, plan: basePlan, fired, protect: { ...newProtect(), screen: true },
+    res: { how: 'folded' }, m: { fallenPct: 95, inZonePct: 95, neighbours: 0, neighbourHits: [] },
+    s: { goal: true, clean: false, wish: true, down: true, windows: wcBits.total, spent: 25000, stars: 2 }, prices,
+  });
+  assert.match(tipWrap.text, /Wrap the columns/i);
+  assert.equal(tipWrap.step, 'protect');
+
+  // Neighbour hit with row A uncharged -> charge columns next to bakery
+  const noRowA = { ...basePlan, charges: basePlan.charges.filter((c) => !c.id.startsWith('A')) };
+  const tipRowA = planTip({
+    building: B, job: JOBS.footprint, plan: noRowA, fired: simPlan(noRowA, B), protect: { ...newProtect(), wrap: true, screen: true },
+    res: { how: 'folded' }, m: { fallenPct: 95, inZonePct: 95, neighbours: 1, neighbourHits: [{ id: 'bakery', name: 'Bakery', hit: 0.13, what: 'A wall from the 5th floor hit the bakery' }] },
+    s: { goal: true, clean: false, wish: true, down: true, windows: 0, spent: 20000, stars: 2 }, prices,
+  });
+  assert.match(tipRowA.text, /columns next to the bakery had no charge/i);
+  assert.equal(tipRowA.step, 'charges');
+
+  // Neighbour hit with all row A charged -> paint slower order
+  const tipSlow = planTip({
+    building: B, job: JOBS.footprint, plan: basePlan, fired, protect: { ...newProtect(), wrap: true, screen: true },
+    res: { how: 'folded' }, m: { fallenPct: 95, inZonePct: 95, neighbours: 1, neighbourHits: [{ id: 'bakery', name: 'Bakery', hit: 0.13, what: 'A wall from the 5th floor hit the bakery' }] },
+    s: { goal: true, clean: false, wish: true, down: true, windows: 0, spent: 25000, stars: 2 }, prices,
+  });
+  assert.match(tipSlow.text, /slower order/i);
+  assert.equal(tipSlow.step, 'order');
+
+  // Three stars -> Clean job, no Try this
+  const tip3 = planTip({
+    building: B, job: JOBS.footprint, plan: basePlan, fired, protect: { ...newProtect(), wrap: true, screen: true },
+    res: { how: 'folded' }, m: { fallenPct: 95, inZonePct: 95, neighbours: 0, neighbourHits: [] },
+    s: { goal: true, clean: true, wish: true, down: true, windows: 0, spent: 25000, stars: 3 }, prices,
+  });
+  assert.equal(tip3.cleanJob, true);
+  assert.equal(tip3.text, '');
 });

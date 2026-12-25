@@ -46,7 +46,8 @@ export function createView(canvas, building, options = {}) {
   scene.add(house);
 
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
-  let cut = null, xray = false, width = 0, height = 0, dirtyShadow = true, lost = false;
+  let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
+  let siteDamage = null;
   let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.94, photo = false;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
@@ -72,6 +73,7 @@ export function createView(canvas, building, options = {}) {
   }
 
   function chunkMaterial(c) {
+    if (betGhost) return ghost[c.st === 'slab' ? 'slab' : 'skin'];
     if (!xray) return M[c.mat];
     if (c.st === 'column' || c.st === 'core') return M[c.mat];
     return ghost[c.st === 'slab' ? 'slab' : c.st === 'beam' ? 'beam' : 'skin'];
@@ -288,10 +290,23 @@ export function createView(canvas, building, options = {}) {
     setXray(on) {
       if (xray === !!on) return;
       xray = !!on;
-      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !(xray && c.st !== 'column' && c.st !== 'core'); }
-      for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray;
+      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && c.st !== 'column' && c.st !== 'core'); }
+      for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
       marks.setXray(xray);
       dirtyShadow = true;
+    },
+    /** thin glass outline of the whole house (used while drawing the bet from above) */
+    setGhost(on) {
+      if (betGhost === !!on) return;
+      betGhost = !!on;
+      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && c.st !== 'column' && c.st !== 'core'); }
+      for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
+      dirtyShadow = true;
+    },
+    /** schedule visible neighbour window breakage and wall impact scars for the active run */
+    setSiteDamage(info) {
+      siteDamage = info ?? null;
+      site?.userData?.damage?.reset();
     },
     /** {id: percent}. null hides the colours */
     setUse(use) { marks.setUse(use); },
@@ -330,6 +345,8 @@ export function createView(canvas, building, options = {}) {
       playing = false;
       bodies.setRun(next);
       fx.reset();
+      site?.userData?.damage?.reset();
+      if (!next) siteDamage = null;
       for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
       dirtyShadow = true;
       if (next) {
@@ -344,12 +361,28 @@ export function createView(canvas, building, options = {}) {
     setPose(t) {
       if (!run) return;
       const next = Math.max(0, Math.min(t, run.ticks));
-      const jumped = next - tick > 30;
+      const jumped = next - tick > 30 || next < tick;
       bodies.pose(next, tick, (e) => {
         fx.event(e);
         if (!jumped) feel(e);
         options.onEvent?.(e);
       });
+      if (siteDamage && site?.userData?.damage) {
+        const dmg = site.userData.damage;
+        const wantWin = next >= (siteDamage.blastTick ?? 0) ? (siteDamage.windows ?? 0) : 0;
+        const newlyBroken = dmg.setWindows(wantWin);
+        if (!jumped && newlyBroken.length) {
+          for (const p of newlyBroken) fx.shatterPoint(p.pos[0], p.pos[1], p.pos[2], p.normal[0], p.normal[2]);
+        }
+        const activeHits = (siteDamage.hits ?? []).filter((h) => next >= h.tick);
+        const newHits = dmg.setWallHits(activeHits);
+        if (!jumped && newHits.length) {
+          for (const h of newHits) {
+            fx.burst(h.pos[0], h.pos[1], h.pos[2], 14, 5, '#b89684', 1.1, 1.0);
+            fx.stones(h.pos[0], h.pos[1], h.pos[2], 18, 4, true, 0.5);
+          }
+        }
+      }
       tick = next;
     },
     get tick() { return tick; },
