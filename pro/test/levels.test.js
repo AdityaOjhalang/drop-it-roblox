@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkPlan, createRun, getBuilding, levelExamples, liveUse, loadSim } from '../src/sim/index.js';
+import { away as layAway, fold as foldBrick } from '../src/sim/examples-brick.js';
 
 await loadSim();
 const go = (plan) => { const run = createRun(plan); while (!run.done) run.advance(50); return run; };
@@ -31,4 +32,16 @@ test('a neighbour with a list of goals is only there in those', () => {
   const { footprint, away } = levelExamples['brick-house'];
   assert.equal(go(footprint.good).result.neighbours.length, 2);
   assert.deepEqual(go(away.good).result.neighbours.map((n) => n.id), ['school']);
+});
+
+test('brick-house, away: a careless stroke still reaches the goal, middle first never does', () => {
+  const { away } = getBuilding('brick-house').goals;
+  for (const step of [0.4, 0.5, 0.6]) for (const core of [0.9, 1.2, 1.4]) {
+    const p = layAway({ step }), r = go({ ...p, charges: p.charges.map((c) => (c.id[0] === 'K' ? { ...c, delay: core } : c)) }).result;
+    assert.ok(r.stars >= 2, `${step} s per wall, core ${core} s: ${r.stars} stars, ${r.inZonePct.toFixed(1)} % of ${away.two}`);
+  }
+  for (const step of [0.4, 0.7, 1]) for (const on of [[0], [0, 3]]) {
+    const r = go({ ...foldBrick({ on, step }), goal: 'away' }).result;
+    assert.ok(r.stars < 2 && r.inZonePct < away.two - 3, `middle first ${on}, ${step} s: ${r.inZonePct.toFixed(1)} %`);
+  }
 });

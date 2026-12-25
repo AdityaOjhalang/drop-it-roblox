@@ -24,10 +24,10 @@ export default {
   rooms: ['Bedroom', 'Kitchen', 'Living room', 'Bathroom', 'Child’s room'], hall: 'Hall',
   facade: { ground: 'brick', upper: 'brick' },
   neighbours: [
-    { id: 'school', name: 'Music school', x0: -34, x1: -22, z0: -7, z1: 7, height: 9, tough: 2.5 },
+    { id: 'school', name: 'Music school', x0: -34, x1: -22, z0: -7, z1: 7, height: 9, tough: 6 },
     { id: 'corner-shop', name: 'Corner shop', x0: 22, x1: 34, z0: -7, z1: 7, height: 6, goals: ['footprint'] }, // gone in the second job
   ],
-  zones: { footprint: { x0: -16.5, x1: 16.5, z0: -10, z1: 10 }, away: { x0: -7.5, x1: 45, z0: -12, z1: 12 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.26, shock: 55 }, away: { two: 82, three: 88, block: 0.75, pile: 0.66, shock: 80 } },
+  zones: { footprint: { x0: -16.5, x1: 16.5, z0: -10, z1: 10 }, away: { x0: 0, x1: 45, z0: -12, z1: 12 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.26, shock: 55 }, away: { two: 59, three: 66, block: 0.75, pile: 0.66, shock: 80 } },
   prices: { remove: { partition: 150, wall: 600, stair: 600 }, weaken: { wall: 300, core: 500 }, cut: 1000, push: 1300 },
 };

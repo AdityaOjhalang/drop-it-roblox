@@ -6,7 +6,7 @@ export const TICK_HZ = 60; // poses per second of game time
 export const POSE_STRIDE = 7; // x, y, z, qx, qy, qz, qw
 export const DELAY_STEP = 0.1; // seconds
 export const MAX_DELAY = 6; // seconds
-export const SIM_VERSION = 3; // raise it whenever the same plan gives a new result
+export const SIM_VERSION = 4; // raise it whenever the same plan gives a new result
 
 /**
  * A part of the building the player can name, look at, prepare or charge.

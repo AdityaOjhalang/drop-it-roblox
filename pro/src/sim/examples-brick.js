@@ -18,8 +18,8 @@ export function away({ on = [0], step = 0.5, hinge = true, lag = 0, core = on } 
 }
 /** Without a look at the loads: the long walls in the middle look like the ones that carry. */
 export const longWalls = () => plan('footprint', corePrep([0]), [1, 2, 3, 4].map((n) => cut(`L${n}`, 0, n === 2 || n === 3 ? 0 : 0.4)).concat(cut('K1', 0, 0), cut('K2', 0, 0)));
-/** The beginner's way to the side: the same, right end first, no preparation, one charge per support. */
-export const roughAway = ({ step = 0.4, core = 1 } = {}) => plan('away', [], [...storey(0, (i) => (5 - i) * step, 2 * step), ...(core > 1 ? [cut('K1', 0, 2 * step), cut('K2', 0, 2 * step)] : [])]);
+/** The beginner's way to the side: right end first, no preparation. core: charges on each core wall, last: how many walls before the core goes. */
+export const roughAway = ({ step = 0.4, core = 1, last = 2 } = {}) => plan('away', [], [...storey(0, (i) => (5 - i) * step, last * step), ...(core > 1 ? [cut('K1', 0, last * step), cut('K2', 0, last * step)] : [])]);
 /** A sensible beginner: every carrying wall of the ground floor, middle first, no preparation. */
 export const rough = ({ step = 0.5 } = {}) => plan('footprint', [], [...storey(0, (i) => (Math.abs(i - 2.5) - 0.5) * step, 0), cut('K1', 0, 0), cut('K2', 0, 0)]);
 export const few = (ids = ['WB1', 'WB2']) => plan('footprint', [], ids.map((id, k) => cut(id, 0, k * 0.3)));
@@ -36,12 +36,12 @@ export const brickPlans = {
     extra: [['Ground floor only, core weakened on every floor', fold({ on: [0], step: 1 })]],
   },
   away: {
-    good: [['Right end first, wall by wall, left end wall stays', away({ step: 0.6 })]],
+    good: [['Right end first, wall by wall, left end wall stays', away({ step: 0.4 })]],
     second: [['The same on two floors (0 and 3)', away({ on: [0, 3], step: 0.4 })]],
     obvious: [['The good plan of the first job: middle first', { ...fold({ on: [0, 3], step: 0.7 }), goal: 'away' }]],
     few: [['Too few: the right end wall', { ...few(['WF1', 'WF2']), goal: 'away' }]],
-    beginner: [['Ground floor, right end first, core not weakened and one charge short', roughAway()]],
-    extra: [['The same with two charges on each core wall', roughAway({ core: 2 })]],
+    beginner: [['Ground floor, right end first, no preparation, the core at the very end', roughAway({ step: 0.6, core: 2, last: 5 })]],
+    extra: [['Core not weakened and one charge short', roughAway()], ['The same with two charges on each core wall, in its turn', roughAway({ core: 2 })]],
   },
 };
 export const brickExamples = {
