@@ -9,14 +9,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DropIt")
 local Jobs = require(Shared.Jobs)
+local Judge = require(Shared.Judge)
 local Offers = require(Shared.Offers)
 local Recording = require(Shared.Recording)
 local Rules = require(Shared.Rules)
 local Fall = require(script.Parent:WaitForChild("Fall"))
+local Takes = require(script.Parent:WaitForChild("Takes"))
 
 local SPEED = 2
 local FAR = Vector3.new(0, 0, 8000)
-local COUNTDOWN = 4 -- seconds, at least
+local COUNTDOWN = 4 -- seconds, at least. A recording that is used again needs no more
 
 workspace.Gravity = Fall.G * Fall.K * SPEED * SPEED -- players feel this too; default.project.json fixes their jump height
 PhysicsService:RegisterCollisionGroup("Hidden")
@@ -66,16 +68,29 @@ local function tellAll(...)
 end
 
 local function judge(number, plan, run)
-	local job = level.jobs[Offers[chosen].number]
 	local r = run.result
-	local score = Rules.score(job, Jobs.fromSim(plan, building.grid.storeys), plan.charges, {}, {
+	local j = Judge.judge(level, level.jobs[Offers[chosen].number], plan, building, {
 		inZonePct = r.inZonePct, fallenPct = r.fallenPct, heightLeftPct = r.heightLeftPct, early = r.early,
-		neighbours = run.neighbours, betPct = 0, betPays = false, price = run.price,
-	}, level.prices)
+		neighbours = r.neighbours, price = run.price, advice = r.advice,
+	})
 	return {
-		plan = number, how = r.how, title = r.title, advice = r.advice, cause = if r.causes[1] then r.causes[1].text else "",
-		inZone = r.inZonePct, fallen = r.fallenPct, stars = score.stars, pay = Rules.money(score.pay), goal = score.goal,
+		plan = number, how = r.how, title = r.title, advice = j.advice, cause = if r.causes[1] then r.causes[1].text else "",
+		inZone = r.inZonePct, fallen = r.fallenPct, stars = j.score.stars, pay = Rules.money(j.score.pay), goal = j.score.goal,
+		lines = { j.goal, j.street, j.wish },
 	}
+end
+
+-- plays the finished recording "last" from the start, for everybody. reused: how it is named on the measuring sheet
+local function play(wait, reused)
+	state = "playing"
+	last.starts = workspace:GetServerTimeNow() + wait
+	tellAll("start", last.id, last.starts, last.plan)
+	task.wait(wait + last.length + 0.5)
+	local result = table.clone(last.result)
+	result.reused = reused
+	tellAll("result", last.id, result)
+	state = "ready"
+	tellAll("ready")
 end
 
 local function fire(number, by)
@@ -83,11 +98,24 @@ local function fire(number, by)
 	falls += 1
 	local id = falls
 	local pressed = workspace:GetServerTimeNow()
+	local plan = Offers[chosen].plans[number].plan()
+	plan.building = building.id
+	local key = Takes.key(Offers[chosen].level, Offers[chosen].job, plan)
+	local old = Takes.find(key)
+	if old then -- the same plan as before: the same fall, the same stars, after the same countdown
+		last = table.clone(old)
+		last.id, last.plan, last.starts = id, number, nil
+		tellAll("prepare", id, number, by)
+		for k, b in last.chunks do
+			tellAll("data", id, k, b)
+		end
+		tellAll("complete", id, #last.chunks)
+		play(COUNTDOWN, "fire")
+		return
+	end
 	local take = { id = id, plan = number, chunks = {}, complete = false, bytes = 0 }
 	last = take
 	tellAll("prepare", id, number, by)
-	local plan = Offers[chosen].plans[number].plan()
-	plan.building = building.id
 	local writer = Recording.writer(restPoses)
 	local clock, pictures = os.clock(), 0
 	local function push(done)
@@ -137,6 +165,7 @@ local function fire(number, by)
 		computing = run.computeTime, wait = take.starts - pressed, freeze = run.longestFrame, freezes = run.freezes,
 		behind = need, bytes = take.bytes, pieces = run.pieces, length = run.fallTime,
 	}
+	Takes.keep(key, take)
 	state = "playing"
 	task.wait(math.max(0, take.starts + take.length + 0.5 - workspace:GetServerTimeNow()))
 	tellAll("result", id, take.result)
@@ -145,13 +174,7 @@ local function fire(number, by)
 end
 
 local function again()
-	state = "playing"
-	last.starts = workspace:GetServerTimeNow() + 1.5
-	tellAll("start", last.id, last.starts, last.plan)
-	task.wait(1.5 + last.length + 0.5)
-	tellAll("result", last.id, last.result)
-	state = "ready"
-	tellAll("ready")
+	play(1.5, "again")
 end
 
 local function act(what, ...)

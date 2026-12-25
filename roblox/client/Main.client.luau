@@ -102,12 +102,15 @@ local function report(r)
 		{ "Pieces that moved", `{film.moved} of {n.pieces}`, `drawn as {house.parts + site.parts} parts, street included`, house.parts + site.parts <= 1200 },
 		{ "Hidden parts that got here", tostring(hidden), "good: 0", hidden == 0 },
 	}
-	local copy = { `Drop It test, {if RunService:IsStudio() then "Studio" else "real server"}, {if phone then "phone" else "PC"}, {#Players:GetPlayers()} players, {here.house} job {here.number}, plan "{here.plans[r.plan].name}", result: {r.how}, {f(r.inZone, 0)} % in the zone, stars: {r.stars} of 3` }
+	local kind = if r.reused == "fire" then "Recording used again: this plan was computed before. Same fall, same stars. The server numbers are from that time."
+		elseif r.reused then "Again: the same recording. The server numbers are from its computation."
+		else "New computation."
+	local copy = { `Drop It test, {if RunService:IsStudio() then "Studio" else "real server"}, {if phone then "phone" else "PC"}, {#Players:GetPlayers()} players, {here.house} job {here.number}, plan "{here.plans[r.plan].name}", result: {r.how}, {f(r.inZone, 0)} % in the zone, stars: {r.stars} of 3`, kind, table.concat(r.lines, " ") }
 	for _, l in lines do
 		table.insert(copy, `{l[1]}: {l[2]} {if l[4] then "GOOD" else "BAD"} ({l[3]})`)
 	end
 	table.insert(copy, `Server was behind by at most {f(n.behind, 1)} s. All network traffic now: {f(traffic / math.max(trafficTime, 1e-3), 0)} KB/s. Screen {math.round(workspace.CurrentCamera.ViewportSize.X)} x {math.round(workspace.CurrentCamera.ViewportSize.Y)}`)
-	screen.showSheet(r.title, { `Stars: {r.stars} of 3. Money left: {r.pay}. {f(r.inZone, 0)} % lies where it should.`, r.cause, r.advice }, lines, table.concat(copy, "\n"))
+	screen.showSheet(r.title, { `Stars: {r.stars} of 3. Money left: {r.pay}.`, r.lines[1], r.lines[2], r.lines[3], r.cause, r.advice, kind }, lines, table.concat(copy, "\n"))
 end
 
 -- The camera shows the whole house and the landing zone, also on a phone, unless the player wants to walk ------------

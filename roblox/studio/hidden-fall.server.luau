@@ -5,6 +5,8 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
 local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
 local Offers = require(Shared.Offers)
 local Failures = require(Shared.Failures)
+local Jobs = require(Shared.Jobs)
+local Judge = require(Shared.Judge)
 local Building = require(Shared.Building)
 local PLANS = {} -- the plans of the game, by the names in tools/brick-web.mjs
 for k, name in { "middle few", "side", "brick-long brick-middle brick-nocore", "brick-right brick-again" } do
@@ -87,8 +89,17 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	for _, c in r.causes do
 		table.insert(causes, string.format("%.1f %s", c.tick / 60, c.text))
 	end
+	-- the stars as the game gives them (r.stars are those of the simulation: other rules, nobody sees them)
+	local game_ = nil
+	local level = Jobs.findLevel(if plan.building == "brick-house" then "brick" else "harbour")
+	for _, o in level.jobs do
+		if o.goal == plan.goal then
+			local j = Judge.judge(level, o, plan, house, { inZonePct = r.inZonePct, fallenPct = r.fallenPct, heightLeftPct = r.heightLeftPct, early = r.early, neighbours = r.neighbours, price = run.price, advice = r.advice })
+			game_ = { stars = j.score.stars, goal = j.goal, street = j.street, wish = j.wish }
+		end
+	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
-	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, stars = r.stars, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
 		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then {} else frames })
 	task.wait(0.5)
 end

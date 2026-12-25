@@ -100,9 +100,10 @@ local function race(who)
 	send({ kind = "race", player = me.Name, during = during, sheet = sheet.Visible, replays = if me.Name == who then 1 else replays })
 	net:FireServer("done")
 end
-local picked = 1
+local picked, started = 1, 0
 RepS.DropItNet.Tell.OnClientEvent:Connect(function(what, k)
 	if what == "pick" then picked = k end
+	if what == "start" then started += 1 end -- every fall on the screen, computed or not
 end)
 net.OnClientEvent:Connect(function(what, who, how, number, second)
 	if what == "race" then
@@ -128,6 +129,7 @@ net.OnClientEvent:Connect(function(what, who, how, number, second)
 		send({ kind = "late", player = me.Name, look = look(), clock = Playback.current.clock, fired = Playback.current.fired })
 	elseif what == "rude" then
 		if who ~= me.Name then return end
+		local before = started
 		for _, bad in { { "fire", "1", 1 }, { "fire", how, 0 }, { "fire", how, 4 }, { "fire", how, 1.5 }, { "fire", how, 0 / 0 }, { "fire", how, {} }, { "fire", how }, { "fire" }, { "fire", how % 4 + 1, 1 }, { "again", 5 },
 			{ "pick" }, { "pick", 0 }, { "pick", 5 }, { "pick", "2" }, { "pick", 1.5 }, { "pick", 0 / 0 }, { "pick", {} }, { "pick", how }, { "pick", how % 4 + 1, 1 }, { 5 }, {}, { string.rep("x", 100000) }, { "fire", how, 1, 2 }, { "hello" }, { "stars", 3 }, { "result", 1, {} } } do
 			ask:FireServer(table.unpack(bad))
@@ -135,6 +137,8 @@ net.OnClientEvent:Connect(function(what, who, how, number, second)
 		end
 		print("DROPIT check bad messages changed no house:", if picked == how then "yes" else "no")
 		for _ = 1, 300 do ask:FireServer("fire", "x", 1) end
+		task.wait(6)
+		print("DROPIT check bad messages started no fall, also no old one:", if started == before then "yes" else "no")
 	elseif what == "round" then
 		if who == me.Name then ask:FireServer(how, number, second) end
 		local pressed = os.clock()

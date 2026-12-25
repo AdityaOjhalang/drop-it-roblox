@@ -3,6 +3,7 @@ local HTTP, Test, Players = game:GetService("HttpService"), game:GetService("Stu
 local RepS = game:GetService("ReplicatedStorage")
 local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
 local args = HTTP:JSONDecode(Test:GetTestArgs())
+require(game:GetService("ServerScriptService").DropIt:WaitForChild("Takes")).fresh = args.fresh == true -- measure a new computation each time
 local true_ = {}
 local run = Fall.run
 Fall.run = function(plan, o)
@@ -113,10 +114,26 @@ for n, k in args.plans do
 	round(list[math.min(2, #list)], "again")
 	print(`DROPIT check fall {n} started once and could not be changed on the way:`, if #true_ == before + 1 then "yes" else "no")
 end
+-- the same plan again: the last one at once, and the first one after another house stood here. Nothing may be computed
+if args.twice then
+	for _, k in { args.plans[#args.plans], args.plans[1] } do
+		if k[1] ~= entry then
+			done = 0
+			net:FireAllClients("pick", list[#list].Name, k[1])
+			local t = os.clock()
+			while done < #list and os.clock() - t < 10 do task.wait(0.1) end
+			entry = k[1]
+			task.wait(1)
+		end
+		local before = #true_
+		round(list[1], "fire", k[1], k[2])
+		print(`DROPIT check plan {k[1]}.{k[2]} again was not computed again:`, if #true_ == before then "yes" else "no")
+	end
+end
 if args.rude then
 	local before = #true_
 	net:FireAllClients("rude", list[#list].Name, entry)
-	task.wait(18)
+	task.wait(26)
 	print("DROPIT falls started by rude messages:", #true_ - before)
 end
 if args.late then
