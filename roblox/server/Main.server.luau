@@ -1,5 +1,6 @@
 -- The server: checks every request, computes the fall out of sight (Fall), sends the recording, decides stars and money.
--- Requests from a client (RemoteEvent "Ask"): "hello" | "fire", number of the plan | "again". Nothing else is accepted.
+-- Requests from a client (RemoteEvent "Ask"): "hello" | "pick", number in shared/Offers | "fire", number in shared/Offers,
+-- number of the plan | "again". Nothing else is accepted. House and job are the same for everybody on this server.
 -- Messages to the clients (RemoteEvent "Tell"): see tellAll below.
 local EncodingService = game:GetService("EncodingService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -7,13 +8,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DropIt")
-local Examples = require(Shared.Examples)
 local Jobs = require(Shared.Jobs)
+local Offers = require(Shared.Offers)
 local Recording = require(Shared.Recording)
 local Rules = require(Shared.Rules)
 local Fall = require(script.Parent:WaitForChild("Fall"))
 
-local PLANS = { Examples.fold, Examples.lay, Examples.noCore }
 local SPEED = 2
 local FAR = Vector3.new(0, 0, 8000)
 local COUNTDOWN = 4 -- seconds, at least
@@ -31,14 +31,17 @@ net.Name, ask.Name, tell.Name = "DropItNet", "Ask", "Tell"
 ask.Parent, tell.Parent = net, net
 net.Parent = ReplicatedStorage
 
-local level = Jobs.findLevel()
-local building = level.building()
-local restPoses = {}
-for _, b in building.bodies do
-	for _, v in { b.pos[1], b.pos[2], b.pos[3], 0, 0, 0, 1 } do
-		table.insert(restPoses, v)
+local chosen, level, building, restPoses -- chosen: the entry in Offers
+local function choose(k)
+	chosen, level = k, Jobs.findLevel(Offers[k].level)
+	building, restPoses = level.building(), {}
+	for _, b in building.bodies do
+		for _, v in { b.pos[1], b.pos[2], b.pos[3], 0, 0, 0, 1 } do
+			table.insert(restPoses, v)
+		end
 	end
 end
+choose(1)
 local function flat(cframes)
 	local out = table.create(#cframes * 7)
 	for _, cf in cframes do
@@ -52,7 +55,8 @@ local function flat(cframes)
 end
 
 local state = "ready" -- "ready" | "computing" | "playing"
-local last = nil -- the last recording: { id, plan, chunks, complete, starts, result }
+local last = nil -- the last recording: { id, plan, chunks, complete, starts, result }. Nil after another house or job was chosen
+local falls = 0 -- the id of the newest recording
 local greeted = {}
 
 local function tellAll(...)
@@ -62,10 +66,7 @@ local function tellAll(...)
 end
 
 local function judge(number, plan, run)
-	local job
-	for _, j in level.jobs do
-		job = if j.goal == plan.goal then j else job
-	end
+	local job = level.jobs[Offers[chosen].number]
 	local r = run.result
 	local score = Rules.score(job, Jobs.fromSim(plan, building.grid.storeys), plan.charges, {}, {
 		inZonePct = r.inZonePct, fallenPct = r.fallenPct, heightLeftPct = r.heightLeftPct, early = r.early,
@@ -79,12 +80,13 @@ end
 
 local function fire(number, by)
 	state = "computing"
-	local id = (if last then last.id else 0) + 1
+	falls += 1
+	local id = falls
 	local pressed = workspace:GetServerTimeNow()
 	local take = { id = id, plan = number, chunks = {}, complete = false, bytes = 0 }
 	last = take
 	tellAll("prepare", id, number, by)
-	local plan = PLANS[number]()
+	local plan = Offers[chosen].plans[number].plan()
 	plan.building = building.id
 	local writer = Recording.writer(restPoses)
 	local clock, pictures = os.clock(), 0
@@ -173,7 +175,7 @@ local function allowed(player)
 	return true
 end
 
-ask.OnServerEvent:Connect(function(player, what, number, ...)
+ask.OnServerEvent:Connect(function(player, what, number, second, ...)
 	if type(what) ~= "string" or #what > 8 or select("#", ...) > 0 then
 		return
 	end
@@ -182,6 +184,7 @@ ask.OnServerEvent:Connect(function(player, what, number, ...)
 			return
 		end
 		greeted[player] = true
+		tell:FireClient(player, "pick", chosen)
 		if last then
 			tell:FireClient(player, "prepare", last.id, last.plan, "")
 			for k, b in last.chunks do
@@ -203,11 +206,21 @@ ask.OnServerEvent:Connect(function(player, what, number, ...)
 		return
 	end
 	if what == "fire" then
-		if type(number) ~= "number" or not PLANS[number] then
+		-- the entry must be the one that stands here now: somebody else may have changed it a moment ago
+		if number ~= chosen or type(second) ~= "number" or not Offers[chosen].plans[second] then
 			return
 		end
-		act(fire, number, player.DisplayName)
-	elseif what == "again" and number == nil and last and last.complete then
+		act(fire, second, player.DisplayName)
+	elseif what == "pick" and second == nil and type(number) == "number" and Offers[number] and number ~= chosen then
+		choose(number)
+		last = nil
+		for k, p in Players:GetPlayers() do -- nobody may stand where the new house or its fence comes
+			if p.Character then
+				p.Character:PivotTo(CFrame.new((k % 6 - 3) * 5, 4, 150))
+			end
+		end
+		tellAll("pick", chosen)
+	elseif what == "again" and number == nil and second == nil and last and last.complete then
 		act(again)
 	end
 end)

@@ -72,11 +72,11 @@ while #Players:GetPlayers() < args.players do task.wait(0.2) end
 task.wait(6)
 local list = Players:GetPlayers()
 table.sort(list, function(a, b) return a.Name < b.Name end)
-local function round(player, what, number)
+local function round(player, what, number, second)
 	done = 0
-	print("DROPIT", player.Name, what, number or "")
+	print("DROPIT", player.Name, what, number or "", second or "")
 	local t = os.clock()
-	net:FireAllClients("round", player.Name, what, number)
+	net:FireAllClients("round", player.Name, what, number, second)
 	while done < #Players:GetPlayers() and os.clock() - t < 80 do task.wait(0.2) end
 	if done < #Players:GetPlayers() then print("DROPIT only", done, "clients finished") end
 	task.wait(1)
@@ -92,15 +92,31 @@ if args.race then
 	Test:EndTest("done")
 	return
 end
-for _, k in args.plans do
-	round(list[1], "fire", k)
-	send(`true{k}`, { kind = "true", number = k, run = true_[#true_] })
+-- entry and plan of shared/Offers. Another player than the one who fires chooses the house. Nobody can change it during a fall
+local entry = 1
+for n, k in args.plans do
+	if k[1] ~= entry then
+		done = 0
+		net:FireAllClients("pick", list[#list].Name, k[1])
+		local t = os.clock()
+		while done < #list and os.clock() - t < 10 do task.wait(0.1) end
+		print(`DROPIT check choice {k[1]} reached all players:`, if done >= #list then "yes" else "no")
+		entry = k[1]
+		task.wait(1)
+	end
+	if n <= 2 then
+		task.delay(3, function() net:FireAllClients("disturb", list[#list].Name, entry) end)
+	end
+	local before = #true_
+	round(list[1], "fire", k[1], k[2])
+	send(`true{n}`, { kind = "true", number = n, run = true_[#true_] })
 	round(list[math.min(2, #list)], "again")
+	print(`DROPIT check fall {n} started once and could not be changed on the way:`, if #true_ == before + 1 then "yes" else "no")
 end
 if args.rude then
 	local before = #true_
-	net:FireAllClients("rude", list[#list].Name)
-	task.wait(6)
+	net:FireAllClients("rude", list[#list].Name, entry)
+	task.wait(18)
 	print("DROPIT falls started by rude messages:", #true_ - before)
 end
 if args.late then

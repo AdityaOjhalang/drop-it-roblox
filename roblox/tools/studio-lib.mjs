@@ -52,8 +52,10 @@ print(if ok then "DROPIT END" else "DROPIT ERROR", err)`;
       if (Date.now() - started > minutes * 60000) { error = 'time limit'; break; }
       if (Date.now() - last > 120000) { error = 'nothing heard for 120 s'; break; }
       for (const f of fs.readdirSync(LOGS).filter((f) => /Studio.*\.log$/.test(f)).map((f) => path.join(LOGS, f)).filter((f) => fs.statSync(f).birthtimeMs > started - 2000)) {
-        const text = fs.readFileSync(f, 'utf8'), upto = text.lastIndexOf('\n') + 1;
-        for (const line of text.slice(done[f] ?? 0, upto).split(/\r?\n/)) {
+        const from = done[f] ?? 0, fresh = Buffer.alloc(fs.statSync(f).size - from), fd = fs.openSync(f); // only the new part: whole logs filled the memory
+        const got = fs.readSync(fd, fresh, 0, fresh.length, from), upto = fresh.subarray(0, got).lastIndexOf(10) + 1;
+        fs.closeSync(fd);
+        for (const line of fresh.toString('utf8', 0, upto).split(/\r?\n/)) {
           if (!line.includes('FLog::')) continue;
           const m = line.match(/DROPIT (.*)$/);
           if (!m) { if (/FLog::(Error|Warning|CreatorOutput|ScriptContext)/.test(line) && /DropIt|dropit|Script|Stack|Requested|error/.test(line)) { trouble.push(line.slice(0, 500)); } continue; }
@@ -63,7 +65,7 @@ print(if ok then "DROPIT END" else "DROPIT ERROR", err)`;
           (seen[j[1]] ??= [])[j[2] - 1] = j[4];
           if (seen[j[1]].filter((x) => x !== undefined).length === Number(j[3])) results.push(JSON.parse(seen[j[1]].join('')));
         }
-        done[f] = upto;
+        done[f] = from + upto;
       }
     }
   } finally {

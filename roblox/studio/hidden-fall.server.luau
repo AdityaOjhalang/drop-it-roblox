@@ -36,6 +36,12 @@ local function send(what)
 		end
 	end
 end
+-- as in server/Main.server.luau: the same place, group and hidden camera, else the test tells nothing about the game
+local Groups = game:GetService("PhysicsService")
+Groups:RegisterCollisionGroup("Hidden")
+Groups:CollisionGroupSetCollidable("Hidden", "Default", false)
+local secret = Instance.new("Camera")
+secret.Parent = workspace
 task.wait(1)
 for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	print("DROPIT start", n, job.name, job.plan)
@@ -44,7 +50,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local house = Building.getBuilding(plan.building)
 	local frames, bodies = {}, house.bodies
 	local ok, run = pcall(Fall.run, plan, {
-		parent = workspace, origin = Vector3.new(job.far or 0, 0, 0), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
+		parent = secret, group = "Hidden", origin = Vector3.new(0, 0, job.far or 8000), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
 			local s = table.create(#bodies)
 			for i, b in bodies do

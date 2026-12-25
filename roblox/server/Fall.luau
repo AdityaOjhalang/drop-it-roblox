@@ -784,6 +784,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	local number = {} -- part -> piece
 	local around = OverlapParams.new()
 	around.FilterType, around.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { hidden }
+	around.CollisionGroup = options.group or "Default" -- else the search passes over all parts of a group that does not touch "Default"
 	local function dangle()
 		table.clear(number)
 		for i, list in shell do
