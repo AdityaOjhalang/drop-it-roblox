@@ -78,6 +78,7 @@ export function expand(table) {
   const taken = new Set(members.filter((m) => m.kind === 'column' || m.kind === 'core').flatMap((m) => m.nodes));
   for (const b of bodies) b.holds = b.kind === 'column' || b.kind === 'core' || (b.kind === 'wall' && b.nodes.some((n) => !taken.has(n)));
   const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
+  for (const m of members) m.short = m.name.split(',')[0]; // to say or show without the floor
   const { id, name, neighbours, zones, goals, prices } = table;
   return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, index: new Map(members.map((m, i) => [m.id, i])) };
 }

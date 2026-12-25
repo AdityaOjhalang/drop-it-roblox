@@ -106,7 +106,7 @@ test('only the 2nd floor charged: the floors below are named, not the core', () 
 });
 
 test('a tall block without any support left is not called supported', () => {
-  const r = go(rings(0.2, 1.2, 1.1, [0], 'F')).result;
+  const r = go(rings(0.9, 3.5, 0.3, [0, 1])).result;
   assert.equal(r.how, 'tall'); assert.ok(r.heightLeftPct > 80); assert.deepEqual(r.standing.filter((id) => id.endsWith('-0')), []);
   assert.match(r.advice, /No support is left on the ground floor/); assert.doesNotMatch(words(r), /still has supports/);
 });

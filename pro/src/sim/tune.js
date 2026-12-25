@@ -16,6 +16,8 @@ export const LOAD = {
   coreWhole: 0.17, // an untouched core wall that carries less than this (high up) does not break when it lands
   together: 0.6, // 'all at once': more than this share of a storey's supports within a quarter second
   brittle: 0.08, // m: a partition breaks when the floor over it sinks this much more at one end (or twice this at both)
+  brickLean: 0.5, // a carrying brick wall falls apart when it leans more than 60 degrees (cosine)
+  brickSkew: 0.85, // or when the floor on it or under it stands 32 degrees out of square (cosine)
   shake: 0.12, // strength the columns next door lose by a 'push'
 };
 export const PHYS = {
@@ -23,6 +25,7 @@ export const PHYS = {
   bendColumn: 400,
   bendCore: 6000,
   bars: 0.25, // share of that which is left once it has bent 10 degrees
+  barTime: 3, // seconds that bent bars hold a floor
   tearAngle: 60, // degrees
   tearColumn: 45,
   tearHit: 1.5, // m/s: a floor stopped harder than this tears from the floor next to it, if no column holds them together any more

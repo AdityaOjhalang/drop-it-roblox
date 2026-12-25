@@ -113,7 +113,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   // --- words --------------------------------------------------------------------------------
   const causes = [];
   const say = (t, text, ids = []) => causes.push({ tick: t, text, members: [...new Set(ids)] });
-  const crossing = (m) => (m.kind === 'column' ? m.id.split('-')[0] : m.name.split(',')[0]);
+  const crossing = (m) => m.short;
   const list = (ms) => { const n = [...new Set(ms.map(crossing))]; return n.length > 4 ? `${n.slice(0, 3).join(', ')} and ${n.length - 3} more` : n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
   const place = (pts) => ({ middle: 'in the middle', 'x-': 'on the left', 'x+': 'on the right', 'z+': 'at the front', 'z-': 'at the back' })[side4(pts)];
   const floorsBelow = (n) => (n === 1 ? `The ${grid.names[0]}` : n === 2 ? `The ${grid.names[0]} and the ${grid.names[1]}` : `The lowest ${n} floors`);
@@ -122,7 +122,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
 
   if (early) {
     const at = release[0]?.tick ?? 0, over = log.filter((l) => l.type === 'over' && l.tick <= at);
-    say(at, `The preparation took too much away. ${over.length ? `${what(over[0]).name} had to carry ${round(over[0].use * 100)} %.` : ''} ${release.length ? 'The building moved' : 'Supports broke'} before you fired.`, over.map((l) => what(l).id));
+    say(at, `The preparation took too much away. ${over.length ? `${what(over[0]).name} had to carry ${over[0].use > 2 ? 'far more than it can' : `${round(over[0].use * 100)} %`}.` : ''} ${release.length ? 'The building moved' : 'Supports broke'} before you fired.`, over.map((l) => what(l).id));
   }
   for (const l of log.filter((e) => e.type === 'held')) if (!load.gone[l.member]) say(l.tick, `One charge was not enough for the ${crossing(what(l)).toLowerCase()} on the ${grid.names[what(l).storey]}. Weaken it first, or use two.`, [what(l).id]);
 
@@ -143,7 +143,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     const over = log.filter((l) => l.type === 'over' && what(l).kind !== 'partition' && l.tick <= r.tick + 2 && what(l).storey === s).sort((a, b) => b.use - a.use);
     if (!early && before.length) {
       const first = group.map(what), wo = first.length > 0.65 * supports ? 'almost all supports' : place(first.map((m) => m.pos));
-      say(before[0].tick, `${list(first)} went first, ${wo}, on the ${grid.names[s]}.${over.length ? ` Their load went to ${list(over.slice(0, 3).map(what))}: up to ${round(over[0].use * 100)} %. That was too much, so the building began to move.` : ' Nothing was left near them to take the load, so the floors above came down.'}`, [...first.map((m) => m.id), ...over.slice(0, 5).map((l) => what(l).id)]);
+      say(before[0].tick, `${list(first)} went first, ${wo}, on the ${grid.names[s]}.${over.length ? ` Their load went to ${list(over.slice(0, 3).map(what))}: ${over[0].use > 2 ? `far more than ${new Set(over.slice(0, 3).map((l) => what(l).short)).size > 1 ? 'they' : 'it'} can carry` : `up to ${round(over[0].use * 100)} %. That was too much`}, so the building began to move.` : ' Nothing was left near them to take the load, so the floors above came down.'}`, [...first.map((m) => m.id), ...over.slice(0, 5).map((l) => what(l).id)]);
     }
     // 2. where it bent first
     const hinge = log.filter((l) => l.type === 'hinge' && l.joint.node >= 0).slice(0, 6);
@@ -178,14 +178,16 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     // 5. what the falling pieces did
     for (const b of log.filter((l) => l.type === 'burst')) say(b.tick, `The ${grid.names[b.storey]} landed flat, all at once. Both ends of the building tore off and were thrown outwards.`);
     const whole = members.filter((m) => m.kind === 'core' && !smashed[m.body] && !still[m.body]);
-    if (whole.length >= S * 0.66 && fallenPct >= 80 && how !== 'laid') {
+    const parts = new Set(whole.map((m) => m.storey)).size;
+    if (whole.length && fallenPct >= 80 && how !== 'laid') {
       const p = at(whole[0].body), q = poses, up = 1 - 2 * (q[p + 3] * q[p + 3] + q[p + 5] * q[p + 5]);
       const lx = 2 * (q[p + 3] * q[p + 4] - q[p + 6] * q[p + 5]), lz = 2 * (q[p + 4] * q[p + 5] + q[p + 6] * q[p + 3]);
       const dir = TURN[abs(lx) > abs(lz) ? (lx > 0 ? 'x+' : 'x-') : lz > 0 ? 'z+' : 'z-'];
       const untouched = whole.filter((m) => load.weak[members.indexOf(m)] === 1).length;
-      // floors that are still tied to the core and lie at least one storey up
-      const hang = joints.filter((j) => j.alive && [[j.a, j.b], [j.b, j.a]].some(([c, f]) => bodies[c].kind === 'core' && !smashed[c] && bodies[f].kind === 'slab' && poses[at(f) + 1] > grid.levels[1])).length;
-      say(tick, `The core came down in one piece${up < 0.94 ? ` and tipped ${dir}` : ''}.${untouched > whole.length / 2 ? ' It was never weakened on the upper floors, so it did not break.' : ''}${hang > 1 ? ' Floors around it still hang on it.' : ''}`, whole.map((m) => m.id));
+      // floors that are still tied to the core and lie at least two storeys up
+      const hang = joints.filter((j) => j.alive && [[j.a, j.b], [j.b, j.a]].some(([c, f]) => bodies[c].kind === 'core' && !smashed[c] && bodies[f].kind === 'slab' && poses[at(f) + 1] > grid.levels[2])).length;
+      const one = parts >= S * 0.8;
+      if (one || hang > 1) say(tick, `${one ? `The core came down in one piece${up < 0.94 ? ` and tipped ${dir}` : ''}.` : `The core of ${parts > 1 ? `${parts} upper floors` : 'one upper floor'} did not break.`}${untouched > whole.length / 2 ? ` It was never weakened ${one ? 'on the upper floors, so it did not break' : 'there'}.` : ''}${hang > 1 ? ' Floors around it still hang on it.' : ''}`, whole.map((m) => m.id));
     }
     const roofYaw = roof.reduce((a, i) => a + 2 * poses[at(i) + 4] * poses[at(i) + 6], 0) / roof.length;
     if (abs(roofYaw) > 0.12 && floorOut.length) say(tick, `The top turned ${roofYaw > 0 ? 'to the left' : 'to the right'} while it fell. ${what(floorOut.at(-1)).name} held on longest and the rest swung around it.`, [what(floorOut.at(-1)).id]);

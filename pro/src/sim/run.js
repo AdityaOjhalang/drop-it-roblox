@@ -38,7 +38,7 @@ export function createRun(plan) {
   const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
   const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, ...BUILDING.ties };
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, stride = B * POSE_STRIDE;
-  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (15 + floor(levels[S] / 8)) * TICK_HZ;
+  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (18 + floor(levels[S] / 6)) * TICK_HZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
   const load = prepared(plan), neighbours = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0]));
 
@@ -147,7 +147,7 @@ export function createRun(plan) {
 
   /** A member is out: only a lump is left, and what met at its ends holds on to each other. */
   function smash(m, how) {
-    if (load.gone[m]) return;
+    if (smashed[members[m].body]) return;
     load.gone[m] = 1;
     if (how !== 'crushed') count(m);
     const i = members[m].body, b = bodies[i];
@@ -174,6 +174,19 @@ export function createRun(plan) {
       if (load.gone[m]) continue;
       const s = members[m].storey, [a, b] = members[m].nodes.map((n) => s * NODES + n), { sink } = load, under = (l) => (s ? sink[l - NODES] : 0);
       if (ends[k].some((list) => list.length && list.every((i) => load.gone[i])) || abs(sink[a] - sink[b]) > LOAD.brittle || max(sink[a] - under(a), sink[b] - under(b)) > 2 * LOAD.brittle) smash(m, 'crushed');
+    }
+  }
+
+  /** Rule "brick": a carrying brick wall is only laid stones. It falls apart when it leans too much, or when the floor over or under it turns away from it. */
+  const laid = members.map((m, i) => i).filter((i) => members[i].kind === 'wall' && bodies[members[i].body].holds);
+  const plates = laid.map((m) => bodies.map((b, i) => i).filter((i) => bodies[i].kind === 'slab' && (bodies[i].storey === members[m].storey || bodies[i].storey === members[m].storey - 1) && members[m].nodes.every((n) => bodies[i].nodes.includes(n))));
+  const upright = (i) => { const p = P(i); return [2 * (poses[p + 3] * poses[p + 4] - poses[p + 6] * poses[p + 5]), 1 - 2 * (poses[p + 3] * poses[p + 3] + poses[p + 5] * poses[p + 5]), 2 * (poses[p + 4] * poses[p + 5] + poses[p + 6] * poses[p + 3])]; };
+  function unlay() {
+    for (const [k, m] of laid.entries()) {
+      const i = members[m].body;
+      if (smashed[i] || !moving[i]) continue;
+      const a = upright(i);
+      if (a[1] < LOAD.brickLean || plates[k].some((o) => { const b = upright(o); return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] < LOAD.brickSkew; })) smash(m, 'crushed');
     }
   }
 
@@ -343,19 +356,21 @@ export function createRun(plan) {
     }
   }
 
+  const stands = (i) => { const p = P(i); return bodies[i].kind !== 'slab' && !smashed[i] && 2 * (poses[p + 3] * poses[p + 3] + poses[p + 5] * poses[p + 5]) < 0.06; }; // 20 degrees
   function tear() {
     for (const j of joints) {
       if (!j.alive || (!moving[j.a] && !moving[j.b])) continue;
       const a = P(j.a), b = P(j.b);
       const w = abs(poses[a + 3] * poses[b + 3] + poses[a + 4] * poses[b + 4] + poses[a + 5] * poses[b + 5] + poses[a + 6] * poses[b + 6]);
       if (!j.bent && w < 0.9962) {
-        j.bent = true; // from 10 degrees on the concrete is broken and only the bars still hold
+        j.bent = tick; // from 10 degrees on the concrete is broken and only the bars still hold
         for (const axis of ANG) j.joint.rawSet.jointSetMotorMaxForce(j.joint.handle, axis, j.limit * PHYS.bars);
         log.push({ type: 'hinge', tick, joint: j }); }
       turn(poses, a + 3, j.la.x, j.la.y, j.la.z, at); turn(poses, b + 3, j.lb.x, j.lb.y, j.lb.z, at2);
       const dx = poses[a] + at.x - poses[b] - at2.x, dy = poses[a + 1] + at.y - poses[b + 1] - at2.y, dz = poses[a + 2] + at.z - poses[b + 2] - at2.z;
+      const tired = j.bent && j.node >= 0 && tick - j.bent > PHYS.barTime * TICK_HZ && (bodies[j.a].kind === 'slab' || bodies[j.b].kind === 'slab') && !stands(j.a) && !stands(j.b); // a floor does not hang on bent bars for ever, unless a support that stands upright holds them
       const slabs = j.node >= 0 && bodies[j.a].kind === 'slab' && bodies[j.b].kind === 'slab', stop = slabs ? max(vel[j.a * 3 + 1] - old[j.a * 3 + 1], vel[j.b * 3 + 1] - old[j.b * 3 + 1]) : 0;
-      if (stop > PHYS.tearHit || w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
+      if (tired || stop > PHYS.tearHit || w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
         drop(j);
         if (j.node >= 0) { cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
         log.push({ type: 'tear', tick, joint: j });
@@ -363,6 +378,19 @@ export function createRun(plan) {
         for (const i of [j.a, j.b]) if (bodies[i].kind === 'slab') changes.push({ tick, body: i, parts: null, brokenFaces: [j.at[0] < bodies[i].pos[0] ? 'x-' : 'x+', j.at[2] < bodies[i].pos[2] ? 'z-' : 'z+'] });
       }
     }
+  }
+
+  /** Rule "air": when all is quiet, and every second from ten seconds after the last charge on, a floor that touches nothing and is tied to no whole support comes off. */
+  function dangle() {
+    const touches = (i) => { let hit = false; for (const c of shells[i]) world.contactPairsWith(c, (o) => { if (!hit) world.contactPair(c, o, (m) => { if (m.numContacts() > 0) hit = true; }); }); return hit; };
+    const whole = (i) => bodies[i].kind !== 'slab' && !smashed[i], list = [];
+    for (let i = 0; i < B; i++) {
+      if (!moving[i] || bodies[i].kind !== 'slab') continue;
+      const ties = jointsOf[i].filter((j) => j.alive);
+      if (ties.length && !ties.some((j) => whole(j.a) || whole(j.b)) && !touches(i)) list.push([i, ties]);
+    }
+    for (const [i, ties] of list) for (const j of ties) if (j.alive) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); rigid[i].wakeUp(); log.push({ type: 'tear', tick, joint: j }); }
+    return list.length;
   }
 
   const told = new Uint8Array(M);
@@ -395,11 +423,13 @@ export function createRun(plan) {
     const quiet = read();
     lean();
     crumble();
+    unlay();
     land();
     tear();
     uses.set(load.use, tick * M);
     const over = members.some((_, m) => load.use[m] > 1);
     calm = quiet && !over && tick > lastCharge + 1 ? calm + 1 : 0;
+    if ((calm === 15 || tick > lastCharge + 600 && tick % 60 === 0) && dangle()) calm = 0;
     if (calm > 50 || tick === MAX_TICKS) finish();
   }
 

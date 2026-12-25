@@ -37,7 +37,7 @@ export const brickPlans = {
   },
   away: {
     good: [['Right end first, wall by wall, left end wall stays', away({ step: 0.6 })]],
-    second: [['The same on two floors (0 and 3)', away({ on: [0, 3], step: 0.6 })]],
+    second: [['The same on two floors (0 and 3)', away({ on: [0, 3], step: 0.4 })]],
     obvious: [['The good plan of the first job: middle first', { ...fold({ on: [0, 3], step: 0.7 }), goal: 'away' }]],
     few: [['Too few: the right end wall', { ...few(['WF1', 'WF2']), goal: 'away' }]],
     beginner: [['Ground floor, right end first, core not weakened and one charge short', roughAway()]],

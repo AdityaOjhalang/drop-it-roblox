@@ -1,0 +1,29 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createRun, examples, getBuilding, levelExamples, loadSim } from '../src/sim/index.js';
+import { air } from './air.js';
+
+await loadSim();
+const go = (plan) => { const run = createRun(plan); while (!run.done) run.advance(50); return run; };
+const plans = Object.entries(examples).concat(Object.entries(levelExamples).flatMap(([b, goals]) => Object.entries(goals).flatMap(([g, o]) => Object.entries(o).map(([k, p]) => [`${b}, ${g}, ${k}`, p]))));
+
+for (const [name, p] of plans) test(`${name}: at the end nothing floats`, () => {
+  const run = go(p), { floating, open } = air(p, run), r = run.result;
+  assert.deepEqual(floating, []);
+  const B = getBuilding(p.building), slabs = B.bodies.filter((b) => b.kind === 'slab').length;
+  if (r.stars === 3) assert.ok(open.length <= 0.12 * slabs, `${open.length} of ${slabs} plates still look like a storey`);
+});
+
+test('numbers above 200 % are not shown, and the core is only named when it towers over the pile', () => {
+  for (const [name, p] of plans) {
+    const run = go(p), text = [run.result.title, run.result.advice, ...run.result.causes.map((c) => c.text)].join(' ');
+    for (const m of text.matchAll(/(\d+) %/g)) assert.ok(+m[1] <= 200, `${name}: ${m[0]}`);
+    if (!/still hang on it/.test(text)) continue;
+    const pose = run.pose(run.ticks), B = getBuilding(p.building);
+    assert.ok(B.bodies.filter((b, i) => b.kind === 'slab' && pose[i * 7 + 1] > B.grid.levels[2]).length > 1, name);
+  }
+});
+
+test('every member has a short name that can be spoken', () => {
+  for (const id of ['harbour-house', 'brick-house', 'pencil-office']) for (const m of getBuilding(id).members) assert.ok(m.name.startsWith(m.short) && !/-\d/.test(m.short), m.short);
+});

@@ -6,7 +6,7 @@ export const TICK_HZ = 60; // poses per second of game time
 export const POSE_STRIDE = 7; // x, y, z, qx, qy, qz, qw
 export const DELAY_STEP = 0.1; // seconds
 export const MAX_DELAY = 6; // seconds
-export const SIM_VERSION = 2; // raise it whenever the same plan gives a new result
+export const SIM_VERSION = 3; // raise it whenever the same plan gives a new result
 
 /**
  * A part of the building the player can name, look at, prepare or charge.
@@ -15,6 +15,7 @@ export const SIM_VERSION = 2; // raise it whenever the same plan gives a new res
  *                                  'P1-0' partition, 'S-0' stair and lift
  * @property {'column'|'core'|'wall'|'partition'|'stair'} kind
  * @property {string} name          'B2, ground floor'
+ * @property {string} short         'B2', 'Wall B back', 'Core front wall': the same without the floor, for labels
  * @property {number} storey        0 = ground floor
  * @property {number} body          index in building.bodies (a stair belongs to the body of a core wall)
  * @property {number} strength      tonnes it can carry when untouched
