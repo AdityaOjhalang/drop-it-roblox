@@ -115,6 +115,10 @@ input[type=range]{width:150px;height:32px;accent-color:var(--brass-d)}
 }
 /* inspection */
 #tray.inspect{left:16px;transform:none;bottom:14px;width:420px;min-width:0;max-width:none;max-height:calc(100vh - 110px);overflow:auto}
+@media (min-width:821px) and (min-height:521px){ /* the fall has the picture for itself */
+  #tray.watch{left:auto;right:16px;transform:none;min-width:0;padding:8px;background:none;box-shadow:none}
+  #tray.watch h2,body:has(#tray.watch) #clip{display:none}
+}
 body.inspect #clip{width:236px}
 body.inspect #steps,body.inspect #tools{display:none}
 body.inspect #clip{display:none}

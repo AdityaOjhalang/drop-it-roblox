@@ -1028,7 +1028,7 @@ function render() {
   const tray = $('#tray');
   const html = { job: trayJob, look: trayLook, prepare: trayPrepare, charges: trayCharges, protect: trayProtect, fire: trayFire, inspect: trayInspect }[step]()
     + (phone() && step !== 'inspect' && step !== 'fire' ? `<div class="row">${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${step === 'job' ? btn('reset', 'Restart', 'steel') : ''}</div>` : '');
-  tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? 'inspect' : ''} ${step === 'job' && ui.phase === 'idle' && !(teaching() && tutor === 0) ? 'job' : ''}`;
+  tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? 'inspect' : ''} ${ui.phase === 'playing' ? 'watch' : ''} ${step === 'job' && ui.phase === 'idle' && !(teaching() && tutor === 0) ? 'job' : ''}`;
   if (html !== lastTray) {
     const scroll = tray.scrollTop;
     // the slider must survive being dragged
