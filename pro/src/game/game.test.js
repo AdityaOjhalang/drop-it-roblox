@@ -5,7 +5,7 @@ import { LEVELS, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { brokenWindows, fitPct, protectPrice, score, simPlan } from './rules.js';
-import { measure, report } from './report.js';
+import { measure, report, summarizeFall } from './report.js';
 import { createState, newProtect } from './state.js';
 import { delayOf, paint, wave } from './wave.js';
 
@@ -111,4 +111,30 @@ test('second job: rows from front to back lay it into the car park', async () =>
   assert.ok(m.inZonePct >= job.need && m.fallenPct >= 75, JSON.stringify(m));
   assert.ok(checkPlan(simPlan(plan, B)).price <= job.budget);
   assert.ok(job.wishMet({ charges: plan.charges.length }));
+});
+
+test('summarizeFall: plain sentence without percent or id lists for every how', () => {
+  const cases = [
+    [{ how: 'stands', standing: ['A1-0', 'B2-0'] }, /stayed up/i],
+    [{ how: 'partly', standing: ['K1-0', 'A1-0'] }, /core still stood/i],
+    [{ how: 'partly', standing: ['A1-0'] }, /only the rest came down/i],
+    [{ how: 'turned', standing: ['K2-0'] }, /core still stood/i],
+    [{ how: 'turned', standing: ['A4-0'] }, /twisted around/i],
+    [{ how: 'folded', standing: [] }, /middle went first/i],
+    [{ how: 'dropped', standing: [] }, /at once/i],
+    [{ how: 'laid', side: 'z+', standing: [] }, /car park/i],
+    [{ how: 'laid', side: 'x-', standing: [] }, /left/i],
+    [{ how: 'laid', side: 'x+', standing: [] }, /right/i],
+    [{ how: 'laid', side: 'z-', standing: [] }, /back/i],
+    [{ how: 'folded', early: true, standing: [] }, /before you fired/i],
+  ];
+  for (const [res, pattern] of cases) {
+    const out = summarizeFall(B, { ...res, causes: [] }, { fallenPct: res.how === 'stands' ? 0 : 85, inZonePct: 60, top: 12, neighbours: 0 });
+    assert.match(out.summary, pattern, JSON.stringify(res));
+    assert.ok(!out.summary.includes('%'), `summary has %: ${out.summary}`);
+    assert.ok(!/\b[A-F][1-4]-\d\b/.test(out.summary), `summary has id: ${out.summary}`);
+    assert.ok(out.tryThis && !out.tryThis.includes('%'), `tryThis missing or has %: ${out.tryThis}`);
+  }
+  const withAdvice = summarizeFall(B, { how: 'folded', standing: [], advice: 'Charge an upper floor too.' }, { fallenPct: 90, inZonePct: 90, top: 14 });
+  assert.equal(withAdvice.tryThis, 'Charge an upper floor too.');
 });

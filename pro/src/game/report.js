@@ -2,6 +2,72 @@
 // give is measured here from the final poses and the log, so it only says what really happened.
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
+const LAID = {
+  'z+': 'The front went first, so it laid down into the car park.',
+  'z-': 'The back went first, so it laid down to the back.',
+  'x+': 'The right side went first, so it laid down to the right.',
+  'x-': 'The left side went first, so it laid down to the left.',
+};
+
+const hasCore = (standing = [], building) => {
+  if (!standing.length) return false;
+  const kind = new Map((building?.members ?? []).map((m) => [m.id, m.kind]));
+  return standing.some((id) => (kind.get(id) ?? (String(id).startsWith('K') ? 'core' : '')) === 'core');
+};
+
+/**
+ * Turns the simulation result into ONE plain sentence explaining what decided the fall
+ * (no percentages, no lists of member ids) and ONE short "Try this" line.
+ * @param building
+ * @param res       result from the simulation ({how, side, standing, causes, advice, early})
+ * @param m         measured facts ({fallenPct, inZonePct, top, dx, dz, neighbours})
+ */
+export function summarizeFall(building, res = {}, m = {}) {
+  const core = hasCore(res.standing, building);
+  const how = res.how ?? inferHow(m);
+  let summary;
+  let fallback;
+  if (res.early) {
+    summary = 'The preparation took too much away, so it fell before you fired.';
+    fallback = 'Weaken or remove fewer parts before you fire.';
+  } else if (how === 'stands') {
+    summary = 'Too few supports gave way, so the building stayed up.';
+    fallback = 'Charge more supports next to each other.';
+  } else if (how === 'partly') {
+    summary = core ? 'The core still stood, so part of the building hung on it.' : 'One part still had supports, so only the rest came down.';
+    fallback = core ? 'Weaken the core and charge it too.' : 'Charge the supports that still stand.';
+  } else if (how === 'turned') {
+    summary = core ? 'The core still stood, so the building hung on it.' : 'One side held on longest, so the building twisted around it.';
+    fallback = core ? 'Weaken the core and charge it too.' : 'Charge the support that held on longest.';
+  } else if (how === 'folded') {
+    summary = 'The middle went first and pulled the sides in.';
+    fallback = (m.neighbours ?? 0) > 0
+      ? 'Use fewer pushes so rubble stays clear of the neighbours.'
+      : (m.top ?? 0) > 10 ? 'Add charges on an upper floor to break up the top.' : '';
+  } else if (how === 'dropped') {
+    summary = 'Everything let go at once, so nothing pulled it together.';
+    fallback = 'Paint an order from the middle outwards.';
+  } else if (how === 'laid') {
+    summary = LAID[res.side] ?? 'One side went first, so it laid down that way.';
+    fallback = (m.inZonePct ?? 0) < 70
+      ? 'Start the order in the middle to fold it inwards.'
+      : 'Start the order on the side you want it to fall towards.';
+  } else {
+    summary = 'The supports gave way and brought the building down.';
+    fallback = '';
+  }
+  const tryThis = res.advice || fallback;
+  return { summary, tryThis };
+}
+
+function inferHow(m) {
+  const drift = Math.max(Math.abs(m.dx ?? 0), Math.abs(m.dz ?? 0));
+  if ((m.fallenPct ?? 0) < 25) return 'stands';
+  if ((m.fallenPct ?? 0) < 75) return 'partly';
+  if (drift > 2.5) return 'laid';
+  if ((m.top ?? 0) < 10) return 'folded';
+  return 'dropped';
+}
 
 export function measure(building, run, goal) {
   const pose = run.pose(run.ticks), zone = building.zones[goal];
@@ -31,14 +97,16 @@ export function measure(building, run, goal) {
 
 /**
  * @param plan the plan as fired (final delays)
- * @returns {{title:string, causes:{tick:number,text:string,members:string[]}[]}}
+ * @returns {{title:string, summary:string, tryThis:string, causes:{tick:number,text:string,members:string[]}[]}}
  */
 export function report(building, run, plan, m, floors) {
   const res = run.result ?? {};
   if (res.title && res.causes?.length) {
     const together = plan.charges.length > 8 && new Set(plan.charges.map((c) => c.delay)).size === 1;
-    if (together && m.fallenPct >= 75) return { title: 'It all let go at once and came down in one lump.', causes: res.causes };
-    return { title: res.title, causes: res.causes };
+    const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped' } : res;
+    const { summary, tryThis } = summarizeFall(building, effective, m);
+    const title = together && m.fallenPct >= 75 ? 'It all let go at once and came down in one lump.' : res.title;
+    return { title, summary, tryThis, causes: res.causes };
   }
   const member = new Map(building.members.map((x) => [x.id, x]));
   const name = (i) => building.members[i].id;
@@ -67,6 +135,7 @@ export function report(building, run, plan, m, floors) {
   const side = Math.abs(m.dz) > Math.abs(m.dx) ? (m.dz > 0 ? 'z+' : 'z-') : m.dx > 0 ? 'x+' : 'x-';
   const drift = Math.max(Math.abs(m.dx), Math.abs(m.dz));
   const standing = building.members.filter((x, i) => x.kind === 'column' || x.kind === 'core' ? run.use(run.ticks)[i] >= 0 : false);
+  const how = inferHow(m);
   let title;
   if (m.fallenPct < 25) title = 'It stayed standing. The charges did not take away enough of what holds it up.';
   else if (m.fallenPct < 75) title = 'Only a part came down. The rest still has something to stand on.';
@@ -76,6 +145,7 @@ export function report(building, run, plan, m, floors) {
   if (release && m.fallenPct < 75 && standing.length) add(run.ticks - 1, `${standing.length} columns and core walls are still standing.`, standing.map((x) => x.id));
   else add(run.ticks - 1, `In the end ${Math.round(m.inZonePct)} % of the weight lies where the client wanted it.`);
   causes.sort((a, b) => a.tick - b.tick);
-  return { title, causes };
+  const { summary, tryThis } = summarizeFall(building, { how, side, standing: standing.map((x) => x.id), causes, advice: res.advice }, m);
+  return { title, summary, tryThis, causes };
 }
 const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;

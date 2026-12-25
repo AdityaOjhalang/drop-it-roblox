@@ -2,6 +2,7 @@
 import * as sim from './sim/index.js';
 import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
+import { createLastFrame } from './ui/lastframe.js';
 import { createPlan } from './ui/plan2d.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
@@ -31,6 +32,7 @@ addEventListener('keydown', () => sound.unlock(), true);
 const canvas = $('#view');
 const view = createView(canvas, building, { onPick: (id) => pick(id) });
 const ground = createGround(view, building);
+const lastFrame = createLastFrame($('#lastcanvas'), building);
 const loaded = sim.loadSim();
 
 // ---------------- what the screen is doing (not saved)
@@ -38,7 +40,7 @@ const ui = {
   step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
   type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.1, stroke: null, box: null,
   phase: 'idle', run: null, last: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
-  result: null, cause: -1, loads: true, beside: true, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
+  result: null, cause: -1, showWhy: false, loads: true, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
 };
 const data = () => state.snapshot();
 // how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
@@ -127,10 +129,7 @@ function camera(name, seconds = 0.9) {
   if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
   if (name === 'drone') at([0.1, 80, 17], [0, 0, 7]);
   if (name === 'inside') view.jump({ position: [xs[0] + 1, 1.7, 0.6], target: [xs[0] + WIDE * 0.7, 1.6, 0.4] }, seconds);
-  if (name === 'both') {
-    const [x, z] = ground.middle(), high = x === 0;
-    view.jump({ position: [x, TALL * 0.36 + (high ? 92 : 29) * size, z + (high ? 108 : 106) * size], target: [x, high ? 2 : TALL * 0.36, z] }, seconds);
-  }
+  if (name === 'both') { camera('home', seconds); }
   if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
   if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
 }
@@ -322,14 +321,26 @@ const actions = {
   clear: () => allClear(),
   cam: (v) => camera(v),
   slow: () => { ui.speed = ui.speed < 1 ? 1 : 0.25; render(); },
-  rewind: () => { ui.phase = 'rewind'; ui.playing = false; ground.beside(null); camera('home'); render(); },
+  rewind: () => { ui.phase = 'rewind'; ui.playing = false; ui.showLast = false; camera('home'); render(); },
   change: () => go('charges'),
-  replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; view.setRun(ui.run); render(); },
-  pause: () => { if (ui.tick >= ui.run.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
+  replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; ui.showLast = false; view.setRun(ui.run); render(); },
+  pause: () => { const cur = activeRun(); if (!cur) return; if (ui.tick >= cur.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
   loads: () => { ui.loads = !ui.loads; render(); },
-  beside: () => { ui.beside = !ui.beside; camera(ui.beside && ui.last ? 'both' : 'street'); render(); },
+  why: () => { ui.showWhy = !ui.showWhy; render(); },
+  beside: () => { ui.beside = !ui.beside; render(); },
+  which: (v) => {
+    const want = v === 'last' && !!ui.last;
+    if (want === ui.showLast) return;
+    ui.showLast = want;
+    const cur = activeRun();
+    if (cur) { view.setRun(cur); ui.tick = Math.min(ui.tick, cur.ticks); view.setPose(ui.tick); }
+    render();
+  },
   cause: (v) => {
     ui.cause = Number(v);
+    ui.showWhy = true;
+    ui.showLast = false;
+    view.setRun(ui.run);
     const c = ui.result.causes[ui.cause];
     jumpTo(Math.max(0, c.tick - 6));
     ui.playing = false; ui.loads = true;
@@ -428,10 +439,13 @@ function events(from, to) {
     if (ev.type === 'release' && ui.phase === 'playing') { ui.slowUntil = performance.now() + 1800; sound.thunder(); }
   }
 }
+const activeRun = () => (ui.step === 'inspect' && ui.showLast && ui.last ? ui.last : ui.run);
 function jumpTo(tick) {
-  if (tick < ui.tick) view.setRun(ui.run); // effects only run forwards
-  ui.tick = tick;
-  view.setPose(tick);
+  const cur = activeRun();
+  if (!cur) return;
+  if (tick < ui.tick) view.setRun(cur); // effects only run forwards
+  ui.tick = Math.max(0, Math.min(tick, cur.ticks));
+  view.setPose(ui.tick);
 }
 function inspect() {
   const job = state.job, run = ui.run, p = ui.fired;
@@ -440,7 +454,7 @@ function inspect() {
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge }, prices);
   const demo = teaching() && tutor === 0;
-  ui.result = { ...s, ...m, title: rep.title, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
     state.won(state.key, s.stars);
@@ -449,17 +463,19 @@ function inspect() {
   }
   surcharge = 0;
   saveStory();
-  ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.cause = -1; ui.speed = 1; ui.drawer = 'mid';
+  ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
-  camera(ui.last ? 'both' : 'street', 1.4);
+  camera(ui.last ? 'home' : 'street', 1.2);
   if (s.stars) for (let i = 0; i < s.stars; i++) setTimeout(() => sound.ding(i), 500 + i * 350);
   render();
 }
 /** back to the standing building, the plan untouched */
 function leaveFall() {
-  ui.phase = 'idle'; ui.playing = false;
+  ui.phase = 'idle'; ui.playing = false; ui.showLast = false; ui.showWhy = false;
   view.setRun(null);
-  ground.loads(null); ground.beside(null);
+  ground.loads(null);
+  $('#lastframe').hidden = true;
+  $('#whichTag').hidden = true;
   plunger.hidden = true;
 }
 
@@ -599,18 +615,25 @@ function trayFire() {
 function trayInspect() {
   const r = ui.result;
   if (!r) return '';
-  if (r.demo) return `<p class="verdict">${r.title}</p><p>${r.causes[0]?.text ?? ''}</p><div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
-    <div class="row">${btn('replay', 'Watch again', 'steel')}${btn('rewind', 'Wind it back', 'red big')}</div>`;
-  const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', 'Now place your own, with fewer', 'red big')}</div>` : '';
+  const whyList = ui.showWhy
+    ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
+    : '';
+  const whyBtn = r.causes?.length ? btn('why', ui.showWhy ? 'Hide why' : 'Show me why', ui.showWhy ? 'on steel small' : 'steel small') : '';
+  if (r.demo) return `<p class="verdict">${r.summary}</p><div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
+    <div class="row">${btn('replay', 'Watch again', 'steel')}${btn('rewind', 'Wind it back', 'red big')}</div>
+    ${whyBtn ? `<div class="row">${whyBtn}</div>${whyList}` : ''}`;
+  const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big')}</div>` : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
-  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', 'Emergency charges (+${money(prices.extraRound)})')}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
-  return `<p class="verdict">${r.title}</p>${teach}
-    <ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>
+  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
+  return `<p class="verdict">${r.summary}</p>
+    ${r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : ''}
+    ${teach}
     <div class="row">${btn('change', 'Change one thing', 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
+    <div class="row">${whyBtn}</div>${whyList}
     <div class="row">${starText(r.ball ? 0 : r.stars)}<span class="note">${r.goal ? 'goal ✓' : `goal ✗ (${Math.round(r.inZonePct)} % in the zone, ${state.job.need} needed)`} · ${r.clean ? 'clean street ✓' : 'clean street ✗'} · ${r.wish ? 'wish ✓' : 'wish ✗'}</span></div>
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
-    ${r.ball ? '<div class="info">The crane finished it with the ball. You keep ${money(prices.ball)}.</div>' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
+    ${r.ball ? `<div class="info">The crane finished it with the ball. You keep ${money(prices.ball)}.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
 }
 
 let lastTray = '';
@@ -668,7 +691,15 @@ function render() {
   // scrubber
   const scrub = $('#scrub');
   scrub.hidden = step !== 'inspect' || !ui.run;
-  if (!scrub.hidden) scrub.innerHTML = `${btn('pause', ui.playing ? 'Pause' : 'Play', '', 'id="playbtn"')}<input id="time" type="range" min="0" max="${ui.run.ticks}" value="${Math.round(ui.tick)}" aria-label="time of the fall">${btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel')}${btn('loads', 'Loads', ui.loads ? 'on' : 'steel')}${ui.last ? btn('beside', 'Last fall', ui.beside ? 'on' : 'steel') : ''}`;
+  const cur = activeRun();
+  const compare = ui.last
+    ? (phone()
+      ? `<span class="seg">${btn('which this', 'this time', !ui.showLast ? 'on' : 'steel')}${btn('which last', 'last time', ui.showLast ? 'on' : 'steel')}</span>`
+      : btn('beside', 'Last fall', ui.beside ? 'on' : 'steel'))
+    : '';
+  if (!scrub.hidden) scrub.innerHTML = `${btn('pause', ui.playing ? 'Pause' : 'Play', '', 'id="playbtn"')}<input id="time" type="range" min="0" max="${cur.ticks}" value="${Math.round(Math.min(ui.tick, cur.ticks))}" aria-label="time of the fall">${btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel')}${btn('loads', 'Loads', ui.loads ? 'on' : 'steel')}${compare}`;
+  $('#lastframe').hidden = !(step === 'inspect' && ui.last && ui.beside && !phone());
+  $('#whichTag').hidden = !(step === 'inspect' && phone() && ui.showLast && ui.last);
   // drawer: short steps shrink to their content; full/tall steps cap at --drawer
   const sized = phone() && !sideways() && (ui.drawer === 'full' || step === 'prepare' || step === 'charges' || step === 'inspect');
   $('#desk').classList.toggle('sized', sized && ui.phase === 'idle' && step === 'charges');
@@ -850,11 +881,11 @@ function frame(now) {
     if (plunge.at >= 0.99) fire();
   }
   if (ui.playing && ui.run) {
-    const from = ui.tick;
+    const cur = activeRun(), from = ui.tick;
     const auto = now < ui.slowUntil ? 0.3 : 1;
-    const end = ui.run.ticks;
+    const end = cur.ticks;
     ui.tick = Math.min(end + 90, ui.tick + dt * 60 * ui.speed * auto);
-    events(from, ui.tick);
+    if (!ui.showLast) events(from, ui.tick);
     view.setPose(Math.min(end, ui.tick));
     if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
     else if (ui.tick >= end + 60) inspect();
@@ -872,9 +903,10 @@ function frame(now) {
     }
   }
   if (ui.step === 'inspect' && ui.run) {
-    const lit = ui.cause >= 0 ? new Set(ui.result.causes[ui.cause].members) : null;
-    ground.loads(ui.loads ? ui.run : null, ui.tick, lit);
-    ground.beside(ui.beside ? ui.last : null, ui.tick);
+    const cur = activeRun();
+    const lit = !ui.showLast && ui.cause >= 0 ? new Set(ui.result.causes[ui.cause].members) : null;
+    ground.loads(ui.loads ? cur : null, Math.min(ui.tick, cur.ticks), lit);
+    if (ui.last && ui.beside && !phone()) lastFrame.draw(ui.last, ui.tick, building.zones[state.job.goal]);
     ground.zone(building.zones[state.job.goal], 'landing zone');
     ground.bet(protect().bet, `your bet: ${ui.result.betPct} %`);
   }

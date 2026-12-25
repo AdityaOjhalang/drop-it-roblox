@@ -96,10 +96,20 @@ body.inspect #clip{width:236px}
 body.inspect #steps,body.inspect #tools{display:none}
 body.inspect #clip{display:none}
 .verdict{font:700 22px/1.25 var(--hand);color:var(--ink)}
+.tryline{margin-top:8px;padding:7px 10px;background:#fbf4e0;border-left:4px solid var(--brass-d);font-size:14px;line-height:1.35}
 .causes{list-style:none;margin-top:8px}
 .causes button{display:flex;gap:8px;width:100%;text-align:left;border:0;background:none;padding:6px 4px;min-height:40px;border-bottom:1px solid rgba(70,110,150,.3)}
 .causes b{font:700 13px var(--type);color:var(--marker);flex:none;width:40px;padding-top:2px}
 .causes button.now{background:rgba(255,214,60,.6)}
+.seg{display:inline-flex;border:1px solid #4d5358;border-radius:4px;overflow:hidden;flex:none}
+.seg .btn{border:0;border-radius:0;box-shadow:none;min-height:38px;padding:4px 10px;font-size:13px;white-space:nowrap}
+.seg .btn+.btn{border-left:1px solid #4d5358}
+.seg .btn.on{transform:none}
+#lastframe{position:fixed;right:16px;bottom:82px;width:336px;padding:8px 8px 6px;z-index:2}
+#lastframe b{display:flex;justify-content:space-between;align-items:center;font:700 12px var(--type);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px;color:var(--ink)}
+#lastframe b span{font-weight:400;opacity:.75;text-transform:none;letter-spacing:0}
+#lastframe canvas{display:block;width:320px;height:180px;border:1px solid rgba(45,32,12,.45);border-radius:2px}
+#whichTag{position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:4px 12px;font:700 12px var(--type);text-transform:uppercase;letter-spacing:.08em;z-index:3;pointer-events:none}
 table{width:100%;border-collapse:collapse;font:14px var(--type);margin-top:6px}
 td:last-child{text-align:right}
 tr.total td{border-top:3px double var(--ink);font-weight:700;font-size:18px}
@@ -170,7 +180,10 @@ body.inspect #cams{left:470px;bottom:80px}
   #cams{left:6px;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 8px)}
   #cams button,body.inspect #cams button{min-width:48px;min-height:48px;padding:4px 8px}
   body.inspect #cams{left:6px;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 8px)}
-  #scrub{position:static;order:-1;flex:none;margin:0 8px;padding:2px 6px;box-shadow:none;left:auto;right:auto}
+  #scrub{position:static;order:-1;flex:none;margin:0 8px;padding:2px 6px;box-shadow:none;left:auto;right:auto;flex-wrap:wrap}
+  #scrub .seg .btn{min-height:48px;padding:4px 10px}
+  #whichTag{top:auto;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 64px);left:6px;transform:none}
+  #lastframe{display:none!important}
   body.inspect #clip{display:none}
   #plunger{right:auto;left:calc(50% - 110px);bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:scale(.82);transform-origin:bottom center}
   #count{font-size:90px;top:30%}
@@ -184,6 +197,7 @@ body.inspect #cams{left:470px;bottom:80px}
   #floors{right:calc(var(--side,340px) + 8px);top:62px;width:48px}
   #floors button,#floors .roof,#floors .ground{height:48px}
   #hint{right:auto;max-width:calc(100vw - var(--side,340px) - 80px);top:auto;bottom:6px}
+  #whichTag{top:62px;bottom:auto;left:6px;transform:none}
   #cams,body.inspect #cams{bottom:6px}
   body:has(#hint:not([hidden])) #cams{bottom:74px}
   #plunger{left:calc(50% - 110px);bottom:6px;transform:scale(.7)}
@@ -213,6 +227,8 @@ body.inspect #cams{left:470px;bottom:80px}
   <div id="scrub" class="paper" hidden></div>
 </div>
 <div id="cams"></div>
+<div id="lastframe" class="paper" hidden><b>Last time <span>same moment</span></b><canvas id="lastcanvas"></canvas></div>
+<div id="whichTag" class="paper" hidden>Showing: last time</div>
 <div id="hint" class="paper" hidden></div>
 <div id="pointer" hidden></div>
 <div id="count" hidden></div>

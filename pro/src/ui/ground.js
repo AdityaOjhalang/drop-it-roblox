@@ -1,52 +1,57 @@
 // What the page draws into the 3D world, on top of whichever view it has: the landing zone, the bet outline,
-// the loads that glow while a fall is scrubbed, and the last fall standing beside the new one as a plaster model.
+// the loads that glow while a fall is scrubbed. Labels lie flat on the ground so they never float over fences or walls.
 import * as THREE from 'three';
 import { BAND } from './bands.js';
 
 export function createGround(view, building) {
-  // where the last fall plays: to the right, clear of the building
-  const xs = building.grid.x, BESIDE = xs[xs.length - 1] - xs[0] + 16, high = building.grid.storeys * building.grid.height + 6;
   const root = new THREE.Group();
   view.scene.add(root);
   const flat = (color, opacity, more) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, toneMapped: false, fog: false, ...more });
   const unit = new THREE.BoxGeometry(1, 1, 1), plate = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-  function words(text, color) {
+  /** a flat painted ground decal (never a floating sprite) */
+  function groundLabel(text, color) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
     const g = c.getContext('2d');
-    g.font = 'bold 56px "Arial Narrow", Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.lineWidth = 9; g.strokeStyle = 'rgba(20,16,10,0.8)'; g.strokeText(text, 256, 50, 500);
-    g.fillStyle = color; g.fillText(text, 256, 50, 500);
+    g.font = 'bold 54px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeStyle = 'rgba(20,16,10,0.85)'; g.strokeText(text, 256, 50, 496);
+    g.fillStyle = color; g.fillText(text, 256, 50, 496);
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false, fog: false }));
-    s.scale.set(10, 1.9, 1);
-    s.renderOrder = 30;
-    return s;
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(11, 2.06).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map, transparent: true, depthTest: true, depthWrite: false, toneMapped: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    );
+    mesh.renderOrder = 6;
+    return mesh;
   }
 
-  /** a painted rectangle: fill, a fat border and a name */
-  function patch(color, fill, width) {
+  /** a painted rectangle: fill, a fat border and a flat name on the ground */
+  function patch(color, fill, width, labelAt = 'front') {
     const g = new THREE.Group(), inner = new THREE.Mesh(plate, flat(color, fill));
     const sides = [0, 1, 2, 3].map(() => new THREE.Mesh(plate, flat(color, 0.95)));
-    const knobs = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.25, 16), flat(color, 1)); g.add(m); return m; });
+    const knobs = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.2, 16), flat(color, 1)); g.add(m); return m; });
     g.add(inner, ...sides);
     let tag = null, shown = '';
     g.set = (r, text, ends = false) => {
       g.visible = !!r;
       if (!r) return;
       const w = r.x1 - r.x0, d = r.z1 - r.z0, x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2;
-      inner.position.set(x, 0.07, z); inner.scale.set(w, 1, d);
-      [[x, r.z0, w + width, width], [x, r.z1, w + width, width], [r.x0, z, width, d], [r.x1, z, width, d]].forEach(([px, pz, sx, sz], i) => { sides[i].position.set(px, 0.09, pz); sides[i].scale.set(sx, 1, sz); });
-      [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]].forEach(([px, pz], i) => { knobs[i].position.set(px, 0.2, pz); knobs[i].visible = ends; });
-      if (text !== shown) { if (tag) { g.remove(tag); tag.material.map.dispose(); tag.material.dispose(); tag = null; } if (text) g.add((tag = words(text, color))); shown = text; }
-      tag?.position.set(x, 0.9, ends ? r.z0 - 2 : r.z1 + 3);
+      inner.position.set(x, 0.06, z); inner.scale.set(w, 1, d);
+      [[x, r.z0, w + width, width], [x, r.z1, w + width, width], [r.x0, z, width, d], [r.x1, z, width, d]].forEach(([px, pz, sx, sz], i) => { sides[i].position.set(px, 0.08, pz); sides[i].scale.set(sx, 1, sz); });
+      [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]].forEach(([px, pz], i) => { knobs[i].position.set(px, 0.14, pz); knobs[i].visible = ends; });
+      if (text !== shown) { if (tag) { g.remove(tag); tag.material.map.dispose(); tag.material.dispose(); tag.geometry.dispose(); tag = null; } if (text) g.add((tag = groundLabel(text, color))); shown = text; }
+      if (tag) {
+        if (labelAt === 'back') tag.position.set(x, 0.11, r.z0 - 1.7);
+        else tag.position.set(Math.min(x, r.x1 - 5.5), 0.11, Math.min(r.z1 + 1.8, 31.2));
+        if (labelAt === 'corner') tag.position.set(Math.max(r.x0 + 5.8, r.x1 - 5.8), 0.11, Math.min(r.z1 + 1.8, 31.2));
+      }
     };
     root.add(g);
     g.visible = false;
     return g;
   }
-  const zone = patch('#ffd23f', 0.13, 0.35), bet = patch('#ff5a36', 0.2, 0.3);
+  const zone = patch('#ffd23f', 0.13, 0.35, 'front'), bet = patch('#ff5a36', 0.2, 0.3, 'corner');
 
   // ---------------- loads that follow the pieces
   const carriers = building.members.map((m, i) => ({ m, i })).filter(({ m }) => m.kind === 'column' || m.kind === 'core' || m.kind === 'wall');
@@ -71,19 +76,7 @@ export function createGround(view, building) {
   };
   const nothing = new THREE.Matrix4().makeScale(0, 0, 0);
 
-  // ---------------- the last fall, beside the new one
-  const solid = building.bodies.flatMap((b, i) => b.parts.map((p) => ({ i, p })));
-  const ghost = instanced(solid.length, new THREE.MeshLambertMaterial({ color: '#e9e4d8' }));
-  const ghostTag = words('last time', '#ffffff'), nowTag = words('this time', '#ffd23f');
-  nowTag.position.set(0, high, 0);
-  // on a tall screen the last fall stands behind the building, so both fit on top of each other
-  const BEHIND = 40, tall = () => innerWidth < innerHeight;
-  root.add(ghostTag, nowTag);
-  ghostTag.visible = nowTag.visible = false;
-
   return {
-    /** where the camera has to look to see both */
-    middle: () => (tall() ? [0, -BEHIND / 2] : [BESIDE / 2, 0]),
     zone: (r, text) => zone.set(r, text),
     bet: (r, text) => bet.set(r, text, true),
     /** run null: hide. tick may be fractional. lit: member ids that shine white */
@@ -106,14 +99,6 @@ export function createGround(view, building) {
       glow.instanceMatrix.needsUpdate = true;
       calm.instanceMatrix.needsUpdate = true;
       if (glow.instanceColor) glow.instanceColor.needsUpdate = true;
-    },
-    beside(run, tick) {
-      ghost.visible = ghostTag.visible = nowTag.visible = !!run;
-      if (!run) return;
-      const pose = run.pose(tick), dx = tall() ? 0 : BESIDE, dz = tall() ? -BEHIND : 0;
-      ghostTag.position.set(dx, high, dz);
-      solid.forEach((o, k) => (pose[o.i * 7 + 1] < -20 ? ghost.setMatrixAt(k, nothing) : place(ghost, k, pose, o.i, o.p, 0, dx, dz)));
-      ghost.instanceMatrix.needsUpdate = true;
     },
   };
 }

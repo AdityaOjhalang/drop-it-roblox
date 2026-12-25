@@ -118,6 +118,13 @@ try {
   await shot('ready');
   await act('clear');
   await fire('ordered');
+  if (touch) {
+    await act('which last');
+    await wait(350);
+    await shot('last-time');
+    await act('which this');
+  }
+  await act('why');
   await click('[data-act="cause 0"]');
   await wait(500);
   await shot('cause');
