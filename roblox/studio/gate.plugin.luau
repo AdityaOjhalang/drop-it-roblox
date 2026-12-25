@@ -134,7 +134,7 @@ local function play(job)
 	local cutOff = {}
 	local function tieNode(l, without)
 		local n, list = l % 24, {}
-		for _, i in nodeBodies[l] do if i ~= without and not smashed[i] and not (without and cutOff[i * 1000 + l]) then table.insert(list, i) end end
+		for _, i in nodeBodies[l] do if i ~= without and not smashed[i] and not (without and cutOff[i * 10000 + l]) then table.insert(list, i) end end
 		if #list < 2 then return end
 		table.sort(list, function(a, b)
 			local ra, rb = RANK[B[a].kind], RANK[B[b].kind]
@@ -182,6 +182,11 @@ local function play(job)
 			tieNode(b.storey * 24 + n, i)
 			if b.storey > 0 then tieNode((b.storey - 1) * 24 + n, i) end
 		end end
+		if job.own and b.kind ~= "partition" then -- no web version tells what bends: every corner from here up, at most one bay away
+			for _, j in joints do if j.alive and j.how == "weld" and j.node >= b.storey * 24 then
+				for _, n in b.nodes do local o = j.node % 24 if math.abs(o // 4 - n // 4) + math.abs(o % 4 - n % 4) <= 1 then connect(j, "socket") break end end
+			end end
+		end
 		for _, p in all[i] do p:Destroy() end
 		make(i, b.lump, cf, false)
 		root[i].AssemblyLinearVelocity = v root[i].AssemblyAngularVelocity = w
@@ -189,7 +194,7 @@ local function play(job)
 	function act.burst(e)
 		local s, speed = e[3], P.burst * (e[4] - P.together) / (1 - P.together) * K
 		local function out(i) return B[i].kind ~= "core" and B[i].storey > s and math.abs(B[i].pos[1]) > 11 end
-		for _, j in joints do if j.alive and j.node >= 0 and out(j.a) ~= out(j.b) then drop(j) cutOff[j.a * 1000 + j.node] = true cutOff[j.b * 1000 + j.node] = true end end
+		for _, j in joints do if j.alive and j.node >= 0 and out(j.a) ~= out(j.b) then drop(j) cutOff[j.a * 10000 + j.node] = true cutOff[j.b * 10000 + j.node] = true end end
 		for i, b in B do if moving[i] and not smashed[i] and b.storey > s then
 			local f = speed * (0.4 + b.storey / 6)
 			root[i].AssemblyLinearVelocity += V((out(i) and 1 or 0.2) * (b.pos[1] < 0 and -f or f), 0, b.pos[3] / 6.3 * f * 0.4)
@@ -202,7 +207,7 @@ local function play(job)
 		return nil
 	end
 	function act.hinge(e) -- the web version says: this corner starts to bend. Only the welded buildings need to be told
-		if method ~= "weld" and method ~= "weldsocket" then return end
+		if job.own or method ~= "weld" and method ~= "weldsocket" then return end
 		local j = find(e)
 		if not j then missed += 1 return end
 		if method == "weldsocket" then connect(j, "socket") else drop(j) end
@@ -217,7 +222,7 @@ local function play(job)
 			local turn = (a.XVector:Dot(b.XVector) + a.YVector:Dot(b.YVector) + a.ZVector:Dot(b.ZVector) - 1) / 2
 			if turn < j.cos or ((a * (j.la * K)) - (b * (j.lb * K))).Magnitude > P.tearGap * K then
 				drop(j) torn += 1
-				if j.node >= 0 then cutOff[j.a * 1000 + j.node] = true cutOff[j.b * 1000 + j.node] = true end
+				if j.node >= 0 then cutOff[j.a * 10000 + j.node] = true cutOff[j.b * 10000 + j.node] = true end
 			end
 		end
 	end
@@ -275,12 +280,12 @@ local function play(job)
 	if job.dropAll then lastEvent = 0.5 end
 	shot(0)
 	local limit = job.limit or 22
-	while t < limit do
+	while t < limit and clock() - wall < (job.wall or 100) do
 		local dt = RS.Heartbeat:Wait()
 		table.insert(phys, sim * 1000) tenth = math.max(tenth, sim * 1000) table.insert(frameDt, dt * 1000)
 		local s0 = clock()
 		if job.dropAll then
-			if t > 0.5 and next == 1 then next = 2 for i in B do wake(i) end end
+			if t > 0.5 and next == 1 then local e0 = clock() next = 2 for i in B do wake(i) end releaseMs = (clock() - e0) * 1000 end
 		else
 			now = t
 			local open = not job.batch or t // job.batch ~= (t - dt) // job.batch -- all changes of a short time in one frame
