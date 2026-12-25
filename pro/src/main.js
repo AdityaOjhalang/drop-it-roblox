@@ -18,6 +18,7 @@ import { createPanels } from './menu/panels.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createRigs } from './feel/rigs.js';
+import { step as note } from './feel/voices.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -150,6 +151,7 @@ function paintStroke(points) {
     plan().charges = paint(plan().charges, (id) => member.get(id).pos, points, s.mode, s.per);
     s.first = plan().charges.length ? Math.min(...plan().charges.map((c) => f(member.get(c.id).pos[0], member.get(c.id).pos[2]))) : 0;
     plan().stroke = s;
+    ui.play = { t0: performance.now(), done: new Set(), quiet: true }; // once through, to see it
     // in the taught job the upper floor follows a moment behind
     const follow = teaching() && state.job.taught.follow;
     if (follow && plan().charges.some((c) => member.get(c.id).storey === follow.storey)) plan().floorExtra[follow.storey] = follow.extra;
@@ -507,7 +509,7 @@ planCanvas.addEventListener('pointermove', (e) => {
   const p = planView.toPlan(e.clientX, e.clientY), last = drag.pts[drag.pts.length - 1];
   if (Math.hypot(e.clientX - drag.start[0], e.clientY - drag.start[1]) > 10) drag.moved = true;
   if (!drag.moved || ui.step !== 'charges') return;
-  if (ui.mode === 'brush') { if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.7) drag.pts.push(p); ui.stroke = drag.pts; }
+  if (ui.mode === 'brush') { if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.7) { drag.pts.push(p); if (drag.pts.length % 2) sounds.work('chalk'); } ui.stroke = drag.pts; }
   else { ui.box = [drag.pts[0], p]; catchIn(); }
 });
 /** the box that is being drawn: what comes in gets its charge at once, what drops out again gives it back */
@@ -522,7 +524,7 @@ function catchIn() {
   off.forEach((id) => { take(id); drag.caught.delete(id); hand.clack(drag.caught.size, false); });
   changed();
 }
-planCanvas.addEventListener('pointercancel', () => { drag = null; hand.end(); ui.stroke = ui.box = null; });
+planCanvas.addEventListener('pointercancel', () => { drag = null; hand.end(); ui.stroke = ui.box = null; timeline(); });
 planCanvas.addEventListener('pointerup', (e) => {
   if (!drag) return;
   const d = drag;
@@ -1260,15 +1262,47 @@ function climb(e) {
 $('#floors').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tower')) return; climbing = true; $('#floors').setPointerCapture(e.pointerId); climb(e); }, { signal });
 $('#floors').addEventListener('pointermove', (e) => { if (climbing) climb(e); }, { signal });
 for (const t of ['pointerup', 'pointercancel']) $('#floors').addEventListener(t, () => { climbing = false; }, { signal });
-function timeline() {
+/** times: Map id -> second, while the brush is still drawing */
+function timeline(times) {
   const el = $('#timeline');
   if (!el) return;
   const at = new Map();
-  for (const c of plan().charges) { const d = delayOf(c, plan().floorExtra, member.get(c.id).storey); at.set(d, (at.get(d) ?? 0) + 1); }
+  for (const c of plan().charges) { const d = times?.get(c.id) ?? delayOf(c, plan().floorExtra, member.get(c.id).storey); at.set(d, (at.get(d) ?? 0) + 1); }
   const max = Math.max(2, Math.ceil(Math.max(0, ...at.keys()) + 0.3));
   el.dataset.max = max;
   el.innerHTML = [...Array(max + 1).keys()].map((s) => `<span style="left:${(s / max) * 100}%">${s}s</span>`).join('')
-    + [...at].map(([d, n]) => `<i style="left:${(d / max) * 100}%;height:${Math.min(22, 4 + n * 2)}px"></i>`).join('') + '<em hidden></em>';
+    + [...at].map(([d, n]) => `<i data-d="${d}" style="left:${(d / max) * 100}%;height:${Math.min(22, 4 + n * 2)}px"></i>`).join('') + '<em hidden></em>';
+}
+
+// ---------------- the order as light and sound: while the brush draws it goes round and round, "Play order" shows it once
+let live = null; // the order the brush would give now
+function brushed() {
+  if (!(ui.stroke?.length > 1) || !plan().charges.length) return (live = null);
+  if (live?.n !== ui.stroke.length || live.pts !== ui.stroke) {
+    const extra = plan().floorExtra, times = new Map(paint(plan().charges, (id) => member.get(id).pos, ui.stroke, ui.waveMode, ui.per).map((c) => [c.id, delayOf(c, extra, member.get(c.id).storey)]));
+    live = { ...(live?.pts === ui.stroke ? live : { t0: performance.now(), done: new Set(), was: 0 }), pts: ui.stroke, n: ui.stroke.length, times };
+    timeline(times);
+  }
+  return live;
+}
+/** → null, or { at, times, live }: the second the light has reached */
+function runOrder(now) {
+  const show = brushed() ?? ui.play;
+  if (!show) return null;
+  const times = live?.times ?? new Map(plan().charges.map((c) => [c.id, delayOf(c, plan().floorExtra, member.get(c.id).storey)])), last = Math.max(0, ...times.values());
+  let t = (now - show.t0) / 1000 - 0.05;
+  if (live) { t = Math.max(0, t) % (last + 0.5); if (t < show.was) show.done.clear(); show.was = t; }
+  const head = $('#timeline em'), max = Number($('#timeline')?.dataset.max), over = !live && (t > last + 0.6 || ui.step !== 'charges' || ui.phase !== 'idle');
+  if (head) { head.hidden = over; head.style.left = `${Math.max(0, Math.min(1, t / max)) * 100}%`; }
+  if (over) { ui.play = null; return null; }
+  let hit = 0;
+  for (const d of new Set(times.values())) {
+    if (t < d || show.done.has(d)) continue;
+    show.done.add(d); hit++;
+    if (!reduced) $(`#timeline i[data-d="${d}"]`)?.animate([{ transform: 'scale(1)' }, { transform: 'scale(2,1.5)', offset: 0.25 }, { transform: 'scale(1)' }], { duration: 260 });
+  }
+  if (hit) sounds.work('tick', { pitch: note(show.done.size - 1), gain: live ? 0.35 : show.quiet ? 0.6 : 1.1 });
+  return { at: t, times, live: !!live };
 }
 
 // ---------------- the mentor: one hint, and a finger at the place
@@ -1447,37 +1481,24 @@ function frame(now) {
     ground.zone(building.zones[state.job.goal], 'landing zone');
     ground.bet(protect().bet, `your bet: ${ui.result.betPct} %`);
   }
-  // play order: flashes, never the fall
-  let flash = null;
-  if (ui.play) {
-    const t = (now - ui.play.t0) / 1000 - 0.3;
-    flash = new Set();
-    let last = 0;
-    for (const c of plan().charges) {
-      const d = delayOf(c, plan().floorExtra, member.get(c.id).storey);
-      last = Math.max(last, d);
-      if (t >= d && t < d + 0.25) flash.add(c.id);
-      if (t >= d && !ui.play.done.has(d)) { ui.play.done.add(d); sound.drum(1 + (ui.play.done.size % 3) * 0.15); }
-    }
-    const head = $('#timeline em'), max = Number($('#timeline')?.dataset.max);
-    if (head) { head.hidden = false; head.style.left = `${Math.max(0, Math.min(1, t / max)) * 100}%`; }
-    if (t > last + 0.6 || ui.step !== 'charges') { ui.play = null; flash = null; if (head) head.hidden = true; }
-  }
+  // the order: flashes, never the fall
+  const order = runOrder(now), flash = order && new Set([...order.times].filter(([, d]) => order.at >= d && order.at < d + 0.25).map(([id]) => id));
   syncMarks();
+  rigs.pulse(order ? order.at : null, order?.live ? order.times : undefined);
   const secs = now / 1000;
   hand.frame(secs, dt, asleep || away);
   rigs.update(secs);
   if (planCanvas.isConnected) {
     const s = plan(), f = planFloor();
     const charges = new Map();
-    for (const c of s.charges) charges.set(c.id, { delay: delayOf(c, s.floorExtra, member.get(c.id).storey), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
+    for (const c of s.charges) charges.set(c.id, { delay: (order?.live ? order.times.get(c.id) : null) ?? delayOf(c, s.floorExtra, member.get(c.id).storey), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
     const live = ui.preview ? preview() : liveUse();
     planView.draw({
       floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? s.stroke?.pts : null), box: ui.box, selected: ui.selected,
       removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
       wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
     });
-    ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links : [], aim: hand.aim, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: null, charges: charges.keys() });
+    ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links : [], aim: hand.aim, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: order && { at: order.at, time: (id) => order.times.get(id) }, charges: charges.keys() });
   }
   // keep --desk-h in sync with the actual drawer height (phone portrait)
   const deskH = $('#desk').offsetHeight || 0;

@@ -131,6 +131,34 @@ const parts = {
     const p = await pace(1500);
     note('at least 60 pictures per second with every part charged', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`);
   },
+  // ------------------------------------------------------------ 2: the order
+  async order() {
+    await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: {} } });
+    await act('step charges');
+    await wait(900);
+    await page.evaluate(() => { const g = window.game; g.state.plan.charges = g.view.building.members && [...g.view.building.members.values()].filter((m) => m.kind === 'column' && m.floor === 0).map((m) => ({ id: m.id, type: 'cut', base: 0 })); g.state.plan.stroke = null; g.state.save(); });
+    await act('brush');
+    await wait(500);
+    const [a, b, c] = [await plan('B1-0'), await plan('C3-0'), await plan('F3-0')];
+    await down(...a); await wait(40);
+    await measured('the brush shows the order it draws', "document.querySelector('#timeline')?.innerHTML", async () => { await move(a[0] + 24, a[1] + 14); await wait(20); await move(a[0] + 40, a[1] + 26); }, [touch ? 'touchmove' : 'pointermove']);
+    await glide([a[0] + 40, a[1] + 26], b, 14); await glide(b, c, 14);
+    note('nothing is painted before the hand lets go', await page.evaluate(() => window.game.state.plan.charges.every((o) => o.base === 0)));
+    const p = await pace(900);
+    note('at least 60 pictures per second while the light runs', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`);
+    const n = await page.evaluate(() => window.sounded()); await wait(900);
+    note('one hears the rhythm while drawing', await page.evaluate((k) => window.sounded() - k, n) > 3);
+    await shot('order-draw');
+    await up(); await wait(80);
+    note('let go: painted', await page.evaluate(() => new Set(window.game.state.plan.charges.map((o) => o.base)).size) > 3);
+    await wait(200);
+    await page.evaluate(() => { window.game.ui.play = null; });
+    await wait(60);
+    await measured('play order', '!!window.game.ui.play', () => act('playorder'), ['pointerup']);
+    await wait(500); await shot('order-play');
+    await wait(3200);
+    note('and it ends by itself', await page.evaluate(() => window.game.ui.play === null));
+  },
 };
 
 try {
