@@ -12,7 +12,7 @@ export function createCameras(camera, canvas, controls) {
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
   /** the direction from the target to the camera */
   const back = (out = v) => out.set(Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.yaw) * Math.cos(s.pitch));
-  const lens = (pitch) => 36 + 12 * Math.max(0, Math.min(1, (-pitch - 0.05) / 0.55));
+  const lens = (pitch) => 36 + (box.y > 100 ? 40 : 12) * Math.max(0, Math.min(1, (-pitch - 0.05) / (box.y > 100 ? 0.64 : 0.55)));
   const spread = () => Math.max(1, (1.55 / aspect) ** 0.8);
 
   function apply() {

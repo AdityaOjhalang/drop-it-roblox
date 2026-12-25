@@ -20,7 +20,7 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 
 | Asset | File | Source | Licence |
 |---|---|---|---|
-| Roof tiles (`clay`, `slate`), chain-link (`mesh`), stained glass (`stained`), painted signs (`bakerySign`, `houseSign`, `siteSign`, `schoolSign`, `shopSign`), broken stone (`broken`), `wallpaper`, `tile`, `parquet`, `panel`, `louvre`, `officeFloor` | `pro/src/look/materials.js` | made by our own code | project code |
+| Roof tiles (`clay`, `slate`), chain-link (`mesh`), stained glass (`stained`), painted signs (`bakerySign`, `houseSign`, `siteSign`, `schoolSign`, `shopSign`, `boathouseSign`), broken stone (`broken`), `wallpaper`, `tile`, `parquet`, `panel`, `louvre`, `officeFloor`, `skyGlassTex`, `waterTex` | `pro/src/look/materials.js` | made by our own code | project code |
 | World-space weathering & dust-coating shaders | `pro/src/look/materials.js`, `pro/src/look/bodies.js` | made by our own code | project code |
 | Dust puff normal/alpha atlas (`puffAtlas`), blast radial glow (`glow`), light shafts | `pro/src/look/fx.js` | made by our own code | project code |
 | Turbulent blast fireball texture (`fireTex`) | `pro/src/look/fx.js` | made by our own code | project code |
@@ -36,11 +36,11 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 
 | Asset | File | Source | Licence |
 |---|---|---|---|
-| Buildings, facades, balconies, cores, stairs, interiors, roofs, water tanks & laundry equipment | `pro/src/look/harbour.js`, `pro/src/look/geo.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
+| Buildings, facades, curtain-wall skyscrapers, steel outrigger belt trusses, stepped glazed crowns & spire masts, balconies, cores, stairs, interiors, roofs, water tanks & laundry equipment | `pro/src/look/harbour.js`, `pro/src/look/geo.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
 | Shattered slab archetypes, brick rubble heaps, broken faces, bent rebar | `pro/src/look/bodies.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
 | Office-tower shattered spandrel, mullion, furniture & snapped column rebar assemblies | `pro/src/look/bodies.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
 | Site, streets, fence, excavator, water cannon, van, hut, skips, neighbours, trees, skyline, hills, damage scars | `pro/src/look/site.js` | made by our own code (Three.js primitives & `ConvexGeometry`) | project code (Three.js: MIT) |
-| Pencil Office dense instanced town district, parks, parking lots, parked cars, tram depot (`buildPencilDistrict`) | `pro/src/look/site.js` | made by our own code (Three.js primitives & `ConvexGeometry`) | project code (Three.js: MIT) |
+| Pencil Office dense instanced town district, parks, parking lots, parked cars, tram depot (`buildPencilDistrict`) & Glass Tower civic district, square, office blocks, park, pond, piers, boats & boat house (`buildSkyscraperDistrict`) | `pro/src/look/site.js` | made by our own code (Three.js primitives & `ConvexGeometry`) | project code (Three.js: MIT) |
 | Toy charges, load bands, cut caps, selection outlines | `pro/src/look/marks.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
 | Rubble lumps, glass shards, sparks, paper | `pro/src/look/fx.js` | made by our own code (Three.js primitives) | project code (Three.js: MIT) |
 

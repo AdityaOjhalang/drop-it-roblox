@@ -10,10 +10,12 @@ try {
     ['pc', 1920, 1080, 'harbour-house', 0],
     ['pc', 1920, 1080, 'brick-house', 0],
     ['pc', 1920, 1080, 'pencil-office', 0],
+    ['pc', 1920, 1080, 'glass-tower', 0],
     ['pc', 1600, 900, 'harbour-house', 0],
     ['phone', 390, 796, 'harbour-house', 0],
     ['phone', 390, 796, 'brick-house', 0],
     ['phone', 390, 796, 'pencil-office', 0],
+    ['phone', 390, 796, 'glass-tower', 0],
   ];
   for (const [quality, width, height, building, floors] of all.filter((c) => !process.env.ONLY || process.env.ONLY.split(',').some((k) => String(c[2]) === k || c[3] === k))) {
     const page = await browser.newPage({ viewport: { width, height } });
@@ -50,21 +52,23 @@ try {
         out.xray = time(45);
         return out;
       }
-      const plan = building === 'brick-house'
-        ? L.sim.levelExamples['brick-house'].footprint.good
-        : building === 'pencil-office'
-          ? L.sim.levelExamples['pencil-office'].strip.good
-          : L.sim.examples.foldWell;
+      const plan = building === 'glass-tower'
+        ? L.sim.levelExamples['glass-tower']['sections-down'].good
+        : building === 'brick-house'
+          ? L.sim.levelExamples['brick-house'].footprint.good
+          : building === 'pencil-office'
+            ? L.sim.levelExamples['pencil-office'].strip.good
+            : L.sim.examples.foldWell;
       const r = await L.run(plan);
       v.setRun(r);
-      const camPos = building === 'pencil-office' ? [23.5, 4.6, 112] : building === 'brick-house' ? [26, 3.2, 46] : [30, 14, 40];
-      const camTgt = building === 'pencil-office' ? [-1.5, 34, 14] : building === 'brick-house' ? [0, 16, 0] : [0, 4, 2];
+      const camPos = building === 'glass-tower' ? [-48, 2.2, 106] : building === 'pencil-office' ? [23.5, 4.6, 112] : building === 'brick-house' ? [26, 3.2, 46] : [30, 14, 40];
+      const camTgt = building === 'glass-tower' ? [0, 72, 2] : building === 'pencil-office' ? [-1.5, 34, 14] : building === 'brick-house' ? [0, 16, 0] : [0, 4, 2];
       v.setCamera(camPos, camTgt);
       let tick = r.fireTick - 20;
-      const stepN = building === 'pencil-office' ? 460 : 300;
+      const stepN = building === 'glass-tower' ? 600 : building === 'pencil-office' ? 460 : 300;
       out.falling = time(stepN, () => v.setPose((tick += 1)), 0);
       // measure thickest cloud peak explicitly (right after landing)
-      const peakTick = building === 'pencil-office' ? r.fireTick + 420 : building === 'brick-house' ? r.fireTick + 270 : r.fireTick + 240;
+      const peakTick = building === 'glass-tower' ? r.fireTick + 660 : building === 'pencil-office' ? r.fireTick + 420 : building === 'brick-house' ? r.fireTick + 270 : r.fireTick + 240;
       v.setPose(peakTick);
       out.thickDust = time(60);
       r.dispose();

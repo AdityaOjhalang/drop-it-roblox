@@ -65,12 +65,13 @@ try {
   console.log('phone level', await phone.evaluate(() => window.__look.view.stats.level));
   await phone.close();
 
-  // Roof & falling-piece integrity check across the good plans of all three houses:
+  // Roof & falling-piece integrity check across the good plans of all four houses:
   // at every tick of the fall, no drawn roof piece is > 1.5 m above the falling mass and no non-blast/landing piece rises > 1 m
   for (const [name, q, planExpr] of [
     ['harbour-house', '?q=phone', 'L.sim.examples.foldWell'],
     ['brick-house', '?q=phone&building=brick-house&goal=footprint', "L.sim.levelExamples['brick-house'].footprint.good"],
     ['pencil-office', '?q=phone&building=pencil-office&goal=strip', "L.sim.levelExamples['pencil-office'].strip.good"],
+    ['glass-tower', '?q=phone&building=glass-tower&goal=sections-down', "L.sim.levelExamples['glass-tower']['sections-down'].good"],
   ]) {
     const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
     p.on('pageerror', (e) => errors.push(e.stack));
@@ -85,7 +86,7 @@ try {
       const texData = v.scene.userData.bodyTex.image.data;
       const roofParts = H.parts.filter((pt) => pt.roof && pt.bd >= 0 && !pt.glass && pt.k !== 'raw').map((pt) => {
         const c = pt.k === 'box' ? pt.c : pt.a.map((x, k) => (x + pt.b[k]) / 2);
-        return { bd: pt.bd, c, rest: bodies[pt.bd].pos, skin: pt.skin, minY: c[1], maxRise: 0 };
+        return { bd: pt.bd, c, rest: bodies[pt.bd].pos, skin: pt.skin, minY: c[1], simMinY: c[1], maxRise: 0 };
       });
       const end = run.pose(run.ticks);
       const maxStorey = Math.max(...bodies.map((b) => b.storey));
@@ -115,7 +116,7 @@ try {
       const boxScale = boxInsts.map((m) => new Float32Array(m.instanceMatrix.count * 3).fill(NaN));
       const boxPrev = boxInsts.map((m) => new Float32Array(m.instanceMatrix.count * 3).fill(NaN));
       const boxPrevCount = boxInsts.map(() => 0);
-      let maxDrift = 0, maxRoofRise = 0, maxBoxGap = -999, maxRockGap = -999, maxBoxRise = 0;
+      let maxDrift = 0, maxRoofRise = 0, maxExtraRise = 0, maxBoxGap = -999, maxRockGap = -999, maxBoxRise = 0;
       const blastWindow = run.events.filter((e) => e.type === 'blast').map((e) => e.tick);
       const lastBlast = Math.max(0, ...blastWindow);
       const fallEnd = Math.min(run.ticks, Math.max(...landTick.values()) + 60);
@@ -144,7 +145,9 @@ try {
             maxDrift = Math.max(maxDrift, Math.abs(wy - sy));
             if (tick < landTick.get(r.bd)) {
               if (wy < r.minY) r.minY = wy;
+              if (sy < r.simMinY) r.simMinY = sy;
               maxRoofRise = Math.max(maxRoofRise, wy - r.minY);
+              maxExtraRise = Math.max(maxExtraRise, (wy - r.minY) - (sy - r.simMinY));
             }
           }
         }
@@ -178,11 +181,12 @@ try {
         }
       }
       run.dispose();
-      return { maxDrift: +maxDrift.toFixed(3), maxRoofRise: +maxRoofRise.toFixed(2), maxBoxGap: +maxBoxGap.toFixed(2), maxRockGap: +maxRockGap.toFixed(2), maxBoxRise: +maxBoxRise.toFixed(2) };
+      return { maxDrift: +maxDrift.toFixed(3), maxRoofRise: +maxRoofRise.toFixed(2), maxExtraRise: +maxExtraRise.toFixed(3), maxBoxGap: +maxBoxGap.toFixed(2), maxRockGap: +maxRockGap.toFixed(2), maxBoxRise: +maxBoxRise.toFixed(2), belted: !!H.belts };
     }, planExpr);
     console.log('roof check', name, res);
     assert.ok(res.maxDrift <= 0.05, `${name} roof drift ${res.maxDrift}`);
-    assert.ok(res.maxRoofRise <= 1.0, `${name} roof rose ${res.maxRoofRise}m before landing`);
+    assert.ok(res.maxExtraRise <= 0.05, `${name} visual roof rose ${res.maxExtraRise}m beyond sim`);
+    assert.ok(res.maxRoofRise <= (res.belted ? 3.5 : 1.0), `${name} roof rose ${res.maxRoofRise}m before landing`);
     assert.ok(res.maxBoxGap <= 1.5, `${name} detached piece ${res.maxBoxGap}m above mass`);
     assert.ok(res.maxRockGap <= 1.5, `${name} mid-air rock ${res.maxRockGap}m above mass`);
     assert.ok(res.maxBoxRise <= 1.0, `${name} detached piece rose ${res.maxBoxRise}m`);
@@ -287,6 +291,65 @@ try {
     });
     console.log('brick mid-fall dust', brickDust);
     assert.ok(brickDust.maxOverRoof <= 0, `brick dust puffed ${brickDust.maxOverRoof}m above roof during fall`);
+    await p.close();
+  }
+
+  // Glass Tower multi-section cloud check: clear during initial blasts, climbs to ~quarter height (~24-52 m) at landing, shrinks with water, fewer larger puffs on phone, clears on rewind and 4 s after end
+  {
+    const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`${pathToFileURL('release/look.html').href}?q=pc&building=glass-tower&goal=sections-down`);
+    await p.waitForFunction(() => window.__look, null, { timeout: 90000 });
+    const skyCloud = await p.evaluate(async () => {
+      const L = window.__look, v = L.view, dm = v.scene.userData.dustMesh;
+      v.pause(true);
+      v.setCamera([-48, 2.2, 106], [0, 72, 2]);
+      const measure = () => {
+        const n = dm.geometry.instanceCount, pos = dm.geometry.attributes.iPos.array, dat = dm.geometry.attributes.iData.array;
+        let maxY = 0, avgSize = 0, cloudN = 0;
+        for (let i = 0; i < n; i++) {
+          if (dat[i * 4 + 3] >= 3.5) {
+            cloudN++;
+            maxY = Math.max(maxY, pos[i * 3 + 1] + dat[i * 4] * 0.5);
+            avgSize += dat[i * 4];
+          }
+        }
+        return { n, cloudN, maxY: +maxY.toFixed(1), avgSize: +(avgSize / (cloudN || 1)).toFixed(2) };
+      };
+      const atTick = (tick, water, qual = 'pc') => {
+        v.setQuality(qual);
+        v.setBought({ water });
+        v.setPose(tick);
+        v.render(1 / 60);
+        return measure();
+      };
+      const run = await L.run(L.sim.levelExamples['glass-tower']['sections-down'].good);
+      v.setRun(run);
+      const before = atTick(run.fireTick + 30, false, 'pc');
+      let peakTick = run.fireTick + 660, peakPc = { cloudN: 0, maxY: 0, avgSize: 0 };
+      for (let t = run.fireTick + 360; t <= Math.min(run.ticks, run.fireTick + 900); t += 30) {
+        const m = atTick(t, false, 'pc');
+        if (m.maxY > peakPc.maxY || (m.maxY === peakPc.maxY && m.cloudN > peakPc.cloudN)) { peakPc = m; peakTick = t; }
+      }
+      const peakWater = atTick(peakTick, true, 'pc');
+      const peakPhone = atTick(peakTick, false, 'phone');
+      const rewound = atTick(run.fireTick + 30, false, 'pc');
+      v.setBought({ water: false });
+      v.setPose(run.ticks);
+      for (let i = 0; i < 140; i++) v.render(1 / 30);
+      const cleared = measure();
+      run.dispose();
+      return { before, peakTick, peakPc, peakWater, peakPhone, rewound, cleared };
+    });
+    console.log('glass-tower cloud check', JSON.stringify(skyCloud));
+    assert.equal(skyCloud.before.cloudN, 0, 'glass-tower clear during initial blasts');
+    assert.ok(skyCloud.peakPc.cloudN >= 140, `glass-tower landing cloud (${skyCloud.peakPc.cloudN})`);
+    assert.ok(skyCloud.peakPc.maxY >= 24 && skyCloud.peakPc.maxY <= 54, `glass-tower cloud climbs ~quarter height (${skyCloud.peakPc.maxY}m)`);
+    assert.ok(skyCloud.peakWater.maxY < skyCloud.peakPc.maxY, 'water shrinks glass-tower cloud');
+    assert.ok(skyCloud.peakPhone.cloudN < skyCloud.peakPc.cloudN && skyCloud.peakPhone.avgSize > skyCloud.peakPc.avgSize, 'phone uses fewer larger puffs on glass-tower');
+    assert.equal(skyCloud.rewound.cloudN, 0, 'rewind clears glass-tower cloud');
+    assert.equal(skyCloud.cleared.cloudN, 0, 'glass-tower cloud clears after last landing');
     await p.close();
   }
   assert.deepEqual(errors, []);

@@ -167,8 +167,8 @@ export function createView(canvas, building, options = {}) {
     house.add(ghostBox);
     fitSun(H.size.h);
     cameras.fit(H.size);
-    // the air is as clear over the longer way to a tall building
-    scene.fog.density *= Math.sqrt(Math.min(1, 20 / H.size.h));
+    // the air stays crisp over the longer distances of a tall tower or skyscraper
+    scene.fog.density *= H.size.h > 100 ? 0.22 : Math.sqrt(Math.min(1, 20 / H.size.h));
     floors = H.levels.slice(0, -1).map(() => { const g = new THREE.Group(); house.add(g); return g; });
     const map = new Map();
     for (const p of H.parts) {

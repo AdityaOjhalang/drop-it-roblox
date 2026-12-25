@@ -820,12 +820,12 @@ export function createBodies(building) {
         if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
-        const nearBlast = isSky
-          ? Math.min(storeyBlast[b.storey] + 2, b.storey > 0 ? storeyBlast[b.storey - 1] + 10 : Infinity, b.storey < maxStorey ? storeyBlast[b.storey + 1] + 10 : Infinity)
-          : Infinity;
-        const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
-        if (!loose[i] && (d > (isSky ? 0.85 : isTower ? 0.35 : 0.22) || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
+        const nearBlast = isSky ? storeyBlast[b.storey] + 2 : Infinity;
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
+        const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
+        // on a skyscraper, keep the blue glass intact & sky-mirroring until a blast hits that floor OR that section genuinely drops/tilts/lands
+        const glassBreaks = isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
+        if (!loose[i] && glassBreaks) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
         const hurt = drop > 0.45 || lean > 0.012;
         const roofLanded = isRoofLanded(i, pos[1], drop);
         // on tall towers, lower floors peel at the hinge/crush zone; the roof stays intact until it actually lands
@@ -833,7 +833,7 @@ export function createBodies(building) {
         const upperTowerHold = isTower && b.storey >= maxStorey - 2 && pos[1] > 18;
         if (since[i] < 0 && H.falls.has(i)) {
           if (b.storey === maxStorey && roofLanded && drop > 1.0) since[i] = tick;
-          else if (!upperTowerHold && (isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
+          else if (!upperTowerHold && (isSky ? (lean > 0.08 || changed.has(i) || (drop > 4.0 && pos[1] < 24)) : isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
         }
         if (isSlab[i] && !shattered[i] && roofLanded) {
           const hitLow = isSky

@@ -248,8 +248,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
 
   // hard bright flash core, turbulent orange fireball, and pressure ring (readable order, striking without blinding full-screen white)
   const glow = canvasTexture(128, 128, (g) => {
+    // warm white-to-golden flash (high green all the way to the edge so additive glow over blue sky never turns pink)
     const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, 'rgba(255,255,245,1)'); r.addColorStop(0.24, 'rgba(255,220,130,0.95)'); r.addColorStop(0.55, 'rgba(255,130,30,0.34)'); r.addColorStop(1, 'rgba(255,90,10,0)');
+    r.addColorStop(0, 'rgba(255,255,248,1)'); r.addColorStop(0.26, 'rgba(255,242,190,0.94)'); r.addColorStop(0.58, 'rgba(255,212,110,0.26)'); r.addColorStop(1, 'rgba(255,195,85,0)');
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   }, { repeat: false });
   const fireTex = canvasTexture(128, 128, (g) => {
@@ -266,23 +267,28 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (let x = 0; x < S; x++) {
         const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
         const turb = n2(u * 2.8 + 4, v * 2.8 + 4) * 0.55 + n2(u * 6.5 + 9, v * 6.5 + 2) * 0.3 + n2(u * 13, v * 13) * 0.15;
-        const d = Math.hypot(u, v) + (0.48 - turb) * 0.58;
-        const a = Math.max(0, Math.min(1, (0.94 - d) / 0.42));
-        const heat = Math.max(0, Math.min(1, (0.78 - d) / 0.55 + (turb - 0.45) * 0.35));
+        const d = Math.hypot(u, v) + (0.48 - turb) * 0.56;
+        // crisp billowing alpha edge so translucent red never feathers over blue sky into pink/magenta
+        const a = Math.max(0, Math.min(1, (0.88 - d) / 0.18));
+        const heat = Math.max(0, Math.min(1, (0.80 - d) / 0.54 + (turb - 0.45) * 0.36));
         const o = (y * S + x) * 4;
-        // white-yellow hot center -> vivid orange -> dark smoky red-orange rim
-        img.data[o] = Math.round(Math.min(255, 160 + heat * 120));
-        img.data[o + 1] = Math.round(Math.min(255, 42 + heat * heat * 205));
-        img.data[o + 2] = Math.round(Math.min(255, 8 + Math.pow(heat, 3.2) * 190));
-        img.data[o + 3] = Math.round(Math.pow(a, 0.85) * 255);
+        // blazing white-gold core -> rich vivid orange body -> dark warm amber-soot edge (R/G stays balanced at low alpha: zero pink)
+        const soot = Math.min(1, heat / 0.32);
+        const rC = 72 + soot * 183;
+        const gC = 58 + soot * 96 + Math.pow(heat, 1.35) * 101;
+        const bC = 36 * (1 - soot * 0.55) + Math.pow(heat, 2.4) * 214;
+        img.data[o] = Math.round(Math.min(255, rC));
+        img.data[o + 1] = Math.round(Math.min(255, gC));
+        img.data[o + 2] = Math.round(Math.min(255, bC));
+        img.data[o + 3] = Math.round(Math.pow(a, 0.72) * 255);
       }
     }
     g.putImageData(img, 0, 0);
   }, { repeat: false });
   const ringGeo = new THREE.RingGeometry(0.92, 1, 64);
   const flashes = Array.from({ length: MAX_FLASH }, () => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(8.2, 5.1, 2.0) }));
-    const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, depthWrite: false, transparent: true, color: new THREE.Color(3.2, 1.45, 0.35) }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(5.4, 5.0, 2.9) }));
+    const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, depthWrite: false, transparent: true, color: new THREE.Color(2.4, 2.0, 0.9) }));
     const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#f7ebd6', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const vRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe4b5', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
@@ -506,26 +512,26 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
       // a tall house is seen from far away: the fire grows with the distance, so that high blasts (36th, 22nd floor) stay clearly visible from the ground
       const camDist = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
-      const far = isTower ? Math.max(1, Math.min(isSky ? 3.8 : 2.3, camDist / (isSky ? 54 : 52))) : 1;
-      const blastScale = isTower ? 1.48 * far : isBrickBuilding ? 1.18 : 1.06;
+      const far = isTower ? Math.max(1, Math.min(isSky ? 4.6 : 2.3, camDist / (isSky ? 42 : 52))) : 1;
+      const blastScale = isTower ? (isSky ? 1.65 : 1.48) * far : isBrickBuilding ? 1.18 : 1.06;
       const spawnVisual = (bx, by, bz, nx, nz, sc) => {
         const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
         f.age = 0;
         f.scale = sc;
         f.spin = rand(6.28);
-        const ahead = isTower ? (isSky ? 1.8 + far * 0.95 : 2.2) : 0.25; // the bigger ball stands cleanly before the facade, not clipped inside it
-        f.sprite.position.set(bx + nx * (isSky ? ahead * 0.75 : 0), by + 0.12, bz + nz * (isSky ? ahead * 0.75 : 0));
+        const ahead = isTower ? (isSky ? 2.2 + far * 1.15 : 2.2) : 0.25; // the bigger ball stands cleanly before the facade, not clipped inside it
+        f.sprite.position.set(bx + nx * (isSky ? ahead * 0.85 : 0), by + 0.12, bz + nz * (isSky ? ahead * 0.85 : 0));
         f.fire.position.set(bx + nx * ahead, by + (isTower ? 1.1 : 0.15), bz + nz * ahead);
         f.fire.material.rotation = f.spin;
         f.ring.position.set(bx, Math.max(0.25, by - 0.5), bz);
         f.vRing.position.set(bx + nx * (isSky ? ahead * 0.5 : 0.45), by + 0.1, bz + nz * (isSky ? ahead * 0.5 : 0.45));
         f.vRing.rotation.set(0, Math.atan2(nx, nz), 0);
         const lamp = lamps[(ln = (ln + 1) % LAMPS)];
-        // further out and stronger at a tower, so that the light climbs the facade over several floors
-        const reach = isTower ? (isSky ? 2.4 + far * 1.1 : 2.4) : 0.9;
+        // strong warm orange blast light washes across the glass and steel floors around the blast
+        const reach = isTower ? (isSky ? 3.5 + far * 1.4 : 2.4) : 0.9;
         lamp.position.set(bx + nx * reach, by + (isTower ? 1.6 : 0.3), bz + nz * reach);
-        lamp.distance = isTower ? (isSky ? 26 + far * 10 : 30) : 44;
-        lamp.intensity = 520 * (isSky ? 0.8 + far * 0.48 : isTower ? 1.1 : sc);
+        lamp.distance = isSky ? 54 + far * 14 : isTower ? 30 : 44;
+        lamp.intensity = isSky ? 1450 * (0.9 + far * 0.55) : 520 * (isTower ? 1.1 : sc);
         // tight brief smoke puff right at the charge point so rings & rows read cleanly without hiding the structure
         const puffCol = isBrickBuilding ? '#897b77' : '#b8b3a8';
         const puffLife = isSky ? rand(0.65, 0.38) : rand(0.78, 0.48);
@@ -1012,7 +1018,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
               if (Math.abs(o.vy) < 2 || isPaper || isGlass) {
                 // a panel comes to rest on its broad side
                 if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || isGlass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || isGlass ? o.rz : 0; }
-              o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
+              o.vy = Math.min(3.2, Math.abs(o.vy) * 0.22); o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
             }
           }
           if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(sparkW, sparkW, Math.hypot(o.vx, o.vy, o.vz) * (isSky ? 0.028 : 0.016)); }
@@ -1042,20 +1048,20 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (f.age > 1) continue;
         f.age += dt;
         const sc = f.scale;
-        // 1. hard bright white-yellow flash (~0.095 s)
-        const k = f.age / (isTower ? 0.13 : 0.095);
+        // 1. hard bright orange-white flash (~0.15 s on skyscrapers)
+        const k = f.age / (isSky ? 0.16 : isTower ? 0.13 : 0.095);
         f.sprite.visible = k < 1;
-        f.sprite.scale.setScalar((2.3 + k * 2.6) * sc);
+        f.sprite.scale.setScalar(((isSky ? 2.8 : 2.3) + k * (isSky ? 3.2 : 2.6)) * sc);
         f.sprite.material.opacity = Math.max(0, 1 - k * k);
-        // 2. short vivid orange fire ball (~0.28 s), cooling from bright orange-gold to smoky ember
-        const fk = f.age / (isTower ? 0.42 : 0.28);
+        // 2. bold orange-white fireball (~0.52 s on skyscrapers), cooling from blazing white-gold to vivid fiery orange & warm soot (never pink)
+        const fk = f.age / (isSky ? 0.52 : isTower ? 0.42 : 0.28);
         f.fire.visible = fk < 1;
         if (fk < 1) {
-          const swell = Math.pow(fk, 0.4);
-          f.fire.scale.setScalar((1.5 + swell * 3.4) * sc);
+          const swell = Math.pow(fk, 0.38);
+          f.fire.scale.setScalar(((isSky ? 2.1 : 1.5) + swell * (isSky ? 4.4 : 3.4)) * sc);
           f.fire.material.rotation = f.spin + fk * 0.65;
-          f.fire.material.color.setRGB(3.2 - fk * 1.6, 1.55 - fk * 0.92, 0.38 - fk * 0.32);
-          f.fire.material.opacity = Math.min(1, fk * 10) * Math.pow(1 - fk, 1.3);
+          f.fire.material.color.setRGB(2.45 - fk * 1.15, 2.05 - fk * 1.15, 0.95 - fk * 0.75);
+          f.fire.material.opacity = Math.min(1, fk * 12) * Math.pow(1 - fk, 1.35);
         }
         // 3. pressure ring in the dust (ground shock ring + tight, brief blast-wave ripple — never giant cartoon rings)
         const g = f.age / 0.32;
@@ -1066,8 +1072,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           f.ring.scale.setScalar(grow);
           f.ring.material.opacity = 0.32 * (1 - g) ** 2;
           const vg = g / 0.55;
-          f.vRing.scale.setScalar(0.9 + 3.6 * sc * (1 - (1 - vg) ** 2));
-          f.vRing.material.opacity = 0.22 * (1 - vg) ** 2;
+          f.vRing.scale.setScalar(0.9 + (isSky ? 2.1 : 3.6) * sc * (1 - (1 - vg) ** 2));
+          f.vRing.material.opacity = (isSky ? 0.11 : 0.22) * (1 - vg) ** 2;
         }
       }
       // the water cannon works against the dust

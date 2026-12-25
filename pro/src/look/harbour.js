@@ -409,23 +409,23 @@ export function harbourHouse(building) {
         }
         return;
       }
-      // regular curtain-wall real floor: one fast reflective blue-green glass panel + crisp thin steel floor line & slender vertical mullions
-      windows.push({ side, u0: aFull, u1: cFull, y0: y + 0.02, y1: yTop - 0.34, f, b, at: fpoint(side, (aFull + cFull) / 2, (y + yTop - 0.34) / 2, 0.02) });
-      // slightly varied blue-green tint per bay/floor so the 44-floor facade shimmers subtly
-      const paneTint = mulTint(0xf2ffff, 0.14);
-      fbox(side, aFull, cFull, y + 0.02, yTop - 0.26, 0.005, 0.015, style.glassMat, { t: paneTint, glass: 1 });
-      // crisp thin exterior steel horizontal transom at every real floor (44 clean lines up the facade)
-      fbox(side, aFull, cFull, yTop - 0.28, yTop - 0.18, -0.04, 0.06, 'skySteel');
-      fbox(side, aFull, cFull, yTop - 0.04, yTop + 0.02, -0.03, 0.06, 'skySteel');
+      // regular curtain-wall real floor: one fast reflective blue-green glass panel + crisp floor spandrel & bright-edged steel rail (44 clear floors!)
+      windows.push({ side, u0: aFull, u1: cFull, y0: y + 0.02, y1: yTop - 0.42, f, b, at: fpoint(side, (aFull + cFull) / 2, (y + yTop - 0.42) / 2, 0.02) });
+      // subtle per-floor variation so the 44 floors catch the sky differently
+      const paneTint = mulTint(0xf5ffff, 0.16);
+      fbox(side, aFull, cFull, y + 0.02, yTop - 0.40, 0.005, 0.015, style.glassMat, { t: paneTint, glass: 1 });
+      // crisp dark-slate floor spandrel + bright thin steel drip edge at every single real floor
+      fbox(side, aFull, cFull, yTop - 0.42, yTop - 0.07, -0.02, 0.12, 'skySpandrel');
+      fbox(side, aFull, cFull, yTop - 0.08, yTop + 0.03, -0.06, 0.08, 'beltSteel', { t: 0xd0dce2 });
       // continuous vertical slender steel mullions & corner fins: emit once per storey spanning all sub-floors (3x fewer triangles!)
       if (subIdx === 0) {
         const yEnd = y + subH * nSub;
         const cols = 4, cw = (cFull - aFull) / cols;
         for (let k = 0; k <= cols; k++) {
           const isCorner = (k === 0 && bayNo === 0) || (k === cols && bayNo === nBays - 1);
-          const half = isCorner ? 0.11 : 0.036;
+          const half = isCorner ? 0.14 : 0.042;
           const u = aFull + k * cw;
-          fbox(side, Math.max(aFull, u - half), Math.min(cFull, u + half), y, yEnd, isCorner ? -0.08 : -0.04, 0.07, 'skySteel');
+          fbox(side, Math.max(aFull, u - half), Math.min(cFull, u + half), y, yEnd, isCorner ? -0.1 : -0.045, 0.08, isCorner ? 'beltSteel' : 'skySteel');
         }
       }
       return;

@@ -237,8 +237,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       slab(29, 44, 62, 129, 0.06, 'grass', { t: 0x628b36 }, sp);
       pave(-29, 42, 29, 131.5, 0.055, 0xd8d4cb, sp);
       for (const u of [-20, -10, 10, 20]) pave(u - 0.25, 42, u + 0.25, 131, 0.066, 0xa8acb0, sp);
+      // Clear sightline corridor from the low 3/4 street/home camera (-47, 102) to the tower so no foreground tree blocks the tower
+      const inSight = (x, z) => z > 30 && z < 116 && Math.abs(x - (-47 * (z / 102))) < 15;
       // Raised stone planter beds with plaza trees, benches & modern double-head lamps around the square edges
       const planter = (x, z, s = 1.15) => {
+        if (inSight(x, z)) return;
         add(box(x - 1.9, 0.04, z - 1.9, x + 1.9, 0.56, z + 1.9, 'stone', { t: 0xd6d1c8 }), sp);
         add(box(x - 1.55, 0.5, z - 1.55, x + 1.55, 0.58, z + 1.55, 'grass', { t: 0x567f30 }), sp);
         sqTrees.push([x, z, s]);
@@ -251,7 +254,8 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       for (const z of [46, 66, 86, 106, 122]) {
         planter(-31.5, z, r(1.3, 1.0));
         planter(31.5, z, r(1.3, 1.0));
-        sqTrees.push([-48 + r(4, -4), z + r(4, -4), r(1.45, 1.1)]);
+        const lx = -48 + r(4, -4), lz = z + r(4, -4);
+        if (!inSight(lx, lz)) sqTrees.push([lx, lz, r(1.45, 1.1)]);
         sqTrees.push([48 + r(4, -4), z + r(4, -4), r(1.45, 1.1)]);
       }
       // Plaza benches & sleek lamps framing the square & promenade
@@ -318,12 +322,15 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       for (const x of [-20, -6, 6, 20]) bench(x, 86.2, false, pp);
       for (const x of [-28, 28]) lampPost(x, 85.4, 0, 0.8, pp);
 
-      // Rich organic park tree groves on the flanks & behind the pond (central landing meadow x in [-27, 27] stays open!)
+      // Rich organic park tree groves on the flanks & behind the pond (central landing meadow x in [-27, 27] & low camera sightline stay open!)
+      const inSight = (x, z) => z > 30 && z < 116 && Math.abs(x - (-47 * (z / 102))) < 15;
       for (let z = -30; z <= 120; z += 18) {
         for (const sx of [-1, 1]) {
           const innerX = z > 84 && z < 118 ? 42 : 35;
-          pkTrees.push([sx * (innerX + r(6, 0)), z + r(5, -5), r(1.65, 1.15)]);
-          pkTrees.push([sx * (51 + r(9, 0)), z + r(5, -5), r(1.85, 1.25)]);
+          const x1 = sx * (innerX + r(6, 0)), z1 = z + r(5, -5), s1 = r(1.65, 1.15);
+          if (!inSight(x1, z1)) pkTrees.push([x1, z1, s1]);
+          const x2 = sx * (51 + r(9, 0)), z2 = z + r(5, -5), s2 = r(1.85, 1.25);
+          if (!inSight(x2, z2)) pkTrees.push([x2, z2, s2]);
         }
       }
       for (let x = -30; x <= 30; x += 15) {
