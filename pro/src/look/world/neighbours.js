@@ -3,6 +3,7 @@
 // varied closed rows of townhouses (6+ archetypes), dark sky-mirroring glass (no teal!), curtains, lit rooms, shopfronts,
 // pitched clay & slate roofs with chimneys & dormers, and flat parapet modern/civic blocks in just 2 draw calls.
 import * as THREE from 'three';
+import { Fronts } from './fronts.js';
 
 const HASH = /* glsl */`
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -231,7 +232,10 @@ export function addTownHouse(walls, roofs, r, x0, z0, x1, z1, h, {
   const baseHex = arch.walls[(r() * arch.walls.length) | 0];
   const tint = (color ? new THREE.Color(color) : new THREE.Color(baseHex)).multiplyScalar(0.80 + r() * 0.14);
 
+  const fronts = (walls.fronts ??= new Fronts());
+  const style = fronts.style((x0 + x1) / 2, (z0 + z1) / 2, h, { office: isOffice, color, arch: archIdx });
   const side = (a, b) => {
+    if (fronts.detailed(a, b)) return fronts.face(a, b, h, style);
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
     const n = Math.max(1, Math.round(len / bay)) * bay;
     walls.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [[0, 0], [n, 0], [n, h], [0, h]], tint, wh);
@@ -240,6 +244,7 @@ export function addTownHouse(walls, roofs, r, x0, z0, x1, z1, h, {
   side([x1, z1], [x1, z0]);
   side([x1, z0], [x0, z0]);
   side([x0, z0], [x0, z1]);
+  if (!isOffice) tint.copy(style.wall); // gables and dormers match the walls
 
   // Optional rooftop aerial & wall-mounted A/C unit positions for props.js
   if (aerials && !isOffice && r() < 0.45) {
@@ -299,6 +304,8 @@ export function addTownHouse(walls, roofs, r, x0, z0, x1, z1, h, {
         for (const sgn of [1, -1]) {
           const zz = m + sgn * d * 0.30;
           crate(x - 0.62, Math.min(zz, zz - sgn * 1.65), x + 0.62, Math.max(zz, zz - sgn * 1.65), h, h + rise * 0.42 + 1.15, tint);
+          const fz = Math.max(zz, zz - sgn * 1.65) * (sgn > 0 ? 1 : 0) + Math.min(zz, zz - sgn * 1.65) * (sgn > 0 ? 0 : 1) + sgn * 0.02;
+          fronts.pane({ a: [x - sgn * 0.45, fz], tx: sgn, tz: 0, nx: 0, nz: sgn }, 0, 0.9, h + rise * 0.42 + 0.1, h + rise * 0.42 + 0.98, 0, 0, style.frame, r());
         }
       }
     }
@@ -316,6 +323,8 @@ export function addTownHouse(walls, roofs, r, x0, z0, x1, z1, h, {
         for (const sgn of [1, -1]) {
           const xx = m + sgn * w * 0.30;
           crate(Math.min(xx, xx - sgn * 1.65), z - 0.62, Math.max(xx, xx - sgn * 1.65), z + 0.62, h, h + rise * 0.42 + 1.15, tint);
+          const fx = Math.max(xx, xx - sgn * 1.65) * (sgn > 0 ? 1 : 0) + Math.min(xx, xx - sgn * 1.65) * (sgn > 0 ? 0 : 1) + sgn * 0.02;
+          fronts.pane({ a: [fx, z + sgn * 0.45], tx: 0, tz: -sgn, nx: sgn, nz: 0 }, 0, 0.9, h + rise * 0.42 + 0.1, h + rise * 0.42 + 0.98, 0, 0, style.frame, r());
         }
       }
     }
@@ -333,7 +342,7 @@ export function emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
   const bw = bx1 - bx0, bd = bz1 - bz0;
   if (bw < 14 || bd < 14) return;
   const D = Math.min(wingDepth, bw * 0.34, bd * 0.34);
-  const pickH = () => minH + Math.floor(r() * Math.max(1, Math.round((maxH - minH) / 3.0) + 1)) * 3.05;
+  const pickH = () => minH + r() * (maxH - minH + 1.5);
 
   // North & South street rows split into varied narrow townhouses (8..15 m wide each)
   for (const [az, bz, frontZ] of [[bz1 - D, bz1, bz1], [bz0, bz0 + D, null]]) {
@@ -344,9 +353,6 @@ export function emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
       const arch = r() < officeChance ? 5 : ((r() * 5) | 0);
       addTownHouse(walls, roofs, r, x, az, x + w, bz, h, { archetype: arch, along: 'x', aerials, acUnits });
       bldgBoxes.push({ x0: x, z0: az, x1: x + w, z1: bz });
-      if (frontZ !== null && arch !== 5 && w >= 8.5 && r() < 0.34) {
-        shopSpots.push({ x: x + w * 0.5, z: frontZ + 0.14, w: Math.min(4.6, w * 0.55), face: 'z' });
-      }
       x += w;
     }
   }
@@ -392,5 +398,6 @@ export function finalizeTownQuads(walls, roofs, { key = 'town', haze = 0, castSh
     rm.matrixAutoUpdate = false;
     g.add(rm);
   }
+  for (const m of walls.fronts?.meshes() ?? []) { m.castShadow &&= castShadow; g.add(m); }
   return g;
 }

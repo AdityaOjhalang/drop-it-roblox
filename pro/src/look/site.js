@@ -9,12 +9,14 @@ import { buildGroundDetails } from './world/ground.js';
 import { Quads, addTownHouse, emitPerimeterBlock, finalizeTownQuads } from './world/neighbours.js';
 import { buildStreetProps } from './world/props.js';
 import { buildSkyline, buildHorizon } from './world/distance.js';
+import { Fronts, setFrontDetail } from './world/fronts.js';
 
 export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
   const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
   const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
   const r = seeded(7), parts = [];
+  setFrontDetail(detail);
   const treeControllers = [];
   const allBuildings = [];
   const allRoads = [];
@@ -102,6 +104,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       g.add(mesh);
     }
     return g;
+  };
+  const fronts = (into, x0, z0, x1, z1, h, sides, opts = {}, set = {}, how = {}) => {
+    const f = new Fronts(), st = Object.assign(f.style((x0 + x1) / 2, (z0 + z1) / 2, h, opts), set);
+    const faces = { z: [[x0, z1], [x1, z1]], x: [[x1, z1], [x1, z0]], 'z-': [[x1, z0], [x0, z0]], 'x-': [[x0, z0], [x0, z1]] };
+    for (const side of sides) f.face(...faces[side], h, st, how);
+    into.push(...f.meshes());
+    return st;
   };
   const fence = (ax, az, bx, bz, into = parts) => {
     const len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(len / 3)), ry = Math.atan2(-(bz - az), bx - ax);
@@ -457,30 +466,15 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       const np = [];
       const { x0, x1, z0, z1, height: h } = n;
       const w = x1 - x0, d = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+      let fronted = [];
       if (h >= 15) {
         // 20 m contemporary commercial office block (6 storeys, crisp limestone panels & continuous glass ribbon bands)
-        const tint = xm < 0 ? 0xeae5dc : 0xdfe4e8;
-        const innerFace = xm < 0 ? 'x' : 'x-', innerX = xm < 0 ? x1 : x0;
-        add(box(x0, 0, z0, x1, h, z1, 'panel', { t: tint }), np);
-        // Dark glazed ground-floor entrance arcade facing the square
-        const floors = Math.max(3, Math.round(h / 3.3));
-        const fh = h / floors;
-        add(box(x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, fh, z1 + 0.08, 'skySteel'), np);
-        add(box(x0 - 0.12, 0.15, z0 + 1.2, x1 + 0.12, fh - 0.35, z1 - 1.2, 'lobbyGlass'), np);
-        add(box(innerX + (xm < 0 ? 0.02 : -2.2), fh - 0.3, zm - 4.5, innerX + (xm < 0 ? 2.2 : -0.02), fh - 0.08, zm + 4.5, 'skySteel'), np);
-        add(box(innerX + (xm < 0 ? 0.08 : -2.0), fh - 0.35, zm - 4.2, innerX + (xm < 0 ? 2.0 : -0.08), fh - 0.29, zm + 4.2, 'lobbyGlow'), np);
-        // Continuous horizontal glass window ribbons + vertical alu mullions on upper floors
-        for (let fl = 1; fl < floors; fl++) {
-          const y0 = fl * fh + 0.85, y1 = (fl + 1) * fh - 0.35;
-          add(box(x0 - 0.06, y0, z0 + 0.4, x1 + 0.06, y1, z1 - 0.4, 'towerGlass', { t: 0xdbe9f2 }), np);
-          add(box(x0 + 0.4, y0, z0 - 0.06, x1 - 0.4, y1, z1 + 0.06, 'towerGlass', { t: 0xdbe9f2 }), np);
-          add(box(x0 - 0.12, (fl + 1) * fh - 0.32, z0 - 0.12, x1 + 0.12, (fl + 1) * fh + 0.04, z1 + 0.12, 'alu'), np);
-        }
-        // Crisp vertical pilasters along long sides
-        for (let z = z0 + 4; z < z1 - 2; z += 6) {
-          add(box(x0 - 0.14, fh, z - 0.24, x0 + 0.1, h, z + 0.24, 'panel', { t: tint }), np);
-          add(box(x1 - 0.1, fh, z - 0.24, x1 + 0.14, h, z + 0.24, 'panel', { t: tint }), np);
-        }
+        const tint = xm < 0 ? 0xb8a888 : 0x55504a;
+        const extra = [];
+        fronts(extra, x0, z0, x1, z1, h, ['z', 'x', 'z-', 'x-'], { office: true }, xm < 0
+          ? { office: 'punched', wall: new THREE.Color(0xb7a686), kind: 2, frame: new THREE.Color(0x3a3f44), bay: 2.7, floor: 3.4, ground: 4.4 }
+          : { office: 'fins', wall: new THREE.Color(0x6e5a48), kind: 3, frame: new THREE.Color(0x2b2f35), bay: 1.9, floor: 3.4, ground: 4.8 });
+        fronted = extra;
         // Roof parapet + louvered rooftop mechanical penthouse
         add(box(x0 - 0.15, h, z0 - 0.15, x1 + 0.15, h + 0.85, z1 + 0.15, 'panel', { t: tint }), np);
         add(box(x0 - 0.2, h + 0.85, z0 - 0.2, x1 + 0.2, h + 1.05, z1 + 0.2, 'alu'), np);
@@ -520,6 +514,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
         add(box(xm - 3.6, 6.75, z1 + 0.04, xm + 3.6, 7.65, z1 + 0.18, 'boathouseSign', { fit: 'u' }), np);
       }
       const ng = mergeGroup(np);
+      if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
       goalGroups.push(ng);
@@ -662,36 +657,19 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     for (const n of building.neighbours ?? []) {
       const np = [];
       const { x0, x1, z0, z1, height: h } = n;
+      let fronted = [];
       if (n.id === 'left-row' || n.id === 'right-row') {
-        const segs = 5, dz = (z1 - z0) / segs, faceStrip = n.id === 'left-row' ? 'x' : 'x-', faceYard = n.id === 'left-row' ? 'x-' : 'x';
-        const stripX = n.id === 'left-row' ? x1 : x0, yardX = n.id === 'left-row' ? x0 : x1;
-        for (let s = 0; s < segs; s++) {
-          const za = z0 + s * dz, zb = z0 + (s + 1) * dz;
-          const tint = rowTints[(s + (n.id === 'right-row' ? 2 : 0)) % rowTints.length];
-          const mat = s % 2 === 0 ? 'brick' : 'render';
-          const sh = h - (s % 2 ? 0.35 : 0);
-          add(box(x0, 0, za, x1, sh, zb, mat, { t: tint }), np);
-          // Stone plinth & cornice line
-          add(box(x0 - 0.06, 0, za, x1 + 0.06, 0.85, zb, 'stone', { t: 0xc9c3b8 }), np);
-          add(box(x0 - 0.1, sh - 0.22, za, x1 + 0.1, sh, zb, 'stone', { t: 0xded9ce }), np);
-          gable(x0, za + 0.08, x1, zb - 0.08, sh, sh + 2.5, s % 2 ? 'slate' : 'clay', 'z', np);
-          add(box((x0 + x1) / 2 - 0.45, sh + 0.8, za + 2.8, (x0 + x1) / 2 + 0.45, sh + 3.2, za + 3.7, 'brick', { t: 0xa46f5c }), np);
-          // Windows facing both strip street and back yard
-          for (let y = 1.25; y < sh - 1.4; y += 3.0) {
-            for (let z = za + 1.5; z + 1.8 < zb; z += 3.2) {
-              win(stripX, y, faceStrip === 'x' ? z + 1.4 : z, 1.4, 1.55, faceStrip, 'enamel', np);
-              win(yardX, y, faceYard === 'x' ? z + 1.4 : z, 1.4, 1.55, faceYard, 'enamel', np);
-            }
-          }
-          // Ground floor shopfront/entrance trim facing strip street
-          const zm = (za + zb) / 2;
-          const dx = n.id === 'left-row' ? 0.06 : -0.06;
-          add(box(stripX + Math.min(0, dx), 0.1, zm - 1.1, stripX + Math.max(0, dx), 2.5, zm + 1.1, 'wood', { t: 0x5c402c }), np);
+        const segs = 5, dz = (z1 - z0) / segs, extra = [];
+        for (let k = 0; k < segs; k++) {
+          const za = z0 + k * dz, zb = z0 + (k + 1) * dz, sh = h + [0.2, -0.9, 0.55, -0.4, 0][(k + (n.id === 'right-row' ? 2 : 0)) % 5];
+          const sides = [n.id === 'left-row' ? 'x' : 'x-', n.id === 'left-row' ? 'x-' : 'x'];
+          if (k === segs - 1) sides.push('z');
+          if (k === 0) sides.push('z-');
+          const st = fronts(extra, x0, za, x1, zb, sh, sides, { arch: (k * 2 + (n.id === 'right-row' ? 1 : 0)) % 5 });
+          gable(x0, za + 0.08, x1, zb - 0.08, sh, sh + 2.2 + (k % 3) * 0.4, k % 2 ? 'slate' : 'clay', 'z', np);
+          add(box((x0 + x1) / 2 - 0.45, sh + 0.8, za + 2.8, (x0 + x1) / 2 + 0.45, sh + 3.2, za + 3.7, 'brick', { t: st.wall.getHex() }), np);
         }
-        // End gable windows at z1 (facing front street)
-        for (let y = 1.3; y < h - 1.5; y += 3.0) {
-          for (let x = x0 + 1.6; x + 1.6 < x1; x += 3.4) win(x, y, z1, 1.4, 1.55, 'z', 'enamel', np);
-        }
+        fronted = extra;
       } else if (n.id === 'tram-depot') {
         // Industrial brick & steel tram depot with 3 arched/framed rolling doors, sawtooth skylights, and tram rails
         slab(x0 - 1, z0 - 1, x1 + 1, z1 + 12, 0.06, 'paving', { t: 0xc2beb5 }, np);
@@ -720,6 +698,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
         gable(x0, z0, x1, z1, h, h + 2.2, 'slate', (x1 - x0) >= (z1 - z0) ? 'x' : 'z', np);
       }
       const ng = mergeGroup(np);
+      if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
       goalGroups.push(ng);
@@ -918,23 +897,17 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       const np = [];
       const { x0, x1, z0, z1, height: h } = n;
       const w = x1 - x0, d = z1 - z0, xm = (x0 + x1) / 2;
+      const fronted = [];
       if (n.id === 'school') {
         // Music school: 3-storey warm sandstone-trimmed school with slate roof, tall classroom windows, stone entrance porch & sign
         slab(x0 - 1.5, z0 - 1.5, x1 + 1.5, z1 + 4.0, 0.08, 'paving', { t: 0xd4cfc4 }, np);
-        add(box(x0, 0, z0, x1, h, z1, 'stone', { t: 0xf2e7d3 }), np);
         // warm brick plinth & cream stone string courses
         add(box(x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, 1.15, z1 + 0.08, 'brick', { t: 0xc8957e }), np);
         for (const cy of [3.1, 6.0, h - 0.18]) add(box(x0 - 0.12, cy, z0 - 0.12, x1 + 0.12, cy + 0.22, z1 + 0.12, 'frame', { t: 0xe8e2d5 }), np);
         gable(x0, z0, x1, z1, h, h + 3.2, 'slate', 'x', np);
         add(box(x0 + 1.8, h + 1.1, z0 + 2.4, x0 + 2.8, h + 4.1, z0 + 3.4, 'brick', { t: 0xb8846e }), np);
-        // tall classroom windows on 3 floors (front z+ and east x+ facing the demolition site)
-        for (const wy of [1.25, 3.85, 6.45]) {
-          for (let i = 0; i < 4; i++) {
-            if (wy < 2 && (i === 1 || i === 2)) continue;
-            win(x0 + 0.9 + i * 2.8, wy, z1, 1.55, 1.85, 'z', 'enamel', np);
-          }
-          for (let i = 0; i < 3; i++) win(x1, wy, z1 - 1.5 - i * 4.2, 1.7, 1.85, 'x', 'enamel', np);
-        }
+        // tall classroom windows on 3 floors
+        fronts(fronted, x0, z0, x1, z1, h, ['z', 'x', 'z-', 'x-'], { arch: 3, color: '#c3ae86' }, { kind: 2, win: 'sash', bay: 2.6, floor: 2.7, ground: 3.2, balcony: 0, bayWin: false, shutters: false, boxes: false, surround: true, sill: true }, { plain: true });
         // framed entrance portico + MUSIC SCHOOL sign
         add(box(xm - 2.0, 0, z1, xm + 2.0, 3.0, z1 + 0.45, 'stone', { t: 0xdcd5c7 }), np);
         add(box(xm - 1.15, 0.15, z1 + 0.42, xm + 1.15, 2.55, z1 + 0.5, 'wood', { t: 0x5c3c28 }), np);
@@ -942,14 +915,9 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       } else if (n.id === 'corner-shop') {
         // Corner shop: 2-storey warm brick shop with clay roof, deep-green shopfront, awning, sign & upper flat windows
         slab(x0 - 1.5, z0 - 1.5, x1 + 2.0, z1 + 4.0, 0.08, 'paving', { t: 0xd2cdc2 }, np);
-        add(box(x0, 0, z0, x1, h, z1, 'brick', { t: 0xd99b82 }), np);
         gable(x0, z0, x1, z1, h, h + 2.6, 'clay', 'x', np);
         add(box(x1 - 2.6, h + 0.8, z0 + 2.2, x1 - 1.7, h + 3.4, z0 + 3.1, 'brick', { t: 0xa66f5c }), np);
-        // upper floor windows (front z+ and west x- facing Brick House)
-        for (let i = 0; i < 3; i++) {
-          win(x0 + 1.2 + i * 3.5, 3.55, z1, 1.65, 1.6, 'z', 'enamel', np);
-          win(x0, 3.55, z0 + 1.5 + i * 4.0, 1.65, 1.6, 'x-', 'enamel', np);
-        }
+        fronts(fronted, x0, z0, x1, z1, h, ['z', 'x', 'z-', 'x-'], { arch: 0, color: '#8f4a37' }, { kind: 1, win: 'casement', ground: 3.1, floor: 2.8, bay: 3.4, balcony: 0, bayWin: false, band: true }, { ground: false });
         // shopfront fascia, display window, striped awning, door & CORNER SHOP sign
         add(box(x0 + 0.5, 0.15, z1, x1 - 0.5, 2.75, z1 + 0.1, 'paint', { t: 0x2d5746 }), np);
         win(x0 + 0.9, 0.65, z1 + 0.06, 4.4, 1.85, 'z', 'enamel', np);
@@ -963,19 +931,12 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
         // east site fence in footprint job (right beside Brick House, clear of Corner Shop)
         if (isBrick) fence(20, -14, 20, 33, np);
       } else {
-        // generic neighbour (e.g. Pencil Office row houses / tram depot)
-        add(box(x0, 0, z0, x1, h, z1, 'brick', { t: 0xcab09c }), np);
+        fronts(fronted, x0, z0, x1, z1, h, ['z', 'x', 'z-', 'x-']);
         if (w <= 16 || d <= 16) gable(x0, z0, x1, z1, h, h + 2.2, 'slate', w >= d ? 'x' : 'z', np);
         else add(box(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.35, z1 + 0.2, 'paving'), np);
-        for (let y = 1.4; y < h - 1.6; y += 3.0) {
-          for (let x = x0 + 1.4; x + 1.8 < x1; x += 3.4) win(x, y, z1, 1.5, 1.5, 'z', 'enamel', np);
-          for (let z = z0 + 1.6; z + 1.8 < z1; z += 3.8) {
-            win(x0, y, z, 1.5, 1.5, 'x-', 'enamel', np);
-            win(x1, y, z + 1.5, 1.5, 1.5, 'x', 'enamel', np);
-          }
-        }
       }
       const ng = mergeGroup(np);
+      if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
       goalGroups.push(ng);

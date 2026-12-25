@@ -30,7 +30,7 @@ async function shoot(level) {
   page.on('pageerror', (e) => errors.push(e.stack));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
   const t0 = Date.now();
-  await page.goto(`${pathToFileURL(process.env.PAGE ?? '../release/drop-it-pro.html').href}?level=${level}&open=1`);
+  await page.goto(`${pathToFileURL(process.env.PAGE ?? '../release/drop-it-pro.html').href}?level=${level.split("-")[0]}&open=1`);
   await page.waitForFunction(() => window.game?.crew, null, { timeout: 90000 });
   console.log(level, 'loaded after', ((Date.now() - t0) / 1000).toFixed(1), 's');
   await page.waitForTimeout(2500);
@@ -69,9 +69,10 @@ async function shoot(level) {
     const plan = level === 'harbour-house' ? examples.foldWell : Object.values(levelExamples[level])[0].good;
     await page.evaluate((plan) => {
       const s = window.game.state, p = s.plan;
-      p.prep = plan.prep.map((o) => ({ ...o })); p.stroke = null; p.floorExtra = p.floorExtra.map(() => 0);
-      p.charges = plan.charges.map((c) => ({ id: c.id, type: c.type, base: c.delay }));
+      const has = new Set(window.game.level.building().members.map((m) => m.id)); p.prep = plan.prep.filter((o) => has.has(o.id)).map((o) => ({ ...o })); p.stroke = null; p.floorExtra = p.floorExtra.map(() => 0);
+      p.charges = plan.charges.filter((c) => has.has(c.id)).map((c) => ({ id: c.id, type: c.type, base: c.delay }));
       s.protect.street = true;
+      window.game.level.prices && Object.assign(window.game.state.job, { budget: 1e9 });
     }, plan);
     await page.locator('[data-act="step fire"]').first().click();
     await page.locator('[data-act="clear"]').first().click({ timeout: 4000 }).catch(() => {});
