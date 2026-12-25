@@ -18,6 +18,6 @@ export default {
   ],
   sides: { 'z+': 'to the front, along the strip' },
   zones: { strip: { x0: -14, x1: 14, z0: 0, z1: 78 }, sections: { x0: -14, x1: 14, z0: -14, z1: 36 } },
-  goals: { strip: { two: 70, three: 77, block: 0.5, pile: 0.35, shock: 90 }, sections: { two: 76, three: 86, block: 0.5, pile: 0.4, shock: 90 } },
+  goals: { strip: { two: 70, three: 77, block: 0.5, pile: 0.35, shock: 90 }, sections: { two: 76, three: 82, block: 0.5, pile: 0.4, shock: 90 } },
   prices: { remove: { stair: 600 }, weaken: { column: 250, core: 500 }, cut: 1000, push: 1300 },
 };

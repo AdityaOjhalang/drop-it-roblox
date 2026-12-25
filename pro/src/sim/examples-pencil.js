@@ -35,7 +35,7 @@ export const pencilPlans = {
     extra: [['Hinge on the 3rd floor', lay(3, { step: 0.6 })], ['Hinge on the 6th floor', lay(6, { step: 0.6 })]],
   },
   sections: {
-    good: [['5th floor first, ground floor 2 s later, both to the front, core weakened only on the ground floor', sections([[5, 0], [0, 2]], { step: 0.8 }, 'sections', [0])]],
+    good: [['5th floor first, ground floor 2 s later, both to the front, core weakened only on the ground floor', sections([[5, 0], [0, 2.1]], { step: 0.7 }, 'sections', [0])]],
     second: [['7th floor to the front, ground floor 2.5 s later to the back', sections([[7, 0], [0, 2.5, -1]], {}, 'sections', [0])]],
     obvious: [['The good plan of the first job: one hinge on the ground floor', lay(0, { step: 0.6 }, 'sections')]],
     few: [['Too few: only the front row', few('sections')]],
