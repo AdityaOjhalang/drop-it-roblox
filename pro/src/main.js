@@ -681,7 +681,7 @@ function trayLook() {
   const touch = isTouch();
   return `<h2>Look inside: what holds it up?</h2>
     <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
-    ${sel ? memberInfo(sel) : `<p class="note">${touch ? 'Take floors off with the floor strip above the drawer. Tap a column. Double tap a floor to step into the room.' : 'Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.'}</p>`}`;
+    ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? 'Take floors off with the floor ladder. Tap a column. Double tap a floor to step into the room.' : 'Take floors off with the floor strip above the drawer. Tap a column. Double tap a floor to step into the room.') : 'Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.'}</p>`}`;
 }
 function prepButtons() {
   const f = planFloor(), out = [];
@@ -953,11 +953,12 @@ function textRects(skipEl) {
 }
 function pickSpot(r, el, order) {
   const W = innerWidth, Hh = innerHeight, pad = 6;
+  const sz = phone() ? 26 : 56, hw = phone() ? 12 : 18;
   const cands = {
-    side: { x: r.right + 8, y: r.top + r.height / 2, cls: 'side', box: { x0: r.right + 8, y0: r.top + r.height / 2 - 16, x1: r.right + 56, y1: r.top + r.height / 2 + 16 } },
-    'side-l': { x: r.left - 8, y: r.top + r.height / 2, cls: 'side-l', box: { x0: r.left - 56, y0: r.top + r.height / 2 - 16, x1: r.left - 8, y1: r.top + r.height / 2 + 16 } },
-    down: { x: r.left + r.width / 2, y: r.top - 4, cls: '', box: { x0: r.left + r.width / 2 - 18, y0: r.top - 56, x1: r.left + r.width / 2 + 18, y1: r.top - 4 } },
-    up: { x: r.left + r.width / 2, y: r.bottom + 4, cls: 'up', box: { x0: r.left + r.width / 2 - 18, y0: r.bottom + 4, x1: r.left + r.width / 2 + 18, y1: r.bottom + 56 } },
+    side: { x: r.right + 8, y: r.top + r.height / 2, cls: 'side', box: { x0: r.right + 8, y0: r.top + r.height / 2 - hw, x1: r.right + sz, y1: r.top + r.height / 2 + hw } },
+    'side-l': { x: r.left - 8, y: r.top + r.height / 2, cls: 'side-l', box: { x0: r.left - sz, y0: r.top + r.height / 2 - hw, x1: r.left - 8, y1: r.top + r.height / 2 + hw } },
+    down: { x: r.left + r.width / 2, y: r.top - 4, cls: '', box: { x0: r.left + r.width / 2 - hw, y0: r.top - sz, x1: r.left + r.width / 2 + hw, y1: r.top - 4 } },
+    up: { x: r.left + r.width / 2, y: r.bottom + 4, cls: 'up', box: { x0: r.left + r.width / 2 - hw, y0: r.bottom + 4, x1: r.left + r.width / 2 + hw, y1: r.bottom + sz } },
   };
   const blocks = textRects(el);
   const inside = (b) => b.x0 >= pad && b.x1 <= W - pad && b.y0 >= pad && b.y1 <= Hh - pad;
@@ -1016,7 +1017,7 @@ function hint() {
     }
     if (step !== 'charges') return { text: say_.order, at: at('[data-act="step charges"]') };
     if (ui.mode !== 'brush') return { text: 'Take the brush.', at: at('[data-act="brush"]') };
-    return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
+    return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(), tr = $('#tray').getBoundingClientRect(); if (!r.width || r.bottom < tr.top + 10 || r.top > tr.bottom - 10) return null; return [r.left + r.width / 2, r.top + r.height / 2]; } };
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
   if (plan().prep.filter((p) => p.action === 'weaken').length < 2) {
