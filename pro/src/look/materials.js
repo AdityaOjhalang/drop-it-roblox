@@ -122,7 +122,7 @@ export async function loadMaterials(renderer) {
     lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#94989e', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
     gravel: pbr('rubble', 3.4, { color: '#c4bfb6', sat: 0.48, blotch: 0.5, normal: 1.6 }),
     paving: pbr('pave', 2.4, { color: '#dad6ce', sat: 0.35, blotch: 0.24, normal: 1.15, rough: 0.88 }),
-    grass: grassWeather(pbr('grass', 3.2, { color: '#bfd98c', sat: 1.12, rough: 0.94, normal: 1.45, env: 0.72 })),
+    grass: grassWeather(pbr('grass', 3.2, { color: '#7fa846', sat: 1.18, rough: 0.96, normal: 1.35, env: 0.25 })),
     earth: pbr('rubble', 8.5, { color: '#8a8573', sat: 0.58, blotch: 0.6 }),
     line: lineWeather(plain('#ded9c6', 0.88)),
     // things
@@ -367,7 +367,43 @@ export async function loadMaterials(renderer) {
   M.beltSteel = plain('#a6b6c2', 0.32, 0.68, { envMapIntensity: 1.4 });
   M.skySpandrel = plain('#16333f', 0.14, 0.65, { envMapIntensity: 1.75 });
   M.crownGlow = plain('#e6f6fc', 0.2, 0.1, { emissive: '#bce8f8', emissiveIntensity: 1.15 });
-  M.bark = pbr('bark', 1.4, { color: '#c9bba8', rough: 0.94, normal: 1.9, blotch: 0.28, grime: 0.35 });
+  // Warm grey-brown bark (lime/plane/maple look, lifted out of dark shadow — never black)
+  M.bark = pbr('bark', 1.4, { color: '#ffffff', sat: 0.42, rough: 0.96, normal: 1.4, blotch: 0.22, grime: 0 });
+  M.bark.roughnessMap = null;
+  M.grass.roughnessMap = null;
+  M.bark.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb * 2.1, vec3(0.42, 0.37, 0.32), 0.35);');
+  };
+  M.bark.customProgramCacheKey = () => 'bark-greybrown-v1';
+  // Realistic architectural neighbour window glass: dark interior depth + bright sky mirror reflection (no teal!)
+  M.neighbourGlass = new THREE.MeshStandardMaterial({
+    color: '#182028', roughness: 0.05, metalness: 0.12, envMapIntensity: 2.2, vertexColors: true,
+  });
+  M.neighbourGlass.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vNGPos; varying vec3 vNGNorm;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vNGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vNGNorm = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vNGPos; varying vec3 vNGNorm;\n${NOISE}`)
+      .replace('#include <dithering_fragment>', /* glsl */`
+  {
+    vec3 v = normalize(cameraPosition - vNGPos);
+    vec3 n = normalize(vNGNorm);
+    vec3 refl = reflect(-v, n);
+    float fres = 0.06 + 0.94 * pow(1.0 - max(dot(n, v), 0.0), 4.2);
+    // Subtle curtain / interior warmth variation per window cell
+    vec2 cell = floor(vec2(vNGPos.x + vNGPos.z, vNGPos.y) * vec2(0.55, 0.35));
+    float k1 = h21(cell + 17.3), k2 = h21(cell * 2.1 + 5.7);
+    vec3 interior = mix(vec3(0.035, 0.042, 0.052), vec3(0.24, 0.21, 0.18), step(0.70, k1) * 0.55);
+    if (k2 > 0.89) interior += vec3(0.45, 0.30, 0.14);
+    vec3 skyR = mix(vec3(0.44, 0.62, 0.82), vec3(0.16, 0.38, 0.72), smoothstep(0.0, 0.55, max(0.0, refl.y)));
+    float cld = smoothstep(0.52, 0.82, fbm(refl.xz / (abs(refl.y) + 0.24) * 1.1 + vec2(2.5, 1.0)));
+    skyR = mix(skyR, vec3(0.95, 0.96, 0.98), cld * 0.55 * smoothstep(-0.05, 0.35, refl.y));
+    gl_FragColor.rgb = mix(interior, skyR, clamp(0.10 + fres * 0.52, 0.0, 0.62));
+  }
+#include <dithering_fragment>`);
+  };
+  M.neighbourGlass.customProgramCacheKey = () => 'neighbour-glass-v1';
   M.leafBroadTex = leafBroadTex;
   M.leafConiferTex = leafConiferTex;
   M.grassTuftTex = grassTuftTex;
