@@ -24,8 +24,8 @@ local OFFERS: { Entry } = {
 			{ name = "Middle first", about = "The middle goes first and pulls the sides in.", plan = function()
 				return Examples.fold({ core = { 0, 2, 4, 5 } }) -- weak on every floor costs more than the budget
 			end },
-			{ name = "Core forgotten", about = "All columns, but nobody touched the stair core.", plan = function()
-				return Examples.noCore()
+			{ name = "Too few", about = "Three columns at the front. Is that enough?", plan = function()
+				return Examples.few()
 			end },
 		},
 	},
@@ -35,7 +35,7 @@ local OFFERS: { Entry } = {
 		number = 2,
 		plans = {
 			{ name = "Front first", about = "It leans over the front and lies down in the car park.", plan = function()
-				return Examples.lay()
+				return Examples.lay({ step = 0.5 }) -- with 12 charges (the wish) it did not lie down reliably: HIDDEN.md
 			end },
 		},
 	},

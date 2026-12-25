@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
-const all = (o) => ['middle', 'side', 'nocore'].map((plan) => ({ plan, ...o }));
+const all = (o) => ['middle', 'side', 'few'].map((plan) => ({ plan, ...o }));
 const BRICK = ['brick-long', 'brick-middle', 'brick-nocore', 'brick-right', 'brick-again'];
 export const JOBS = {
-  all: Array.from({ length: 3 }, (_, k) => ["middle", "side", "nocore", ...BRICK].map((plan) => ({ plan, name: `run ${k + 1}` }))).flat(),
+  all: Array.from({ length: 3 }, (_, k) => ["middle", "side", "few", ...BRICK].map((plan) => ({ plan, name: `run ${k + 1}` }))).flat(),
   first: all({ name: 'as in the game' }),
   brick: Array.from({ length: 3 }, (_, k) => BRICK.map((plan) => ({ plan, name: `run ${k + 1}` }))).flat(),
   repeat: Array.from({ length: 5 }, (_, k) => all({ name: `run ${k + 1}` })).flat(),

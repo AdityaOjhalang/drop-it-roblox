@@ -6,11 +6,11 @@ import { pathToFileURL } from 'node:url';
 import { RAW, ROBLOX } from './studio-lib.mjs';
 import { encode } from './gate-lib.mjs';
 const from = (f) => import(pathToFileURL(path.join(ROBLOX, '../pro', f)));
-const { createRun, getBuilding, loadSim } = await from('src/sim/index.js'), { PHYS } = await from('src/sim/tune.js'), { fold, lay, noCore } = await from('src/sim/examples.js'), brick = await from('src/sim/examples-brick.js');
+const { createRun, getBuilding, loadSim } = await from('src/sim/index.js'), { PHYS } = await from('src/sim/tune.js'), { few, fold, lay } = await from('src/sim/examples.js'), brick = await from('src/sim/examples-brick.js');
 await loadSim();
 const noCoreBrick = { ...brick.rough({ step: 0.5 }) }; noCoreBrick.charges = noCoreBrick.charges.filter((c) => c.id[0] !== 'K');
 const middle = brick.fold({ on: [0], step: 0.7, core: [0, 6, 7, 8, 9, 10, 11] });
-const PLANS = { middle: fold({ core: [0, 2, 4, 5] }), side: lay(), nocore: noCore(), 'brick-long': brick.longWalls(), 'brick-middle': middle, 'brick-nocore': noCoreBrick, 'brick-right': brick.brickExamples.away.good, 'brick-again': { ...middle, goal: 'away' } };
+const PLANS = { middle: fold({ core: [0, 2, 4, 5] }), side: lay({ step: 0.5 }), few: few(), 'brick-long': brick.longWalls(), 'brick-middle': middle, 'brick-nocore': noCoreBrick, 'brick-right': brick.brickExamples.away.good, 'brick-again': { ...middle, goal: 'away' } };
 const houses = {}, plans = {};
 for (const [name, plan] of Object.entries(PLANS)) {
   const B = getBuilding(plan.building), run = createRun(plan); while (!run.done) run.advance(500);

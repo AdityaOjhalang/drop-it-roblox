@@ -7,7 +7,7 @@ local Offers = require(Shared.Offers)
 local Failures = require(Shared.Failures)
 local Building = require(Shared.Building)
 local PLANS = {} -- the plans of the game, by the names in tools/brick-web.mjs
-for k, name in { "middle nocore", "side", "brick-long brick-middle brick-nocore", "brick-right brick-again" } do
+for k, name in { "middle few", "side", "brick-long brick-middle brick-nocore", "brick-right brick-again" } do
 	for n, short in name:split(" ") do
 		PLANS[short] = Offers[k].plans[n].plan
 	end
@@ -46,7 +46,7 @@ task.wait(1)
 for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	print("DROPIT start", n, job.name, job.plan)
 	workspace.Gravity = Fall.G * Fall.K * (job.speed or 2) ^ 2
-	local plan = PLANS[job.plan]()
+	local plan = job.own_plan or PLANS[job.plan]() -- own_plan: a whole plan, to try one that the game does not have
 	local house = Building.getBuilding(plan.building)
 	local frames, bodies = {}, house.bodies
 	local ok, run = pcall(Fall.run, plan, {

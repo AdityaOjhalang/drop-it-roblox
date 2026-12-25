@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
 const [players = '2', which = 'all', ...more] = process.argv.slice(2), late = more.includes('late'), slow = more.includes('slow'), at = (f) => ({ $path: path.join(ROBLOX, f) });
-const WANT = { 1.1: 'folded', 1.2: 'turned', 2.1: 'laid', 3.1: 'stands', 3.2: 'folded', 3.3: 'laid', 4.1: 'laid', 4.2: 'folded' }, plans = which === 'all' ? ['1.1', '3.2', '3.3', '3.1', '4.1', '4.2', '2.1', '1.2'] : which.split(',');
+const WANT = { 1.1: 'folded', 1.2: 'stands', 2.1: 'laid', 3.1: 'stands', 3.2: 'folded', 3.3: 'laid', 4.1: 'laid', 4.2: 'folded' }, plans = which === 'all' ? ['1.1', '3.2', '3.3', '3.1', '4.1', '4.2', '2.1', '1.2'] : which.split(',');
 const file = place('hidden-game', (t) => { t.ServerScriptService.Test = at('studio/hidden-game.server.luau'); t.StarterPlayer.StarterPlayerScripts.Test = at('studio/hidden-game.client.luau'); return t; });
 const r = await studio(file, { players: Number(players), minutes: 25, args: JSON.stringify({ players: Number(players), plans: plans.map((p) => p.split('.').map(Number)), rude: true, late, slow, exposed: more.includes('exposed'), slowstart: more.includes('slowstart'), boom: more.includes('boom'), race: more.includes('race') }) });
 fs.writeFileSync(path.join(RAW, 'hidden-game.json'), JSON.stringify(r));
