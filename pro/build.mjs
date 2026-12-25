@@ -8,7 +8,7 @@ process.chdir(dirname(fileURLToPath(import.meta.url)));
 const LIMIT = 15 * 1024 * 1024, out = '../release/drop-it-pro.html';
 
 // Everything is inside the file (three, the physics, the textures), so it opens by double click without a network.
-const { outputFiles } = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, loader: { '.jpg': 'dataurl' }, legalComments: 'none' });
+const { outputFiles } = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.png': 'dataurl' }, legalComments: 'none' });
 const code = outputFiles[0].text.replaceAll('</script', '<\\/script');
 // The licences of what is inside go with every copy, as MIT and Apache-2.0 ask.
 const licences = ['three', 'rapier'].map((name) => `${name}\n\n${readFileSync(`licences/${name}.txt`, 'utf8')}`).join('\n\n----------\n\n');

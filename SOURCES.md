@@ -15,6 +15,9 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 | `pro/assets/rubble_diff.jpg`, `rubble_nor.jpg`, `rubble_rough.jpg` | `gravel_floor_02` | https://polyhaven.com/a/gravel_floor_02 | CC0 1.0 |
 | `pro/assets/metal_diff.jpg`, `metal_nor.jpg`, `metal_rough.jpg` | `rusty_metal_02` | https://polyhaven.com/a/rusty_metal_02 | CC0 1.0 |
 | `pro/assets/wood_diff.jpg`, `wood_nor.jpg`, `wood_rough.jpg` | `wood_floor_worn` | https://polyhaven.com/a/wood_floor_worn | CC0 1.0 |
+| `pro/assets/bark_diff.jpg`, `bark_nor.jpg`, `bark_rough.jpg` | `bark_brown_02` | https://polyhaven.com/a/bark_brown_02 | CC0 1.0 |
+| `pro/assets/leaf_broad.webp` | `LeafSet005` (ambientCG) | https://ambientcg.com/a/LeafSet005 | CC0 1.0 |
+| `pro/assets/leaf_conifer.webp` | `LeafSet019` (ambientCG) | https://ambientcg.com/a/LeafSet019 | CC0 1.0 |
 
 ## Procedural Textures & Shaders
 

@@ -11,7 +11,10 @@ import aD from '../../assets/asphalt_diff.jpg'; import aN from '../../assets/asp
 import uD from '../../assets/rubble_diff.jpg'; import uN from '../../assets/rubble_nor.jpg'; import uR from '../../assets/rubble_rough.jpg';
 import mD from '../../assets/metal_diff.jpg'; import mN from '../../assets/metal_nor.jpg'; import mR from '../../assets/metal_rough.jpg';
 import wD from '../../assets/wood_diff.jpg'; import wN from '../../assets/wood_nor.jpg'; import wR from '../../assets/wood_rough.jpg';
-Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR] });
+import kD from '../../assets/bark_diff.jpg'; import kN from '../../assets/bark_nor.jpg'; import kR from '../../assets/bark_rough.jpg';
+import leafBroadUrl from '../../assets/leaf_broad.webp';
+import leafConiferUrl from '../../assets/leaf_conifer.webp';
+Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR], bark: [kD, kN, kR] });
 
 export function canvasTexture(w, h, draw, { srgb = true, repeat = true } = {}) {
   const c = document.createElement('canvas');
@@ -68,6 +71,12 @@ export async function loadMaterials(renderer) {
     map.colorSpace = THREE.SRGBColorSpace;
     for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
     sets[name] = { map, normalMap, roughnessMap };
+  }));
+  const [leafBroadTex, leafConiferTex] = await Promise.all([leafBroadUrl, leafConiferUrl].map(async (u) => {
+    const t = await loader.loadAsync(u);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = aniso;
+    return t;
   }));
 
   /** metres covered by one tile of the texture */
@@ -355,6 +364,9 @@ export async function loadMaterials(renderer) {
   M.beltSteel = plain('#a6b6c2', 0.32, 0.68, { envMapIntensity: 1.4 });
   M.skySpandrel = plain('#16333f', 0.14, 0.65, { envMapIntensity: 1.75 });
   M.crownGlow = plain('#e6f6fc', 0.2, 0.1, { emissive: '#bce8f8', emissiveIntensity: 1.15 });
+  M.bark = pbr('bark', 1.4, { color: '#c9bba8', rough: 0.94, normal: 1.9, blotch: 0.28, grime: 0.35 });
+  M.leafBroadTex = leafBroadTex;
+  M.leafConiferTex = leafConiferTex;
   M.textures = sets;
   return M;
 }

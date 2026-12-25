@@ -11,3 +11,11 @@ All from Poly Haven (https://polyhaven.com), licence CC0 (https://polyhaven.com/
 | rubble | gravel_floor_02 | https://polyhaven.com/a/gravel_floor_02 |
 | metal | rusty_metal_02 | https://polyhaven.com/a/rusty_metal_02 |
 | wood | wood_floor_worn | https://polyhaven.com/a/wood_floor_worn |
+| bark | bark_brown_02 | https://polyhaven.com/a/bark_brown_02 |
+
+Foliage alpha cutouts from ambientCG (https://ambientcg.com), licence CC0 1.0 (https://ambientcg.com/license), downscaled and packed as 512px RGBA WebP:
+
+| file | asset | page |
+|---|---|---|
+| leaf_broad.webp | LeafSet005 (branch & serrated leaves) | https://ambientcg.com/a/LeafSet005 |
+| leaf_conifer.webp | LeafSet019 (conifer needle sprays) | https://ambientcg.com/a/LeafSet019 |

@@ -4,12 +4,64 @@ import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, bar, raw, merge, seeded } from './geo.js';
 import { canvasTexture } from './materials.js';
+import { buildTrees, buildSightlines } from './world/trees.js';
 
 export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
   const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
   const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
   const r = seeded(7), parts = [];
+  const treeControllers = [];
+  const allBuildings = [];
+  const allRoads = [];
+  const allZones = Object.values(building?.zones ?? {}).map((z) => ({ x0: z.x0, x1: z.x1, z0: z.z0, z1: z.z1 }));
+  const sightlines = buildSightlines(building);
+  if (building?.grid) {
+    allBuildings.push({ x0: building.grid.x[0] - 1.5, x1: building.grid.x.at(-1) + 1.5, z0: building.grid.z[0] - 1.5, z1: building.grid.z.at(-1) + 1.5 });
+  } else {
+    allBuildings.push({ x0: -16.5, x1: 16.5, z0: -8, z1: 8 });
+  }
+  for (const n of building?.neighbours ?? []) {
+    allBuildings.push({ x0: n.x0, x1: n.x1, z0: n.z0, z1: n.z1, goals: n.goals ?? null });
+  }
+  const regBuilding = (x0, z0, x1, z1, goals = null) => allBuildings.push({ x0, x1, z0, z1, goals });
+  const regRoad = (x0, z0, x1, z1) => allRoads.push({ x0, x1, z0, z1 });
+  const makeTrees = (spots, shrubSpots = [], extraSkip = null, activeGoal = null) => {
+    const bList = activeGoal
+      ? allBuildings.filter((b) => !b.goals || b.goals.includes(activeGoal))
+      : allBuildings;
+    const ctrl = buildTrees(M, r, {
+      detail,
+      spots,
+      shrubSpots,
+      obstacles: { buildings: bList, roads: allRoads, zones: allZones, sightlines, extraSkip },
+    });
+    treeControllers.push({ ctrl, goals: activeGoal ? [activeGoal] : null });
+    return ctrl.group;
+  };
+  const attachTreeApi = (grp, dmg) => {
+    const shockFn = (x = 0, z = 0, power = 1, time = null) => {
+      for (const tc of treeControllers) tc.ctrl.shock(x, z, power, time);
+    };
+    grp.shock = shockFn;
+    grp.userData.shock = shockFn;
+    const origReset = dmg?.reset?.bind(dmg);
+    if (dmg && origReset) {
+      dmg.reset = () => {
+        origReset();
+        for (const tc of treeControllers) tc.ctrl.reset();
+      };
+    }
+    grp.userData.treeMeta = {
+      getTrees: (g = null) => treeControllers
+        .filter((tc) => !g || !tc.goals || tc.goals.includes(g))
+        .flatMap((tc) => tc.ctrl.placed),
+      buildings: allBuildings,
+      roads: allRoads,
+      zones: allZones,
+      sightlines,
+    };
+  };
   const add = (p, into = parts) => { into.push(p); return p; };
   const group = new THREE.Group();
   const shade = (k = 0.1) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
@@ -154,6 +206,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     const nsAves = [[-228, -216], [-152, -140], [-76, -64], [64, 76], [140, 152], [216, 228]];
     const ewAves = [[-214, -202], [-134, -122], [-54, -42], [132, 144], [210, 222]];
     for (const [xa, xb] of nsAves) {
+      regRoad(xa, -320, xb, 310);
       slab(xa, -320, xb, 310, 0.02, 'asphalt');
       slab(xa - 0.35, -320, xa, 310, 0.14, 'paving', { t: 0x9c988f });
       slab(xb, -320, xb + 0.35, 310, 0.14, 'paving', { t: 0x9c988f });
@@ -164,6 +217,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
     for (const [za, zb] of ewAves) {
+      regRoad(-320, za, 320, zb);
       slab(-320, za, 320, zb, 0.024, 'asphalt');
       slab(-320, za - 0.35, 320, za, 0.14, 'paving', { t: 0x9c988f });
       slab(-320, zb, 320, zb + 0.35, 0.14, 'paving', { t: 0x9c988f });
@@ -206,13 +260,14 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     }
 
     // Surrounding mid-rise modern city district (strictly outside x in [-76, 76], z in [-54, 144] and clear of the front sightline)
-    const { group: cityBlocks, treeSpots: outerTrees } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
+    const { group: cityBlocks, treeSpots: outerTrees, bldgBoxes: skyBoxes } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
+    for (const b of skyBoxes) regBuilding(b.x0, b.z0, b.x1, b.z1);
     group.add(mergeGroup(parts));
     group.add(cityBlocks);
     group.add(hills(r));
     // Skyline strictly lower than the 150 m skyscraper so the target tower dominates the city
     group.add(city(towerHeight * 0.70));
-    group.add(trees(r, detail, null, outerTrees));
+    group.add(makeTrees(outerTrees));
 
     // ---------------- Goal-gated places & neighbours
     const goalGroups = [];
@@ -267,7 +322,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       for (const x of [-18, 18]) lampPost(x, -31.5, 0, 0, sp);
 
       const sg = mergeGroup(sp);
-      sg.add(trees(r, detail, null, sqTrees));
+      const sqShrubs = [];
+      for (const z of [-26, -12, 12, 26, 46, 66, 86, 106, 122]) {
+        sqShrubs.push([31.2, z, 1.05], [-31.2, z, 1.05]);
+      }
+      sg.add(makeTrees(sqTrees, sqShrubs, null, squareGoal));
       sg.userData.goals = [squareGoal];
       group.add(sg);
       goalGroups.push(sg);
@@ -339,7 +398,13 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
 
       const pg = mergeGroup(pp);
-      pg.add(trees(r, detail, null, pkTrees));
+      const pkShrubs = [];
+      for (let z = -24; z <= 116; z += 14) {
+        pkShrubs.push([33.5, z + r(4, -4), r(1.3, 0.8)], [-33.5, z + r(4, -4), r(1.3, 0.8)]);
+        pkShrubs.push([46 + r(6, -6), z + r(5, -5), r(1.4, 0.85)], [-46 + r(6, -6), z + r(5, -5), r(1.4, 0.85)]);
+      }
+      const inPond = (x, z, rad) => x > -36 - rad && x < 36 + rad && z > 87 - rad && z < 106.5 + rad;
+      pg.add(makeTrees(pkTrees, pkShrubs, inPond, parkGoal));
       pg.userData.goals = [parkGoal];
       group.add(pg);
       goalGroups.push(pg);
@@ -421,6 +486,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     const damage = buildSiteDamage(M, []);
     group.add(damage.group);
     group.userData.damage = damage;
+    attachTreeApi(group, damage);
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -464,6 +530,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       [146, 155], [204, 213],
     ];
     for (const [xa, xb] of nsStreets) {
+      regRoad(xa, -310, xb, 270);
       slab(xa, -310, xb, 270, 0.025, 'asphalt');
       slab(xa - 0.32, -310, xa, 270, 0.15, 'paving', { t: 0x9b968d });
       slab(xb, -310, xb + 0.32, 270, 0.15, 'paving', { t: 0x9b968d });
@@ -474,6 +541,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
     for (const [za, zb] of ewStreets) {
+      regRoad(-310, za, 310, zb);
       slab(-310, za, 310, zb, 0.027, 'asphalt');
       slab(-310, za - 0.32, 310, za, 0.15, 'paving', { t: 0x9b968d });
       slab(-310, zb, 310, zb + 0.32, 0.15, 'paving', { t: 0x9b968d });
@@ -535,9 +603,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     }
 
     // Build dense city district (parks, yards, parking places, 3-8f town blocks, taller blocks behind, parked cars, trees)
-    const { group: townGroup, treeSpots } = buildPencilDistrict(M, r, detail, {
+    const { group: townGroup, treeSpots, shrubSpots: townShrubs, bldgBoxes: townBoxes } = buildPencilDistrict(M, r, detail, {
       nsStreets, ewStreets, slab, pave, shade, add,
     });
+    for (const b of townBoxes) regBuilding(b.x0, b.z0, b.x1, b.z1);
+    regRoad(-16, -16, 16, 84);
 
     group.add(mergeGroup(parts));
     group.add(townGroup);
@@ -613,10 +683,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       goalGroups.push(ng);
     }
 
-    group.add(trees(r, detail, inClear, treeSpots));
+    group.add(makeTrees(treeSpots, townShrubs, inClear));
     const damage = buildSiteDamage(M, []);
     group.add(damage.group);
     group.userData.damage = damage;
+    attachTreeApi(group, damage);
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -639,9 +710,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     slab(-400, -400, 400, 400, -0.06, 'earth');
     slab(-20, -14, 20, 12, 0, 'gravel');
     slab(-20, 12, 20, 33, 0.012, 'lot');
+    regRoad(-20, -14, 20, 33);
     slab(-200, frontRoadZ - 3.4, 200, frontRoadZ - 0.3, 0.13, 'paving');
     slab(-200, frontRoadZ - 0.3, 200, frontRoadZ, 0.16, 'paving', { t: 0x9a958c });
     slab(-200, frontRoadZ, 200, frontRoadZ + 9.1, 0.02, 'asphalt');
+    regRoad(-200, frontRoadZ, 200, frontRoadZ + 9.1);
     slab(-200, frontRoadZ + 9.1, 200, frontRoadZ + 9.4, 0.16, 'paving', { t: 0x9a958c });
     slab(-200, frontRoadZ + 9.4, 200, frontRoadZ + 13.1, 0.13, 'paving');
     for (let x = -120; x < 120; x += 5) slab(x, frontRoadZ + 4.5, x + 2.4, frontRoadZ + 4.65, 0.028, 'line', { t: shade(0.2) });
@@ -655,9 +728,11 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
     }
     slab(-200, -48, 200, -40, -0.01, 'asphalt');
+    regRoad(-200, -48, 200, -40);
     pave(-200, -50, 200, -48); pave(-200, -40, 200, -38.5);
     for (let x = -150; x < 150; x += 6) slab(x, -44.1, x + 2.6, -43.9, -0.002, 'line', { t: shade(0.2) });
     for (const x of [-56, 52]) {
+      regRoad(x, -160, x + 8, frontRoadZ + 0.1);
       slab(x, -160, x + 8, frontRoadZ + 0.1, 0.002, 'asphalt');
       slab(x - 2.4, -160, x, frontRoadZ - 3.4, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, frontRoadZ - 3.4, 0.09, 'paving');
       for (let z = -150; z < frontRoadZ - 6; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
@@ -709,6 +784,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     // background town blocks (strictly clear of neighbours and zones)
     const block = (x, z, w, d, h, tint, roofM) => {
       if (inClear(x + w / 2, z + d / 2, Math.max(w, d) / 2 + 2)) return;
+      regBuilding(x, z, x + w, z + d);
       add(box(x, 0, z, x + w, h, z + d, r() < 0.5 ? 'brick' : 'render', { t: tint }));
       if (roofM) gable(x, z, x + w, z + d, h, h + 2.6, roofM, w > d ? 'x' : 'z');
       else add(box(x - 0.2, h, z - 0.2, x + w + 0.2, h + 0.4, z + d + 0.2, 'paving'));
@@ -813,10 +889,30 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       goalGroups.push(eg);
     }
 
-    group.add(trees(r, detail, inClear));
+    const brickTrees = [
+      // Flanking lawn & garden groves with rich species variety (strictly checked against buildings, roads & sightlines)
+      [-43, 24, 1.15, 'broad'], [-44, 6, 1.25, 'conifer'], [-44, -10, 1.15, 'tall'], [-42, -26, 1.35, 'broad'],
+      [-28, -28, 1.2, 'conifer'], [-12, -29, 1.3, 'broad'], [6, -28, 1.15, 'young'], [22, -29, 1.25, 'tall'], [38, -27, 1.3, 'broad'],
+      [48, -10, 1.15, 'young'], [48, 22, 1.1, 'broad'],
+      [-64, 22, 1.35, 'broad'], [-65, -2, 1.4, 'conifer'], [-64, -28, 1.3, 'tall'],
+      [64, 24, 1.3, 'broad'], [65, 2, 1.35, 'tall'], [64, -22, 1.4, 'conifer'],
+      [-38, frontRoadZ + 17.5, 1.1, 'broad'], [-62, frontRoadZ + 17.5, 1.2, 'young'], [68, frontRoadZ + 17.5, 1.15, 'broad'],
+    ];
+    for (let i = 0; i < 85; i++) {
+      const a = r(6.283), d = r(165, 58);
+      brickTrees.push([Math.cos(a) * d, Math.sin(a) * d, r(1.65, 0.95)]);
+    }
+    const brickShrubs = [];
+    for (let i = 0; i < 42; i++) {
+      const side = i % 2;
+      brickShrubs.push([side ? r(49, 45) : r(-38, -46), r(30, -34), r(1.25, 0.75)]);
+    }
+    for (let x = -42; x <= 42; x += 8) brickShrubs.push([x + r(2, -2), -20 + r(3, -3), r(1.2, 0.7)]);
+    group.add(makeTrees(brickTrees, brickShrubs, inClear));
     const damage = buildSiteDamage(M, []);
     group.add(damage.group);
     group.userData.damage = damage;
+    attachTreeApi(group, damage);
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -828,10 +924,12 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   slab(-400, -400, 400, 400, -0.06, 'earth');
   slab(-22, -16, 24, 10, 0, 'gravel');
   slab(-22, 10, 24, 33, 0.012, 'lot');
+  regRoad(-22, -16, 32, 33);
   for (let i = 0; i <= 15; i++) for (const z of [12.5, 25]) slab(-20 + i * 2.7, z, -19.9 + i * 2.7, z + 5.2, 0.022, 'line', { t: shade(0.25) });
   slab(-200, 33.5, 200, 36.6, 0.13, 'paving');
   slab(-200, 36.6, 200, 36.9, 0.16, 'paving', { t: 0x9a958c });
   slab(-200, 36.9, 200, 46, 0.02, 'asphalt');
+  regRoad(-200, 36.9, 200, 46);
   slab(-200, 46, 200, 46.3, 0.16, 'paving', { t: 0x9a958c });
   slab(-200, 46.3, 200, 50, 0.13, 'paving');
   for (let x = -120; x < 120; x += 5) slab(x, 41.4, x + 2.4, 41.55, 0.028, 'line', { t: shade(0.2) });
@@ -842,18 +940,22 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   pave(-25, -19, 35, -16); pave(-25, -16, -22, 33.5); pave(32, -16, 35, 33.5);
   for (const [x0, z0, x1, z1] of [[-46, -39, -10, -19], [-10, -16.9, 12, -16], [12, -39, 42, -19], [35, -19, 42, 33.5], [-46, -19, -36.5, 33.5], [-36.5, 10, -25, 33.5], [-46, -90, 42, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, 52, 200, 57]]) slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
   slab(-200, -48, 200, -40, -0.01, 'asphalt');
+  regRoad(-200, -48, 200, -40);
   pave(-200, -50, 200, -48); pave(-200, -40, 200, -38.5);
   for (let x = -150; x < 150; x += 6) slab(x, -44.1, x + 2.6, -43.9, -0.002, 'line', { t: shade(0.2) });
   for (const x of [-56, 52]) {
+    regRoad(x, -160, x + 8, 37);
     slab(x, -160, x + 8, 37, 0.002, 'asphalt');
     slab(x - 2.4, -160, x, 33.5, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, 33.5, 0.09, 'paving');
     for (let z = -150; z < 30; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
   }
-  // low bushes on the grass
-  for (let i = 0; i < 70 * detail; i++) {
-    const side = i % 2, x = side ? r(41, 36) : r(-37, -45), z = r(31, -37), h = r(0.9, 0.35);
-    for (let k = 0; k < 5; k++) add({ k: 'box', c: [x + r(0.6, -0.6), h * 0.4, z + r(0.6, -0.6)], s: [h, h * 0.8, h], ry: r(7), rx: r(0.7, -0.7), rz: r(0.7, -0.7), m: 'grass', t: shade(0.3) });
+  // natural shrubs along grass verges (rendered with real foliage sprays instead of boxy cubes)
+  const harbourShrubs = [];
+  for (let i = 0; i < 46; i++) {
+    const side = i % 2, x = side ? r(41, 36) : r(-37, -45), z = r(30, -36);
+    harbourShrubs.push([x, z, r(1.3, 0.72)]);
   }
+  for (let x = 14; x <= 40; x += 6) harbourShrubs.push([x + r(1.5, -1.5), -24 + r(3, -3), r(1.25, 0.75)]);
   group.add(hills(r));
   group.add(city());
   // loose stones on the site
@@ -953,8 +1055,10 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
   };
+  // bakery
   {
     const x0 = -34, x1 = -24, z0 = -8, z1 = 6;
+    regBuilding(x0, z0, x1, z1);
     add(box(x0, 0, z0, x1, 6, z1, 'brick', { t: 0xd9a48e }));
     gable(x0, z0, x1, z1, 6, 9, 'clay', 'x');
     add(box(x0 + 1.5, 7.2, z0 + 3, x0 + 2.4, 10, z0 + 3.9, 'brick', { t: 0x9c6a58 }));
@@ -972,6 +1076,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   // church
   {
     const x0 = -36, x1 = -25, z0 = -38, z1 = -20, xm = (x0 + x1) / 2;
+    regBuilding(x0 - 4, z0, x1 + 1, z1);
     add(box(x0, 0, z0, x1, 8, z1, 'stone'));
     gable(x0, z0, x1, z1, 8, 13.6, 'slate', 'z');
     hull([[x0, 8, z1 + 0.02], [x1, 8, z1 + 0.02], [xm, 13.2, z1 + 0.02], [x0, 8, z1 - 0.4], [x1, 8, z1 - 0.4], [xm, 13.2, z1 - 0.4]], 'stone');
@@ -999,6 +1104,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   }
   // houses and blocks across the street and behind
   const block = (x, z, w, d, h, tint, roofM) => {
+    regBuilding(x, z, x + w, z + d);
     add(box(x, 0, z, x + w, h, z + d, r() < 0.5 ? 'brick' : 'render', { t: tint }));
     if (roofM) gable(x, z, x + w, z + d, h, h + 2.6, roofM, w > d ? 'x' : 'z');
     else add(box(x - 0.2, h, z - 0.2, x + w + 0.2, h + 0.4, z + d + 0.2, 'paving'));
@@ -1027,10 +1133,24 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     group.add(mesh);
   }
 
-  group.add(trees(r, detail));
+  regBuilding(-10, -27, 12, -17);
+  regBuilding(24, -15.5, 31, -12);
+  const harbourTrees = [
+    [-31, 20, 1.05, 'broad'], [-42, 6, 1.25, 'broad'], [-43, -8, 1.15, 'conifer'], [-43, -24, 1.2, 'tall'],
+    [-21, -18, 1.05, 'young'], [38.5, -10, 1.15, 'broad'], [39, 5, 1.05, 'tall'], [38, 22, 0.95, 'young'],
+    [22, -31, 1.25, 'broad'], [34, -32, 1.15, 'conifer'], [-15, -34, 1.25, 'tall'], [4, -35, 1.15, 'broad'],
+    [-46, 54.5, 1.15, 'broad'], [-26, 54.5, 1.05, 'young'], [56, 54.5, 1.2, 'broad'],
+    [-64, 18, 1.35, 'broad'], [-64, -12, 1.4, 'conifer'], [64, 18, 1.35, 'tall'], [64, -14, 1.3, 'broad'],
+  ];
+  for (let i = 0; i < 85; i++) {
+    const a = r(6.283), d = r(160, 62);
+    harbourTrees.push([Math.cos(a) * d, Math.sin(a) * d, r(1.75, 1.0)]);
+  }
+  group.add(makeTrees(harbourTrees, harbourShrubs));
   const damage = buildSiteDamage(M, bakeryPanes);
   group.add(damage.group);
   group.userData.damage = damage;
+  attachTreeApi(group, damage);
   group.userData.setGoal = () => {};
   return group;
 }
@@ -1525,77 +1645,12 @@ export function fitUVs(geo, list) {
   uv.needsUpdate = true;
 }
 
-function trees(r, detail, skip = null, customSpots = null) {
-  const leaf = canvasTexture(256, 256, (g) => {
-    const rr = seeded(5);
-    for (let i = 0; i < 170; i++) {
-      const a = rr(7), d = Math.sqrt(rr()) * 110;
-      const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
-      g.save(); g.translate(x, y); g.rotate(rr(7));
-      const l = 150 + rr(105);
-      g.fillStyle = `rgb(${l},${l},${l})`;
-      g.beginPath(); g.ellipse(0, 0, 13, 6, 0, 0, 7); g.fill();
-      g.restore();
-    }
-  }, { repeat: false });
-  const spots = customSpots ? [...customSpots] : [
-    [-28, 24, 1.1], [-9, 49, 1.05], [9, 49, 0.9], [-27, 49, 1.15], [27, 49, 1], [43, 49, 0.95], [-23, -19, 1.2], [-42, 6, 1.4], [-43, -8, 1.2], [38, -12, 1.3], [39, 3, 1.1], [37, 22, 0.9],
-    [-52, -30, 1.6], [-22, -36, 1.4], [-10, -40, 1.7], [6, -34, 1.3], [20, -38, 1.5], [36, -34, 1.2], [55, -30, 1.5], [70, 20, 1.6], [-62, 18, 1.7],
-  ];
-  if (!customSpots) {
-    for (let i = 0; i < 70; i++) { const a = r(6.283), d = r(150, 85); spots.push([Math.cos(a) * d, Math.sin(a) * d, r(2.2, 1.2)]); }
-  }
-  const trunkGeos = [], cards = [];
-  for (const [x, z, s] of spots) {
-    if (skip && skip(x, z, 2.2)) continue;
-    const trunk = new THREE.CylinderGeometry(0.11 * s, 0.22 * s, 3 * s, 7);
-    trunk.translate(x, 1.5 * s, z);
-    trunkGeos.push(trunk);
-    for (let k = 0; k < 5; k++) {
-      const a = k * 1.3 + r(1), l = 1.8 * s, br = new THREE.CylinderGeometry(0.03 * s, 0.08 * s, l, 5);
-      br.translate(0, l / 2, 0); br.rotateZ(r(1.0, 0.4)); br.rotateY(a); br.translate(x, (2.1 + k * 0.25) * s, z);
-      trunkGeos.push(br);
-    }
-    const far = Math.hypot(x, z) > 88;
-    const hue = r(0.19, 0.11), lum = r(0.26, 0.19);
-    for (let i = 0; i < (far ? 42 : customSpots ? 140 : 320) * (detail < 1 ? 0.22 : 1); i++) {
-      const u = r(1, -1), a = r(6.283), d = Math.pow(r(), 0.35), f = Math.sqrt(1 - u * u);
-      const lobe = 1 + Math.sin(a * 3 + s * 7) * 0.18 + Math.sin(u * 5 + a * 2) * 0.12;
-      const dir = new THREE.Vector3(f * Math.cos(a), u, f * Math.sin(a));
-      cards.push({ p: new THREE.Vector3(x, 4.1 * s, z).addScaledVector(dir, d * lobe * 2.2 * s).setY(4.1 * s + u * d * 1.7 * s), dir, size: (far ? 1.3 : 0.62) * s * r(1.3, 0.8), color: new THREE.Color().setHSL(hue + r(0.03, -0.03), 0.42, lum * (0.7 + 0.5 * Math.max(0, u * 0.5 + 0.5))) });
-    }
-  }
-  const out = new THREE.Group();
-  const trunks = new THREE.Mesh(mergeGeometries(trunkGeos), new THREE.MeshStandardMaterial({ color: '#4a3b30', roughness: 0.9 }));
-  trunks.castShadow = trunks.receiveShadow = true;
-  out.add(trunks);
-  const quad = new THREE.PlaneGeometry(1, 1);
-  const mat = new THREE.MeshStandardMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 });
-  // light every leaf as part of its round crown, from both sides
-  mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 crown;').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * crown;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.12;');
-  };
-  const leaves = new THREE.InstancedMesh(quad, mat, cards.length);
-  const crown = new Float32Array(cards.length * 3);
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
-  cards.forEach((c, i) => {
-    q.setFromEuler(e.set(r(3.14, -3.14), r(3.14, -3.14), r(3.14, -3.14)));
-    leaves.setMatrixAt(i, m.compose(c.p, q, sc.setScalar(c.size)));
-    leaves.setColorAt(i, c.color);
-    c.dir.clone().setY(c.dir.y * 0.7 + 0.35).normalize().toArray(crown, i * 3);
-  });
-  quad.setAttribute('crown', new THREE.InstancedBufferAttribute(crown, 3));
-  leaves.castShadow = leaves.receiveShadow = true;
-  out.add(leaves);
-  return out;
-}
-
 /** Instanced dense city district for Pencil Office: 3-8f town blocks, taller outer blocks, parks, yards, parking lots & cars (~7 draw calls). */
 function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, shade }) {
   const out = new THREE.Group();
   const treeSpots = [];
+  const shrubSpots = [];
+  const bldgBoxes = [];
 
   // 3 procedural town facade textures with world-space triplanar-box UVs so every building height has crisp unstretched storeys
   const makeTownMat = (key, tex, rough, metal) => {
@@ -1678,6 +1733,7 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
   const addHouse = (x0, z0, x1, z1, floors, styleIdx = null) => {
     const w = x1 - x0, d = z1 - z0;
     if (w < 6 || d < 6) return;
+    bldgBoxes.push({ x0, z0, x1, z1 });
     const h = floors * 3.25;
     const st = styleIdx ?? (floors >= 9 ? 2 : r() < 0.46 ? 0 : r() < 0.82 ? 1 : 2);
     const palette = st === 0 ? brickTints : st === 1 ? renderTints : modernTints;
@@ -1729,7 +1785,10 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
       const tx = r(x1 - 3.8, x0 + 3.8), tz = r(z1 - 3.8, z0 + 3.8);
       if (Math.abs(tx - cx) < 3.4 || Math.abs(tz - cz) < 3.4) continue;
       if (openCenter && tx > -12 && tx < 10) continue;
-      treeSpots.push([tx, tz, r(1.65, 1.05)]);
+      treeSpots.push([tx, tz, r(1.35, 0.92)]);
+    }
+    if (!openCenter) {
+      for (let k = 0; k < 6; k++) shrubSpots.push([r(x1 - 3, x0 + 3), r(z1 - 3, z0 + 3), r(1.2, 0.7)]);
     }
   };
 
@@ -1849,9 +1908,9 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
       if (r() < 0.45 && Math.abs(xa) > 30) cars.push([xa + 1.4, 0.72, z + 4, 1.85, 1.35, 4.1, 0, carTints[(r(carTints.length)) | 0]]);
     }
   }
-  // A couple of framing street trees beside the neighbour rows (keeping the strip-front intersection clear for low fall cameras)
-  for (const [tx, tz, ts] of [[25.8, 76, 1.05], [25.8, 42, 1.0], [-25.8, 62, 1.05], [32, 96.5, 1.15], [-32, 96.5, 1.1]]) {
-    treeSpots.push([tx, tz, ts]);
+  // A couple of framing street trees beside the neighbour rows (kept back from low fall cameras so sightlines stay clean)
+  for (const [tx, tz, ts, tk] of [[25.8, 42, 0.95, 'young'], [-25.8, 56, 1.0, 'young'], [34, 96.5, 1.1, 'broad'], [-34, 96.5, 1.05, 'tall']]) {
+    treeSpots.push([tx, tz, ts, tk]);
   }
 
   // Helper to stamp an InstancedMesh from [cx, cy, cz, sx, sy, sz, ry, hex]
@@ -1895,13 +1954,14 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
   // Hedges
   buildInst(unitBox, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }), hedges, true);
 
-  return { group: out, treeSpots };
+  return { group: out, treeSpots, shrubSpots, bldgBoxes };
 }
 
 /** Instanced modern mid-rise urban district surrounding a skyscraper civic square/park (keeps central parcel & front boulevard wide open). */
 function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade }) {
   const out = new THREE.Group();
   const treeSpots = [];
+  const bldgBoxes = [];
   const modernTex = canvasTexture(128, 128, (g) => {
     g.fillStyle = '#d8dde2'; g.fillRect(0, 0, 128, 128);
     g.fillStyle = '#486a80'; g.fillRect(0, 22, 128, 76);
@@ -1971,6 +2031,7 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
           const pal = st === 0 ? modTints : stTints;
           const col = pal[(r(pal.length)) | 0];
           const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+          bldgBoxes.push({ x0, z0, x1, z1 });
           bldgs[st].push([mx, h / 2, mz, w, h, d, col]);
           roofs.push([mx, h + 0.35, mz, w + 0.3, 0.7, d + 0.3, 0x747a80]);
           if (w > 14 && d > 14) roofs.push([mx, h + 1.5, mz, w * 0.36, 2.0, d * 0.36, 0x8e969e]);
@@ -2006,5 +2067,5 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
   stamp(mats[0], bldgs[0]);
   stamp(mats[1], bldgs[1]);
   stamp(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }), roofs);
-  return { group: out, treeSpots };
+  return { group: out, treeSpots, bldgBoxes };
 }

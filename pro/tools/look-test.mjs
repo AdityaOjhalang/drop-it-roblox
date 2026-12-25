@@ -352,6 +352,73 @@ try {
     assert.equal(skyCloud.cleared.cloudN, 0, 'glass-tower cloud clears after last landing');
     await p.close();
   }
+
+  // Tree placement & camera sightline check across all four levels and all jobs (PC + phone):
+  // no tree/shrub inside any building outline, road/street, landing zone, or camera-to-building sightline, and >=4 tree kinds exist.
+  for (const [name, goals] of [
+    ['harbour-house', ['footprint', 'carpark']],
+    ['brick-house', ['footprint', 'away']],
+    ['pencil-office', ['strip', 'sections']],
+    ['glass-tower', ['sections-down', 'gap']],
+  ]) {
+    for (const goal of goals) {
+      const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+      p.on('pageerror', (e) => errors.push(e.stack));
+      p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+      const q = `?q=pc${name !== 'harbour-house' ? `&building=${name}` : ''}&goal=${goal}`;
+      await p.goto(`${pathToFileURL('release/look.html').href}${q}`);
+      await p.waitForFunction(() => window.__look, null, { timeout: 90000 });
+      const check = await p.evaluate((activeGoal) => {
+        const v = window.__look.view;
+        const site = v.scene.children.find((c) => c.userData?.treeMeta);
+        if (!site) return { error: 'no site treeMeta' };
+        // Verify blast shock API works cleanly
+        if (typeof site.shock !== 'function') return { error: 'site.shock missing' };
+        site.shock(0, 0, 1.4, 0.1);
+        v.render(1 / 60);
+        const meta = site.userData.treeMeta;
+        const list = meta.getTrees(activeGoal);
+        const kinds = [...new Set(list.map((t) => t.kind))];
+        const bldgs = meta.buildings.filter((b) => !b.goals || b.goals.includes(activeGoal));
+        const inBldg = [], inRoad = [], inZone = [], inSight = [];
+        for (const t of list) {
+          for (const b of bldgs) {
+            if (t.x >= b.x0 && t.x <= b.x1 && t.z >= b.z0 && t.z <= b.z1) inBldg.push([t.x, t.z, t.kind]);
+          }
+          for (const rd of meta.roads) {
+            if (t.x >= rd.x0 && t.x <= rd.x1 && t.z >= rd.z0 && t.z <= rd.z1) inRoad.push([t.x, t.z, t.kind]);
+          }
+          for (const zn of meta.zones) {
+            if (t.x >= zn.x0 && t.x <= zn.x1 && t.z >= zn.z0 && t.z <= zn.z1) inZone.push([t.x, t.z, t.kind]);
+          }
+          if (t.kind !== 'shrub') {
+            for (const sl of meta.sightlines) {
+              const [cx, cy, cz] = sl.from, [tx, ty, tz] = sl.to;
+              const dx = tx - cx, dy = ty - cy, dz = tz - cz, len2 = dx * dx + dz * dz;
+              if (len2 < 1) continue;
+              const u = ((t.x - cx) * dx + (t.z - cz) * dz) / len2;
+              if (u < 0 || u > 1) continue;
+              const px = cx + dx * u, pz = cz + dz * u, rayY = cy + dy * u;
+              const halfW = (sl.halfW ?? 7.5) * (0.28 + 0.72 * u) + t.trunkR;
+              if (Math.hypot(t.x - px, t.z - pz) < halfW && t.h > Math.max(0, rayY - (sl.lowPad ?? 12))) {
+                inSight.push([t.x, t.z, t.kind]);
+              }
+            }
+          }
+        }
+        return { count: list.length, kinds, inBldg: inBldg.length, inRoad: inRoad.length, inZone: inZone.length, inSight: inSight.length };
+      }, goal);
+      console.log('tree check', name, goal, JSON.stringify(check));
+      assert.ok(!check.error, `${name}/${goal}: ${check.error}`);
+      assert.ok(check.count >= 15, `${name}/${goal} has enough trees (${check.count})`);
+      assert.ok(check.kinds.filter((k) => k !== 'shrub').length >= 4, `${name}/${goal} has >=4 tree kinds (${check.kinds})`);
+      assert.equal(check.inBldg, 0, `${name}/${goal} tree inside building`);
+      assert.equal(check.inRoad, 0, `${name}/${goal} tree inside road`);
+      assert.equal(check.inZone, 0, `${name}/${goal} tree inside landing zone`);
+      assert.equal(check.inSight, 0, `${name}/${goal} tree blocking sightline`);
+      await p.close();
+    }
+  }
   assert.deepEqual(errors, []);
   console.log('ok');
 } finally {
