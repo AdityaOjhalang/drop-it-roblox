@@ -131,10 +131,11 @@ export function createRun(plan) {
   // --- things that happen -------------------------------------------------------------------
   const wake = (i) => { if (!moving[i] && !absent[i]) { moving[i] = 1; rigid[i].setBodyType(RAPIER.RigidBodyType.Dynamic, true); } };
   let released = S; // everything above this storey moves
+  const cut = new Uint8Array(S); // storeys that let go before a lower one did
   function release(s) {
     if (s >= released) return;
     bodies.forEach((b, i) => { if (b.storey > s || (b.storey === s && b.kind === 'slab')) wake(i); });
-    released = s;
+    released = s; cut[s] = 1;
     emit('release', -1, 1, null, s, [0, levels[s + 1], 0]);
     log.push({ type: 'release', tick, storey: s });
   }
@@ -267,9 +268,9 @@ export function createRun(plan) {
   const swing = { x: 0, z: 0 }; // how one-sided the order was, in building widths
   const gap = Array.from({ length: S }, () => []);
   /** Which share of the supports of a storey went within a quarter second? Only what the plan and the load rules did counts. */
-  function count(m, fired) { // with belts a charge counts also in a part that is already on its way down: it is the cut of its section
+  function count(m, fired) {
     const d = members[m], s = d.storey;
-    if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released && !(BUILDING.belts && fired)) return;
+    if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released && !(BUILDING.belts && fired && cut[s])) return; // with belts: the charges of a storey that let go by itself stay the cut of its section, also when a lower one follows
     lost[s].push(tick);
     pull(d);
     together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / supports);
