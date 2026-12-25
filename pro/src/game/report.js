@@ -245,12 +245,12 @@ function edgeSupports(building, floor, side) {
  * Never tells the player to do something they already did in `plan` / `fired` / `protect`.
  * @returns {{ text: string, step: 'prepare'|'charges'|'order'|'protect'|null, kind: string, cleanJob?: boolean, meta?: object }}
  */
-export function planTip({ building, job, plan, fired, protect, res = {}, m = {}, s, prices }) {
+export function planTip({ building, job, plan, fired, protect, res = {}, m = {}, s, prices, misses }) {
   if (s.stars >= 3) return { text: '', step: null, kind: 'clean_job', cleanJob: true };
 
   // a job that cuts whole floors (a tower) has its own advice for the fall; windows and the wish are as everywhere
   if (job.cuts) {
-    const tip = towerTip({ building, job, plan, fired, res, m, s });
+    const tip = towerTip({ building, job, plan, fired, res, m, s, misses });
     if (tip) return tip;
   }
 
@@ -634,8 +634,9 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
 /**
  * Advice for a tower: job.cuts names the storeys to cut, the first one first (each may also be a neighbour of it in the
  * same section), job.wait the seconds from one cut to the next. Null: nothing tower-like to say.
+ * misses: earlier falls of this job without its goal. The first miss says only why, the second names the floors, then all.
  */
-function towerTip({ building, job, plan, fired, res, m, s }) {
+function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
   const { names, levels, x: xs, z: zs } = building.grid, { belts } = building;
   const member = new Map(building.members.map((o) => [o.id, o]));
   const charges = fired?.charges ?? [], prep = plan?.prep ?? [];
@@ -692,6 +693,12 @@ function towerTip({ building, job, plan, fired, res, m, s }) {
   // floors that lack the same are said together
   const lack = needed.map((f) => [f, lacks(f)]).filter(([, l]) => l.length);
   const same = lack.filter(([, l]) => l.join() === lack[0][1].join()).map(([f]) => f);
+  const missing = needed.filter((f) => !on(f).length);
+  if (missing.length && needed.length > 1 && misses < 2) {
+    const why = side ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long.` : belts ? 'The belts stop a collapse: a part between them without its own cut stays whole.' : 'One cut is not enough for a building this high.';
+    const next = misses < 1 ? (side ? 'Where would a second hinge fold it?' : 'Which parts had no cut?') : `A cut is missing on ${the(missing)}.`;
+    return { text: `${why} ${next}`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storeys: same } };
+  }
   if (extra.length) {
     return { text: lack.length ? `${clear()}. Then on ${the(same)}: ${steps(lack[0][1])}.` : `${clear()}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storeys: same } };
   }
@@ -720,7 +727,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
     const together = plan.charges.length > 8 && new Set(plan.charges.map((c) => c.delay)).size === 1;
     const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped', first: 'all' } : res;
     const { summary, tryThis: fallbackTip } = summarizeFall(building, effective, m);
-    const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices }) : null;
+    const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices, misses: tipCtx.misses }) : null;
     const title = res.title;
     return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes: res.causes };
   }
@@ -763,7 +770,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
   causes.sort((a, b) => a.tick - b.tick);
   const eff = { how, side, standing: standing.map((x) => x.id), causes, advice: res.advice };
   const { summary, tryThis: fallbackTip } = summarizeFall(building, eff, m);
-  const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: eff, m, s: tipCtx.score, prices: tipCtx.prices }) : null;
+  const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: eff, m, s: tipCtx.score, prices: tipCtx.prices, misses: tipCtx.misses }) : null;
   return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes };
 }
 const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;

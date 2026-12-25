@@ -401,6 +401,12 @@ test('levels 3 and 4: from the plan on the desk the tips lead to three stars in 
       const m = measure(b, run, job.goal, lv.floors);
       const s = score(job, plan, fired.charges, protect, { ...m, betPct: 0, betPays: false, price: checkPlan(fired).price, surcharge: 0 }, lv.prices);
       const { tip } = report(b, run, fired, m, lv.floors, { job, plan, protect, score: s, prices: lv.prices });
+      if (!said.length && job.cuts.length > 1) {
+        const early = [0, 1].map((misses) => report(b, run, fired, m, lv.floors, { job, plan, protect, score: s, prices: lv.prices, misses }).tip.text);
+        assert.doesNotMatch(early[0], /\d+(st|nd|rd|th) |ground floor/); // the first miss says only why
+        assert.match(early[1], /missing on/);
+        console.log(early.join('\n'));
+      }
       run.dispose();
       stars = s.stars;
       if (stars === 3 || step === 5) break;
