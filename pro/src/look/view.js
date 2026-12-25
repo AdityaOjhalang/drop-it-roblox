@@ -261,7 +261,7 @@ export function createView(canvas, building, options = {}) {
       g.visible = !(away && g.position.y > 22);
     }
     marks.update(clock, floors);
-    fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut });
+    fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
     exposure += ((inside ? 1.8 : 0.94) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure;
@@ -392,6 +392,7 @@ export function createView(canvas, building, options = {}) {
       playing = false;
       bodies.setRun(next);
       fx.reset();
+      fx.setRun(next);
       site?.userData?.damage?.reset();
       if (!next) siteDamage = null;
       for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
@@ -408,9 +409,12 @@ export function createView(canvas, building, options = {}) {
     setPose(t) {
       if (!run) return;
       const next = Math.max(0, Math.min(t, run.ticks));
-      const jumped = next - tick > 30 || next < tick;
+      const rewound = next < tick;
+      const jumped = next - tick > 30 || rewound;
+      if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
       bodies.pose(next, tick, (e, vy) => {
-        fx.event(e, vy);
+        if (!jumped) fx.event(e, vy);
+        else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
         if (!jumped) feel(e);
         options.onEvent?.(e);
       });

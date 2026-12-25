@@ -6,38 +6,81 @@ import { seeded } from './geo.js';
 
 const MAX_DUST = 2600, MAX_GLASS = 3200, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 720, MAX_FLASH = 48, LAMPS = 8;
 
-/** four different soft puffs in one picture: rg = surface normal, a = density */
+/** four distinct turbulent billowing cloud tiles: rg = 3D normal, b = crevice AO, a = multi-octave billowing density */
 function puffAtlas() {
   const S = 256;
   return canvasTexture(S * 2, S * 2, (g) => {
-    const r = seeded(31);
+    const r = seeded(61);
     const lattice = Array.from({ length: 64 * 64 }, () => r());
     const noise = (x, y) => {
       const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, at = (a, b) => lattice[((a & 63) + (b & 63) * 64)];
       const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
       return (at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy;
     };
+    const fbm = (x, y) =>
+      noise(x, y) * 0.46 +
+      noise(x * 2.07 + 7.1, y * 2.07 + 3.7) * 0.28 +
+      noise(x * 4.21 + 19.3, y * 4.21 + 11.9) * 0.16 +
+      noise(x * 8.53 + 31.7, y * 8.53 + 23.1) * 0.10;
+    const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (let k = 0; k < 4; k++) {
+      // domain-warped multi-lobe billowing cloud cluster: organic ragged cauliflower edges, zero smooth cartoon spheres or square borders
+      const lobes = [{ x: r(0.10, -0.10), y: r(0.10, -0.10), R: r(0.50, 0.42), w: 1.0 }];
+      const nSub = 7;
+      for (let j = 0; j < nSub; j++) {
+        const ang = (j / nSub) * Math.PI * 2 + r(0.55, -0.55) + k * 0.9;
+        const rad = r(0.38, 0.22);
+        const dist = Math.min(0.74 - rad, r(0.42, 0.22));
+        lobes.push({ x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, R: rad, w: r(0.96, 0.66) });
+      }
       const h = new Float32Array(S * S);
+      const rough = new Float32Array(S * S);
       for (let y = 0; y < S; y++) {
         for (let x = 0; x < S; x++) {
-          const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
-          const n = noise(u * 3 + k * 9, v * 3) * 0.55 + noise(u * 7, v * 7 + k * 5) * 0.3 + noise(u * 15 + k, v * 15) * 0.15;
-          const d = Math.hypot(u, v) + (0.5 - n) * 0.85;
-          h[y * S + x] = Math.max(0, Math.min(1, (0.92 - d) / 0.55)) * (0.45 + n * 0.75);
+          const u = ((x + 0.5) / S) * 2 - 1, v = ((y + 0.5) / S) * 2 - 1;
+          const rDist = Math.hypot(u, v);
+          if (rDist >= 0.93) continue;
+          // domain warp breaks every circular lobe contour into turbulent rolling dust tendrils
+          const wx = (fbm(u * 2.4 + k * 13.1, v * 2.4 + k * 4.3) - 0.5) * 0.34;
+          const wy = (fbm(u * 2.4 + k * 5.9 + 17.2, v * 2.4 + k * 11.7) - 0.5) * 0.34;
+          const wu = u + wx, wv = v + wy;
+          const nLow = fbm(wu * 2.8 + k * 9.3, wv * 2.8 + k * 6.1);
+          const nHi = fbm(wu * 7.5 + k * 3.7, wv * 7.5 + k * 14.2);
+          // outer fade warped slightly by turbulence, still strictly 0 before r = 0.93
+          const env = smoothstep(0.92, 0.58, rDist + (0.5 - nLow) * 0.26);
+          let sumExp = 0, maxDome = 0;
+          for (const L of lobes) {
+            const d = Math.hypot(wu - L.x, wv - L.y) / L.R;
+            const dome = d < 1 ? Math.sqrt(Math.max(0, 1 - d * d)) * L.R * L.w : 0;
+            if (dome > maxDome) maxDome = dome;
+            sumExp += Math.exp(dome * 7.5);
+          }
+          const smoothDome = Math.max(0, Math.log(sumExp / lobes.length) / 7.5);
+          const rawH = maxDome * 0.55 + smoothDome * 0.50 + (nLow - 0.45) * 0.24 + (nHi - 0.5) * 0.14;
+          h[y * S + x] = Math.max(0, rawH) * env;
+          rough[y * S + x] = nHi;
         }
       }
       const img = g.createImageData(S, S);
       for (let y = 0; y < S; y++) {
         for (let x = 0; x < S; x++) {
           const i = y * S + x, at = (a, b) => h[Math.max(0, Math.min(S - 1, b)) * S + Math.max(0, Math.min(S - 1, a))];
-          const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
-          const nx = (at(x - 5, y) - at(x + 5, y)) * 1.6 + u * 0.55, ny = (at(x, y + 5) - at(x, y - 5)) * 1.6 - v * 0.55;
+          const u = ((x + 0.5) / S) * 2 - 1, v = ((y + 0.5) / S) * 2 - 1;
+          const hv = h[i];
+          // multi-scale normal: broad dome slope + turbulent billowing ridges
+          const gx = (at(x - 6, y) - at(x + 6, y)) * 2.8 + (at(x - 2, y) - at(x + 2, y)) * 2.6;
+          const gy = (at(x, y + 6) - at(x, y - 6)) * 2.8 + (at(x, y + 2) - at(x, y - 2)) * 2.6;
+          const nx = gx + u * 0.62;
+          const ny = gy - v * 0.62;
+          const avg = (at(x - 9, y) + at(x + 9, y) + at(x, y - 9) + at(x, y + 9)) * 0.25;
+          const ao = Math.max(0, Math.min(1, 0.45 + (hv - avg) * 4.8 + hv * 0.72 + (rough[i] - 0.5) * 0.32));
+          // graded turbulent density: thick opaque core, feathered wispy turbulent rim (no hard cartoon cutout)
+          const alpha = smoothstep(0.015, 0.34, hv);
           const o = i * 4;
-          img.data[o] = 128 + Math.max(-1, Math.min(1, nx)) * 127;
-          img.data[o + 1] = 128 + Math.max(-1, Math.min(1, ny)) * 127;
-          img.data[o + 2] = 255;
-          img.data[o + 3] = Math.min(1, h[i]) * 255;
+          img.data[o] = Math.round(128 + Math.max(-1, Math.min(1, nx)) * 127);
+          img.data[o + 1] = Math.round(128 + Math.max(-1, Math.min(1, ny)) * 127);
+          img.data[o + 2] = Math.round(ao * 255);
+          img.data[o + 3] = Math.round(alpha * 255);
         }
       }
       g.putImageData(img, (k % 2) * S, Math.floor(k / 2) * S);
@@ -51,14 +94,14 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const isTower = H.size.h >= 50;
   const isTall = H.size.h >= 28;
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
-  const dustSun = new THREE.Vector3(0.78, 0.6, 0.18).normalize();
+  const dustSun = sunDir.clone().normalize();
   const size = { value: new THREE.Vector2(1, 1) }, sunView = { value: new THREE.Vector3() }, depthU = { value: depth };
   const near = { value: camera.near }, far = { value: camera.far };
   const LINEAR = /* glsl */`
     uniform sampler2D tDepth; uniform vec2 res; uniform float near, far;
     float sceneZ(){ float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }`;
 
-  // ---------------- dust
+  // ---------------- dust & big rolling landing cloud
   const quad = new THREE.InstancedBufferGeometry();
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
@@ -69,8 +112,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     uniforms: { map: { value: puffAtlas() }, sunView, tDepth: depthU, res: size, near, far },
     transparent: true, depthTest: false, depthWrite: false,
     vertexShader: /* glsl */`
-      attribute vec3 iPos, iColor; attribute vec4 iData; // size, alpha, rotation, which puff
-      varying vec2 vUv, vP; varying float vAlpha, vY, vZ, vSize; varying vec3 vColor; varying mat2 vRot;
+      attribute vec3 iPos, iColor; attribute vec4 iData; // size, alpha, rotation, tex (0..3 small, 4..7 rolling cloud)
+      varying vec2 vUv; varying float vAlpha, vY, vZ, vSize, vMode; varying vec3 vColor; varying mat2 vRot;
       void main() {
         float c = cos(iData.z), s = sin(iData.z);
         vRot = mat2(c, s, -s, c);
@@ -79,39 +122,52 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         mv.xy += p * iData.x;
         vZ = -mv.z; vSize = iData.x;
         gl_Position = projectionMatrix * mv;
-        vUv = (position.xy * 0.5 + 0.5) * 0.5 + vec2(mod(iData.w, 2.0), floor(iData.w / 2.0)) * 0.5;
-        vP = p;
+        float texIdx = mod(iData.w, 4.0);
+        vMode = step(3.5, iData.w);
+        vec2 tileUv = mix(vec2(0.015), vec2(0.985), position.xy * 0.5 + 0.5);
+        vUv = tileUv * 0.5 + vec2(mod(texIdx, 2.0), floor(texIdx / 2.0)) * 0.5;
         vY = iPos.y + (transpose(mat3(viewMatrix)) * vec3(p * iData.x, 0.0)).y;
         vAlpha = iData.y; vColor = iColor;
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D map; uniform vec3 sunView;
-      varying vec2 vUv, vP; varying float vAlpha, vY, vZ, vSize; varying vec3 vColor; varying mat2 vRot;
+      varying vec2 vUv; varying float vAlpha, vY, vZ, vSize, vMode; varying vec3 vColor; varying mat2 vRot;
       ${LINEAR}
       void main() {
         vec4 t = texture2D(map, vUv);
-        // soft where it meets walls and ground, fades near the lens, and stays thinner higher up so the fall stays readable
-        float soft = clamp((sceneZ() - vZ) / (vSize * 0.52) + 0.25, 0.0, 1.0) * smoothstep(1.6, 7.5, vZ);
-        float heightThin = mix(1.0, 0.25, smoothstep(2.2, 10.5, vY));
-        float a = min(0.76, t.a * vAlpha * soft * smoothstep(-0.1, 0.45, vY) * heightThin);
-        if (a < 0.005) discard;
+        if (t.a < 0.01) discard;
+        // soft intersection with walls/ground and near-camera fade; full density against sky
+        float soft = clamp((sceneZ() - vZ) / (vSize * mix(0.50, 0.45, vMode)) + 0.18, 0.0, 1.0) * smoothstep(2.0, 8.0, vZ);
+        float groundFade = smoothstep(-0.4, 0.4, vY);
+        // as cloud puffs clear (vAlpha drops below 0.68), erode edges inward along turbulent noise so they wisp apart instead of leaving ghost circles
+        float dissolve = vMode * (1.0 - clamp(vAlpha / 0.68, 0.0, 1.0)) * 0.62;
+        float eroded = smoothstep(dissolve, dissolve + mix(0.55, 0.46, vMode), t.a);
+        float alphaCurve = mix(vAlpha, smoothstep(0.0, 0.72, vAlpha), vMode);
+        float a = min(mix(0.76, 0.93, vMode), eroded * alphaCurve * soft * groundFade);
+        if (a < 0.008) discard;
         vec2 n = vRot * (t.rg * 2.0 - 1.0);
-        vec3 normal = vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
-        // wrapped sculptural light: sunward edges catch warm daylight, undersides stay deep warm-grey (never a flat white wall)
-        float lit = clamp(dot(normal, sunView) * 0.85 + 0.28, 0.0, 1.0);
-        float low = smoothstep(0.0, 8.0, vY);
-        vec3 shade = vec3(0.28, 0.26, 0.24) * (0.8 + 0.35 * low);
-        vec3 light = vec3(1.16, 1.11, 1.03);
-        vec3 col = vColor * mix(shade, light, lit * lit * (0.65 + 0.35 * low));
-        col += vec3(0.95, 0.86, 0.7) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.32;
+        vec3 normal = normalize(vec3(n, sqrt(max(0.06, 1.0 - dot(n, n)))));
+        // high-contrast sculptural sun vs shadow volume: bright warm sunlit ridges, deep cool-warm shadow undersides & crevices
+        float ndl = dot(normal, sunView);
+        float sunSide = smoothstep(-0.22, 0.82, ndl);
+        float ao = mix(0.50, 1.12, t.b);
+        float heightLit = mix(0.76, 1.08, smoothstep(0.5, 11.0, vY));
+        vec3 shadeCol = mix(vec3(0.30, 0.28, 0.28), vec3(0.24, 0.23, 0.26), vMode) * ao;
+        vec3 lightCol = mix(vec3(1.14, 1.08, 0.99), vec3(1.22, 1.12, 0.97), vMode) * mix(0.84, 1.12, t.b) * heightLit;
+        vec3 col = vColor * mix(shadeCol, lightCol, pow(sunSide, 1.25));
+        // crisp sunlit silver-lining on thin turbulent wisps only
+        float rim = (1.0 - eroded) * smoothstep(0.05, 0.9, ndl) * 0.22;
+        col += vec3(0.95, 0.85, 0.68) * rim * (0.3 + 0.7 * vMode);
         gl_FragColor = vec4(col, a);
       }`,
   }));
   dustMesh.frustumCulled = false;
   dustMesh.renderOrder = 6;
   overlay.add(dustMesh);
+  scene.userData.dustMesh = dustMesh;
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, water = false;
+  let cloudPuffs = [], cloudCenter = new THREE.Vector3(), runTime = 0, activeRun = null;
   const tint = new THREE.Color();
   function puff(x, y, z, vx, vy, vz, sizeNow, grow, alpha, life, color = '#c4c1ba', drag = 1.6) {
     const o = dust[(dn = (dn + 1) % Math.max(200, Math.round(MAX_DUST * amount)))];
@@ -415,7 +471,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         const rs = rand(0.42, 0.16);
         rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (x / halfW / out) * push * 1.2 + rand(1, -1), vy: Math.min(0.2, v[1]) - rand(0.8, 0), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
       }
-      if (rand() < 0.07) puff(x, y, z, rand(2, -2), rand(1, -0.5), rand(2, -2), rand(0.8, 0.4), rand(1.6, 0.8), 0.55, rand(5, 3), '#b8ada0');
+      if (y < 14 && rand() < 0.07) puff(x, y, z, rand(2, -2), rand(0.6, -0.8), rand(2, -2), rand(0.75, 0.35), rand(1.3, 0.6), 0.45, rand(2.6, 1.6), '#b8ada0');
     },
     /** brick wall smashes into loose brick chunks and warm terracotta dust */
     brickSmash(x, y, z, vy = 0) {
@@ -519,41 +575,27 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       if (type === 'impact') {
         const impCol = isBrickBuilding ? (y < 4 ? '#bfa08e' : '#cbb0a0') : (y < 4 ? '#b7b4ae' : '#c3c0ba');
-        burst(x, Math.max(0.5, Math.min(y, 4.5)), z, Math.round((4 + 14 * strength) * amount), 4 + 8 * strength, impCol, 0.85 + 1.35 * strength, 1.8);
+        // keep early-fall impact puffs compact & short-lived so the falling structure stays clear before the big landing cloud erupts
+        burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + 6 * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
         stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
         if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.45) calm = 0;
         if (strength > 0.45 && y < 6) {
-          // low ground-hugging dust cloud rolling outwards away from the pile (never an opaque white wall over the rubble)
-          const nRoll = isTower ? 54 : isTall ? 48 : 42;
-          const rollDrag = isTower ? 0.32 : isTall ? 0.40 : 0.46;
-          const rollCol = isBrickBuilding ? '#c2a696' : '#b2afa9';
+          // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
+          const nRoll = cloudPuffs.length ? (isTower ? 10 : 8) : (isTower ? 36 : 28);
+          const rollCol = isBrickBuilding ? '#c4a38f' : '#b8b2a6';
           for (let i = 0; i < nRoll * amount; i++) {
-            const a = Math.atan2(z / halfD, x / halfW) + rand(1.4, -1.4), v = rand(isTower ? 44 : isTall ? 38 : 32, 11) * strength;
-            puff(x + Math.cos(a) * 2.4, rand(1.2, 0.3), z + Math.sin(a) * 2.4, Math.cos(a) * v, rand(0.28, -0.06), Math.sin(a) * v, rand(2.3, 1.25), rand(2.5, 1.2), rand(0.46, 0.26), rand(6.4, 3.8), rollCol, rollDrag);
+            const a = Math.atan2(z / halfD, x / halfW) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
+            puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.4, 1.4), rollCol, 1.1);
           }
           if (isTower) {
-            // long low dust front running forward along the strip (+z) and curling around the left & right rows of houses
-            for (let i = 0; i < 34 * amount; i++) {
-              const curl = i % 3 === 0 ? (i % 2 ? 1 : -1) : 0;
-              const vx = curl ? curl * rand(28, 12) : rand(12, -12);
-              const vz = curl ? rand(26, 8) * strength : rand(46, 20) * strength;
-              const sx = curl ? (curl * rand(16, 10)) : (x + rand(7, -7));
-              puff(sx, rand(1.4, 0.35), Math.max(4, z) + rand(6, -1), vx, rand(0.26, -0.06), vz, rand(2.7, 1.45), rand(2.9, 1.3), rand(0.44, 0.24), rand(6.8, 4.0), rollCol, 0.28);
-            }
             for (let i = 0; i < 32 * amount; i++) {
               paper.take({ x: x + rand(7, -7), y: Math.max(1.2, y + rand(3.5, 0)), z: z + rand(7, -7), vx: rand(10, -10), vy: rand(7, 1), vz: rand(16, 2), g: 0.9, life: rand(8.0, 4.5) });
-            }
-          } else if (isTall) {
-            // dedicated street-rolling surge pushing low forward into the car park & along the front curb
-            for (let i = 0; i < 18 * amount; i++) {
-              const vx = rand(18, -18), vz = rand(26, 12) * strength;
-              puff(x + rand(5, -5), rand(1.05, 0.3), Math.max(halfD, z) + rand(3, 0), vx, rand(0.22, -0.05), vz, rand(2.0, 1.1), rand(2.2, 1.1), rand(0.38, 0.2), rand(5.4, 3.2), rollCol, 0.4);
             }
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.42, 0.3);
+        if (y < 14) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.42, 0.3);
         stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
@@ -598,6 +640,161 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       renderOnce();
       this.reset();
     },
+    /** plan the deterministic big rolling landing cloud from a run's landing energy & impact footprint */
+    setRun(run) {
+      activeRun = run;
+      cloudPuffs = [];
+      runTime = 0;
+      if (!run?.done) return;
+      const end = run.pose(run.ticks);
+      let droppedE = 0, totalE = 0;
+      H.bodies.forEach((b, i) => {
+        const drop = Math.max(0, b.pos[1] - end[i * 7 + 1]);
+        const m = b.mass ?? 1;
+        if (drop > 1.2) droppedE += m * drop;
+        totalE += m * Math.max(1, b.pos[1]) * 0.65;
+      });
+      const energy = Math.min(1, droppedE / Math.max(1, totalE));
+      const lowImpacts = run.events.filter((e) => e.type === 'impact' && e.y < 10 && e.strength > 0.22);
+      // a house that stays up makes no cloud
+      if (energy < 0.04 || !lowImpacts.length) return;
+      const strength = Math.min(1, Math.pow(energy, 0.58));
+
+      // find the main landing peak (0.25 s bins) so tiny early drops or late settling bumps don't skew the cloud
+      const bins = new Map();
+      for (const e of lowImpacts) {
+        const b = Math.floor(e.tick / 15);
+        bins.set(b, (bins.get(b) ?? 0) + e.strength);
+      }
+      let peakBin = 0, peakSum = -1;
+      for (const [b, sum] of bins) if (sum > peakSum) { peakSum = sum; peakBin = b; }
+      const peakT = (peakBin * 15 + 7) / 60;
+      const winLo = peakT - (isTower ? 0.55 : 1.05), winHi = peakT + 0.85;
+      const mainImpacts = lowImpacts.filter((e) => { const t = e.tick / 60; return t >= winLo && t <= winHi; });
+      const srcs = mainImpacts.length ? mainImpacts : lowImpacts;
+
+      // weighted landing center & spatial footprint of the landed mass
+      let wSum = 0, cx = 0, cz = 0;
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (const e of srcs) {
+        const w = e.strength;
+        wSum += w; cx += e.x * w; cz += e.z * w;
+        if (e.x < minX) minX = e.x; if (e.x > maxX) maxX = e.x;
+        if (e.z < minZ) minZ = e.z; if (e.z > maxZ) maxZ = e.z;
+      }
+      cx /= wSum || 1; cz /= wSum || 1;
+      cloudCenter.set(cx, 0, cz);
+      const spanX = Math.max(halfW * 1.2, (maxX - minX) * 0.55);
+      const spanZ = Math.max(halfD * 1.2, (maxZ - minZ) * 0.55);
+
+      // climb height: ~half the house height (tower: ~a quarter), scaled by landing energy
+      const targetClimb = (H.size.h > 50 ? H.size.h * 0.25 : H.size.h * 0.49) * (0.45 + 0.55 * strength);
+      const baseReach = (isTower ? 22 : isTall ? 18 : 14) * (0.45 + 0.55 * strength);
+      const baseSize = (isTower ? 4.3 : isTall ? 3.5 : 2.7) * (0.65 + 0.35 * strength);
+      const cr = seeded(917);
+      const totalN = isTower ? 390 : 350;
+      // grounded natural dust albedos (deeper than pure cream so sunlit crests stay bright & warm while shadows have strong contrast)
+      const colMain = new THREE.Color(isBrickBuilding ? '#b4876f' : '#a8a092');
+      const colWarm = new THREE.Color(isBrickBuilding ? '#c99c82' : '#beb5a5');
+      const colCore = new THREE.Color(isBrickBuilding ? '#7d5c4d' : '#716a60');
+      const tmpC = new THREE.Color();
+
+      // build cumulative weight table to sample actual landing impact locations
+      const cum = [];
+      let acc = 0;
+      for (const e of srcs) { acc += e.strength; cum.push(acc); }
+      const pickSrc = () => {
+        const target = cr() * acc;
+        let lo = 0, hi = cum.length - 1;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
+        return srcs[lo];
+      };
+
+      for (let i = 0; i < totalN; i++) {
+        // golden-ratio stratified rank so phone (amount = 0.35) picks an evenly distributed subset across all 3 layers
+        const rank = (i * 0.61803398875) % 1;
+        const layer = i % 100 < 46 ? 0 : i % 100 < 82 ? 1 : 2; // 0: rolling ground front, 1: billowing rising plume, 2: grounded dark core
+        const src = pickSrc();
+        const tSrc = src.tick / 60;
+        // anchor start time tightly to the main landing wave so all billows erupt as one cohesive rolling cloud
+        const tBase = isTower ? peakT + cr(0.32, -0.18) : Math.max(peakT - 0.5, Math.min(peakT + 0.40, tSrc));
+        const maxLife = isTower ? 3.55 : 3.80;
+        let ox, oz, dirX, dirZ, reach, climb, y0, s0, s1, life, alpha, t0, tone;
+
+        if (layer === 0) {
+          // Layer 0: continuous rolling collar starting at the foot (including front face) and surging outward along the ground
+          const ang = cr(Math.PI * 2);
+          const edgeX = cx + Math.cos(ang) * spanX * cr(0.95, 0.45);
+          const edgeZ = cz + Math.sin(ang) * spanZ * cr(0.95, 0.45);
+          ox = edgeX * 0.65 + src.x * 0.35 + cr(1.8, -1.8);
+          oz = edgeZ * 0.65 + src.z * 0.35 + cr(1.8, -1.8);
+          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+          const jitter = cr(0.42, -0.42);
+          dirX = (dx / dl) * Math.cos(jitter) - (dz / dl) * Math.sin(jitter);
+          dirZ = (dx / dl) * Math.sin(jitter) + (dz / dl) * Math.cos(jitter);
+          reach = baseReach * cr(1.42, 0.62);
+          y0 = cr(1.4, 0.45);
+          // rolling front curls upward into round billowing noses
+          climb = targetClimb * cr(0.54, 0.22);
+          s0 = baseSize * cr(0.78, 0.48);
+          s1 = baseSize * cr(2.15, 1.32);
+          life = cr(maxLife, maxLife - 0.55);
+          alpha = cr(0.96, 0.82);
+          t0 = tBase + cr(0.24, -0.06);
+          tone = tmpC.copy(colMain).lerp(colWarm, cr(0.55)).multiplyScalar(cr(1.06, 0.78));
+        } else if (layer === 1) {
+          // Layer 1: rising billowing cumulus plume climbing to ~half house height (tower: ~quarter)
+          ox = src.x * 0.68 + cx * 0.32 + cr(spanX * 0.46, -spanX * 0.46);
+          oz = src.z * 0.68 + cz * 0.32 + cr(spanZ * 0.46, -spanZ * 0.46);
+          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+          dirX = dx / dl + cr(0.35, -0.35);
+          dirZ = dz / dl + cr(0.35, -0.35);
+          const dNorm = Math.hypot(dirX, dirZ) || 1;
+          dirX /= dNorm; dirZ /= dNorm;
+          reach = baseReach * cr(0.84, 0.24);
+          y0 = cr(2.0, 0.7);
+          climb = targetClimb * cr(0.88, 0.40);
+          s0 = baseSize * cr(0.95, 0.58);
+          s1 = baseSize * cr(2.40, 1.50);
+          life = cr(maxLife - 0.05, maxLife - 0.60);
+          alpha = cr(0.95, 0.80);
+          t0 = tBase + cr(0.38, 0.05);
+          tone = tmpC.copy(colMain).lerp(colWarm, cr(0.72)).multiplyScalar(cr(1.08, 0.78));
+        } else {
+          // Layer 2: dark dense core anchoring the cloud to the foot; clears a beat earlier so the pile emerges cleanly
+          ox = src.x * 0.72 + cx * 0.28 + cr(spanX * 0.40, -spanX * 0.40);
+          oz = src.z * 0.72 + cz * 0.28 + cr(spanZ * 0.40, -spanZ * 0.40);
+          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+          dirX = dx / dl; dirZ = dz / dl;
+          reach = baseReach * cr(0.55, 0.14);
+          y0 = cr(1.4, 0.5);
+          climb = targetClimb * cr(0.38, 0.12);
+          s0 = baseSize * cr(0.95, 0.62);
+          s1 = baseSize * cr(2.05, 1.32);
+          life = cr(maxLife - 0.60, maxLife - 1.15);
+          alpha = cr(0.96, 0.84);
+          t0 = tBase + cr(0.16, -0.06);
+          tone = tmpC.copy(colCore).multiplyScalar(cr(1.05, 0.78));
+        }
+        cloudPuffs.push({
+          rank, layer, t0, life, ox, y0, oz, dirX, dirZ, reach, climb, s0, s1, alpha,
+          rot0: cr(6.28), spin: (cr() < 0.5 ? 1 : -1) * cr(0.52, 0.18),
+          r: tone.r, g: tone.g, b: tone.b, tex: 4 + ((cr(4)) | 0),
+          // scratch fields used during sorting/upload
+          x: 0, y: 0, z: 0, size: 0, curAlpha: 0, rot: 0, depth: 0, isCloud: true,
+        });
+      }
+    },
+    /** sync deterministic cloud clock with run playback / rewind / time-jump */
+    setRunTime(tSec, rewound = false) {
+      runTime = tSec;
+      if (rewound) {
+        for (const o of dust) o.live = false;
+        for (const f of flashes) { f.age = 9; f.sprite.visible = f.fire.visible = f.ring.visible = f.vRing.visible = false; }
+        for (const lamp of lamps) lamp.intensity = 0;
+        flashAll = 0;
+      }
+    },
     reset() {
       for (const o of dust) o.live = false;
       for (const set of [...rocks, ...loose, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }
@@ -606,11 +803,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       flashAll = 0;
       lastFullFlash = -9;
       simTime = 0;
+      runTime = 0;
       spraying = 0;
       calm = -1;
     },
-    update(dt, clock, { inside, cut }) {
+    update(dt, clock, { inside, cut, atEnd = false }) {
       simTime += dt;
+      if (activeRun && atEnd && dt > 0) runTime += dt;
       // shafts show where one can see into the building
       const mat = shafts.userData.material;
       mat.uniforms.time.value = clock;
@@ -622,30 +821,81 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       sunView.value.copy(dustSun).transformDirection(camera.matrixWorldInverse);
       order.length = 0;
       if (calm >= 0) calm += dt;
-      const wind = calm > 2.2 ? 1 : 0, clear = calm > 2.2 ? Math.max(0, 1 - (calm - 2.2) / 3.8) : 1;
+      const wind = calm > 1.8 ? 1 : 0, clear = calm > 1.8 ? Math.max(0, 1 - (calm - 1.8) / 2.2) : 1;
       for (const o of dust) {
         if (!o.live) continue;
         if ((o.age += dt) >= o.life) { o.live = false; continue; }
         const k = Math.exp(-o.drag * dt);
-        o.vx = o.vx * k - wind * 4.2 * dt; o.vz = o.vz * k + wind * 1.4 * dt; o.vy = o.vy * k - (o.y > 2.2 ? 0.42 : 0.14) * dt; // settles low
+        o.vx = o.vx * k - wind * 4.2 * dt; o.vz = o.vz * k + wind * 1.4 * dt; o.vy = o.vy * k - (o.y > 2.2 ? 0.42 : 0.14) * dt;
         o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
         const rest = Math.min(1.6, o.size * 0.24);
         if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.6); o.vy = Math.max(0, o.vy); }
         o.size += o.grow * dt * Math.exp(-o.age * 0.95);
         o.rot += o.spin * dt * Math.exp(-o.age * 0.3);
         o.depth = (o.x - camera.position.x) * dirv.x + (o.y - camera.position.y) * dirv.y + (o.z - camera.position.z) * dirv.z;
-        if (o.depth > -o.size) order.push(o);
+        const t = o.age / o.life;
+        o.curAlpha = o.alpha * (water ? 0.85 : 1.1) * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65);
+        if (o.depth > -o.size && o.curAlpha > 0.006) order.push(o);
       }
+
+      // evaluate deterministic big rolling landing cloud at current runTime (supports play, slow-mo, rewind & time-jump)
+      if (cloudPuffs.length) {
+        // water makes the cloud smaller & shorter (still clearly visible); phone uses fewer, larger puffs with the same course
+        const wReach = water ? 0.68 : 1.0;
+        const wClimb = water ? 0.68 : 1.0;
+        const wLife = water ? 0.72 : 1.0;
+        const wSize = water ? 0.78 : 1.0;
+        const wAlpha = water ? 0.86 : 1.0;
+        const phoneFrac = amount < 0.99 ? Math.max(0.42, amount) : 1.0;
+        const phoneScale = amount < 0.99 ? Math.pow(1 / phoneFrac, 0.26) : 1.0;
+        for (const p of cloudPuffs) {
+          if (p.rank >= phoneFrac) continue;
+          const age = runTime - p.t0;
+          const life = p.life * wLife;
+          if (age <= 0 || age >= life) continue;
+          const u = age / life;
+          // fast explosive roll-out along the ground, decelerating into curling billowing domes
+          const roll = 1 - Math.exp(-age * 1.45);
+          const rise = 1 - Math.exp(-age * 1.65);
+          const drift = Math.max(0, age - 1.15);
+          const x = p.ox + p.dirX * p.reach * wReach * roll - drift * 2.4;
+          const z = p.oz + p.dirZ * p.reach * wReach * roll + drift * 0.9;
+          // billow climbs cleanly to targetClimb, then settles slightly as it clears
+          const settle = u > 0.55 ? (u - 0.55) * 1.4 : 0;
+          const sz = (p.s0 + (p.s1 - p.s0) * Math.pow(Math.min(1, age / 1.55), 0.62)) * wSize * phoneScale * (1 - settle * 0.14);
+          const y = Math.max(sz * 0.30, p.y0 + p.climb * wClimb * rise - settle * p.climb * 0.18);
+          const fadeIn = Math.min(1, u / 0.075);
+          const fadeOut = u < 0.42 ? 1 : Math.pow(Math.max(0, 1 - (u - 0.42) / 0.58), 1.55);
+          const a = p.alpha * wAlpha * fadeIn * fadeOut;
+          if (a < 0.01) continue;
+          const depth = (x - camera.position.x) * dirv.x + (y - camera.position.y) * dirv.y + (z - camera.position.z) * dirv.z;
+          if (depth <= -sz) continue;
+          p.x = x; p.y = y; p.z = z; p.size = sz; p.curAlpha = a; p.rot = p.rot0 + p.spin * age; p.depth = depth;
+          order.push(p);
+        }
+      }
+
       order.sort(byDepth);
+      if (order.length > MAX_DUST) order.length = MAX_DUST;
       middle.set(0, 0, 0);
       for (const o of order) middle.x += o.x, middle.y += o.y, middle.z += o.z;
       middle.divideScalar(order.length || 1);
+      const refX = cloudPuffs.length ? cloudCenter.x : middle.x;
+      const refZ = cloudPuffs.length ? cloudCenter.z : middle.z;
+      const macroScale = isTower ? 20 : isTall ? 14 : 10;
       order.forEach((o, i) => {
-        const t = o.age / o.life;
         iPos.setXYZ(i, o.x, o.y, o.z);
-        iData.setXYZW(i, o.size, o.alpha * (water ? 1 : 1.35) * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65), o.rot, o.tex);
-        const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * dustSun.x + (o.y - middle.y) * dustSun.y + (o.z - middle.z) * dustSun.z) / 8));
-        iColor.setXYZ(i, o.r * (1 + side * (side > 0 ? 0.24 : 0.44)), o.g * (1 + side * (side > 0 ? 0.22 : 0.38)), o.b * (1 + side * (side > 0 ? 0.16 : 0.28)));
+        iData.setXYZW(i, o.size, o.curAlpha, o.rot, o.tex);
+        // strong macro 3D self-shadowing across the whole cloud: bright warm upper-sunward crest, deeper shaded foot & leeward side
+        const sx = (o.x - refX) / macroScale, sy = (o.y - 4.0) / Math.max(4.5, H.size.h * 0.24), sz = (o.z - refZ) / macroScale;
+        const side = Math.max(-1, Math.min(1, sx * dustSun.x + sy * dustSun.y * 1.15 + sz * dustSun.z));
+        const sunBoost = o.isCloud ? (side > 0 ? 0.34 : 0.50) : (side > 0 ? 0.20 : 0.36);
+        iColor.setXYZ(
+          i,
+          o.r * (1 + side * sunBoost),
+          o.g * (1 + side * sunBoost * 0.90),
+          o.b * (1 + side * sunBoost * 0.74),
+        );
       });
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }

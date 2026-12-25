@@ -188,6 +188,76 @@ try {
     assert.ok(res.maxBoxRise <= 1.0, `${name} detached piece rose ${res.maxBoxRise}m`);
     await p.close();
   }
+
+  // Big rolling cloud check: stays-up makes no cloud, landing makes thick cloud (~half height), water makes it smaller & shorter, phone uses fewer larger puffs, rewind/jump/end clear it
+  {
+    const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`${pathToFileURL('release/look.html').href}?q=pc`);
+    await p.waitForFunction(() => window.__look, null, { timeout: 90000 });
+    const cloud = await p.evaluate(async () => {
+      const L = window.__look, v = L.view, dm = v.scene.userData.dustMesh;
+      v.pause(true);
+      v.setCamera([29, 12, 43], [0, 6, 1]);
+      const measure = () => {
+        const n = dm.geometry.instanceCount, pos = dm.geometry.attributes.iPos.array, dat = dm.geometry.attributes.iData.array;
+        let maxY = 0, avgSize = 0, cloudN = 0;
+        for (let i = 0; i < n; i++) {
+          if (dat[i * 4 + 3] >= 3.5) {
+            cloudN++;
+            maxY = Math.max(maxY, pos[i * 3 + 1] + dat[i * 4] * 0.5);
+            avgSize += dat[i * 4];
+          }
+        }
+        return { n, cloudN, maxY: +maxY.toFixed(1), avgSize: +(avgSize / (cloudN || 1)).toFixed(2) };
+      };
+      const atTick = (tick, water, qual = 'pc') => {
+        v.setQuality(qual);
+        v.setBought({ water });
+        v.setPose(tick);
+        v.render(1 / 60);
+        return measure();
+      };
+      const run = await L.run(L.sim.examples.foldWell);
+      v.setRun(run);
+      const before = atTick(run.fireTick + 10, false, 'pc');
+      const peakPc = atTick(run.fireTick + 240, false, 'pc');
+      const peakWater = atTick(run.fireTick + 240, true, 'pc');
+      const lateNoWater = atTick(run.fireTick + 365, false, 'pc');
+      const lateWater = atTick(run.fireTick + 365, true, 'pc');
+      const peakPhone = atTick(run.fireTick + 240, false, 'phone');
+      const rewound = atTick(run.fireTick + 10, false, 'pc');
+      // 4+ s after landing (result page): completely cleared
+      v.setBought({ water: false });
+      v.setPose(run.ticks);
+      for (let i = 0; i < 60; i++) v.render(1 / 30);
+      const cleared = measure();
+      run.dispose();
+
+      // stay-up building makes no landing cloud
+      const stay = await L.run({ building: 'harbour-house', goal: 'footprint', prep: [], charges: [{ id: 'A1-0', type: 'cut', delay: 0 }] });
+      v.setRun(stay);
+      v.setQuality('pc');
+      v.setBought({ water: false });
+      v.setPose(stay.ticks);
+      v.render(1 / 60);
+      const stayCloud = measure();
+      stay.dispose();
+      return { before, peakPc, peakWater, lateNoWater, lateWater, peakPhone, rewound, cleared, stayCloud };
+    });
+    console.log('cloud check', JSON.stringify(cloud));
+    assert.equal(cloud.before.cloudN, 0, 'no landing cloud during blasts');
+    assert.ok(cloud.peakPc.cloudN >= 180, `big cloud at landing (${cloud.peakPc.cloudN})`);
+    assert.ok(cloud.peakPc.maxY >= 8 && cloud.peakPc.maxY <= 15, `harbour cloud climbs ~half height (${cloud.peakPc.maxY}m)`);
+    assert.ok(cloud.peakWater.cloudN >= 80 && cloud.peakWater.maxY < cloud.peakPc.maxY, 'water makes cloud smaller but still there');
+    assert.ok(cloud.lateWater.cloudN < cloud.lateNoWater.cloudN, 'water makes cloud shorter');
+    assert.ok(cloud.peakPhone.cloudN < cloud.peakPc.cloudN && cloud.peakPhone.avgSize > cloud.peakPc.avgSize, 'phone uses fewer larger puffs');
+    assert.equal(cloud.rewound.cloudN, 0, 'rewind clears landing cloud');
+    assert.equal(cloud.cleared.cloudN, 0, 'cloud clears by result page');
+    assert.equal(cloud.stayCloud.cloudN, 0, 'stay-up building makes no cloud');
+    await p.close();
+  }
   assert.deepEqual(errors, []);
   console.log('ok');
 } finally {

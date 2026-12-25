@@ -61,8 +61,11 @@ try {
       const camTgt = building === 'pencil-office' ? [-1.5, 34, 14] : building === 'brick-house' ? [0, 16, 0] : [0, 4, 2];
       v.setCamera(camPos, camTgt);
       let tick = r.fireTick - 20;
-      const stepN = building === 'pencil-office' ? 360 : 240;
+      const stepN = building === 'pencil-office' ? 460 : 300;
       out.falling = time(stepN, () => v.setPose((tick += 1)), 0);
+      // measure thickest cloud peak explicitly (right after landing)
+      const peakTick = building === 'pencil-office' ? r.fireTick + 420 : building === 'brick-house' ? r.fireTick + 270 : r.fireTick + 240;
+      v.setPose(peakTick);
       out.thickDust = time(60);
       r.dispose();
       return out;
