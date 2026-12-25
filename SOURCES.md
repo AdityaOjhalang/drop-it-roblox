@@ -1,6 +1,6 @@
-# Sources (`pro/src/look`)
+# Sources (the web page `release/drop-it-pro.html`)
 
-Every picture, texture, model, sound, and font used by `pro/src/look`.
+Every picture, texture, model, sound, font and library in the built page. Checked 2026-12-25 against the esbuild input list of `pro/src/main.js`.
 
 ## Photo Textures (`pro/assets/`)
 
@@ -54,3 +54,36 @@ No font files are bundled in `pro/src/look`. Canvas textures request system/brow
 | `"Arial Narrow", Arial` | `pro/src/look/view.js` (`labelMesh`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
 | `Georgia, serif` | `pro/src/look/materials.js` (`sign`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
 | `Arial` | `pro/src/look/marks.js` (`textSprite`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
+| `--type`: `"Courier New", ui-monospace, monospace`; `--hand`: `"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive`; body: `"Segoe UI", system-ui, sans-serif` | `pro/index.html` | Host OS / browser system fonts (not bundled) | not known (depends on host OS/browser) |
+
+## Interface sound and drawings
+
+| Asset | File | Source | Licence |
+|---|---|---|---|
+| Interface sounds (Web Audio oscillators) | `pro/src/ui/sound.js` | made by our own code | project code |
+| Clipboard, plunger, gauge, plan drawings (CSS, canvas) | `pro/index.html`, `pro/src/ui/` | made by our own code | project code |
+
+## Libraries inside the built page
+
+| Library | Version | Parts in the page | Licence | Licence text |
+|---|---|---|---|---|
+| three.js (© 2010-2026 three.js authors) | 0.188.0 | `three.core.js`, `three.module.js`, addons `ConvexHull`, `ConvexGeometry`, `BufferGeometryUtils` | MIT | `pro/node_modules/three/LICENSE` |
+| Rapier (`@dimforge/rapier3d-deterministic-compat`, Dimforge) | 0.21.0 | JavaScript glue and the WebAssembly, as base64 | Apache-2.0 | `pro/node_modules/@dimforge/rapier3d-deterministic-compat/LICENSE` |
+
+Rust crates compiled into Rapier's WebAssembly. Names and versions come from file paths left in the binary, so **the list may be incomplete**. Their licences were **not** read (no licence file is in the npm package); the column is from general knowledge, to be checked at each crate's page on crates.io:
+
+| Crate | Licence (not verified) |
+|---|---|
+| parry3d 0.31.1, nalgebra 0.35.0 | Apache-2.0 |
+| glam 0.33.10, indexmap 2.14.2, hashbrown 0.17.1, smallvec 1.16.2, once_cell 1.21.4, ena 0.14.4, web-time 1.1.0, js-sys 0.3.106 | MIT or Apache-2.0 |
+| glamx 0.3.1 | not known |
+
+**Build tools, not shipped:** esbuild 0.28.2 (MIT, `pro/node_modules/esbuild/LICENSE.md`), playwright-core 1.66.1 (tests only).
+
+## Not known or missing
+
+1. **Licence notices are missing from the built page.** `pro/build.mjs` uses `legalComments: 'none'` and adds no notice. MIT (three.js) and Apache-2.0 (Rapier) ask that the licence text go with copies. To fix before release: put both texts and the crate notices into the page (a comment or a "Licences" panel). Not changed here.
+2. Licences of the Rust crates (above) and whether any has a NOTICE file; the Rust standard library is inside too.
+3. System font licences on the player's device (we ship none).
+4. Not covered here: the old pages `release/drop-it-live*.html`, the clips and pictures in `release/`, and the Roblox place (it uses Roblox's built-in sound `impact_explosion_03.mp3` and BuilderSans font, under Roblox's terms).
+
