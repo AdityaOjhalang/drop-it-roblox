@@ -861,7 +861,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	})
 	local pushed = 0
 	for _, h in hits do
-		if h.first > 0 then
+		if h.hit > 0.1 then
 			pushed += 1
 		end
 	end
