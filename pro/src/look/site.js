@@ -1458,8 +1458,8 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
       if (r() < 0.45 && Math.abs(xa) > 30) cars.push([xa + 1.4, 0.72, z + 4, 1.85, 1.35, 4.1, 0, carTints[(r(carTints.length)) | 0]]);
     }
   }
-  // A couple of framing street trees on the far side of the strip cross-street (matches the right-side tree in 01-job-a-start.png!)
-  for (const [tx, tz, ts] of [[25.8, 76, 1.1], [25.8, 42, 1.0], [-25.8, 62, 1.05], [19, 96.5, 1.15], [-21, 96.5, 1.1]]) {
+  // A couple of framing street trees beside the neighbour rows (keeping the strip-front intersection clear for low fall cameras)
+  for (const [tx, tz, ts] of [[25.8, 76, 1.05], [25.8, 42, 1.0], [-25.8, 62, 1.05], [32, 96.5, 1.15], [-32, 96.5, 1.1]]) {
     treeSpots.push([tx, tz, ts]);
   }
 

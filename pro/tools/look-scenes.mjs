@@ -39,6 +39,13 @@ SCENES.tower = {
   'office-tower-cut': scene(`v.setCut(10); v.setCamera([16, 48, 22], [0, 33, 0])`),
 };
 
+SCENES.pencil = {
+  'pencil-blast': fired(0.65, `v.setCamera([24, 4.2, 102], [-2, 28, 22])`, '', 'strip'),
+  'pencil-lean': fired(3.2, `v.setCamera([24, 4.2, 102], [-2, 22, 26])`, '', 'strip'),
+  'pencil-impact': fired(5.5, `v.setCamera([24, 5.5, 102], [0, 12, 34])`, '', 'strip'),
+  'pencil-pile': fired(11.0, `v.setCamera([82, 56, 86], [0, 3, 36])`, '', 'strip'),
+};
+
 SCENES.sky50 = {
   'office-tower-50': scene(`v.setCamera([95, 12, 235], [0, 88, 0])`),
   'sky50-foot': scene(`v.jump('foot', 0.001)`),

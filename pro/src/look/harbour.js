@@ -139,7 +139,7 @@ export function harbourHouse(building) {
   /** a framed window filling u0..u1, y0..y1, with cols x rows panes */
   function window_(side, u0, u1, y0, y1, cols, { sill = true, transom = true, d0 = 0.15, d1 = 0.22 } = {}) {
     const t = 0.055, mm = style.mullionMat, gm = style.glassMat;
-    if (f < 8) windows.push({ side, u0, u1, y0, y1, f, b, at: fpoint(side, (u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2) });
+    if (f < 8 || style.windowStyle === 'band') windows.push({ side, u0, u1, y0, y1, f, b, at: fpoint(side, (u0 + u1) / 2, (y0 + y1) / 2, (d0 + d1) / 2) });
     if (sill) fbox(side, u0 - 0.06, u1 + 0.06, y0 - 0.09, y0, -0.05, 0.3, style.frameMat, { t: shade(0.1) });
     fbox(side, u0, u1, y0, y0 + t, d0, d1, mm); fbox(side, u0, u1, y1 - t, y1, d0, d1, mm);
     const cw = (u1 - u0) / cols, ty = y1 - (y1 - y0) * 0.3;
@@ -626,14 +626,15 @@ export function harbourHouse(building) {
               add(box(cx - 0.6, y + 0.2, z - 0.06, cx + 0.6, y + 0.78, z + 0.06, 'enamel'));
             }
           } else if (mode === 'office') {
-            // sleek commercial office tower: open-plan workstations, chairs & ceiling light strips
-            if (f > 0 && r() < 0.65) {
+            // sleek commercial office tower: open-plan workstations, filing cabinets, chairs & ceiling light strips (detach as furniture debris)
+            if (r() < 0.78) {
               const px = cx + r(0.7, -0.7), pz = cz + r(0.5, -0.5);
-              add(box(px - 0.85, y + fy + 0.72, pz - 0.42, px + 0.85, y + fy + 0.76, pz + 0.42, 'enamel', { t: 0xd8dce0 }));
+              add(box(px - 0.85, y + fy + 0.72, pz - 0.42, px + 0.85, y + fy + 0.76, pz + 0.42, 'wood', { t: 0xcfb89a }));
               add(box(px - 0.8, y + fy, pz - 0.38, px - 0.75, y + fy + 0.72, pz + 0.38, 'alu'));
               add(box(px + 0.75, y + fy, pz - 0.38, px + 0.8, y + fy + 0.72, pz + 0.38, 'alu'));
               add(box(px - 0.28, y + fy + 0.76, pz - 0.28, px + 0.28, y + fy + 1.12, pz - 0.24, 'dark'));
               chair(px, y + fy, pz + 0.65, Math.PI + r(0.4, -0.2), false);
+              if (r() < 0.45) cabinet(px + 1.1, y + fy, pz - 0.3, r(3.14));
             }
             id = slabId(i, j, f); b = bodyOf.get(id) ?? -1;
             add(box(cx - 0.9, yt - 0.06, cz - 0.14, cx + 0.9, yt - 0.01, cz + 0.14, 'enamel', { t: 0xebeee8 }));
@@ -757,7 +758,7 @@ export function harbourHouse(building) {
       const pw = (x1 - x0) * P.wFrac, pd = (z1 - z0) * P.dFrac, ph = P.h;
       const px0 = -pw / 2, px1 = pw / 2, pz0 = -pd / 2, pz1 = pd / 2;
       id = null; b = hasCore ? (bodyOf.get(`K2-${f}`) ?? slabAt(0, 0, f)) : slabAt(0, 0, f);
-      skin = 0.28;
+      skin = 0.68;
       // main louvered mechanical enclosure
       add(box(px0, top, pz0, px1, top + ph, pz1, P.mat, { t: 0xdfe4e8 }));
       add(box(px0 - 0.18, top + ph, pz0 - 0.18, px1 + 0.18, top + ph + 0.24, pz1 + 0.18, 'alu'));

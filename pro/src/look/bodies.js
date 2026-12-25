@@ -154,6 +154,7 @@ function createArchetypes() {
 
   ARCHETYPES = patterns.map((polyList, pIdx) => {
     const concrete = makeBuf(), brick = makeBuf(), brickMound = makeBuf(), rebar = makeBuf(), roofExtra = makeBuf(), roofMetal = makeBuf();
+    const towerPanel = makeBuf(), towerAlu = makeBuf(), towerFurn = makeBuf(), towerDark = makeBuf();
     const shards = [];
     for (const pts of polyList) {
       const thick = r(0.32, 0.2);
@@ -241,7 +242,38 @@ function createArchetypes() {
       pushGeo(roofMetal, pipe, new THREE.Matrix4(), 0.78);
       pipe.dispose();
     }
-    return { concrete, brick, brickMound, rebar, roofExtra, roofMetal };
+    // office-tower wreckage kit: broken architectural spandrel ribs, twisted dark window mullions, crushed desks & chairs
+    for (let k = 0; k < 4; k++) {
+      const sh = shards[k % shards.length];
+      const sx = r(3.4, 1.4), sy = r(0.78, 0.42), sz = r(0.55, 0.28);
+      pos.set(r(1.3, -1.3), sh.thick * 0.5 + sy * 0.36, r(1.0, -1.0)).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.45, -0.45), r(1.2, -1.2), r(0.35, -0.35)));
+      m4.compose(pos, q, sc.set(sx, sy, sz));
+      pushGeo(towerPanel, brickBox, m4, r(0.95, 0.74));
+    }
+    for (let k = 0; k < 5; k++) {
+      const sh = shards[(k + 1) % shards.length];
+      pos.set(r(1.6, -1.6), sh.thick * 0.45 + r(0.45, 0.1), r(1.1, -1.1)).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.6, -0.6), r(6.28), r(0.6, -0.6)));
+      m4.compose(pos, q, sc.set(r(2.6, 1.1), 0.1, 0.12));
+      pushGeo(towerAlu, brickBox, m4, r(0.9, 0.65));
+    }
+    // broken office furniture (desk tops, filing cabinets & office chairs) nestled among the fallen floor slabs
+    for (let k = 0; k < 3; k++) {
+      const sh = shards[(k + 2) % shards.length];
+      pos.set(r(1.4, -1.4), sh.thick * 0.5 + 0.18, r(1.0, -1.0)).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.5, -0.5), r(6.28), r(0.5, -0.5)));
+      m4.compose(pos, q, sc.set(r(1.45, 0.9), 0.08, r(0.75, 0.5)));
+      pushGeo(towerFurn, brickBox, m4, r(0.95, 0.7));
+    }
+    for (let k = 0; k < 3; k++) {
+      const sh = shards[k % shards.length];
+      pos.set(r(1.4, -1.4), sh.thick * 0.5 + 0.25, r(1.0, -1.0)).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.8, -0.8), r(6.28), r(0.8, -0.8)));
+      m4.compose(pos, q, sc.set(0.52, 0.55, 0.48));
+      pushGeo(towerDark, brickBox, m4, r(0.9, 0.65));
+    }
+    return { concrete, brick, brickMound, rebar, roofExtra, roofMetal, towerPanel, towerAlu, towerFurn, towerDark };
   });
   for (const g of lumps) g.dispose();
   brickBox.dispose();
@@ -300,6 +332,7 @@ export function createBodies(building) {
   const list = building.bodies, N = list.length;
   const maxStorey = Math.max(1, ...list.map((b) => b.storey));
   const isBrickBuilding = list.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
+  const isTower = maxStorey >= 12 && !isBrickBuilding;
   const isTall = maxStorey >= 8;
   const data = new Float32Array(N * 2 * 16);
   const tex = new THREE.DataTexture(data, 4, N * 2, THREE.RGBAFormat, THREE.FloatType);
@@ -325,10 +358,10 @@ export function createBodies(building) {
     const isRoof = b.storey === maxStorey;
     const rad = Math.hypot(b.pos[0], b.pos[2]) || 1;
     const edge = Math.max(Math.abs(b.pos[0]) / halfW, Math.abs(b.pos[2]) / halfD);
-    const spread = (0.35 + edge * 1.15) * sr(1.25, 0.7);
-    const dx = (b.pos[0] / rad) * spread + sr(0.45, -0.45);
+    const spread = isTower ? (0.18 + edge * 0.42) * sr(1.15, 0.75) : (0.35 + edge * 1.15) * sr(1.25, 0.7);
+    const dx = (b.pos[0] / rad) * spread + sr(isTower ? 0.25 : 0.45, isTower ? -0.25 : -0.45);
     const dz = (b.pos[2] / rad) * spread + sr(0.45, -0.45);
-    const step = isRoof ? sr(-0.25, -1.15) : -(0.18 + (b.storey / maxStorey) * 0.78) + sr(0.18, -0.28);
+    const step = isRoof ? sr(-0.25, -1.15) : -(0.18 + (b.storey / maxStorey) * (isTower ? 0.45 : 0.78)) + sr(0.18, -0.28);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
       sr(isRoof ? 0.24 : 0.19, isRoof ? -0.24 : -0.19),
       sr(0.16, -0.16),
@@ -458,22 +491,41 @@ export function createBodies(building) {
   function buildSlabRubble() {
     if (slabMeshes.length) return;
     const archs = createArchetypes();
-    const groups = { broken: [], pileBrick: [], brickHeap: [], rust: [], steel: [] };
+    const groups = { broken: [], pileBrick: [], brickHeap: [], rust: [], steel: [], panel: [], alu: [], wood: [], dark: [] };
     list.forEach((b, i) => {
       if (!isSlab[i]) return;
       const a = archs[(i * 7 + b.storey * 3) % archs.length];
-      const sx = b.size[0] / 6.0, sz = b.size[2] / 4.2;
+      const pad = isTower ? 1.1 : 1.0;
+      const sx = (b.size[0] / 6.0) * pad, sz = (b.size[2] / 4.2) * pad;
       const base = { sx, sz, bx: b.pos[0], by: b.pos[1], bz: b.pos[2], row: i + N, flipX: (i & 1) === 1, flipZ: ((i >> 1) & 1) === 1 };
       groups.broken.push({ ...base, src: a.concrete });
-      groups[isBrickBuilding ? 'brickHeap' : 'pileBrick'].push({ ...base, src: a.brick });
-      if (isBrickBuilding) groups.brickHeap.push({ ...base, src: a.brickMound });
       groups.rust.push({ ...base, src: a.rebar });
+      if (isTower) {
+        // office tower slabs shatter into thick spandrel-rimmed concrete floor chunks, bent mullions, rebar & office furniture
+        groups.panel.push({ ...base, src: a.towerPanel });
+        groups.alu.push({ ...base, src: a.towerAlu });
+        groups.wood.push({ ...base, src: a.towerFurn });
+        groups.dark.push({ ...base, src: a.towerDark });
+        // 2-floor grouped upper tower slabs carry a second crushed floor plate so the fallen tower reads as a massive continuous carcass
+        if ((b.floors ?? 1) >= 2 || b.size[1] > 4) {
+          const a2 = archs[(i * 5 + b.storey + 2) % archs.length];
+          const upper = { ...base, by: b.pos[1] - 2.6, flipX: !base.flipX, flipZ: !base.flipZ };
+          groups.broken.push({ ...upper, src: a2.concrete });
+          groups.panel.push({ ...upper, src: a2.towerPanel });
+          groups.rust.push({ ...upper, src: a2.rebar });
+          groups.alu.push({ ...upper, src: a2.towerAlu });
+        }
+      } else {
+        groups[isBrickBuilding ? 'brickHeap' : 'pileBrick'].push({ ...base, src: a.brick });
+        if (isBrickBuilding) groups.brickHeap.push({ ...base, src: a.brickMound });
+      }
       if (b.storey === maxStorey) {
         groups[isBrickBuilding ? 'brickHeap' : 'broken'].push({ ...base, src: a.roofExtra });
         if (a.roofMetal.p.length) groups.steel.push({ ...base, src: a.roofMetal });
       }
     });
     for (const [matName, entries] of Object.entries(groups)) {
+      if (!entries.length || !M[matName]) continue;
       const geo = packSlabs(entries);
       if (!geo) continue;
       const mesh = new THREE.Mesh(geo, M[matName]);
@@ -547,6 +599,30 @@ export function createBodies(building) {
       const finalState = moved ? worn(i, s) : s;
       const out = { face: [], bars: [], row: i + N };
       for (const part of finalState.parts ?? body.parts) {
+        // on office towers, fallen columns snap into compact fractured concrete rubble + rebar stubs (never clean long white sticks scattered on the pile)
+        if (isTower && body.kind === 'column') {
+          const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
+          const stubH = Math.min(sy * 0.42, 1.35);
+          for (const dy of [-sy * 0.24, sy * 0.24]) {
+            const g = heapLumps[(i + (dy > 0 ? 1 : 0)) % 2].clone();
+            hq.setFromEuler(he.set(hr(0.45, -0.45), hr(6.28), hr(0.45, -0.45)));
+            hs.set(sx * hr(1.4, 0.95), stubH * hr(1.1, 0.75), sz * hr(1.4, 0.95));
+            hm.compose(hp.set(x + hr(0.3, -0.3), y + dy, z + hr(0.3, -0.3)), hq, hs);
+            g.applyMatrix4(hm);
+            add('broken', raw(g, 'broken', { bd: out.row, t: 0xc2beb6 }));
+            disposables.push(g);
+          }
+          // bent rebar cage jutting from the snapped column
+          for (let bk = 0; bk < 4; bk++) {
+            const bx = x + hr(0.32, -0.32), bz = z + hr(0.32, -0.32);
+            const s0 = new THREE.Vector3(bx, y - stubH * 0.4, bz);
+            const s1 = new THREE.Vector3(bx + hr(0.25, -0.25), y + hr(0.2, -0.2), bz + hr(0.25, -0.25));
+            const s2 = new THREE.Vector3(bx + hr(0.55, -0.55), y + stubH * 0.55 + hr(0.35, -0.2), bz + hr(0.55, -0.55));
+            const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s0, s1, s2]), 3, 0.026, 4);
+            out.bars.push(raw(tube, 'rust', { bd: out.row }));
+          }
+          continue;
+        }
         if (finalState.parts) {
           const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
           if (body.material === 'brick') {
@@ -558,6 +634,18 @@ export function createBodies(building) {
         if (isBrickBuilding && body.kind === 'core' && moved && !finalState.parts) {
           const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
           addBrickHeap(x, y, z, sx, sy, sz, out.row);
+        }
+        if (isTower && body.kind === 'core' && moved) {
+          const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
+          for (let ck = 0; ck < 4; ck++) {
+            const g = heapLumps[(i + ck) % 2].clone();
+            hq.setFromEuler(he.set(hr(0.7, -0.7), hr(6.28), hr(0.7, -0.7)));
+            hs.set(Math.max(sx, 1.1) * hr(1.15, 0.65), hr(0.9, 0.45), Math.max(sz, 1.1) * hr(1.15, 0.65));
+            hm.compose(hp.set(x + hr(sx * 0.4, -sx * 0.4), y + hr(sy * 0.35, -sy * 0.35), z + hr(sz * 0.4, -sz * 0.4)), hq, hs);
+            g.applyMatrix4(hm);
+            add('broken', raw(g, 'broken', { bd: out.row, t: 0xbcb8b0 }));
+            disposables.push(g);
+          }
         }
         for (const face of finalState.faces) broken(body, part, face, out);
       }
@@ -626,17 +714,19 @@ export function createBodies(building) {
         if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
-        const burst = run.fireTick !== null && glazed.has(i) && tick >= run.fireTick + 8 + b.storey * (isTall ? 11 : 8);
-        if (!loose[i] && (d > 0.22 || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
+        const burst = run.fireTick !== null && glazed.has(i) && tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8));
+        if (!loose[i] && (d > (isTower ? 0.35 : 0.22) || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const hurt = drop > 0.45 || lean > 0.012;
-        // on tall brick houses, walls open floor by floor as each floor racks/buckles or descends into the crush zone (not mid-air confetti)
-        const inCrush = isTall ? (pos[1] < 12 ? (12 - pos[1]) / 12 : 0) : 1;
-        if (since[i] < 0 && H.falls.has(i) && (isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
+        // on tall towers, floors peel at the hinge as soon as they lean/tear, and shatter into thick crushed floors on ground impact
+        const inCrush = isTower ? (pos[1] < 16 ? (16 - pos[1]) / 16 : 0) : isTall ? (pos[1] < 12 ? (12 - pos[1]) / 12 : 0) : 1;
+        if (since[i] < 0 && H.falls.has(i) && (isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
         if (isSlab[i] && !shattered[i]) {
-          const hitLow = isTall
-            ? ((pos[1] < 7.2 && drop > 1.6) || lean > 0.16 || (changed.has(i) && (pos[1] < 10.5 || lean > 0.08)))
-            : (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)));
+          const hitLow = isTower
+            ? ((pos[1] < 9.5 && drop > 1.8) || (pos[1] < 13 && lean > 0.35) || (changed.has(i) && pos[1] < 12))
+            : isTall
+              ? ((pos[1] < 7.2 && drop > 1.6) || lean > 0.16 || (changed.has(i) && (pos[1] < 10.5 || lean > 0.08)))
+              : (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)));
           if (hitLow) {
             shattered[i] = 1;
             shatterAt[i] = tick;
@@ -645,7 +735,7 @@ export function createBodies(building) {
         if (!isSlab[i] && hurt && !torn[i] && wear[i].length) torn[i] = 1;
         if (since[i] >= 0) {
           const want = isTall
-            ? Math.min(1, (tick - since[i]) / 95, Math.max(0.22, inCrush * 0.95 + lean * 4.5 + (changed.has(i) ? 0.45 : 0)))
+            ? Math.min(1, (tick - since[i]) / (isTower ? 85 : 95), Math.max(0.24, inCrush * 0.95 + lean * 4.5 + (changed.has(i) ? 0.45 : 0)))
             : Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
           if (want > broke[i]) {
             const dt = Math.max(1, tick - from) / 60;
@@ -660,8 +750,9 @@ export function createBodies(building) {
           : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
         if (targetDust > dust[i]) dust[i] = targetDust;
 
-        let visible = changed.get(i)?.parts ? 0 : 1;
-        let bVisible = isSlab[i] ? 0 : (changed.has(i) || torn[i] ? 1 : 0);
+        const towerColSnapped = isTower && b.kind === 'column' && (changed.has(i) || (pos[1] < 11 && (drop > 1.4 || lean > 0.16)));
+        let visible = changed.get(i)?.parts || towerColSnapped ? 0 : 1;
+        let bVisible = isSlab[i] ? 0 : (changed.has(i) || torn[i] || towerColSnapped ? 1 : 0);
         let bPos = pos;
         let bQuat = [quat.x, quat.y, quat.z, quat.w];
         if (isSlab[i] && shattered[i]) {

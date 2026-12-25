@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './materials.js';
 import { seeded } from './geo.js';
 
-const MAX_DUST = 2600, MAX_GLASS = 2800, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 520, MAX_FLASH = 48, LAMPS = 8;
+const MAX_DUST = 2600, MAX_GLASS = 3200, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 720, MAX_FLASH = 48, LAMPS = 8;
 
 /** four different soft puffs in one picture: rg = surface normal, a = density */
 function puffAtlas() {
@@ -177,7 +177,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),
     metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#6b6d6a', roughness: 0.72, metalness: 0.35, envMapIntensity: 0.45 }), 900, true),
   };
-  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete' };
+  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood' };
   const loose = [...Object.values(rubbleSets), looseBars];
   const sparks = pool(new THREE.BoxGeometry(0.036, 0.036, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(18, 9.5, 2.8) }), MAX_SPARK, false);
 
@@ -343,14 +343,31 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     resize(v) { size.value.copy(v); },
     flash: () => flashAll,
     puff, burst, stones,
-    /** the windows of a body burst */
-    shatter(body, quiet) {
+    /** the windows of a body burst (uses live body pose when leaning/falling so tower glass waves shatter in place) */
+    shatter(body, quiet, pos = null, quat = null, rest = null) {
+      const nShard = quiet ? 2 : isTower ? 7 : 18;
       for (const w of H.windows) {
         if (w.b !== body) continue;
         const out = w.side === 'z+' ? [0, 1] : w.side === 'z-' ? [0, -1] : w.side === 'x+' ? [1, 0] : [-1, 0];
-        for (let i = 0; i < (quiet ? 3 : 18) * amount; i++) {
-          const u = rand(w.u1, w.u0), y = rand(w.y1, w.y0), v = rand(7, 1), k = rand(0.34, 0.06);
-          glass.take({ x: out[0] ? w.at.x : u, y, z: out[1] ? w.at.z : u, vx: out[0] * v + rand(1, -1), vz: out[1] * v + rand(1, -1), vy: rand(2, -1), sx: k, sy: k * rand(2, 0.5), sz: k });
+        const oDir = quat ? dirv.set(out[0], 0, out[1]).applyQuaternion(quat) : dirv.set(out[0], 0, out[1]);
+        for (let i = 0; i < nShard * amount; i++) {
+          const u = rand(w.u1, w.u0), wy = rand(w.y1, w.y0), v = rand(isTower ? 9.5 : 7, 1.5), k = rand(isTower ? 0.44 : 0.34, 0.08);
+          let gx = out[0] ? w.at.x : u, gy = wy, gz = out[1] ? w.at.z : u;
+          if (pos && quat && rest) {
+            p.set(gx - rest[0], gy - rest[1], gz - rest[2]).applyQuaternion(quat);
+            gx = pos[0] + p.x; gy = Math.max(0.2, pos[1] + p.y); gz = pos[2] + p.z;
+          }
+          glass.take({ x: gx, y: gy, z: gz, vx: oDir.x * v + rand(1.4, -1.4), vz: oDir.z * v + rand(1.4, -1.4), vy: oDir.y * v + rand(2.5, -1.2), sx: k, sy: k * rand(2.2, 0.55), sz: k });
+        }
+        if (isTower && !quiet && rand() < 0.45) {
+          let px = w.at.x, py = w.at.y, pz = w.at.z;
+          if (pos && quat && rest) {
+            p.set(px - rest[0], py - rest[1], pz - rest[2]).applyQuaternion(quat);
+            px = pos[0] + p.x; py = Math.max(0.5, pos[1] + p.y); pz = pos[2] + p.z;
+          }
+          for (let i = 0; i < 3 * amount; i++) {
+            paper.take({ x: px + rand(1, -1), y: py, z: pz + rand(1, -1), vx: oDir.x * rand(5, 1) + rand(2, -2), vy: rand(3.5, -0.5), vz: oDir.z * rand(5, 1) + rand(2, -2), g: 0.9, life: rand(7.5, 4.0) });
+          }
         }
       }
     },
@@ -503,14 +520,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
           if (isTower) {
             // long low dust front running forward along the strip (+z) and curling around the left & right rows of houses
-            for (let i = 0; i < 28 * amount; i++) {
-              const side = i % 3 === 0 ? (i % 2 ? 1 : -1) : 0;
-              const vx = side ? side * rand(22, 10) : rand(14, -14);
-              const vz = rand(36, 16) * strength;
-              puff(x + rand(6, -6), rand(1.3, 0.35), Math.max(2, z) + rand(5, 0), vx, rand(0.28, -0.05), vz, rand(2.6, 1.4), rand(2.8, 1.3), rand(0.42, 0.22), rand(6.4, 3.8), rollCol, 0.32);
+            for (let i = 0; i < 34 * amount; i++) {
+              const curl = i % 3 === 0 ? (i % 2 ? 1 : -1) : 0;
+              const vx = curl ? curl * rand(28, 12) : rand(12, -12);
+              const vz = curl ? rand(26, 8) * strength : rand(46, 20) * strength;
+              const sx = curl ? (curl * rand(16, 10)) : (x + rand(7, -7));
+              puff(sx, rand(1.4, 0.35), Math.max(4, z) + rand(6, -1), vx, rand(0.26, -0.06), vz, rand(2.7, 1.45), rand(2.9, 1.3), rand(0.44, 0.24), rand(6.8, 4.0), rollCol, 0.28);
             }
-            for (let i = 0; i < 26 * amount; i++) {
-              paper.take({ x: x + rand(7, -7), y: Math.max(1.2, y + rand(3, 0)), z: z + rand(7, -7), vx: rand(9, -9), vy: rand(6, 1), vz: rand(14, 2), g: 0.95, life: rand(7.5, 4.2) });
+            for (let i = 0; i < 32 * amount; i++) {
+              paper.take({ x: x + rand(7, -7), y: Math.max(1.2, y + rand(3.5, 0)), z: z + rand(7, -7), vx: rand(10, -10), vy: rand(7, 1), vz: rand(16, 2), g: 0.9, life: rand(8.0, 4.5) });
             }
           } else if (isTall) {
             // dedicated street-rolling surge pushing low forward into the car park & along the front curb
