@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROBLOX, RESULTS } from './gate-lib.mjs';
+import { ROBLOX, RESULTS, lua, tallHouse } from './gate-lib.mjs';
 import { JOBS } from './gate-jobs.mjs';
 const name = process.argv[2], exp = JOBS[name];
 if (!exp) { console.log('experiments:', Object.keys(JOBS).join(' ')); process.exit(1); }
@@ -17,8 +17,7 @@ const stepping = exp.stepping ?? 'Fixed', out = path.join(ROBLOX, 'out'), proj =
 fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(RESULTS, { recursive: true });
 fs.writeFileSync(proj, JSON.stringify({ name: 'Gate', tree: { $className: 'DataModel', Workspace: { $className: 'Workspace', $properties: { PhysicsSteppingMethod: stepping, StreamingEnabled: false } } } }));
 execFileSync(path.join(ROBLOX, '../tools/bin/rojo/rojo.exe'), ['build', proj, '-o', place]);
-const lua = (v) => Array.isArray(v) ? `{${v.map(lua).join(',')}}` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, w]) => `${k}=${lua(w)}`).join(',')}}` : JSON.stringify(v);
-const code = `local DATA = (function() ${fs.readFileSync(path.join(ROBLOX, 'studio/gate-data.luau'), 'utf8')} end)()\nlocal JOBS = ${lua(exp.jobs)}\n${fs.readFileSync(path.join(ROBLOX, 'studio/gate.plugin.luau'), 'utf8')}`;
+const code = `local DATA = (function() ${fs.readFileSync(path.join(ROBLOX, 'studio/gate-data.luau'), 'utf8')} end)()\nlocal HOUSES = {${[...new Set(exp.jobs.map((j) => j.house).filter(Boolean))].map((h) => `${h}=${lua(tallHouse(...h.split('_').slice(1).map(Number)))}`).join(',')}}\nlocal JOBS = ${lua(exp.jobs)}\n${fs.readFileSync(path.join(ROBLOX, 'studio/gate.plugin.luau'), 'utf8')}`;
 
 const started = Date.now(), seen = {}, results = [];
 let child, error = null, ended = false;

@@ -4,17 +4,19 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRun, getBuilding, loadSim } from '../../pro/src/sim/index.js';
+import { createRun, getBuilding, liveUse, loadSim } from '../../pro/src/sim/index.js';
 import { PHYS } from '../../pro/src/sim/tune.js';
 import { fold, lay, noCore } from '../../pro/tools/load-plans.mjs';
-import { ROBLOX, RESULTS, encode, measure, toRun } from './gate-lib.mjs';
+import { ROBLOX, RESULTS, encode, lua, measure, toRun } from './gate-lib.mjs';
 await loadSim();
 const B = getBuilding(), LEAD = 30, r = (v) => Math.round(v * 1e4) / 1e4;
 const sim = path.join(ROBLOX, '../pro/src/sim');
 const simHash = createHash('sha1').update(fs.readdirSync(sim).sort().map((f) => fs.readFileSync(path.join(sim, f))).join('')).digest('hex').slice(0, 10);
+const rest = liveUse().use;
 const house = {
   height: 19.2, zones: B.zones, neighbours: B.neighbours, gridX: B.grid.x, gridZ: B.grid.z,
-  bodies: B.bodies.map((b) => ({ id: b.id, kind: b.kind, storey: b.storey, pos: b.pos.map(r), size: b.size.map(r), mass: b.mass, nodes: b.nodes ?? [],
+  // rest: load of the untouched member, 0..1 (rule 'land'). tough: 3 for a core wall
+  bodies: B.bodies.map((b) => ({ rest: b.member ? r(rest[b.member]) : 0, tough: b.kind === 'core' ? 3 : 1, id: b.id, kind: b.kind, storey: b.storey, pos: b.pos.map(r), size: b.size.map(r), mass: b.mass, nodes: b.nodes ?? [],
     parts: b.parts.map((p) => ({ pos: p.pos.map(r), size: p.size.map(r) })),
     lump: b.parts.map((p) => ({ pos: [p.pos[0], p.pos[1] - p.size[1] * (1 - PHYS.lump) * 0.3, p.pos[2]].map(r), size: [p.size[0] * 0.95, p.size[1] * PHYS.lump, p.size[2] * 0.95].map(r) })) })),
 };
@@ -40,6 +42,5 @@ for (const [name, plan] of Object.entries({ middle: fold(), side: lay(), nocore:
 }
 fs.mkdirSync(RESULTS, { recursive: true });
 fs.writeFileSync(path.join(RESULTS, 'web.json'), JSON.stringify({ simHash, ...house, plans }));
-const lua = (v) => Array.isArray(v) ? `{${v.map(lua).join(',')}}` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, w]) => `${k}=${lua(w)}`).join(',')}}` : typeof v === 'string' ? JSON.stringify(v) : String(v);
 const slim = Object.fromEntries(Object.entries(plans).map(([k, p]) => [k, { goal: p.goal, absent: p.absent.map((i) => i + 1), events: p.events }]));
 fs.writeFileSync(path.join(ROBLOX, 'studio', 'gate-data.luau'), `-- Made by tools/gate-data.mjs from pro/src/sim (sha1 of the files ${simHash}). Do not edit.\n-- Metres, tonnes, seconds. Body numbers start at 1, nodes at 0. Events: time, what, body or storey, ...\nreturn {phys=${lua({ bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, tearAngle: PHYS.tearAngle, tearColumn: PHYS.tearColumn, tearGap: PHYS.tearGap, friction: PHYS.friction, burst: PHYS.burst, together: 0.6 })},\ngridX=${lua(house.gridX)},gridZ=${lua(house.gridZ)},neighbours=${lua(house.neighbours)},\nbodies={\n${house.bodies.map(lua).join(',\n')}},\nplans=${lua(slim)}}\n`);

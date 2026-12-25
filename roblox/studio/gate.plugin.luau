@@ -35,7 +35,9 @@ local RANK = { core = 0, column = 1, slab = 2 }
 local function vec(t) return V(t[1], t[2], t[3]) end
 
 local function play(job)
-	local plan, P, B = DATA.plans[job.plan], DATA.phys, DATA.bodies
+	local D = HOUSES and HOUSES[job.house or ""] or DATA
+	local plan, P, B = D.plans[job.plan], DATA.phys, D.bodies
+	local storeys = D.storeys or 6
 	local method = job.method or "socket"
 	local step1 = clock()
 	local model = Instance.new("Model") model.Name = "House"
@@ -77,9 +79,23 @@ local function play(job)
 	for i in B do jointsOf[i] = {} end
 	local unitT = K ^ 5 -- 1 kNm = 1 t m2/s2; a part of density 1 weighs 1 per cubic stud
 	local COS = { [45] = math.cos(math.rad(45)), [60] = 0.5 }
+	-- fewer moving things: the plates of one bay in one storey are one piece (strips), and the pieces of g storeys in a bay as well (block)
+	local strips = job.strips or job.block
+	local function strip(i) return math.clamp((B[i].pos[1] + 15) // 6, 0, 4) end
+	local function group(i) return B[i].storey * 10 + strip(i) end
+	local plates = {}
+	for i, b in B do if b.kind == "slab" then local g = group(i) plates[g] = plates[g] or {} table.insert(plates[g], i) end end
+	local function sameBlock(a, b) return job.block and B[a].storey // job.block == B[b].storey // job.block and strip(a) == strip(b) and B[a].kind ~= "wall" and B[b].kind ~= "wall" end
+	local function near(i) -- all parts that move together with this plate
+		if not strips or B[i].kind ~= "slab" then return all[i] end
+		local l = {} for _, k in plates[group(i)] do for _, p in all[k] do table.insert(l, p) end end
+		return l
+	end
+	if strips then for _, l in plates do for k = 2, #l do local w = Instance.new("WeldConstraint") w.Part0 = root[l[1]] w.Part1 = root[l[k]] w.Parent = root[l[1]] end end end
 	local function connect(j, how)
 		for _, o in j.made do o:Destroy() end
 		table.clear(j.made)
+		local before = j.how
 		j.how = how
 		if how == "weld" then
 			local w = Instance.new("WeldConstraint") w.Part0 = root[j.a] w.Part1 = root[j.b] w.Parent = root[j.a]
@@ -89,9 +105,11 @@ local function play(job)
 		local A0, A1, s = Instance.new("Attachment"), Instance.new("Attachment"), Instance.new("BallSocketConstraint")
 		A0.CFrame = offset[j.a] * CFrame.new(j.la * K) A0.Parent = root[j.a]
 		A1.CFrame = offset[j.b] * CFrame.new(j.lb * K) A1.Parent = root[j.b]
+		if before == "weld" then A1.WorldPosition = A0.WorldPosition end -- from where it is now, or it would jump
 		s.Attachment0 = A0 s.Attachment1 = A1 s.MaxFrictionTorque = j.limit * unitT * (job.torque or 1) s.Parent = root[j.a]
 		table.insert(j.made, A0) table.insert(j.made, A1) table.insert(j.made, s)
-		for _, p in all[j.a] do for _, q in all[j.b] do
+		if job.collide then return end
+		for _, p in near(j.a) do for _, q in near(j.b) do
 			local n = Instance.new("NoCollisionConstraint") n.Part0 = p n.Part1 = q n.Parent = p
 			table.insert(j.made, n)
 		end end
@@ -101,11 +119,11 @@ local function play(job)
 		if method == "cards" then return end
 		local plate = B[a].kind == "slab" or B[b].kind == "slab"
 		local j = { a = a, b = b, node = node, limit = limit, alive = true, made = {}, la = at - vec(B[a].pos), lb = at - vec(B[b].pos), cos = COS[plate and P.tearAngle or P.tearColumn] }
-		connect(j, method == "socket" and "socket" or "weld")
+		connect(j, if method == "socket" and not (sameBlock(a, b) and (moving[a] or false) == (moving[b] or false)) then "socket" else "weld")
 		table.insert(joints, j) table.insert(jointsOf[a], j) table.insert(jointsOf[b], j)
 	end
 	local nodeBodies = {}
-	for l = 0, 143 do nodeBodies[l] = {} end
+	for l = 0, storeys * 24 - 1 do nodeBodies[l] = {} end
 	for i, b in B do
 		if absent[i] then continue end
 		if b.kind == "column" or b.kind == "core" then for _, n in b.nodes do
@@ -125,12 +143,15 @@ local function play(job)
 			return a < b
 		end)
 		local at = V(DATA.gridX[n // 4 + 1], ((l - n) / 24 + 1) * 3.2, DATA.gridZ[n % 4 + 1])
+		local seen = {}
+		if strips and B[list[1]].kind == "slab" then seen[group(list[1])] = true end
 		for k = 2, #list do
 			local i = list[k]
+			if strips and B[i].kind == "slab" then if seen[group(i)] then continue end seen[group(i)] = true end
 			tie(list[1], i, at, if B[i].kind == "core" and B[list[1]].kind == "core" then P.bendCore else P.bend, l)
 		end
 	end
-	for l = 0, 143 do tieNode(l) end
+	for l = 0, storeys * 24 - 1 do tieNode(l) end
 	for i, b in B do
 		if absent[i] then continue end
 		if b.kind == "wall" or b.kind == "partition" then
@@ -145,16 +166,17 @@ local function play(job)
 	local queue = {} -- pieces that wait for their release, if they are let go in small groups
 	local function free(i) for _, p in all[i] do p.Anchored = false end end
 	local function wake(i) if moving[i] or absent[i] then return end moving[i] = true if job.perFrame then table.insert(queue, i) else free(i) end end
-	local act = {}
+	local act, now = {}, 0
 	function act.release(e)
 		for i, b in B do if b.storey > e[3] or (b.storey == e[3] and b.kind == "slab") then wake(i) end end
+		for _, j in joints do if j.alive and j.how == "weld" and method == "socket" and (moving[j.a] or false) ~= (moving[j.b] or false) then connect(j, "socket") end end
 	end
 	function act.smash(e)
 		local i = e[3]
 		if smashed[i] then return end
 		local b, cf = B[i], frame(i)
 		local v, w = root[i].AssemblyLinearVelocity, root[i].AssemblyAngularVelocity
-		smashed[i] = true moving[i] = true
+		smashed[i] = now moving[i] = true
 		for _, j in jointsOf[i] do drop(j) end
 		if b.kind == "column" or b.kind == "core" then for _, n in b.nodes do
 			tieNode(b.storey * 24 + n, i)
@@ -173,7 +195,12 @@ local function play(job)
 			root[i].AssemblyLinearVelocity += V((out(i) and 1 or 0.2) * (b.pos[1] < 0 and -f or f), 0, b.pos[3] / 6.3 * f * 0.4)
 		end end
 	end
-	local function find(e) for _, j in jointsOf[e[3]] do if j.alive and (j.b == e[4] or j.a == e[4]) and j.node == e[5] then return j end end end
+	local function like(a, b) return a == b or strips and B[a].kind == "slab" and B[b].kind == "slab" and group(a) == group(b) end
+	local function find(e)
+		if strips then for _, j in joints do if j.alive and j.how == "weld" and j.node == e[5] and (like(j.a, e[3]) and like(j.b, e[4]) or like(j.a, e[4]) and like(j.b, e[3])) then return j end end return nil end
+		for _, j in jointsOf[e[3]] do if j.alive and (j.b == e[4] or j.a == e[4]) and j.node == e[5] then return j end end
+		return nil
+	end
 	function act.hinge(e) -- the web version says: this corner starts to bend. Only the welded buildings need to be told
 		if method ~= "weld" and method ~= "weldsocket" then return end
 		local j = find(e)
@@ -195,8 +222,38 @@ local function play(job)
 		end
 	end
 
+	-- the web version's rule "land" (run.js), but fed by the Roblox speeds: a floor that is stopped hard breaks what carries it
+	local vel, was, harm, crushed = {}, {}, {}, 0
+	for i in B do vel[i] = 0 was[i] = 0 harm[i] = 0 end
+	local function land(open)
+		local stop = {}
+		for i, b in B do if moving[i] then
+			local v = root[i].AssemblyLinearVelocity.Y / K
+			stop[i] = math.max(0, v - vel[i] - 0.4)
+			vel[i] = v was[i] = math.min(v, was[i] + 0.5)
+		end end
+		local again
+		for i, b in B do
+			if smashed[i] or absent[i] or b.kind == "slab" or b.kind == "partition" then continue end
+			local s, n = 0, 0
+			for _, l in b.nodes do for _, k in nodeBodies[b.storey * 24 + l] do if stop[k] and B[k].kind == "slab" then s += stop[k] n += 1 end end end
+			if n == 0 then continue end
+			harm[i] += s / n * math.max(0.12, b.rest) / 0.95 / b.tough
+			if harm[i] >= 1 and open then
+				act.smash({ now, "smash", i }) crushed += 1
+				again = again or {}
+				for _, l in b.nodes do for f = b.storey, storeys - 1 do for _, k in nodeBodies[f * 24 + l] do if moving[k] and not smashed[k] then again[k] = true end end end end
+			end
+		end
+		if again then for k in again do -- the breaking column takes away only a part of the speed
+			local v = vel[k] + (was[k] - vel[k]) * 0.6
+			local a = root[k].AssemblyLinearVelocity
+			if v < vel[k] then root[k].AssemblyLinearVelocity = V(a.X, v * K, a.Z) end
+		end end
+	end
+
 	-- run ----------------------------------------------------------------------------
-	local frames, phys, script, frameDt, speeds = {}, {}, {}, {}, {}
+	local frames, phys, script, frameDt, speeds, series, tenth = {}, {}, {}, {}, {}, {}, 0
 	local function shot(t)
 		local s = table.create(#B)
 		for i, b in B do
@@ -220,18 +277,21 @@ local function play(job)
 	local limit = job.limit or 22
 	while t < limit do
 		local dt = RS.Heartbeat:Wait()
-		table.insert(phys, sim * 1000) table.insert(frameDt, dt * 1000)
+		table.insert(phys, sim * 1000) tenth = math.max(tenth, sim * 1000) table.insert(frameDt, dt * 1000)
 		local s0 = clock()
 		if job.dropAll then
 			if t > 0.5 and next == 1 then next = 2 for i in B do wake(i) end end
 		else
-			while plan.events[next] and plan.events[next][1] <= t do
+			now = t
+			local open = not job.batch or t // job.batch ~= (t - dt) // job.batch -- all changes of a short time in one frame
+			while open and plan.events[next] and plan.events[next][1] <= t do
 				local e = plan.events[next]
 				local e0 = clock()
-				act[e[2]](e)
+				if not (job.live and e[4] == "crushed") then act[e[2]](e) end
 				if e[2] == "release" then releaseMs = (clock() - e0) * 1000 end
 				next += 1
 			end
+			if job.live then land(open) end
 		end
 		if job.perFrame then for _ = 1, job.perFrame do local i = table.remove(queue, 1) if i and not smashed[i] then free(i) end end end
 		tear()
@@ -245,6 +305,7 @@ local function play(job)
 		if t >= #frames * 0.1 then
 			if job.frames then shot(t) else table.insert(frames, { t = t, p = "" }) end
 			table.insert(speeds, math.round(fast * 10) / 10)
+			table.insert(series, math.round(tenth * 10) / 10) tenth = 0
 			contacts = math.max(contacts, Stats.ContactsCount) maxMoving = math.max(maxMoving, Stats.MovingPrimitivesCount)
 		end
 		if slow and t > lastEvent + 0.5 then rest = rest or t if t - rest > 1 then break end else rest = nil end
@@ -260,9 +321,10 @@ local function play(job)
 	end
 	-- the busiest second
 	local busy = 0 for k = 30, #phys do local s = 0 for q = k - 29, k do s += phys[q] end busy = math.max(busy, s / 30) end
+	local broken = {} for i, w in smashed do table.insert(broken, { i, math.round(w * 100) / 100 }) end
 	local count = 0 for _, l in all do count += #l end
 	local result = { job = job, parts = count, joints = #joints, torn = torn, missed = missed, buildMs = buildMs, releaseMs = releaseMs, seconds = t, wall = clock() - wall, rest = rest, frameCount = #phys,
-		phys = sum(phys), physBusy = busy, script = sum(script), frame = sum(frameDt), contacts = contacts, moving = maxMoving, speeds = speeds, frames = frames }
+		phys = sum(phys), physBusy = busy, script = sum(script), frame = sum(frameDt), contacts = contacts, moving = maxMoving, speeds = speeds, series = series, smashed = broken, crushed = crushed, frames = frames }
 	model:Destroy()
 	task.wait(0.3)
 	return result
