@@ -172,11 +172,33 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
 @keyframes bob-u{to{transform:translateY(9px)}}
 /* plunger and count */
 #plunger{position:fixed;right:170px;bottom:20px;width:220px;height:290px;z-index:5;touch-action:none;cursor:grab;text-align:center}
-#handle{position:absolute;left:20px;right:20px;top:0;height:54px;border-radius:12px;background:linear-gradient(#ef6a4c,#a52c14);box-shadow:0 5px 0 #5a1707,0 10px 18px rgba(0,0,0,.5);display:grid;place-items:center;color:#fff;font:700 18px var(--type);z-index:2}
-#rod{position:absolute;left:50%;margin-left:-9px;top:40px;width:18px;height:140px;background:linear-gradient(90deg,#777d82,#e8ebed,#777d82)}
-#box{position:absolute;left:14px;right:14px;bottom:0;height:126px;border-radius:8px;background:linear-gradient(#5a6066,#2e3236);box-shadow:0 10px 24px rgba(0,0,0,.55),inset 0 1px 0 #98a0a6;border:4px solid var(--brass);display:flex;align-items:flex-end;justify-content:center;padding-bottom:12px;color:#f4ead0;font:700 14px var(--type);z-index:3}
-#count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:900 150px var(--type);color:#fff;text-shadow:0 6px 24px rgba(0,0,0,.6);z-index:4;pointer-events:none;text-align:center}
-#count small{display:block;font-size:28px;letter-spacing:.2em}
+/* --at: how far it is pressed, 0..1 */
+#plunger{--at:0;animation:rise .24s cubic-bezier(.2,1.2,.3,1)}
+@keyframes rise{from{translate:0 340px}}
+#plunger.down{pointer-events:none}
+#plunger:active{cursor:grabbing}
+#handle{position:absolute;left:6px;right:6px;top:calc(var(--at)*100px);height:56px;border-radius:28px;background:linear-gradient(90deg,#1d1a16 0 5%,#c79c4a 5% 9%,transparent 9% 91%,#c79c4a 91% 95%,#1d1a16 95%),repeating-linear-gradient(90deg,transparent 0 9px,rgba(60,8,0,.28) 9px 12px),linear-gradient(#ff8a66,#d2432a 35%,#8f2411);box-shadow:0 6px 0 #4b1105,0 14px 20px rgba(0,0,0,.5),inset 0 3px 2px rgba(255,220,200,.6);display:grid;place-items:center;color:#fff;font:700 18px var(--type);text-shadow:0 2px 2px rgba(60,10,0,.7);z-index:4}
+#handle span{padding:3px 12px;border-radius:12px;background:#9f2914}
+#plunger.down #handle{box-shadow:0 2px 0 #4b1105,inset 0 3px 2px rgba(255,220,200,.6)}
+#rod{position:absolute;left:50%;margin-left:-11px;top:calc(44px + var(--at)*100px);width:22px;height:140px;background:repeating-linear-gradient(transparent 0 7px,rgba(30,34,38,.75) 7px 10px) 0 0/8px 100% no-repeat,linear-gradient(90deg,#666c71,#f1f4f5 45%,#6c7277)}
+#spring{position:absolute;left:50%;margin-left:-25px;top:calc(60px + var(--at)*100px);width:50px;height:calc(112px - var(--at)*98px);background:repeating-linear-gradient(172deg,#2b2f33 0 2px,#dfe4e7 4px,#858c91 7px,transparent 8px,transparent calc(15px - var(--at)*7px));border-radius:4px;z-index:2}
+#case{position:absolute;left:0;right:0;bottom:0;height:134px;border-radius:7px;background:linear-gradient(90deg,transparent 47%,rgba(40,20,5,.35) 47.500% 48.500%,transparent 49%),repeating-linear-gradient(1deg,rgba(60,30,8,.2) 0 2px,transparent 2px 9px),linear-gradient(#a56f3c,#6d4422);box-shadow:0 14px 26px rgba(0,0,0,.55),inset 0 0 0 2px rgba(255,215,160,.25),inset 0 -10px 18px rgba(40,18,4,.5);z-index:3}
+#case::before{content:"";position:absolute;left:-5px;right:-5px;top:-5px;height:22px;border-radius:5px;background:repeating-linear-gradient(-45deg,#ffc21a 0 14px,#1b1712 14px 28px);box-shadow:0 3px 5px rgba(0,0,0,.45),inset 0 2px 1px rgba(255,255,255,.35)}
+#case::after{content:"";position:absolute;inset:auto -5px 8px;height:12px;background:linear-gradient(#f3d995,#b0832f);box-shadow:0 2px 3px rgba(0,0,0,.4)}
+#box{position:absolute;left:24px;right:24px;top:36px;height:54px;display:grid;place-items:center;border-radius:4px;background:radial-gradient(circle at 9px 50%,#6d4d1a 0 3px,transparent 3.500px),radial-gradient(circle at calc(100% - 9px) 50%,#6d4d1a 0 3px,transparent 3.500px),linear-gradient(#f3d995,#c99d48 55%,#b0832f);box-shadow:0 2px 4px rgba(0,0,0,.5),inset 0 1px 0 #fff2c4;color:#2b1d07;font:700 14px/1.1 var(--type);padding:0 20px}
+/* it grows dark around the site */
+#dark{position:fixed;inset:0;z-index:1;pointer-events:none;opacity:0;background:radial-gradient(70% 66% at 50% 45%,transparent 35%,rgba(10,6,2,.88))}
+/* the board of the countdown, with its beacon */
+#count{position:fixed;left:50%;top:36%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;width:300px;padding:26px 18px 16px;border-radius:8px;color:#ffd23f;background:linear-gradient(#23262a,#111315);box-shadow:0 0 0 4px #d6a748,0 0 0 6px #4a3512,0 18px 40px rgba(0,0,0,.6);animation:drop .26s cubic-bezier(.3,1.4,.5,1)}
+@keyframes drop{from{translate:0 -60vh}}
+#count::before{content:"";position:absolute;left:8px;right:8px;bottom:-22px;height:12px;border-radius:2px;background:repeating-linear-gradient(-45deg,#ffc21a 0 12px,#1b1712 12px 24px);box-shadow:0 3px 6px rgba(0,0,0,.5)}
+#count i{position:absolute;left:50%;top:-50px;width:52px;height:46px;margin-left:-26px;border-radius:26px 26px 4px 4px;background:linear-gradient(90deg,#b34700,#ffb03a 40%,#fff3c8 50%,#ffb03a 60%,#b34700) 0 0/200% 100%;box-shadow:0 5px 0 #3a3f44,0 0 50px 12px rgba(255,150,20,.6);animation:beacon .8s linear infinite}
+@keyframes beacon{to{background-position:200% 0}}
+#count small{display:block;font:700 22px/1 var(--type);letter-spacing:.2em;color:#f4ead0}
+#count b{display:block;font:900 150px/1 var(--type)}
+#count b.hit{animation:hit .22s cubic-bezier(.3,1.3,.5,1)}
+@keyframes hit{from{scale:1.5;opacity:.3}}
+#count .btn{pointer-events:auto;min-height:48px;margin-top:6px;font-family:var(--type)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#2a2f36;color:#efe6cf;font:700 22px var(--type);z-index:10}
 #desk{display:contents}
 #grip{display:none}
@@ -234,8 +256,11 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   #whichTag{top:auto;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 64px);left:6px;transform:none}
   #lastframe{display:none!important}
   body.inspect #clip{display:none}
+  body:has(#plunger:not([hidden])) #cams{display:none}
   #plunger{right:auto;left:calc(50% - 110px);bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:scale(.82);transform-origin:bottom center}
-  #count{font-size:90px;top:30%}
+  #count{top:27%;width:230px;padding:20px 12px 12px}
+  #count b{font-size:96px}
+  #count small{font-size:18px}
   #pointer::before{left:-10px;top:-22px;border:10px solid transparent;border-top:18px solid #ffd23f}
   #pointer.up::before{left:-10px;top:4px;border:10px solid transparent;border-bottom:18px solid #ffd23f}
   #pointer.side::before{left:4px;top:-10px;border:10px solid transparent;border-right:18px solid #ffd23f}
@@ -506,7 +531,8 @@ body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
 <div id="hint" class="paper" hidden></div>
 <div id="pointer" hidden></div>
 <div id="count" hidden></div>
-<div id="plunger" hidden><div id="handle">PUSH DOWN</div><div id="rod"></div><div id="box">drag, or hold Space</div></div>
+<div id="dark"></div>
+<div id="plunger" hidden><div id="handle"><span>PUSH DOWN</span></div><div id="rod"></div><div id="spring"></div><div id="case"><div id="box">drag, or hold Space</div></div></div>
 <div id="loading">Unrolling the drawings…</div>
 <script type="module" src="src/main.js"></script>
 </body>

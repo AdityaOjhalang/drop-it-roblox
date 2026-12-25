@@ -749,7 +749,8 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { ui.held = true; render(); } }
   if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
   if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
-  if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'plunger') plunge.key = true; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
+  if (e.code === 'Space') { e.preventDefault(); if (skip()) return; if (ui.phase === 'plunger') { if (!e.repeat) plunge.key = true; } else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
+  if (e.code === 'Enter') skip();
   if (e.code === 'Escape') { e.preventDefault(); if (ui.preview) actions.cancel(); else if (ui.betting) actions.bet(); else actions.city(); }
   const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
   if (cam) camera(cam);
@@ -771,11 +772,35 @@ panels.drawer($('#grip'), $('#desk'), signal, (h, speed) => {
 });
 
 // ---------------- firing
-const plunge = { at: 0, key: false, drag: null };
-const plunger = $('#plunger'), handle = $('#handle'), rod = $('#rod');
-plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.at * 110; }, { signal });
-plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.at = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 90)); }, { signal });
+// push: how far the hand pushes; at: where the handle is. The spring takes more and more, and near the bottom it gives way
+const plunge = { push: 0, at: 0, key: false, drag: null, tooth: 0 };
+const plunger = $('#plunger'), dark = $('#dark'), TEETH = 11;
+plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.push * 112; }, { signal });
+plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.push = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 112)); }, { signal });
 for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () => { plunge.drag = null; }, { signal });
+
+function press(dt) {
+  if (plunge.key) plunge.push = Math.min(1, plunge.push + dt * 1.8);
+  else if (plunge.drag === null) plunge.push = Math.max(0, plunge.push - dt * 4);
+  const p = plunge.push, want = p > 0.93 ? 1 : 1 - (1 - p) ** 1.45;
+  plunge.at += (want - plunge.at) * (1 - Math.exp(-dt * (want === 1 ? 60 : 24)));
+  const tooth = Math.floor(plunge.at * TEETH);
+  if (tooth !== plunge.tooth) {
+    const down = tooth > plunge.tooth;
+    sounds.work('tooth', { pitch: 0.8 + plunge.at * 0.7, gain: down ? 0.5 + plunge.at * 0.6 : 0.2 });
+    if (down && !reduced) $('#case').animate([{ translate: '0' }, { translate: `${tooth % 2 ? 1 : -1}px ${1 + plunge.at * 2}px` }, { translate: '0' }], { duration: 70 });
+    if (down && plunge.drag !== null) navigator.vibrate?.(8);
+    plunge.tooth = tooth;
+  }
+  plunger.style.setProperty('--at', plunge.at.toFixed(3));
+  dark.style.opacity = (0.25 + plunge.at * 0.75).toFixed(3);
+  if (plunge.at >= 0.985) fire();
+}
+/** all is quiet for the half second before the first blast; then the plunger goes */
+function putAway() { plunger.hidden = true; plunger.classList.remove('down'); dark.style.opacity = 0; }
+/** a second try need not hear the countdown again */
+function skip() { const c = ui.count; if (ui.phase !== 'count' || !c.again || c.skipped || performance.now() - c.t0 < 250) return false; c.skipped = true; sounds.play('steel'); return true; }
+addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#desk,#clip,#top')) skip(); });
 
 function blockers() {
   const check = sim.checkPlan(fired()), list = [];
@@ -790,7 +815,8 @@ async function allClear() {
   ui.phase = 'count';
   ui.carryTip = null;
   const short = (teaching() && tutor === 0) || shots[state.key] > 0; // the long siren only for the first firing of a job
-  ui.count = { t0: performance.now(), seconds: short ? 3 : 5, beep: -1 };
+  ui.count = { t0: performance.now(), seconds: short ? 3 : 5, again: shots[state.key] > 0 };
+  $('#count').innerHTML = `<i></i><small>ALL CLEAR</small><b></b>${ui.count.again ? `<button class="btn" id="skip">${isTouch() ? 'Tap to skip' : 'Skip · Space'}</button>` : ''}`;
   sound.siren(short ? 2.6 : 4.4);
   clearMarks();
   setFloor(null);
@@ -834,8 +860,9 @@ async function triggerEarlyFall() {
 }
 function fire() {
   ui.phase = 'playing';
-  plunger.hidden = true;
-  plunge.at = 0; plunge.key = false;
+  plunger.classList.add('down');
+  plunger.style.setProperty('--at', 1);
+  plunge.push = plunge.at = plunge.tooth = 0; plunge.key = false; plunge.drag = null;
   const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
   ui.runDamage = {
     windows: brokenWindows(ui.fired.charges, protect()),
@@ -845,7 +872,8 @@ function fire() {
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
-  sound.stamp(); sound.thump();
+  sounds.work('bottom'); sounds.work('heart', { at: 0.17 });
+  navigator.vibrate?.(35);
   render();
 }
 function events(from, to) {
@@ -904,7 +932,7 @@ function leaveFall() {
   ground.loads(null);
   $('#lastframe').hidden = true;
   $('#whichTag').hidden = true;
-  plunger.hidden = true;
+  putAway();
 }
 
 // ---------------- marks in the 3D view
@@ -1455,21 +1483,22 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
   lastTime = now;
-  if (ui.run && !ui.run.done) ui.run.advance(TALL > TOWER ? 24 : 8); // a tower takes more ticks, and the siren covers only so much
+  if (ui.run && !ui.run.done) ui.run.advance(TALL > TOWER ? 24 : ui.count?.skipped ? 16 : 8); // a tower takes more ticks, and the siren covers only so much
   if (ui.phase === 'count') {
-    const c = ui.count, left = c.seconds - (now - c.t0) / 1000, n = Math.ceil(left);
+    const c = ui.count, left = c.skipped ? 0 : c.seconds - (now - c.t0) / 1000, n = Math.max(1, Math.ceil(left)), digit = $('#count b');
     $('#count').hidden = false;
-    $('#count').innerHTML = `${Math.max(1, n)}<small>ALL CLEAR</small>`;
-    if (n !== c.beep && n > 0 && n <= 3) { sound.beep(false); c.beep = n; }
-    if (left <= 0 && ui.run?.done) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; sound.beep(true); render(); }
+    if (digit.textContent !== `${n}`) {
+      digit.textContent = n;
+      if (!reduced) { digit.classList.remove('hit'); void digit.offsetWidth; digit.classList.add('hit'); }
+      if (n <= 3) { sound.beep(false); sounds.work('heart', { gain: 1.1 - n * 0.2 }); }
+    }
+    dark.style.opacity = Math.min(0.25, ((now - c.t0) / 1000) * 0.2).toFixed(3);
+    if (left <= 0 && ui.run?.done) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
   }
   if (ui.phase === 'plunger') {
-    if (plunge.key) plunge.at = Math.min(1, plunge.at + dt * 1.8);
-    else if (plunge.drag === null) plunge.at = Math.max(0, plunge.at - dt * 3);
-    handle.style.top = `${plunge.at * 100}px`;
-    rod.style.top = `${40 + plunge.at * 100}px`;
-    if (plunge.at >= 0.99) fire();
+    press(dt);
   }
+  if (ui.phase === 'playing' && !plunger.hidden && ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2) putAway();
   if (ui.playing && ui.run) {
     const cur = activeRun(), from = ui.tick;
     const auto = now < ui.slowUntil ? 0.3 : 1;
@@ -1578,7 +1607,7 @@ const api = {
   },
   /** towards the place where the city takes over */
   leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
-  sleep() { asleep = true; works?.clear(); sound.update(10); view.pause(true); },
+  sleep() { asleep = true; dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
     off.abort();
