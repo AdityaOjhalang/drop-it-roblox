@@ -3,7 +3,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ROBLOX, RESULTS, lua, tallHouse } from './gate-lib.mjs';
+import { ROBLOX, RAW, lua, tallHouse } from './gate-lib.mjs';
 import { JOBS } from './gate-jobs.mjs';
 const name = process.argv[2], exp = JOBS[name];
 if (!exp) { console.log('experiments:', Object.keys(JOBS).join(' ')); process.exit(1); }
@@ -14,7 +14,7 @@ const studios = () => (execFileSync('tasklist', ['/FI', 'IMAGENAME eq RobloxStud
 for (let k = 0; studios().length; k++) { if (k === 0) console.log('another Studio runs, waiting:', studios()); if (k > 240) throw new Error('the other Studio did not end'); await wait(5000); }
 
 const stepping = exp.stepping ?? 'Fixed', out = path.join(ROBLOX, 'out'), proj = path.join(out, `gate-${stepping}.project.json`), place = path.join(out, `gate-${stepping}.rbxl`);
-fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(RESULTS, { recursive: true });
+fs.mkdirSync(out, { recursive: true }); fs.mkdirSync(RAW, { recursive: true });
 fs.writeFileSync(proj, JSON.stringify({ name: 'Gate', tree: { $className: 'DataModel', Workspace: { $className: 'Workspace', $properties: { PhysicsSteppingMethod: stepping, StreamingEnabled: false } } } }));
 execFileSync(path.join(ROBLOX, '../tools/bin/rojo/rojo.exe'), ['build', proj, '-o', place]);
 const code = `local DATA = (function() ${fs.readFileSync(path.join(ROBLOX, 'studio/gate-data.luau'), 'utf8')} end)()\nlocal HOUSES = {${[...new Set(exp.jobs.map((j) => j.house).filter(Boolean))].map((h) => `${h}=${lua(tallHouse(...h.split('_').slice(1).map(Number)))}`).join(',')}}\nlocal JOBS = ${lua(exp.jobs)}\n${fs.readFileSync(path.join(ROBLOX, 'studio/gate.plugin.luau'), 'utf8')}`;
@@ -52,6 +52,6 @@ try {
   if (child?.pid && child.exitCode === null) { try { process.kill(child.pid); } catch { /* gone */ } }
 }
 for (let k = 0; k < 20 && studios().includes(child.pid); k++) await wait(500);
-fs.writeFileSync(path.join(RESULTS, `${name}.json`), JSON.stringify({ experiment: name, stepping, date: new Date().toISOString(), error, results }));
+fs.writeFileSync(path.join(RAW, `${name}.json`), JSON.stringify({ experiment: name, stepping, date: new Date().toISOString(), error, results }));
 console.log(error ? `FAILED: ${error}` : 'ok', results.length, 'results', ((Date.now() - started) / 1000).toFixed(0), 's; plugin removed:', !fs.existsSync(PLUGIN), 'studio gone:', !studios().includes(child.pid));
 process.exit(error ? 1 : 0);

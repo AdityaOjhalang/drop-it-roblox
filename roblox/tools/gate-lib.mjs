@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 export const ROBLOX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const RESULTS = path.join(ROBLOX, 'studio', 'results');
+export const RESULTS = path.join(ROBLOX, 'studio', 'results'); // small, in Git: numbers and a few examples
+export const RAW = path.join(ROBLOX, 'studio', 'raw'); // recordings and drawings, not in Git
 
 // One piece = 17 characters: x y z in cm (3 each), quaternion x y z w (2 each)
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', VAL = Object.fromEntries([...AZ].map((c, i) => [c, i]));
@@ -114,5 +115,5 @@ export function tallHouse(storeys, cutEvery = 8) {
     side: plan('carpark', (b) => (b.kind === 'core' ? (b.pos[2] > 0 ? 0.6 : 1.2) : b.pos[2] < -4 ? null : (6.3 - b.pos[2]) / 4.2 * 0.6)) } };
 }
 export const lua = (v) => Array.isArray(v) ? `{${v.map(lua).join(',')}}` : v && typeof v === 'object' ? `{${Object.entries(v).map(([k, w]) => `${k}=${lua(w)}`).join(',')}}` : JSON.stringify(v);
-export const loadHouse = () => JSON.parse(fs.readFileSync(path.join(RESULTS, 'web.json'), 'utf8'));
+export const loadHouse = () => JSON.parse(fs.readFileSync(path.join(RAW, 'web.json'), 'utf8'));
 export function toRun(raw, web) { return { ...raw, absent: new Set(web.absent), smashed: raw.smashed ? new Map(raw.smashed.map(([i, t]) => [i - 1, t])) : new Map(web.events.filter((e) => e[1] === 'smash').map((e) => [e[2] - 1, e[0]])), frames: raw.frames.map((f) => ({ t: f.t, pose: decode(f.p) })) }; }

@@ -1,13 +1,13 @@
 // Runs the three plans in the web version (pro/src/sim, read only) and writes
 //   studio/gate-data.luau      the building and, per plan, what breaks when. Roblox only does the falling
-//   studio/results/web.json    the same, plus the web version's own poses 10 times a second
+//   studio/raw/web.json        the same, plus the web version's own poses 10 times a second
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRun, getBuilding, liveUse, loadSim } from '../../pro/src/sim/index.js';
 import { PHYS } from '../../pro/src/sim/tune.js';
 import { fold, lay, noCore } from '../../pro/tools/load-plans.mjs';
-import { ROBLOX, RESULTS, encode, lua, measure, toRun } from './gate-lib.mjs';
+import { ROBLOX, RAW, encode, lua, measure, toRun } from './gate-lib.mjs';
 await loadSim();
 const B = getBuilding(), LEAD = 30, r = (v) => Math.round(v * 1e4) / 1e4;
 const sim = path.join(ROBLOX, '../pro/src/sim');
@@ -40,7 +40,7 @@ for (const [name, plan] of Object.entries({ middle: fold(), side: lay(), nocore:
   const { cells, ...m } = plans[name].measured;
   console.log(name, run.hash, events.length, 'events', plans[name].webResult, m);
 }
-fs.mkdirSync(RESULTS, { recursive: true });
-fs.writeFileSync(path.join(RESULTS, 'web.json'), JSON.stringify({ simHash, ...house, plans }));
+fs.mkdirSync(RAW, { recursive: true });
+fs.writeFileSync(path.join(RAW, 'web.json'), JSON.stringify({ simHash, ...house, plans }));
 const slim = Object.fromEntries(Object.entries(plans).map(([k, p]) => [k, { goal: p.goal, absent: p.absent.map((i) => i + 1), events: p.events }]));
 fs.writeFileSync(path.join(ROBLOX, 'studio', 'gate-data.luau'), `-- Made by tools/gate-data.mjs from pro/src/sim (sha1 of the files ${simHash}). Do not edit.\n-- Metres, tonnes, seconds. Body numbers start at 1, nodes at 0. Events: time, what, body or storey, ...\nreturn {phys=${lua({ bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, tearAngle: PHYS.tearAngle, tearColumn: PHYS.tearColumn, tearGap: PHYS.tearGap, friction: PHYS.friction, burst: PHYS.burst, together: 0.6 })},\ngridX=${lua(house.gridX)},gridZ=${lua(house.gridZ)},neighbours=${lua(house.neighbours)},\nbodies={\n${house.bodies.map(lua).join(',\n')}},\nplans=${lua(slim)}}\n`);
