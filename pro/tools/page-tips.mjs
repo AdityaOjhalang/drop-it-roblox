@@ -124,13 +124,24 @@ function applyTip(job, plan, protect, tip) {
   } else if (kind === 'wish_drop_back') {
     const rm = new Set(meta?.remove ?? []);
     p.charges = p.charges.filter((c) => !rm.has(c.id));
+    const still = Math.max(0, (meta?.extra ?? 0) - rm.size);
+    if (still > 0) {
+      const removable = p.charges
+        .map((c, idx) => ({ c, idx, m: memberMap.get(c.id) }))
+        .filter((x) => x.m.kind === 'column')
+        .sort((a, b) => (Math.abs(b.m.pos[0]) - Math.abs(a.m.pos[0])) || (a.m.pos[2] - b.m.pos[2]) || (b.c.base - a.c.base));
+      const dropIdx = new Set(removable.slice(0, still).map((x) => x.idx));
+      p.charges = p.charges.filter((_, i) => !dropIdx.has(i));
+    }
   } else if (kind === 'wish_drop_charges') {
     const extra = meta?.extra ?? 1;
     // Drop the latest-firing outer/corner columns first (keeping core & row A next to bakery if possible)
     const removable = p.charges
       .map((c, idx) => ({ c, idx, m: memberMap.get(c.id) }))
       .filter((x) => x.m.kind === 'column')
-      .sort((a, b) => (b.c.base - a.c.base) || (Math.abs(b.m.pos[0]) - Math.abs(a.m.pos[0])));
+      .sort((a, b) => job.goal === 'carpark'
+        ? (Math.abs(b.m.pos[0]) - Math.abs(a.m.pos[0])) || (a.m.pos[2] - b.m.pos[2]) || (b.c.base - a.c.base)
+        : (b.c.base - a.c.base) || (Math.abs(b.m.pos[0]) - Math.abs(a.m.pos[0])));
     const dropIdx = new Set(removable.slice(0, extra).map((x) => x.idx));
     p.charges = p.charges.filter((_, i) => !dropIdx.has(i));
   } else {
@@ -217,24 +228,25 @@ const cases = [
     },
   },
   {
-    name: '8. Footprint: 2 stars, over 28k wish (unweakened core double charges)',
+    name: '8. Footprint: 2 stars, over 24k wish (unweakened core double charges)',
     job: JOBS.footprint,
     make: () => {
       const p = fromSim(examples.allAtOnce, B.grid.storeys);
-      const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.12 };
+      const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.14 };
       p.charges = paint(p.charges, pos, stroke.pts, stroke.mode, stroke.per);
       p.stroke = stroke;
       return { plan: p, protect: { ...newProtect(), wrap: true, screen: true, water: true, street: true } };
     },
   },
   {
-    name: '9. Footprint: 2 stars, over 28k wish (unnecessary screen)',
+    name: '9. Footprint: 2 stars, over 24k wish (unnecessary screen)',
     job: JOBS.footprint,
     make: () => {
-      const raw = [...groundCols().map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...coreCharges0()];
-      const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.16 };
+      const drop = new Set(['A1-0', 'F1-0', 'A4-0']);
+      const raw = [...groundCols().filter((m) => !drop.has(m.id)).map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...coreCharges0()];
+      const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.14 };
       const p = makePlan('footprint', [...corePrep0(), { id: 'S-0', action: 'remove' }], paint(raw, pos, stroke.pts, stroke.mode, stroke.per), stroke);
-      // make spent ~28,700 with screen=true, water=true, wrap=true (22*1000 + 1600 prep + 2200 wrap + 1500 screen + 800 water = 28100 > 28000!)
+      // 19*1000 + 1600 prep + 1900 wrap + 1500 screen + 800 water = 24800 > 24000 (over by 800 <= 1500!)
       return { plan: p, protect: { ...newProtect(), wrap: true, screen: true, water: true, street: true } };
     },
   },
@@ -260,12 +272,12 @@ const cases = [
     forbid: /start the order on the side/i,
   },
   {
-    name: '12. Carpark: 2 stars, 19 charges (wish wants <= 16, back row charged)',
+    name: '12. Carpark: 2 stars, 16 charges (wish wants <= 12, back row charged)',
     job: JOBS.carpark,
     make: () => {
       const p = fromSim(examples.carpark, B.grid.storeys);
-      // add 3 back-row charges (16 + 3 = 19) late
-      p.charges.push({ id: 'B1-0', type: 'cut', base: 2.4 }, { id: 'C1-0', type: 'cut', base: 2.4 }, { id: 'D1-0', type: 'cut', base: 2.4 });
+      // examples.carpark has 16 charges (A2-F2, A3-F3, A4-F4, K1, K2) + 2 back-row late
+      p.charges.push({ id: 'B1-0', type: 'cut', base: 2.4 }, { id: 'C1-0', type: 'cut', base: 2.4 });
       return { plan: p, protect: { ...newProtect(), wrap: true, screen: true, street: true } };
     },
   },
@@ -329,12 +341,63 @@ for (const tc of cases) {
   console.log(`     after : ${after.s.stars}★ (${why})`);
 }
 
+// Extra check: dull plans (box over whole ground floor, one stroke, all 3 protections)
+// MUST give at most 2 stars, and following the tip must reach 3 stars in at most 2 steps.
+console.log('\nDULL PLAN CHECKS (<= 2 stars, tip -> 3 stars in <= 2 steps):');
+for (const tc of [
+  {
+    name: 'Dull Job 1 (footprint: full ground floor, start stroke 0.14, all 3 protect)',
+    job: JOBS.footprint,
+    make: () => {
+      const raw = [...groundCols().map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...B.members.filter((m) => m.storey === 0 && m.kind === 'core').flatMap((m) => [{ id: m.id, type: 'cut', base: 0 }, { id: m.id, type: 'cut', base: 0 }])];
+      const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.14 };
+      return { plan: makePlan('footprint', [], paint(raw, pos, stroke.pts, stroke.mode, stroke.per), stroke), protect: { ...newProtect(), wrap: true, screen: true, water: true, street: true } };
+    },
+  },
+  {
+    name: 'Dull Job 2 (carpark: full ground floor, along stroke 0.12, all 3 protect)',
+    job: JOBS.carpark,
+    make: () => {
+      const raw = [...groundCols().map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...B.members.filter((m) => m.storey === 0 && m.kind === 'core').flatMap((m) => [{ id: m.id, type: 'cut', base: 0 }, { id: m.id, type: 'cut', base: 0 }])];
+      const stroke = { pts: [[0, 7.4], [0, -7]], mode: 'along', per: 0.12 };
+      return { plan: makePlan('carpark', [], paint(raw, pos, stroke.pts, stroke.mode, stroke.per), stroke), protect: { ...newProtect(), wrap: true, screen: true, water: true, street: true } };
+    },
+  },
+]) {
+  let { plan, protect } = tc.make();
+  let cur = runEval(tc.job, plan, protect);
+  console.log(`  start ${tc.name}: ${cur.s.stars}★ spent=${cur.s.spent} n=${plan.charges.length}`);
+  if (cur.s.stars > 2) {
+    console.error(`FAIL ${tc.name}: got ${cur.s.stars}★ (> 2)!`);
+    process.exitCode = 1;
+    continue;
+  }
+  let steps = 0;
+  while (cur.s.stars < 3 && steps < 2) {
+    const tip = cur.rep.tip;
+    if (!tip || !tip.text) break;
+    console.log(`    step ${steps + 1} [${tip.kind}]: "${tip.text}"`);
+    const next = applyTip(tc.job, plan, protect, tip);
+    plan = next.plan; protect = next.protect;
+    cur = runEval(tc.job, plan, protect);
+    steps++;
+    console.log(`    after step ${steps}: ${cur.s.stars}★ goal=${cur.s.goal}(${cur.m.inZonePct.toFixed(0)}%) clean=${cur.s.clean}(hit=${cur.maxHit.toFixed(2)},win=${cur.s.windows}) wish=${cur.s.wish}(spent=${cur.s.spent},n=${plan.charges.length})`);
+  }
+  if (cur.s.stars !== 3) {
+    console.error(`FAIL ${tc.name}: did not reach 3★ within 2 steps (ended at ${cur.s.stars}★)!`);
+    process.exitCode = 1;
+  } else {
+    console.log(`  PASS ${tc.name}: reached 3★ in ${steps} step(s)`);
+  }
+}
+
 // Extra check: 3-star plan gets Clean job, no Try this
 {
-  const raw = [...groundCols().map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...coreCharges0()];
+  const drop = new Set(['A1-0', 'F1-0', 'A4-0', 'F4-0']);
+  const raw = [...groundCols().filter((m) => !drop.has(m.id)).map((m) => ({ id: m.id, type: 'cut', base: 0 })), ...coreCharges0()];
   const stroke = { pts: [[0, 0], [15, 0]], mode: 'start', per: 0.14 };
   const p = makePlan('footprint', corePrep0(), paint(raw, pos, stroke.pts, stroke.mode, stroke.per), stroke);
-  const res3 = runEval(JOBS.footprint, p, { ...newProtect(), wrap: true, screen: false, water: false, street: true });
+  const res3 = runEval(JOBS.footprint, p, { ...newProtect(), wrap: true, screen: true, water: true, street: true });
   console.log(`\n3-STAR CHECK: stars=${res3.s.stars}, cleanJob=${res3.rep.tip?.cleanJob}, tryThis="${res3.rep.tryThis}"`);
   if (res3.s.stars !== 3 || !res3.rep.tip?.cleanJob || res3.rep.tryThis !== '') {
     console.error('3-star check failed!');

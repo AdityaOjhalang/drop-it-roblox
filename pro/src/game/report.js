@@ -440,7 +440,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         const rest = Math.max(0, extra - backIds.length);
         return {
           text: rest > 0
-            ? `You used ${have} charges, the client wants ${want}. Leave out the back row (${backIds.length}) and ${rest} more that fire last so the back acts as a hinge.`
+            ? `You used ${have} charges, the client wants ${want}. Leave out the back row (${backIds.length}) and ${rest} outer column${rest > 1 ? 's' : ''} so the back acts as a hinge.`
             : `You used ${have} charges, the client wants ${want}. Leave out ${extra} on the back row so it acts as a hinge.`,
           step: 'charges',
           kind: 'wish_drop_back',
