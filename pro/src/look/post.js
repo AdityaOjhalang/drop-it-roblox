@@ -144,7 +144,7 @@ export function createPost(renderer) {
       }
       combine.uniforms.amount.value = useAO ? 0.85 : 0;
       run(combine, comp);
-      if (overlay) { renderer.setRenderTarget(comp); renderer.render(overlay, camera); }
+      if (overlay) { renderer.autoClear = false; renderer.setRenderTarget(comp); renderer.render(overlay, camera); renderer.autoClear = true; }
       let src = comp;
       levels.forEach(([t], i) => {
         if (!useBloom) { renderer.setRenderTarget(t); renderer.clear(); return; }

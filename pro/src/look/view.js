@@ -1,0 +1,333 @@
+// The view the game uses: createView(canvas, building, options).
+import * as THREE from 'three';
+import { merge, partAt } from './geo.js';
+import { loadMaterials } from './materials.js';
+import { harbourHouse } from './harbour.js';
+import { buildSite, fitUVs } from './site.js';
+import { createSky, SUN_DIR } from './sky.js';
+import { createPost } from './post.js';
+import { createCameras } from './cameras.js';
+import { createMarks } from './marks.js';
+import { createFx } from './fx.js';
+import { createBodies } from './bodies.js';
+
+export const QUALITY = {
+  pc: { ratio: 1.25, shadow: 4096, ao: 16, bloom: true, dust: 1, detail: 1 },
+  middle: { ratio: 1, shadow: 2048, ao: 10, bloom: true, dust: 0.6, detail: 1 },
+  phone: { ratio: 1.25, shadow: 1536, ao: 0, bloom: false, dust: 0.35, detail: 0 },
+};
+
+/** options: { quality: 'pc'|'middle'|'phone'|'auto', controls: true, onPick(id, event), onHover(id, event), onEvent(event) } */
+export function createView(canvas, building, options = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.autoReset = false;
+
+  const scene = new THREE.Scene(), overlay = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 900);
+  const sun = new THREE.DirectionalLight('#ffc98e', 4.1);
+  sun.position.copy(SUN_DIR).multiplyScalar(90).add(new THREE.Vector3(0, 0, 6));
+  sun.target.position.set(0, 0, 6);
+  Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 40, bottom: -40, near: 20, far: 200 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 2.5;
+  sun.castShadow = true;
+  const fill = new THREE.HemisphereLight('#bcd0f0', '#8a6f52', 0.45);
+  scene.add(sun, sun.target, fill);
+
+  const auto = !options.quality || options.quality === 'auto';
+  let level = auto ? (matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc') : options.quality;
+
+  const post = createPost(renderer);
+  const cameras = createCameras(camera, canvas, options.controls !== false);
+  const bodies = createBodies(building);
+  const house = new THREE.Group();
+  scene.add(house);
+
+  let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
+  let cut = null, xray = false, width = 0, height = 0, dirtyShadow = true, lost = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 1, photo = false;
+  const removed = new Set();
+  const frames = [];
+  const stats = { frameMs: 0, calls: 0, triangles: 0, level };
+
+  const ghost = {};
+  const casts = new Set(['glass', 'mesh']);
+
+  function chunkMaterial(c) {
+    if (!xray) return M[c.mat];
+    if (c.st === 'column' || c.st === 'core') return M[c.mat];
+    return ghost[c.st === 'slab' ? 'slab' : c.st === 'beam' ? 'beam' : 'skin'];
+  }
+
+  function rebuild(c) {
+    const yMax = cut !== null && c.floor === cut ? H.levels[cut] + 1.55 : undefined;
+    const list = c.parts.filter((p) => !removed.has(p.id) && !(p.d && !QUALITY[level].detail));
+    if (c.mesh) { c.mesh.geometry.dispose(); floors[c.floor].remove(c.mesh); c.mesh = null; }
+    if (!list.length) return;
+    const geo = merge(list, yMax);
+    if (!geo.index.count) { geo.dispose(); return; }
+    if (list[0].fit) fitUVs(geo, list);
+    const mesh = new THREE.Mesh(geo, chunkMaterial(c));
+    mesh.castShadow = !casts.has(c.mat) && !(xray && c.st !== 'column' && c.st !== 'core');
+    mesh.receiveShadow = true;
+    mesh.customDepthMaterial = bodies.depth;
+    mesh.frustumCulled = !run;
+    mesh.userData.chunk = c;
+    floors[c.floor].add(mesh);
+    c.mesh = mesh;
+  }
+  const rebuildAll = (test = () => true) => { for (const c of chunks) if (test(c)) rebuild(c); dirtyShadow = true; };
+
+  function labelMesh(f) {
+    // every grid mark is painted once into one picture
+    const names = [...new Set(H.labels.map((l) => l.name))];
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 128 * Math.ceil(names.length / 8);
+    const g = c.getContext('2d');
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 74px "Arial Narrow", Arial';
+    names.forEach((n, i) => {
+      const x = (i % 8) * 128 + 64, y = Math.floor(i / 8) * 128 + 64;
+      g.strokeStyle = g.fillStyle = 'rgba(226,92,28,0.92)';
+      g.lineWidth = 7;
+      g.beginPath(); g.ellipse(x, y, 56, 48, -0.12, 0.2, 6.1); g.stroke();
+      g.fillText(n, x, y + 4);
+      g.fillRect(x + 8, y + 34, 5, 26);
+    });
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const mat = bodies.patch(new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3 }));
+    const list = H.labels.filter((l) => l.f === f);
+    const geo = new THREE.BufferGeometry(), pos = [], nor = [], uv = [], body = [], idx = [];
+    const rows = c.height / 128;
+    list.forEach((l, i) => {
+      const n = names.indexOf(l.name), u = (n % 8) / 8, v = 1 - (Math.floor(n / 8) + 1) / rows, s = l.w * 0.95;
+      const q = new THREE.PlaneGeometry(s, s);
+      q.rotateY(l.ry);
+      q.translate(...l.pos);
+      const p = q.attributes.position, nn = q.attributes.normal, t = q.attributes.uv;
+      for (let k = 0; k < 4; k++) {
+        pos.push(p.getX(k), p.getY(k), p.getZ(k));
+        nor.push(nn.getX(k), nn.getY(k), nn.getZ(k));
+        uv.push(u + t.getX(k) / 8, v + t.getY(k) / rows);
+        body.push(l.b);
+      }
+      idx.push(...[0, 2, 1, 2, 3, 1].map((k) => k + i * 4));
+      q.dispose();
+    });
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('aBody', new THREE.Float32BufferAttribute(body, 1));
+    geo.setIndex(idx);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    return mesh;
+  }
+
+  const ready = (async () => {
+    M = await loadMaterials(renderer);
+    for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(m);
+    for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
+      ghost[k] = bodies.patch(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
+    }
+    createSky(renderer, scene);
+    H = harbourHouse(building);
+    floors = H.levels.slice(0, -1).map(() => { const g = new THREE.Group(); house.add(g); return g; });
+    const map = new Map();
+    for (const p of H.parts) {
+      const key = `${p.f}|${p.m}|${p.st ?? ''}`;
+      let c = map.get(key);
+      if (!c) map.set(key, (c = { floor: p.f, mat: p.m, st: p.st, parts: [], mesh: null }));
+      c.parts.push(p);
+    }
+    chunks = [...map.values()];
+    rebuildAll();
+    floors.forEach((g, f) => g.add((g.userData.labels = labelMesh(f))));
+    site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35 });
+    scene.add(site);
+    marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
+    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
+    bodies.attach({ scene, H, materials: M, fx, floors });
+    applyQuality();
+    renderer.setAnimationLoop(loop);
+    return api;
+  })();
+
+  function applyQuality() {
+    const q = QUALITY[level];
+    stats.level = level;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
+    sun.shadow.mapSize.setScalar(q.shadow);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+    post.setQuality({ aoOn: q.ao > 0, samples: q.ao || 16, bloomOn: q.bloom });
+    fx?.setQuality(q.dust);
+    width = 0;
+    dirtyShadow = true;
+  }
+
+  function fit() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h || (w === width && h === height)) return;
+    width = w; height = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    // a narrow screen still sees the whole building
+    cameras.setAspect(w / h);
+    post.resize();
+    fx?.resize(renderer.getDrawingBufferSize(new THREE.Vector2()));
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+    if (last) frames.push(now - last);
+    last = now;
+    if (frames.length >= 90) {
+      stats.frameMs = frames.reduce((a, c) => a + c, 0) / frames.length;
+      frames.length = 0;
+      if (auto && stats.frameMs > 21 && level !== 'phone' && clock > 4) {
+        const detail = QUALITY[level].detail;
+        level = level === 'pc' ? 'middle' : 'phone';
+        applyQuality();
+        if (QUALITY[level].detail !== detail) rebuildAll();
+      }
+    }
+    frame(dt);
+  }
+
+  function frame(dt) {
+    fit();
+    clock += dt;
+    const sdt = dt * timeScale;
+    if (run && playing) api.setPose(tick + sdt * 60);
+    cameras.update(dt);
+    // floors above the cut lift away
+    for (let f = 0; f < floors.length; f++) {
+      const g = floors[f], away = cut !== null && f > cut;
+      const goal = away ? 26 : 0, y = g.position.y + (goal - g.position.y) * Math.min(1, dt * 7);
+      if (Math.abs(y - g.position.y) > 0.002) dirtyShadow = true;
+      g.position.y = Math.abs(goal - y) < 0.05 ? goal : y;
+      g.visible = !(away && g.position.y > 22);
+    }
+    marks.update(clock, floors);
+    fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut });
+    const inside = cameras.inside();
+    exposure += ((inside ? 1.85 : 1) - exposure) * Math.min(1, dt * 3);
+    post.final.exposure.value = exposure;
+    post.final.time.value = clock % 10;
+    post.final.flash.value = fx.flash();
+    post.final.dof.value = photo ? 1 : 0;
+    post.final.focus.value = cameras.distance();
+    fill.intensity = inside ? 0.75 : 0.45;
+    if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
+    renderer.info.reset();
+    post.render(scene, camera, overlay);
+    stats.calls = renderer.info.render.calls;
+    stats.triangles = renderer.info.render.triangles;
+  }
+
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
+
+  const api = {
+    ready, camera, scene, renderer, stats,
+    get building() { return H; },
+    get lost() { return lost; },
+
+    /** floors above `floor` are lifted away, the walls of that floor are cut open. null: whole building */
+    setCut(floor) {
+      const next = floor === null || floor === undefined ? null : Math.max(0, Math.min(H.levels.length - 2, floor));
+      if (next === cut) return;
+      const before = cut;
+      cut = next;
+      rebuildAll((c) => c.floor === before || c.floor === cut);
+      marks.setCut(cut, H);
+    },
+    setXray(on) {
+      if (xray === !!on) return;
+      xray = !!on;
+      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !(xray && c.st !== 'column' && c.st !== 'core'); }
+      for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray;
+      marks.setXray(xray);
+      dirtyShadow = true;
+    },
+    /** {id: percent}. null hides the colours */
+    setUse(use) { marks.setUse(use); },
+    /** state: 'hover'|'chosen'|'charged'|'weakened'|'wrapped'|'removed'|null. extra: {delay, type} for charged */
+    mark(id, state, extra) { marks.mark(id, state, extra); dirtyShadow = true; },
+
+    /** pointer position in CSS pixels, relative to the page */
+    pick(x, y) {
+      const box = canvas.getBoundingClientRect();
+      ndc.set(((x - box.left) / box.width) * 2 - 1, -((y - box.top) / box.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      let best = null, dist = Infinity;
+      for (const c of chunks) {
+        if (!c.mesh || !floors[c.floor].visible || (cut !== null && c.floor > cut)) continue;
+        // with x-ray on, one looks through everything that is not load bearing
+        if (xray && c.st !== 'column' && c.st !== 'core') continue;
+        const hit = ray.intersectObject(c.mesh, false)[0];
+        if (!hit || hit.distance >= dist) continue;
+        const part = partAt(c.mesh.geometry, hit.faceIndex);
+        if (part?.glass) continue;
+        dist = hit.distance;
+        best = part?.id ?? null;
+      }
+      return best && H.members.has(best) ? best : null;
+    },
+
+    /** cameras: 'home', {floor}, {column: id}, or {position, target} */
+    jump(to, seconds = 0.9) { cameras.jump(to, H, seconds); },
+    inside(floor, seconds = 0.9) { cameras.jump({ inside: floor }, H, seconds); },
+    setCamera(position, target) { cameras.set(position, target); },
+
+    /** a run from src/sim (createRun), already computed or computing. null: back to the untouched building */
+    setRun(next) {
+      run = next;
+      tick = 0;
+      playing = false;
+      bodies.setRun(next);
+      fx.reset();
+      for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
+      dirtyShadow = true;
+    },
+    /** show the run at this tick (may be fractional). Events passed on the way fire their effects */
+    setPose(t) {
+      if (!run) return;
+      const next = Math.max(0, Math.min(t, run.ticks));
+      bodies.pose(next, tick, (e) => { fx.event(e); options.onEvent?.(e); });
+      tick = next;
+    },
+    get tick() { return tick; },
+    play(on = true) { playing = on; },
+    /** 0.25 for slow motion */
+    setTime(scale) { timeScale = scale; },
+    /** depth of field, for photo moments only */
+    photo(on) { photo = !!on; },
+    setQuality(q) {
+      if (!QUALITY[q] || q === level) return;
+      const detail = QUALITY[level].detail;
+      level = q;
+      applyQuality();
+      if (M && QUALITY[level].detail !== detail) rebuildAll();
+    },
+    /** for stills: draw now, without the animation loop */
+    render(dt = 1 / 60) { frame(dt); },
+    pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; },
+    fx: { puff: (...a) => fx.event(...a) },
+    dispose() { renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },
+  };
+
+  if (options.controls !== false) {
+    let downAt = null;
+    canvas.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+    canvas.addEventListener('pointerup', (e) => { if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 6 && H) options.onPick?.(api.pick(e.clientX, e.clientY), e); downAt = null; });
+    canvas.addEventListener('pointermove', (e) => { if (!e.buttons && H && options.onHover) options.onHover(api.pick(e.clientX, e.clientY), e); });
+  }
+  return api;
+}

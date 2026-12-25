@@ -24,23 +24,23 @@ export function buildSite(M, { detail = 1 } = {}) {
     add(raw(g, m, { t }));
   };
 
-  // ---------------- ground
+  // ---------------- ground: gravel round the building, the car park in front, then the street
   slab(-400, -400, 400, 400, -0.06, 'earth');
-  slab(-24, -20, 19, 13, 0, 'gravel');
-  slab(19, -20, 45, 13, 0.012, 'lot');
-  for (let i = 0; i < 9; i++) for (const z of [-17, -4]) slab(21 + i * 2.7, z, 21.1 + i * 2.7, z + 5.2, 0.02, 'line');
-  slab(-200, 13, 200, 16.6, 0.13, 'paving');
-  slab(-200, 16.6, 200, 16.9, 0.16, 'paving', { t: 0x9a958c });
-  slab(-200, 16.9, 200, 26.4, 0.02, 'asphalt');
-  slab(-200, 26.4, 200, 26.7, 0.16, 'paving', { t: 0x9a958c });
-  slab(-200, 26.7, 200, 31, 0.13, 'paving');
-  for (let x = -120; x < 120; x += 5) slab(x, 21.55, x + 2.4, 21.7, 0.028, 'line', { t: shade(0.2) });
-  slab(-200, 31, 200, 80, 0.005, 'lot', { t: 0xb9b4a8 });
-  for (const x of [-12, 8, 30]) add(box(x, 0.02, 25.6, x + 0.7, 0.03, 26.2, 'dark'));
+  slab(-22, -16, 24, 10, 0, 'gravel');
+  slab(-22, 10, 24, 33, 0.012, 'lot');
+  for (let i = 0; i <= 15; i++) for (const z of [12.5, 25]) slab(-20 + i * 2.7, z, -19.9 + i * 2.7, z + 5.2, 0.022, 'line', { t: shade(0.25) });
+  slab(-200, 33.5, 200, 36.6, 0.13, 'paving');
+  slab(-200, 36.6, 200, 36.9, 0.16, 'paving', { t: 0x9a958c });
+  slab(-200, 36.9, 200, 46, 0.02, 'asphalt');
+  slab(-200, 46, 200, 46.3, 0.16, 'paving', { t: 0x9a958c });
+  slab(-200, 46.3, 200, 50, 0.13, 'paving');
+  for (let x = -120; x < 120; x += 5) slab(x, 41.4, x + 2.4, 41.55, 0.028, 'line', { t: shade(0.2) });
+  slab(-200, 50, 200, 90, 0.005, 'lot', { t: 0xb9b4a8 });
+  for (const x of [-12, 8, 30]) add(box(x, 0.02, 45.2, x + 0.7, 0.03, 45.8, 'dark'));
   // loose stones on the site
-  for (let i = 0; i < 700 * detail; i++) {
-    const x = r(40, -23), z = r(32, -19), s = r(0.2, 0.05);
-    if (Math.abs(x) < 15.6 && Math.abs(z) < 9.6) continue;
+  for (let i = 0; i < 800 * detail; i++) {
+    const x = r(23, -21), z = r(13, -15), s = r(0.2, 0.05);
+    if (Math.abs(x) < 15.6 && Math.abs(z) < 8.2) continue;
     add({ k: 'box', c: [x, s * 0.2, z], s: [s * r(1.8, 0.7), s * 0.6, s], ry: r(7), rz: r(0.4, -0.4), m: r() < 0.3 ? 'brick' : 'gravel', t: shade(0.35) });
   }
 
@@ -59,21 +59,21 @@ export function buildSite(M, { detail = 1 } = {}) {
       if (i % 5 === 2) add({ k: 'box', c: [x - Math.sin(ry) * 0.04, 1.25, z - Math.cos(ry) * -0.04], s: [2.2, 0.55, 0.02], ry, m: 'siteSign', fit: 'u' });
     }
   };
-  fence(-24, 13.3, 20, 13.3); fence(27, 13.3, 45, 13.3); fence(-24, -20, -24, 13.3); fence(45, -20, 45, 13.3); fence(-24, -20, 45, -20);
+  fence(-22, 33, 4, 33); fence(11, 33, 32, 33); fence(-22, -16, -22, 33); fence(32, -16, 32, 33); fence(-22, -16, 32, -16);
   const cone = (x, z, y = 0) => {
     add(box(x - 0.22, y, z - 0.22, x + 0.22, y + 0.05, z + 0.22, 'dark'));
     add({ ...bar([x, y + 0.04, z], [x, y + 0.72, z], 0.15, 'paintflat', { t: 0xe4571b }), r1: 0.035, seg: 12 });
     add({ ...bar([x, y + 0.3, z], [x, y + 0.45, z], 0.112, 'paintflat', { t: 0xf0ede4 }), r1: 0.085, seg: 12, open: true });
   };
-  for (let x = 20.6; x < 27; x += 1.5) cone(x, 13.3);
-  for (let i = 0; i < 9; i++) cone(-22 + i * 5.2 + r(0.5), 17.4 + r(0.3), 0.02);
+  for (let x = 4.6; x < 11; x += 1.5) cone(x, 33);
+  for (let i = 0; i < 9; i++) cone(-19 + i * 5.2 + r(0.5), 37.4 + r(0.3), 0.02);
   for (let i = 0; i < 7; i++) {
-    const x = -20 + i * 2.1;
-    hull([[x, 0, 11.3], [x + 1.9, 0, 11.3], [x, 0, 11.9], [x + 1.9, 0, 11.9], [x, 0.8, 11.5], [x + 1.9, 0.8, 11.5], [x, 0.8, 11.7], [x + 1.9, 0.8, 11.7]], 'paving', i % 2 ? 0xffffff : 0xd9a08c);
+    const x = -19 + i * 2.1;
+    hull([[x, 0, 30.8], [x + 1.9, 0, 30.8], [x, 0, 31.4], [x + 1.9, 0, 31.4], [x, 0.8, 31], [x + 1.9, 0.8, 31], [x, 0.8, 31.2], [x + 1.9, 0.8, 31.2]], 'paving', i % 2 ? 0xffffff : 0xd9a08c);
   }
 
   // ---------------- excavator with a long arm
-  excavator(26, 4.5, -2.6);
+  excavator(27, 6, -2.75);
   function excavator(x, z, yaw) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const w = (lx, ly, lz) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
@@ -116,7 +116,7 @@ export function buildSite(M, { detail = 1 } = {}) {
 
   // ---------------- water cannon on a trailer
   {
-    const x = -19, z = 6;
+    const x = -19, z = 14;
     add(box(x - 1.1, 0.5, z - 0.6, x + 1.1, 0.8, z + 0.6, 'paintflat', { t: 0x2f6c8f }));
     for (const dx of [-0.6, 0.6]) for (const dz of [-0.75, 0.6]) add(bar([x + dx, 0.38, z + dz], [x + dx, 0.38, z + dz + 0.18], 0.38, 'rubber'));
     add(bar([x, 0.8, z], [x, 1.45, z], 0.18, 'steel'));
@@ -126,22 +126,22 @@ export function buildSite(M, { detail = 1 } = {}) {
   }
 
   // ---------------- site hut, skip, pallets
-  add(box(29, 0.15, -17, 35.2, 2.75, -14.6, 'paintflat', { t: 0x3f6d74 }));
-  for (let x = 29.1; x < 35.2; x += 0.3) add(box(x, 0.2, -14.6, x + 0.1, 2.7, -14.57, 'paintflat', { t: 0x39646b }));
-  add(box(30, 0.15, -14.58, 31, 2.2, -14.52, 'enamel')); add(box(32, 1.2, -14.58, 34.4, 2.2, -14.52, 'glass'));
-  for (const [dx, col] of [[37, 0x9b3b2c], [41, 0x3d5b3c]]) {
+  add(box(24.5, 0.15, -15, 30.7, 2.75, -12.6, 'paintflat', { t: 0x3f6d74 }));
+  for (let x = 24.6; x < 30.7; x += 0.3) add(box(x, 0.2, -12.6, x + 0.1, 2.7, -12.57, 'paintflat', { t: 0x39646b }));
+  add(box(25.5, 0.15, -12.58, 26.5, 2.2, -12.52, 'enamel')); add(box(27.5, 1.2, -12.58, 29.9, 2.2, -12.52, 'glass'));
+  for (const [dx, col] of [[21, 0x9b3b2c], [26.5, 0x3d5b3c]]) {
     hull([[dx, 0.2, -1], [dx + 2.4, 0.2, -1], [dx, 0.2, -4], [dx + 2.4, 0.2, -4], [dx - 0.4, 1.5, -0.7], [dx + 2.8, 1.5, -0.7], [dx - 0.4, 1.5, -4.3], [dx + 2.8, 1.5, -4.3]], 'paintflat', col);
     for (let k = 0; k < 60 * detail; k++) add({ k: 'box', c: [dx + r(2.4), 1.55 + r(0.25), -1 - r(3)], s: [r(0.6, 0.15), r(0.18, 0.05), r(0.4, 0.1)], ry: r(7), rz: r(0.5, -0.5), m: ['brick', 'paving', 'wood', 'rust'][(r() * 4) | 0], t: shade(0.3) });
   }
-  for (let k = 0; k < 5; k++) add({ k: 'box', c: [19.5 + r(0.1), 0.09 + k * 0.15, -12 + r(0.1)], s: [1.2, 0.12, 0.9], ry: r(0.1), m: 'wood', t: shade(0.3) });
+  for (let k = 0; k < 5; k++) add({ k: 'box', c: [19 + r(0.1), 0.09 + k * 0.15, -12 + r(0.1)], s: [1.2, 0.12, 0.9], ry: r(0.1), m: 'wood', t: shade(0.3) });
   // a stack of stripped radiators and doors
-  for (let k = 0; k < 9; k++) add({ k: 'box', c: [18 + k * 0.02, 0.6 + k * 0.02, 9 + k * 0.09], s: [0.9, 1.2, 0.06], rx: -0.25, m: k % 2 ? 'wood' : 'enamel', t: shade(0.4) });
+  for (let k = 0; k < 9; k++) add({ k: 'box', c: [19 + k * 0.02, 0.6 + k * 0.02, 8 + k * 0.09], s: [0.9, 1.2, 0.06], rx: -0.25, m: k % 2 ? 'wood' : 'enamel', t: shade(0.4) });
 
   // ---------------- lamp posts and wires
   for (const x of [-42, -14, 14, 42]) {
-    add(bar([x, 0.1, 27.4], [x, 6.4, 27.4], 0.09, 'steel'));
-    add(bar([x, 6.4, 27.4], [x, 6.8, 26], 0.05, 'steel'));
-    add(box(x - 0.18, 6.68, 25.6, x + 0.18, 6.86, 26.2, 'dark'));
+    add(bar([x, 0.1, 47], [x, 6.4, 47], 0.09, 'steel'));
+    add(bar([x, 6.4, 47], [x, 6.8, 45.6], 0.05, 'steel'));
+    add(box(x - 0.18, 6.68, 45.2, x + 0.18, 6.86, 45.8, 'dark'));
   }
 
   // ---------------- the neighbours
@@ -167,21 +167,21 @@ export function buildSite(M, { detail = 1 } = {}) {
   };
   // bakery
   {
-    const x0 = -36, x1 = -26.5, z0 = -1, z1 = 9;
-    add(box(x0, 0, z0, x1, 6.4, z1, 'brick', { t: 0xd9a48e }));
-    gable(x0, z0, x1, z1, 6.4, 9.3, 'clay', 'x');
-    add(box(x0 + 1.5, 7.5, z0 + 2, x0 + 2.4, 10.2, z0 + 2.9, 'brick', { t: 0x9c6a58 }));
-    for (let i = 0; i < 3; i++) { win(x0 + 0.9 + i * 3, 3.9, z1, 1.6, 1.6, 'z'); win(x1, 3.9, z1 - 1.2 - i * 3, 1.6, 1.6, 'x'); }
+    const x0 = -34, x1 = -24, z0 = -8, z1 = 6;
+    add(box(x0, 0, z0, x1, 6, z1, 'brick', { t: 0xd9a48e }));
+    gable(x0, z0, x1, z1, 6, 9, 'clay', 'x');
+    add(box(x0 + 1.5, 7.2, z0 + 3, x0 + 2.4, 10, z0 + 3.9, 'brick', { t: 0x9c6a58 }));
+    for (let i = 0; i < 3; i++) { win(x0 + 0.9 + i * 3, 3.6, z1, 1.6, 1.6, 'z'); win(x1, 3.6, z1 - 1.6 - i * 4, 1.6, 1.6, 'x'); }
     add(box(x0 + 0.6, 0.2, z1, x0 + 6, 2.7, z1 + 0.08, 'paint', { t: 0x506b60 }));
     win(x0 + 0.9, 0.7, z1 + 0.05, 3.2, 1.8, 'z', 'paint');
     add(box(x0 + 4.5, 0.15, z1 + 0.04, x0 + 5.7, 2.5, z1 + 0.14, 'wood', { t: 0x8a5a3c }));
     add(box(x0 + 1.4, 2.85, z1 + 0.05, x0 + 5.8, 3.55, z1 + 0.13, 'bakerySign', { fit: 'u' }));
     for (let k = 0; k < 12; k++) hull([[x0 + 0.6 + k * 0.45, 2.75, z1], [x0 + 1.05 + k * 0.45, 2.75, z1], [x0 + 0.6 + k * 0.45, 2.35, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.35, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.3, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.3, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.7, z1], [x0 + 1.05 + k * 0.45, 2.7, z1]], 'cloth', k % 2 ? 0xe8dfc8 : 0x8f3b32);
-    for (const x of [x0, x1 - 0.18]) add(bar([x + 0.09, 0, z1 + 0.14], [x + 0.09, 6.4, z1 + 0.14], 0.07, 'dark'));
+    for (const x of [x0, x1 - 0.18]) add(bar([x + 0.09, 0, z1 + 0.14], [x + 0.09, 6, z1 + 0.14], 0.07, 'dark'));
   }
   // church
   {
-    const x0 = -38, x1 = -27, z0 = -30, z1 = -12, xm = (x0 + x1) / 2;
+    const x0 = -36, x1 = -25, z0 = -38, z1 = -20, xm = (x0 + x1) / 2;
     add(box(x0, 0, z0, x1, 8, z1, 'stone'));
     gable(x0, z0, x1, z1, 8, 13.6, 'slate', 'z');
     hull([[x0, 8, z1 + 0.02], [x1, 8, z1 + 0.02], [xm, 13.2, z1 + 0.02], [x0, 8, z1 - 0.4], [x1, 8, z1 - 0.4], [xm, 13.2, z1 - 0.4]], 'stone');
@@ -202,6 +202,11 @@ export function buildSite(M, { detail = 1 } = {}) {
     hull([[x0 - 3.9, 15, z1 - 5.3], [x0 + 0.7, 15, z1 - 5.3], [x0 - 3.9, 15, z1 - 0.7], [x0 + 0.7, 15, z1 - 0.7], [x0 - 1.6, 21, z1 - 3]], 'slate');
     for (const [a, b] of [[x0 - 2.3, z1 - 0.95], [x0 - 2.3, z1 - 5.1]]) add(box(a, 12.2, b, a + 1.4, 14, b + 0.08, 'dark'));
   }
+  {
+    add(box(-10, 0, -27, 12, 4.2, -17, 'brick', { t: 0xbf9a86 }));
+    gable(-10, -27, 12, -17, 4.2, 5.6, 'slate', 'x');
+    for (let i = 0; i < 6; i++) win(-9 + i * 3.6, 1.6, -17, 1.8, 1.4, 'z');
+  }
   // houses and blocks across the street and behind
   const block = (x, z, w, d, h, tint, roofM) => {
     add(box(x, 0, z, x + w, h, z + d, r() < 0.5 ? 'brick' : 'render', { t: tint }));
@@ -213,7 +218,7 @@ export function buildSite(M, { detail = 1 } = {}) {
     }
   };
   const tints = [0xd9a48e, 0xcdbfa5, 0xb9c0bd, 0xd9c29a, 0xbf8a78, 0xa9a49a];
-  for (let i = 0; i < 9; i++) block(-90 + i * 21 + r(3), 62 + r(8), r(16, 10), r(12, 8), r(10, 6), tints[i % 6], i % 3 ? 'clay' : null);
+  for (let i = 0; i < 9; i++) block(-90 + i * 21 + r(3), 66 + r(8), r(16, 10), r(12, 8), r(10, 6), tints[i % 6], i % 3 ? 'clay' : null);
   for (let i = 0; i < 10; i++) block(-95 + i * 20 + r(4), -62 - r(22), r(15, 9), r(12, 8), r(14, 6), tints[(i + 2) % 6], i % 2 ? 'slate' : null);
   for (let i = 0; i < 4; i++) block(58 + r(12), -48 + i * 22, r(14, 9), r(12, 9), r(11, 6), tints[(i + 4) % 6], i % 2 ? 'clay' : null);
   for (let i = 0; i < 3; i++) block(-72 - r(10), -34 + i * 24, r(14, 9), r(12, 9), r(10, 6), tints[(i + 1) % 6], 'clay');
@@ -270,7 +275,7 @@ function trees(r, detail) {
     }
   }, { repeat: false });
   const spots = [
-    [-30, 14.8, 1], [-9, 29, 1.05], [9, 29, 0.9], [-27, 29, 1.15], [27, 29, 1], [43, 29, 0.95], [-22.5, -17, 1.2], [-44, 4, 1.4], [-45, -6, 1.2], [49, -12, 1.3], [49, 1, 1.1], [49, 11, 0.9],
+    [-28, 24, 1.1], [-9, 49, 1.05], [9, 49, 0.9], [-27, 49, 1.15], [27, 49, 1], [43, 49, 0.95], [-23, -19, 1.2], [-42, 6, 1.4], [-43, -8, 1.2], [38, -12, 1.3], [39, 3, 1.1], [37, 22, 0.9],
     [-52, -30, 1.6], [-22, -36, 1.4], [-10, -40, 1.7], [6, -34, 1.3], [20, -38, 1.5], [36, -34, 1.2], [55, -30, 1.5], [70, 20, 1.6], [-62, 18, 1.7],
   ];
   for (let i = 0; i < 70; i++) { const a = r(6.283), d = r(150, 85); spots.push([Math.cos(a) * d, Math.sin(a) * d, r(2.2, 1.2)]); }

@@ -1,0 +1,142 @@
+// Orbit, zoom, pan, and walking or flying with WASD. One finger turns, two fingers zoom and move.
+import * as THREE from 'three';
+
+export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
+
+export function createCameras(camera, canvas, controls) {
+  const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
+  let aspect = 16 / 9, tween = null;
+  const keys = new Set(), pointers = new Map(), offs = [];
+  const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
+  /** the direction from the target to the camera */
+  const back = (out = v) => out.set(Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.yaw) * Math.cos(s.pitch));
+  const spread = () => Math.max(1, (1.55 / aspect) ** 0.8);
+
+  function apply() {
+    if (s.mode === 'orbit') {
+      camera.position.copy(s.target).addScaledVector(back(), s.dist * spread());
+      if (camera.position.y < 0.6) camera.position.y = 0.6;
+      camera.lookAt(s.target);
+      camera.fov = 36;
+    } else {
+      camera.position.copy(s.pos);
+      camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
+      camera.fov = aspect < 1 ? 78 : 62;
+    }
+    camera.updateProjectionMatrix();
+  }
+
+  function toWalk() {
+    if (s.mode === 'walk') return;
+    s.mode = 'walk';
+    s.pos.copy(camera.position);
+  }
+
+  function look(dx, dy) {
+    s.yaw -= dx * 0.005;
+    s.pitch = Math.max(s.mode === 'orbit' ? -0.05 : -1.3, Math.min(1.45, s.pitch + dy * 0.004));
+  }
+  function pan(dx, dy) {
+    const k = (s.mode === 'orbit' ? s.dist : 6) * 0.0012;
+    right.setFromMatrixColumn(camera.matrixWorld, 0);
+    fwd.setFromMatrixColumn(camera.matrixWorld, 1);
+    const at = s.mode === 'orbit' ? s.target : s.pos;
+    at.addScaledVector(right, -dx * k).addScaledVector(fwd, dy * k);
+    at.y = Math.max(0.5, at.y);
+  }
+  function zoom(factor) {
+    if (s.mode === 'orbit') s.dist = Math.max(4, Math.min(140, s.dist * factor));
+    else s.pos.addScaledVector(back(), Math.log(factor) * 6);
+  }
+
+  const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); offs.push(() => target.removeEventListener(type, fn, opts)); };
+  if (controls) {
+    canvas.style.touchAction = 'none';
+    on(canvas, 'contextmenu', (e) => e.preventDefault());
+    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); tween = null; });
+    const up = (e) => pointers.delete(e.pointerId);
+    on(canvas, 'pointerup', up); on(canvas, 'pointercancel', up);
+    on(canvas, 'pointermove', (e) => {
+      const p = pointers.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (pointers.size === 1) (p.pan ? pan : look)(dx, dy);
+      else {
+        const other = [...pointers.values()].find((o) => o !== p);
+        const before = Math.hypot(p.x - other.x, p.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+        if (before > 10 && after > 10) zoom(before / after);
+        pan(dx / 2, dy / 2);
+      }
+      p.x = e.clientX; p.y = e.clientY;
+    });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); tween = null; zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+    on(window, 'keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      const k = e.code;
+      if (/^Key[WASDQE]$/.test(k) || k.startsWith('Shift')) keys.add(k);
+    });
+    on(window, 'keyup', (e) => keys.delete(e.code));
+    on(window, 'blur', () => keys.clear());
+  }
+
+  return {
+    setAspect(a) { aspect = a; },
+    inside() { const p = camera.position; return Math.abs(p.x) < 15.2 && Math.abs(p.z) < 7.7 && p.y < 19.2; },
+    distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
+    set(position, target) {
+      tween = null;
+      const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
+      const inside = Math.abs(p.x) < 15.2 && Math.abs(p.z) < 7.7 && p.y < 19.2;
+      s.mode = inside ? 'walk' : 'orbit';
+      s.pos.copy(p); s.target.copy(t);
+      s.dist = len / spread();
+      s.yaw = Math.atan2(d.x, d.z); s.pitch = Math.asin(d.y / len);
+      apply();
+    },
+    jump(to, H, seconds) {
+      let goal;
+      if (to === 'home') goal = { mode: 'orbit', ...HOME, target: new THREE.Vector3(...HOME.target) };
+      else if (to.floor !== undefined) goal = { mode: 'orbit', target: new THREE.Vector3(0, H.levels[to.floor] + 0.8, 0), yaw: s.mode === 'orbit' ? s.yaw : 0.55, pitch: 0.78, dist: 34 };
+      else if (to.column) {
+        const m = H.bodies[H.members.get(to.column).body];
+        goal = { mode: 'orbit', target: new THREE.Vector3(m.pos[0], m.pos[1], m.pos[2]), yaw: s.yaw, pitch: 0.34, dist: 8 };
+      } else if (to.inside !== undefined) goal = { mode: 'walk', pos: new THREE.Vector3(-13.6, H.levels[to.inside] + 1.65, 0.6), yaw: -1.83, pitch: -0.02, dist: 6 };
+      else { this.set(to.position, to.target); return; }
+      if (goal.mode === 'walk') {
+        if (s.mode !== 'walk') { s.mode = 'walk'; s.pos.copy(camera.position); }
+      } else if (s.mode === 'walk') {
+        s.mode = 'orbit';
+        back(fwd);
+        s.target.copy(s.pos).addScaledVector(fwd, -6);
+        s.dist = 6 / spread();
+      }
+      let dy = goal.yaw - s.yaw;
+      dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
+      tween = { t: 0, seconds: Math.max(0.001, seconds), from: { target: s.target.clone(), pos: s.pos.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist }, goal: { ...goal, yaw: s.yaw + dy } };
+    },
+    update(dt) {
+      if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
+        tween = null;
+        toWalk();
+        const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 6) * dt;
+        back(fwd).negate();
+        right.crossVectors(fwd, camera.up).normalize();
+        const axis = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
+        s.pos.addScaledVector(fwd, axis('KeyW', 'KeyS') * speed).addScaledVector(right, axis('KeyD', 'KeyA') * speed);
+        s.pos.y = Math.max(0.5, s.pos.y + axis('KeyE', 'KeyQ') * speed);
+      }
+      if (tween) {
+        tween.t += dt;
+        const k = Math.min(1, tween.t / tween.seconds), e = k * k * (3 - 2 * k), { from, goal } = tween;
+        if (goal.target) s.target.lerpVectors(from.target, goal.target, e);
+        if (goal.pos) s.pos.lerpVectors(from.pos, goal.pos, e);
+        s.yaw = from.yaw + (goal.yaw - from.yaw) * e;
+        s.pitch = from.pitch + (goal.pitch - from.pitch) * e;
+        s.dist = from.dist + (goal.dist - from.dist) * e;
+        if (k >= 1) tween = null;
+      }
+      apply();
+    },
+    dispose() { offs.forEach((f) => f()); },
+  };
+}

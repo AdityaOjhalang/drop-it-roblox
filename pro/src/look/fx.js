@@ -1,0 +1,380 @@
+// Effects, for the eye only: dust that is lit by the sun and settles, sunlight shafts through the windows, rubble with
+// broken faces, glass, sparks, paper, blast flash and pressure ring. Everything is pooled and instanced.
+import * as THREE from 'three';
+import { canvasTexture } from './materials.js';
+import { seeded } from './geo.js';
+
+const MAX_DUST = 2600, MAX_GLASS = 900, MAX_ROCK = 1400, MAX_SPARK = 500, MAX_PAPER = 260, MAX_FLASH = 24;
+
+/** four different soft puffs in one picture: rg = surface normal, a = density */
+function puffAtlas() {
+  const S = 256;
+  return canvasTexture(S * 2, S * 2, (g) => {
+    const r = seeded(31);
+    const lattice = Array.from({ length: 64 * 64 }, () => r());
+    const noise = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, at = (a, b) => lattice[((a & 63) + (b & 63) * 64)];
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      return (at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy;
+    };
+    for (let k = 0; k < 4; k++) {
+      const h = new Float32Array(S * S);
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
+          const n = noise(u * 3 + k * 9, v * 3) * 0.55 + noise(u * 7, v * 7 + k * 5) * 0.3 + noise(u * 15 + k, v * 15) * 0.15;
+          const d = Math.hypot(u, v) + (0.5 - n) * 0.85;
+          h[y * S + x] = Math.max(0, Math.min(1, (0.92 - d) / 0.55)) * (0.45 + n * 0.75);
+        }
+      }
+      const img = g.createImageData(S, S);
+      for (let y = 0; y < S; y++) {
+        for (let x = 0; x < S; x++) {
+          const i = y * S + x, at = (a, b) => h[Math.max(0, Math.min(S - 1, b)) * S + Math.max(0, Math.min(S - 1, a))];
+          const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
+          const nx = (at(x - 5, y) - at(x + 5, y)) * 1.6 + u * 0.55, ny = (at(x, y + 5) - at(x, y - 5)) * 1.6 - v * 0.55;
+          const o = i * 4;
+          img.data[o] = 128 + Math.max(-1, Math.min(1, nx)) * 127;
+          img.data[o + 1] = 128 + Math.max(-1, Math.min(1, ny)) * 127;
+          img.data[o + 2] = 255;
+          img.data[o + 3] = Math.min(1, h[i]) * 255;
+        }
+      }
+      g.putImageData(img, (k % 2) * S, Math.floor(k / 2) * S);
+    }
+  }, { srgb: false, repeat: false });
+}
+
+export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M }) {
+  const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
+  const size = { value: new THREE.Vector2(1, 1) }, sunView = { value: new THREE.Vector3() }, depthU = { value: depth };
+  const near = { value: camera.near }, far = { value: camera.far };
+  const LINEAR = /* glsl */`
+    uniform sampler2D tDepth; uniform vec2 res; uniform float near, far;
+    float sceneZ(){ float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }`;
+
+  // ---------------- dust
+  const quad = new THREE.InstancedBufferGeometry();
+  quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+  quad.setIndex([0, 1, 2, 0, 2, 3]);
+  const attr = (name, n) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX_DUST * n), n); a.setUsage(THREE.DynamicDrawUsage); quad.setAttribute(name, a); return a; };
+  const iPos = attr('iPos', 3), iData = attr('iData', 4), iColor = attr('iColor', 3);
+  quad.instanceCount = 0;
+  const dustMesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({
+    uniforms: { map: { value: puffAtlas() }, sunView, tDepth: depthU, res: size, near, far },
+    transparent: true, depthTest: false, depthWrite: false,
+    vertexShader: /* glsl */`
+      attribute vec3 iPos, iColor; attribute vec4 iData; // size, alpha, rotation, which puff
+      varying vec2 vUv, vP; varying float vAlpha, vY, vZ, vSize; varying vec3 vColor; varying mat2 vRot;
+      void main() {
+        float c = cos(iData.z), s = sin(iData.z);
+        vRot = mat2(c, s, -s, c);
+        vec2 p = vRot * position.xy;
+        vec4 mv = viewMatrix * vec4(iPos, 1.0);
+        mv.xy += p * iData.x;
+        vZ = -mv.z; vSize = iData.x;
+        gl_Position = projectionMatrix * mv;
+        vUv = (position.xy * 0.5 + 0.5) * 0.5 + vec2(mod(iData.w, 2.0), floor(iData.w / 2.0)) * 0.5;
+        vP = p;
+        vY = iPos.y + (transpose(mat3(viewMatrix)) * vec3(p * iData.x, 0.0)).y;
+        vAlpha = iData.y; vColor = iColor;
+      }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D map; uniform vec3 sunView;
+      varying vec2 vUv, vP; varying float vAlpha, vY, vZ, vSize; varying vec3 vColor; varying mat2 vRot;
+      ${LINEAR}
+      void main() {
+        vec4 t = texture2D(map, vUv);
+        // soft where it meets walls and ground, and when the camera is inside it
+        float soft = clamp((sceneZ() - vZ) / (vSize * 0.55) + 0.25, 0.0, 1.0) * smoothstep(0.4, 4.0, vZ);
+        float a = t.a * vAlpha * soft * smoothstep(-0.1, 0.5, vY);
+        if (a < 0.004) discard;
+        vec2 n = vRot * (t.rg * 2.0 - 1.0);
+        vec3 normal = vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
+        // wrapped light: the sunward side glows warm, the far side and the underside stay cool and dark
+        float lit = clamp(dot(normal, sunView) * 0.62 + 0.4, 0.0, 1.0);
+        float low = smoothstep(0.0, 9.0, vY);
+        vec3 shade = vec3(0.22, 0.23, 0.28) * (0.75 + 0.45 * low);
+        vec3 light = vec3(1.45, 1.12, 0.82);
+        vec3 col = vColor * mix(shade, light, lit * lit * (0.6 + 0.4 * low));
+        // thin edges against the sun shine
+        col += vec3(1.0, 0.7, 0.4) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.5;
+        gl_FragColor = vec4(col, a);
+      }`,
+  }));
+  dustMesh.frustumCulled = false;
+  dustMesh.renderOrder = 6;
+  overlay.add(dustMesh);
+  const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
+  let dn = 0, amount = 1;
+  const tint = new THREE.Color();
+  function puff(x, y, z, vx, vy, vz, sizeNow, grow, alpha, life, color = '#bcb2a3', drag = 1.6) {
+    const o = dust[(dn = (dn + 1) % Math.max(200, Math.round(MAX_DUST * amount)))];
+    tint.set(color);
+    const k = 0.85 + rand(0.3);
+    Object.assign(o, { live: true, age: 0, x, y, z, vx, vy, vz, size: sizeNow, grow, alpha, life, drag, rot: rand(7), spin: rand(0.3, -0.3), r: tint.r * k, g: tint.g * k, b: tint.b * k, tex: (rand(4)) | 0 });
+  }
+
+  // ---------------- rubble with broken faces, glass, sparks, paper
+  function pool(geo, mat, n, shadow) {
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    mesh.frustumCulled = false;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = shadow;
+    mesh.count = 0;
+    mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    scene.add(mesh);
+    let next = 0;
+    const items = Array.from({ length: n }, () => ({ live: false, color: new THREE.Color() }));
+    return {
+      mesh, items,
+      take(o, color) {
+        const it = items[(next = (next + 1) % Math.max(20, Math.round(n * amount)))];
+        Object.assign(it, { live: true, age: 0, vx: 0, vy: 0, vz: 0, rx: rand(7), ry: rand(7), rz: rand(7), spin: rand(9, -9), life: 1e9, g: 9.8, rest: false, floor: 0.02, sx: 1, sy: 1, sz: 1 }, o);
+        it.color.set(color ?? '#ffffff');
+        return it;
+      },
+    };
+  }
+  /** a lump of broken stuff: a box with its corners knocked about */
+  function lump(seed) {
+    const g = new THREE.IcosahedronGeometry(0.62, 1), p = g.attributes.position, r = seeded(seed), moved = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const key = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+      if (!moved.has(key)) moved.set(key, new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).multiplyScalar(r(1.35, 0.65)).clampScalar(-0.5, 0.5));
+      p.setXYZ(i, ...moved.get(key).toArray());
+    }
+    g.computeVertexNormals();
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
+    return g;
+  }
+  const rocks = [pool(lump(1), M.broken, MAX_ROCK, true), pool(lump(2), M.brickCore, MAX_ROCK / 2, true), pool(lump(3), M.broken, MAX_ROCK / 2, true)];
+  const glass = pool(new THREE.CircleGeometry(0.5, 3), new THREE.MeshStandardMaterial({ color: '#b8dbe0', roughness: 0.03, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 2 }), MAX_GLASS, false);
+  const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
+  const sparks = pool(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4, 1) }), MAX_SPARK, false);
+
+  // flashes and pressure rings
+  const glow = canvasTexture(128, 128, (g) => {
+    const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.2, 'rgba(255,225,160,0.9)'); r.addColorStop(0.55, 'rgba(255,140,40,0.3)'); r.addColorStop(1, 'rgba(255,120,20,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  }, { repeat: false });
+  const flashes = Array.from({ length: MAX_FLASH }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(5, 4, 3) }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64), new THREE.MeshBasicMaterial({ color: '#fff2df', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    sprite.visible = ring.visible = false;
+    scene.add(sprite, ring);
+    return { sprite, ring, age: 9 };
+  });
+  const light = new THREE.PointLight('#ffb35c', 0, 40, 1.6);
+  scene.add(light);
+  let fn = 0, flashAll = 0;
+
+  // ---------------- sunlight shafts through the windows
+  const shafts = new THREE.Group();
+  {
+    const material = new THREE.ShaderMaterial({
+      uniforms: { tDepth: depthU, res: size, near, far, time: { value: 0 }, strength: { value: 0 } },
+      transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'attribute float along; varying float vA, vZ; varying vec3 vW, vN; void main(){ vA = along; vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; vN = normal; vec4 mv = viewMatrix * w; vZ = -mv.z; gl_Position = projectionMatrix * mv; }',
+      fragmentShader: /* glsl */`
+        uniform float time, strength; varying float vA, vZ; varying vec3 vW, vN;
+        ${LINEAR}
+        float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(mix(h(i), h(i+vec3(1,0,0)), f.x), mix(h(i+vec3(0,1,0)), h(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h(i+vec3(0,0,1)), h(i+vec3(1,0,1)), f.x), mix(h(i+vec3(0,1,1)), h(i+vec3(1,1,1)), f.x), f.y), f.z); }
+        void main(){
+          float z = sceneZ();
+          float soft = clamp((z - vZ) / 1.2, 0.0, 1.0) * smoothstep(0.3, 2.5, vZ);
+          float motes = 0.55 + 0.9 * n3(vW * 1.6 + vec3(0.0, -time * 0.12, time * 0.07)) * n3(vW * 0.5);
+          float speck = step(0.93, n3(vW * 22.0 + vec3(time * 0.6, -time * 0.4, 0.0))) * 1.6;
+          float a = strength * soft * (motes + speck) * (1.0 - vA) * smoothstep(0.0, 0.12, vA + 0.03);
+          gl_FragColor = vec4(vec3(1.0, 0.72, 0.42) * a * 0.055, 1.0);
+        }`,
+    });
+    shafts.userData.material = material;
+    const dir = sunDir.clone().negate();
+    for (const w of H.windows) {
+      const normal = w.side === 'z+' ? [0, 0, 1] : w.side === 'x+' ? [1, 0, 0] : null;
+      if (!normal || (w.u1 - w.u0) < 0.8) continue;
+      // the window pushed along the sun until it meets the floor or the far side of the storey
+      const floorY = w.f * H.storey + 0.05;
+      const corner = (u, y) => (w.side === 'z+' ? new THREE.Vector3(u, y, w.at.z) : new THREE.Vector3(w.at.x, y, u));
+      const near4 = [corner(w.u0 + 0.05, w.y0), corner(w.u1 - 0.05, w.y0), corner(w.u1 - 0.05, w.y1), corner(w.u0 + 0.05, w.y1)];
+      const far4 = near4.map((p) => p.clone().addScaledVector(dir, Math.min(9, (p.y - floorY) / -dir.y)));
+      const pos = [], along = [];
+      for (let k = 0; k < 4; k++) {
+        const a = near4[k], b = near4[(k + 1) % 4], c = far4[(k + 1) % 4], d = far4[k];
+        for (const [p, t] of [[a, 0], [b, 0], [c, 1], [a, 0], [c, 1], [d, 1]]) { pos.push(p.x, p.y, p.z); along.push(t); }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+      g.computeVertexNormals();
+      const mesh = new THREE.Mesh(g, material);
+      mesh.userData.floor = w.f;
+      shafts.add(mesh);
+    }
+    overlay.add(shafts);
+  }
+
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), dirv = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const order = [], byDepth = (a, b) => b.depth - a.depth;
+
+  function burst(x, y, z, n, speed, color, sizeNow, spread = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(7), v = rand(speed, speed * 0.2);
+      puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(14, 8), color);
+    }
+  }
+  function stones(x, y, z, n, speed, brick) {
+    for (let i = 0; i < n * amount; i++) {
+      const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = Math.pow(rand(), 3) * 0.75 + 0.07;
+      const k = brick && rand() < 0.7 ? 1 : rand() < 0.5 ? 0 : 2;
+      rocks[k].take({ x: x + rand(1, -1), y, z: z + rand(1, -1), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(speed * 0.8, -speed * 0.2), sx: sizeNow * rand(1.7, 0.8), sy: sizeNow * rand(1, 0.45), sz: sizeNow }, new THREE.Color().setScalar(rand(1, 0.65)));
+    }
+  }
+
+  const api = {
+    setQuality(k) { amount = k; },
+    resize(v) { size.value.copy(v); },
+    flash: () => flashAll,
+    puff, burst, stones,
+    /** the windows of a body burst */
+    shatter(body, quiet) {
+      for (const w of H.windows) {
+        if (w.b !== body) continue;
+        const out = w.side === 'z+' ? [0, 1] : w.side === 'z-' ? [0, -1] : w.side === 'x+' ? [1, 0] : [-1, 0];
+        for (let i = 0; i < (quiet ? 4 : 26) * amount; i++) {
+          const u = rand(w.u1, w.u0), y = rand(w.y1, w.y0), v = rand(4, 0.5), k = rand(0.22, 0.04);
+          glass.take({ x: out[0] ? w.at.x : u, y, z: out[1] ? w.at.z : u, vx: out[0] * v + rand(1, -1), vz: out[1] * v + rand(1, -1), vy: rand(2, -1), sx: k, sy: k * rand(2, 0.5), sz: k });
+        }
+      }
+    },
+    /** an event of the run */
+    event({ type, x, y, z, strength = 1 }) {
+      if (type === 'blast') {
+        const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
+        f.age = 0;
+        f.sprite.position.set(x, y, z);
+        f.ring.position.set(x, y, z);
+        light.position.set(x, y + 0.3, z);
+        light.intensity = 260;
+        flashAll = Math.min(0.12, flashAll + 0.05);
+        burst(x, y, z, 26 * amount, 9, '#a79c8c', 1.1, 0.5);
+        stones(x, y, z, 28, 9, false);
+        for (let i = 0; i < 40 * amount; i++) {
+          const a = rand(7), u = rand(1, -0.4), v = rand(26, 9), k = Math.sqrt(1 - u * u);
+          sparks.take({ x, y, z, vx: Math.cos(a) * k * v, vy: u * v, vz: Math.sin(a) * k * v, life: rand(0.9, 0.25) });
+        }
+        for (let i = 0; i < 8 * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(7, -7), vy: rand(6, 0), vz: rand(7, -7), g: 1.2 });
+      } else if (type === 'impact') {
+        burst(x, Math.max(0.6, y), z, Math.round((6 + 26 * strength) * amount), 4 + 9 * strength, y < 4 ? '#b3a48e' : '#bdb4a6', 1.2 + 2.4 * strength, 2);
+        stones(x, Math.max(0.3, y), z, 10 + 34 * strength, 2 + 6 * strength, rand() < 0.4);
+        if (strength > 0.5 && y < 5) {
+          // the cloud that rolls out along the ground
+          for (let i = 0; i < 44 * amount; i++) {
+            const a = rand(7), v = rand(15, 5) * strength;
+            puff(x + Math.cos(a) * 3, rand(2, 0.6), z + Math.sin(a) * 3, Math.cos(a) * v, rand(0.9, 0.1), Math.sin(a) * v, rand(3, 1.8), rand(2.6, 1.4), rand(0.85, 0.6), rand(20, 11), '#ab9b83', 0.75);
+          }
+        }
+      } else if (type === 'crack' || type === 'fail' || type === 'tear') {
+        burst(x, y, z, Math.round(6 * amount), 2, '#c3bbae', 0.45, 0.3);
+        stones(x, y, z, 6, 2, false);
+      } else if (type === 'creak') {
+        for (let i = 0; i < 6; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.25, 0.5, 2.5, '#cfc6b6', 0.2);
+      } else if (type === 'release') {
+        burst(x, y, z, Math.round(30 * amount), 7, '#b7ad9f', 1.6, 5);
+        for (let i = 0; i < 90 * amount; i++) paper.take({ x: x + rand(12, -12), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(3, -3), vy: rand(3, 0), vz: rand(3, -3), g: 0.9 });
+      }
+    },
+    reset() {
+      for (const o of dust) o.live = false;
+      for (const set of [...rocks, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }
+      for (const f of flashes) { f.age = 9; f.sprite.visible = f.ring.visible = false; }
+      light.intensity = 0;
+      flashAll = 0;
+    },
+    update(dt, clock, { inside, cut }) {
+      // shafts show where one can see into the building
+      const mat = shafts.userData.material;
+      mat.uniforms.time.value = clock;
+      mat.uniforms.strength.value = inside ? 1 : 0;
+      shafts.visible = inside;
+      for (const mesh of shafts.children) mesh.visible = cut === null || mesh.userData.floor <= cut;
+
+      camera.getWorldDirection(dirv);
+      sunView.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+      order.length = 0;
+      for (const o of dust) {
+        if (!o.live) continue;
+        if ((o.age += dt) >= o.life) { o.live = false; continue; }
+        const k = Math.exp(-o.drag * dt);
+        o.vx *= k; o.vz *= k; o.vy = o.vy * k - 0.09 * dt; // it settles
+        o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+        const rest = o.size * 0.35;
+        if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.5); o.vy = Math.max(0, o.vy); }
+        o.size += o.grow * dt * Math.exp(-o.age * 0.8);
+        o.rot += o.spin * dt * Math.exp(-o.age * 0.3);
+        o.depth = (o.x - camera.position.x) * dirv.x + (o.y - camera.position.y) * dirv.y + (o.z - camera.position.z) * dirv.z;
+        if (o.depth > -o.size) order.push(o);
+      }
+      order.sort(byDepth);
+      order.forEach((o, i) => {
+        const t = o.age / o.life;
+        iPos.setXYZ(i, o.x, o.y, o.z);
+        iData.setXYZW(i, o.size, o.alpha * Math.min(1, o.age / 0.12) * Math.pow(1 - t, 1.3), o.rot, o.tex);
+        iColor.setXYZ(i, o.r, o.g, o.b);
+      });
+      quad.instanceCount = order.length;
+      for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }
+
+      for (const set of [...rocks, glass, paper, sparks]) {
+        let n = 0;
+        const isSpark = set === sparks, isPaper = set === paper;
+        for (const o of set.items) {
+          if (!o.live) continue;
+          if ((o.age += dt) > o.life) { o.live = false; continue; }
+          if (!o.rest) {
+            o.vy -= o.g * dt;
+            if (isPaper) { o.vx *= 1 - dt; o.vz *= 1 - dt; o.vy = Math.max(o.vy, -1.1); o.x += Math.sin(o.age * 4 + o.rx) * dt * 0.6; }
+            o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+            o.rx += o.spin * dt; o.rz += o.spin * 0.6 * dt;
+            const floor = Math.max(o.floor, o.sy * 0.3);
+            if (o.y < floor) {
+              o.y = floor;
+              if (Math.abs(o.vy) < 2 || isPaper || set === glass) { o.rest = true; o.rx = isPaper || set === glass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || set === glass ? o.rz : 0; }
+              o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
+            }
+          }
+          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(1, 1, Math.hypot(o.vx, o.vy, o.vz) * 0.03); }
+          else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); s.set(o.sx, o.sy, o.sz); }
+          set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
+          set.mesh.setColorAt(n, o.color);
+          n++;
+        }
+        set.mesh.count = n;
+        set.mesh.instanceMatrix.needsUpdate = true;
+        set.mesh.instanceColor.needsUpdate = true;
+      }
+
+      for (const f of flashes) {
+        if (f.age > 1) continue;
+        f.age += dt;
+        const k = f.age / 0.16;
+        f.sprite.visible = k < 1;
+        f.sprite.scale.setScalar(1.2 + k * 4);
+        f.sprite.material.opacity = 1 - k;
+        const g = f.age / 0.4;
+        f.ring.visible = g < 1;
+        f.ring.scale.setScalar(0.5 + g * 11);
+        f.ring.material.opacity = 0.4 * (1 - g) ** 2;
+      }
+      light.intensity *= Math.exp(-dt * 16);
+      flashAll *= Math.exp(-dt * 14);
+    },
+  };
+  return api;
+}

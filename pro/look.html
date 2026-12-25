@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Drop It Pro: Harbour House</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #10161b; font: 13px system-ui, sans-serif; color: #eee; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  nav { position: fixed; left: 8px; bottom: 8px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100% - 16px); }
+  button { font: inherit; color: #eee; background: #1b2329cc; border: 1px solid #ffffff30; border-radius: 6px; padding: 7px 11px; }
+  #stats, #chosen { position: fixed; right: 8px; top: 8px; opacity: .7; text-shadow: 0 1px 2px #000; }
+  #chosen { left: 8px; right: auto; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; }
+  body.shot nav, body.shot #stats, body.shot #chosen { display: none; }
+</style>
+<canvas></canvas>
+<div id="loading">Building Harbour House…</div>
+<div id="stats"></div><div id="chosen"></div>
+<nav>
+  <button data-a="home">Home</button><button data-a="floor">Cut floor</button><button data-a="xray">Structure</button><button data-a="inside">Inside</button>
+  <button data-a="fire">Fire</button><button data-a="slow">Slow</button><button data-a="reset">Rebuild</button>
+</nav>
+<script type="module" src="src/look/demo.js"></script>

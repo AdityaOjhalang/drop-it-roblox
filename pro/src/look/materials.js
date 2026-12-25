@@ -36,7 +36,7 @@ function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null }) {
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
-      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  { vec4 wp = vec4(transformed, 1.0); vec3 wn = objectNormal;\n  #ifdef USE_INSTANCING\n  wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n  #endif\n  vWPos = (modelMatrix * wp).xyz; vWNorm = normalize(mat3(modelMatrix) * wn); }');
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  { vec4 wp = vec4(position, 1.0); vec3 wn = vec3(normal);\n  #ifdef USE_INSTANCING\n  wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n  #endif\n  vWPos = (modelMatrix * wp).xyz; vWNorm = normalize(mat3(modelMatrix) * wn); }');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -182,6 +182,22 @@ export async function loadMaterials(renderer) {
   M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
 
+  const stones = canvasTexture(512, 512, (g) => {
+    const r = seeded(21);
+    g.fillStyle = '#8e8a83'; g.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 5000; i++) { const l = 90 + r(100) | 0; g.fillStyle = `rgb(${l},${l - 4},${l - 10})`; g.fillRect(r(512), r(512), r(4, 1), r(4, 1)); }
+    for (let i = 0; i < 260; i++) {
+      const x = r(512), y = r(512), rad = r(19, 5), tone = [['#5d5952', 1], ['#a8998a', 1], ['#746b60', 1], ['#c2b9aa', 1], ['#8a6f5c', 1]][r(5) | 0][0];
+      for (const [fill, dx, grow] of [['rgba(30,26,22,0.55)', 2, 1.08], [tone, 0, 1]]) {
+        g.fillStyle = fill; g.beginPath();
+        for (let k = 0; k < 7; k++) { const a = (k / 7) * 6.283, d = rad * grow * (0.65 + ((k * 7 + i) % 5) / 10); g[k ? 'lineTo' : 'moveTo'](x + dx + Math.cos(a) * d, y + dx + Math.sin(a) * d); }
+        g.closePath(); g.fill();
+      }
+    }
+  });
+  M.broken = new THREE.MeshStandardMaterial({ map: stones, normalMap: sets.rubble.normalMap, roughness: 0.95, vertexColors: true, color: '#d6d2cb' });
+  M.brickCore = pbr('brick', 1.1, { color: '#d98f70', blotch: 0.4, normal: 2.5 });
+  M.glass.userData.glass = true;
   M.textures = sets;
   return M;
 }

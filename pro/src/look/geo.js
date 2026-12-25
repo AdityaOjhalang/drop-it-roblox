@@ -28,9 +28,9 @@ const v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion
 const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
 
 class Buf {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; }
+  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.b = []; this.body = -1; }
   vert(p, nn, u, w, c) {
-    this.p.push(p.x, p.y, p.z); this.n.push(nn.x, nn.y, nn.z); this.u.push(u, w); this.c.push(c.r, c.g, c.b);
+    this.p.push(p.x, p.y, p.z); this.n.push(nn.x, nn.y, nn.z); this.u.push(u, w); this.c.push(c.r, c.g, c.b); this.b.push(this.body);
     return this.p.length / 3 - 1;
   }
 }
@@ -120,6 +120,7 @@ export function merge(parts, yMax) {
   const buf = new Buf(), ranges = [];
   for (const part of parts) {
     const before = buf.i.length;
+    buf.body = part.b ?? -1;
     if (part.k === 'box') addBox(buf, part, yMax);
     else if (part.k === 'cyl') addCyl(buf, part, yMax);
     else addGeometry(buf, part.geo, part.t, yMax);
@@ -130,6 +131,7 @@ export function merge(parts, yMax) {
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.n, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.u, 2));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.c, 3));
+  geo.setAttribute('aBody', new THREE.Float32BufferAttribute(buf.b, 1));
   geo.setIndex(buf.i);
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
