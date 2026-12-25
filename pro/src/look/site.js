@@ -37,8 +37,26 @@ export function buildSite(M, { detail = 1 } = {}) {
   for (let x = -120; x < 120; x += 5) slab(x, 41.4, x + 2.4, 41.55, 0.028, 'line', { t: shade(0.2) });
   slab(-200, 50, 200, 90, 0.005, 'lot', { t: 0xb9b4a8 });
   for (const x of [-12, 8, 30]) add(box(x, 0.02, 45.2, x + 0.7, 0.03, 45.8, 'dark'));
+  // outside the fence: pavement with a kerb, grass, side roads, a road behind
+  const pave = (x0, z0, x1, z1) => slab(x0, z0, x1, z1, 0.07, 'paving', { t: shade(0.1) });
+  pave(-25, -19, 35, -16); pave(-25, -16, -22, 33.5); pave(32, -16, 35, 33.5);
+  for (const [x0, z0, x1, z1] of [[-46, -39, -10, -19], [-10, -16.9, 12, -16], [12, -39, 42, -19], [35, -19, 42, 33.5], [-46, -19, -36.5, 33.5], [-36.5, 10, -25, 33.5], [-46, -90, 42, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, 52, 200, 57]]) slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
+  slab(-200, -48, 200, -40, -0.01, 'asphalt');
+  pave(-200, -50, 200, -48); pave(-200, -40, 200, -38.5);
+  for (let x = -150; x < 150; x += 6) slab(x, -44.1, x + 2.6, -43.9, -0.002, 'line', { t: shade(0.2) });
+  for (const x of [-56, 52]) {
+    slab(x, -160, x + 8, 37, 0.002, 'asphalt');
+    slab(x - 2.4, -160, x, 33.5, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, 33.5, 0.09, 'paving');
+    for (let z = -150; z < 30; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
+  }
+  // low bushes on the grass
+  for (let i = 0; i < 70 * detail; i++) {
+    const side = i % 2, x = side ? r(41, 36) : r(-37, -45), z = r(31, -37), h = r(0.9, 0.35);
+    for (let k = 0; k < 5; k++) add({ k: 'box', c: [x + r(0.6, -0.6), h * 0.4, z + r(0.6, -0.6)], s: [h, h * 0.8, h], ry: r(7), rx: r(0.7, -0.7), rz: r(0.7, -0.7), m: 'grass', t: shade(0.3) });
+  }
+  group.add(hills(r));
   // loose stones on the site
-  for (let i = 0; i < 800 * detail; i++) {
+  for (let i = 0; i < 800 * (detail < 1 ? 0.15 : 1); i++) {
     const x = r(23, -21), z = r(13, -15), s = r(0.2, 0.05);
     if (Math.abs(x) < 15.6 && Math.abs(z) < 8.2) continue;
     add({ k: 'box', c: [x, s * 0.2, z], s: [s * r(1.8, 0.7), s * 0.6, s], ry: r(7), rz: r(0.4, -0.4), m: r() < 0.3 ? 'brick' : 'gravel', t: shade(0.35) });
@@ -73,7 +91,7 @@ export function buildSite(M, { detail = 1 } = {}) {
   }
 
   // ---------------- excavator with a long arm
-  excavator(27, 6, -2.75);
+  excavator(30.5, 7, -2.75);
   function excavator(x, z, yaw) {
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const w = (lx, ly, lz) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
@@ -83,7 +101,7 @@ export function buildSite(M, { detail = 1 } = {}) {
       b(0, 0.45, side, 3.9, 0.55, 0.55, 'rubber');
       for (const end of [-1.95, 1.95]) rod([end, 0.45, side - 0.3], [end, 0.45, side + 0.3], 0.45, 'rubber');
       for (let k = -1.5; k <= 1.5; k += 0.75) rod([k, 0.4, side - 0.31], [k, 0.4, side + 0.31], 0.2, 'steel');
-      for (let k = -2.1; k <= 2.1; k += 0.28) b(k, 0.9, side, 0.14, 0.06, 0.62, 'dark');
+      for (let k = -2.1; k <= 2.1; k += detail < 1 ? 0.84 : 0.28) b(k, 0.9, side, 0.14, 0.06, 0.62, 'dark');
     }
     b(0, 0.75, 0, 2.4, 0.4, 2, 'dark');
     b(-0.45, 1.45, -0.45, 3.2, 0.95, 1.75, 'yellow');
@@ -104,8 +122,8 @@ export function buildSite(M, { detail = 1 } = {}) {
       hull(pts, 'yellow', 0xffffff);
     };
     arm([0.6, 1.6], [3.2, 6.6], 0.34, 0.3); arm([3.2, 6.6], [6.4, 8.4], 0.3, 0.2); arm([6.4, 8.4], [9.2, 5.6], 0.24, 0.13);
-    rod([1.6, 1.5, 0.2], [2.9, 5.0, 0.2], 0.09, 'galv'); rod([1.1, 1.3, 0.2], [2.1, 3.2, 0.2], 0.14, 'dark');
-    rod([3.5, 7.3, 0.2], [5.4, 8.5, 0.2], 0.07, 'galv'); rod([6.5, 9.0, 0.2], [8.4, 7.0, 0.2], 0.06, 'galv');
+    rod([1.6, 1.5, 0.14], [2.9, 5.0, 0.14], 0.08, 'steel'); rod([1.1, 1.3, 0.2], [2.1, 3.2, 0.2], 0.14, 'dark');
+    rod([3.5, 7.2, 0.13], [5.4, 8.3, 0.13], 0.055, 'steel'); rod([6.5, 8.6, 0.13], [8.4, 6.6, 0.13], 0.05, 'steel');
     for (const [p, q2] of [[[0.7, 1.9], [3.0, 6.9]], [[3.3, 7.0], [6.4, 8.7]], [[6.5, 8.6], [9.1, 5.9]]]) rod([p[0], p[1], -0.38], [q2[0], q2[1], -0.38], 0.022, 'dark');
     for (const p of [[0.6, 1.6], [3.2, 6.6], [6.4, 8.4], [9.2, 5.6]]) rod([p[0], p[1], -0.45], [p[0], p[1], 0.25], 0.16, 'steel');
     for (const lz of [-0.45, 0.25]) {
@@ -134,8 +152,32 @@ export function buildSite(M, { detail = 1 } = {}) {
     for (let k = 0; k < 60 * detail; k++) add({ k: 'box', c: [dx + r(2.4), 1.55 + r(0.25), -1 - r(3)], s: [r(0.6, 0.15), r(0.18, 0.05), r(0.4, 0.1)], ry: r(7), rz: r(0.5, -0.5), m: ['brick', 'paving', 'wood', 'rust'][(r() * 4) | 0], t: shade(0.3) });
   }
   for (let k = 0; k < 5; k++) add({ k: 'box', c: [19 + r(0.1), 0.09 + k * 0.15, -12 + r(0.1)], s: [1.2, 0.12, 0.9], ry: r(0.1), m: 'wood', t: shade(0.3) });
-  // a stack of stripped radiators and doors
-  for (let k = 0; k < 9; k++) add({ k: 'box', c: [19 + k * 0.02, 0.6 + k * 0.02, 8 + k * 0.09], s: [0.9, 1.2, 0.06], rx: -0.25, m: k % 2 ? 'wood' : 'enamel', t: shade(0.4) });
+  // the site's own things, all at the edges: the middle of the car park stays clear
+  {
+    const wheel = (x, y, z, rad = 0.42) => add(bar([x - 0.16, y, z], [x + 0.16, y, z], rad, 'rubber'));
+    // a site van
+    add(box(-21.3, 0.55, 24.2, -19.2, 2.35, 27.6, 'paintflat', { t: 0xd9dde0 }));
+    add(box(-21.3, 0.55, 27.6, -19.2, 1.5, 28.9, 'paintflat', { t: 0xd9dde0 }));
+    add(box(-21.2, 1.5, 27.6, -19.3, 2.2, 28.3, 'glass'));
+    add(box(-21.32, 1.15, 24.19, -19.18, 1.4, 27.61, 'paintflat', { t: 0xd9661f }));
+    for (const x of [-21.2, -19.3]) { wheel(x, 0.45, 25); wheel(x, 0.45, 28.1); }
+    // a floodlight tower on a trailer
+    add(box(-21, 0.35, 31, -19.4, 0.95, 32.2, 'paintflat', { t: 0xe0a82a }));
+    wheel(-21.05, 0.4, 31.6); wheel(-19.35, 0.4, 31.6);
+    add(bar([-20.2, 0.9, 31.6], [-20.2, 6.2, 31.6], 0.07, 'galv'));
+    for (const dx of [-0.55, 0.15]) add(box(-20.2 + dx, 6.1, 31.45, -20.2 + dx + 0.4, 6.45, 31.6, 'dark'));
+    // portable toilets, pallets of sandbags, a generator
+    for (const [x, col] of [[20.4, 0x2f6f8f], [21.9, 0x2f6f8f]]) {
+      add(box(x, 0.02, 30.2, x + 1.2, 2.3, 31.5, 'paintflat', { t: col }));
+      add(box(x - 0.04, 2.3, 30.16, x + 1.24, 2.45, 31.54, 'enamel'));
+      add(box(x + 0.2, 0.1, 30.17, x + 1.0, 2.1, 30.2, 'paintflat', { t: 0x24566f }));
+    }
+    for (const [x, z] of [[20.3, 25.5], [20.5, 23.6], [-20.8, 19]]) {
+      add(box(x, 0.02, z, x + 1.2, 0.16, z + 1.0, 'wood'));
+      for (let k = 0; k < 9; k++) add({ k: 'box', c: [x + 0.25 + (k % 3) * 0.36 + r(0.05), 0.25 + Math.floor(k / 3) * 0.17, z + 0.5 + r(0.1, -0.1)], s: [0.34, 0.17, 0.75], ry: r(0.15, -0.15), m: 'cloth', t: 0x9c8a66 });
+    }
+    for (let k = 0; k < 3; k++) cone(-18.6, 22 + k * 1.3, 0.02), cone(18.9, 15 + k * 4, 0.02);
+  }
 
   // ---------------- lamp posts and wires
   for (const x of [-42, -14, 14, 42]) {
@@ -150,8 +192,8 @@ export function buildSite(M, { detail = 1 } = {}) {
     const b = (du, dv, su, sv, out, m, t) => add(face === 'z' ? box(x + du, y + dv, z + out - 0.06, x + du + su, y + dv + sv, z + out, m, { t }) : box(x + out - 0.06, y + dv, z - du - su, x + out, y + dv + sv, z - du, m, { t }));
     b(0, 0, w, h, 0.03, 'dark', 0x777777);
     b(0.06, 0.06, w - 0.12, h - 0.12, 0.05, 'glass');
-    for (const u of [0, w / 2 - 0.03, w - 0.06]) b(u, 0, 0.06, h, 0.09, frame);
-    for (const v of [0, h * 0.6, h - 0.06]) b(0, v, w, 0.06, 0.09, frame);
+    for (const u of detail < 1 ? [w / 2 - 0.03] : [0, w / 2 - 0.03, w - 0.06]) b(u, 0, 0.06, h, 0.09, frame);
+    for (const v of detail < 1 ? [h * 0.6] : [0, h * 0.6, h - 0.06]) b(0, v, w, 0.06, 0.09, frame);
     b(-0.1, -0.12, w + 0.2, 0.12, 0.16, 'stone');
     b(-0.1, h, w + 0.2, 0.2, 0.08, 'stone');
   };
@@ -228,7 +270,7 @@ export function buildSite(M, { detail = 1 } = {}) {
   for (const p of parts) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
   for (const [name, list] of byMat) {
     for (const p of list) if (p.fit) p.fitUV = true;
-    const geo = merge(list);
+    const geo = merge(list, undefined, detail < 1);
     if (list[0].fit || name === 'stained') fitUVs(geo, list);
     const mesh = new THREE.Mesh(geo, M[name]);
     mesh.castShadow = name !== 'glass' && name !== 'line' && name !== 'earth';
@@ -239,6 +281,21 @@ export function buildSite(M, { detail = 1 } = {}) {
 
   group.add(trees(r, detail));
   return group;
+}
+
+/** two ridges far away, fading into the haze */
+function hills(r) {
+  const out = new THREE.Group();
+  for (const [radius, height, color] of [[430, 30, '#77747c'], [620, 62, '#93909c']]) {
+    const g = new THREE.CylinderGeometry(radius, radius, 1, 160, 1, true), p = g.attributes.position;
+    const phase = r(7);
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i));
+      p.setY(i, p.getY(i) > 0 ? height * (0.55 + 0.25 * Math.sin(a * 3 + phase) + 0.14 * Math.sin(a * 11 + phase * 3) + 0.06 * Math.sin(a * 29)) : -2);
+    }
+    out.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false, transparent: true, opacity: 0.75 })));
+  }
+  return out;
 }
 
 /** signs and painted windows: the picture fills the face once */
@@ -291,7 +348,7 @@ function trees(r, detail) {
     }
     const far = Math.hypot(x, z) > 70;
     const hue = r(0.19, 0.11), lum = r(0.26, 0.19);
-    for (let i = 0; i < (far ? 60 : 320) * detail; i++) {
+    for (let i = 0; i < (far ? 60 : 320) * (detail < 1 ? 0.2 : 1); i++) {
       const u = r(1, -1), a = r(6.283), d = Math.pow(r(), 0.35), f = Math.sqrt(1 - u * u);
       const lobe = 1 + Math.sin(a * 3 + s * 7) * 0.18 + Math.sin(u * 5 + a * 2) * 0.12;
       const dir = new THREE.Vector3(f * Math.cos(a), u, f * Math.sin(a));

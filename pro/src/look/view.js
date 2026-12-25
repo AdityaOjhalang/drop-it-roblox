@@ -27,7 +27,7 @@ export function createView(canvas, building, options = {}) {
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 900);
-  const sun = new THREE.DirectionalLight('#ffc98e', 4.1);
+  const sun = new THREE.DirectionalLight('#ffd9b4', 4.6);
   sun.position.copy(SUN_DIR).multiplyScalar(90).add(new THREE.Vector3(0, 0, 6));
   sun.target.position.set(0, 0, 6);
   Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 40, bottom: -40, near: 20, far: 200 });
@@ -35,7 +35,7 @@ export function createView(canvas, building, options = {}) {
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.5;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#bcd0f0', '#8a6f52', 0.45);
+  const fill = new THREE.HemisphereLight('#b4cdff', '#8d8a86', 0.8);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
@@ -68,7 +68,7 @@ export function createView(canvas, building, options = {}) {
     const list = c.parts.filter((p) => !removed.has(p.id) && !(p.d && !QUALITY[level].detail));
     if (c.mesh) { c.mesh.geometry.dispose(); floors[c.floor].remove(c.mesh); c.mesh = null; }
     if (!list.length) return;
-    const geo = merge(list, yMax);
+    const geo = merge(list, yMax, !QUALITY[level].detail);
     if (!geo.index.count) { geo.dispose(); return; }
     if (list[0].fit) fitUVs(geo, list);
     const mesh = new THREE.Mesh(geo, chunkMaterial(c));
@@ -154,6 +154,9 @@ export function createView(canvas, building, options = {}) {
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
     bodies.attach({ scene, H, materials: M, fx, floors });
     applyQuality();
+    // every shader is made now, not in the middle of the first collapse
+    await renderer.compileAsync(scene, camera);
+    await renderer.compileAsync(overlay, camera);
     renderer.setAnimationLoop(loop);
     return api;
   })();
@@ -223,7 +226,11 @@ export function createView(canvas, building, options = {}) {
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo ? 1 : 0;
     post.final.focus.value = cameras.distance();
-    fill.intensity = inside ? 0.75 : 0.45;
+    // indoors the bounced light from floor and windows carries the ceiling
+    fill.intensity = inside ? 1.25 : 0.8;
+    fill.groundColor.set(inside ? '#d9d2c8' : '#8d8a86');
+    fill.color.set(inside ? '#e6e1da' : '#b4cdff');
+    scene.environmentIntensity = inside ? 1 : 0.95;
     if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     renderer.info.reset();
     post.render(scene, camera, overlay);

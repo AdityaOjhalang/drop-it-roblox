@@ -15,15 +15,15 @@ export function createBodies(building) {
   const tex = new THREE.DataTexture(data, 4, N * 2, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
-  let applied = 0, evented = 0, moving = false, brokenDirty = false;
+  let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
-  const loose = new Uint8Array(N), burst = new Uint8Array(N);
-  const meshes = [];
+  const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N);
+  const last = new Float32Array(N * 3);
 
   const row = (i, pos, quat, glass, visible, rest) => {
     for (const [r, v] of [[i, visible], [i + N, 1]]) {
       const o = r * 16;
-      data.set([1, 0, 0, 0], o + 12);
+      data.set([0, 0, 0, 0], o + 12);
       data.set([pos[0], pos[1], pos[2], glass], o);
       data.set(quat, o + 4);
       data.set([rest[0], rest[1], rest[2], v], o + 8);
@@ -35,8 +35,10 @@ export function createBodies(building) {
     applied = 0; evented = 0; moving = false;
     changed.clear();
     loose.fill(0);
-    burst.fill(0);
-    brokenDirty = true;
+    since.fill(-1);
+    broke.fill(0);
+    list.forEach((b, i) => last.set(b.pos, i * 3));
+    for (const i of [...shown.keys()]) show(i, []);
   }
 
   function patch(material) {
@@ -52,7 +54,7 @@ export function createBodies(building) {
     int row = int(aBody + 0.01);
     float kind = aBody - float(row);
     vec4 at = texelFetch(bodyTex, ivec2(0, row), 0), q = texelFetch(bodyTex, ivec2(1, row), 0), rest = texelFetch(bodyTex, ivec2(2, row), 0);
-    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? texelFetch(bodyTex, ivec2(3, row), 0).x : kind > 0.1 ? at.w : 1.0);
+    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? step(texelFetch(bodyTex, ivec2(3, row), 0).x, (kind - 0.5) / 0.45 + 0.001) : kind > 0.1 ? at.w : 1.0);
   }`);
     };
     material.customProgramCacheKey = () => `body-${key.call(material)}`;
@@ -91,7 +93,7 @@ export function createBodies(building) {
     geo.dispose();
     out.face.push(raw(flat, b.material, { bd: out.row }));
     if (!b.rebar) return;
-    const bars = Math.min(14, Math.max(4, Math.round((part.size[au] + part.size[av]) * 3)));
+    const bars = Math.min(7, Math.max(3, Math.round((part.size[au] + part.size[av]) * 1.6)));
     for (let k = 0; k < bars; k++) {
       const s = [0, 0, 0];
       s[au] = c[au] + r(0.42, -0.42) * part.size[au];
@@ -100,44 +102,62 @@ export function createBodies(building) {
       const mid = [...s], end = [...s], len = r(0.55, 0.15);
       mid[axis] += sign * len * 0.6; end[axis] += sign * len;
       mid[au] += r(0.08, -0.08); end[au] += r(0.3, -0.3); end[av] += r(0.3, -0.3);
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 6, 0.016, 5);
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 3, 0.018, 4);
       out.bars.push(raw(tube, 'rust', { bd: out.row }));
     }
   }
 
-  function rebuildBroken() {
-    brokenDirty = false;
-    for (const m of meshes) { m.parent.remove(m); m.geometry.dispose(); }
-    meshes.length = 0;
-    const byFloor = floors.map(() => ({ face: [], bars: [], lumps: [] }));
-    for (const [i, c] of changed) {
-      const b = list[i], out = byFloor[b.storey], parts = c.parts ?? b.parts;
-      for (const part of parts) {
-        if (c.parts) {
-          const [x, y, z] = part.pos.map((v, k) => v + b.pos[k]), [sx, sy, sz] = part.size;
-          out.lumps.push(box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, b.material === 'brick' ? 'brick' : 'column', { bd: i + N }));
-        }
-        out.row = i + N;
-        for (const face of c.faces) broken(b, part, face, out);
+  // every state a body goes through is built once (ahead of time if the run is already computed) and only shown later
+  const built = new Map(); // key -> meshes
+  const shown = new Map(); // body -> meshes now visible
+  function build(i, c) {
+    const key = `${i}|${c.parts ? JSON.stringify(c.parts) : ''}|${c.faces.join('')}`;
+    let made = built.get(key);
+    if (made) return made;
+    const body = list[i], out = { face: [], bars: [], row: i + N }, groups = new Map();
+    const add = (name, part) => (groups.get(name) ?? groups.set(name, []).get(name)).push(part);
+    for (const part of c.parts ?? body.parts) {
+      if (c.parts) {
+        const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
+        add(body.material === 'brick' ? 'brick' : 'column', box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, 'column', { bd: out.row }));
       }
+      for (const face of c.faces) broken(body, part, face, out);
     }
-    byFloor.forEach((set, f) => {
-      const groups = new Map();
-      for (const p of [...set.face, ...set.lumps, ...set.bars]) {
-        // broken concrete and brick show their insides
-        const name = set.face.includes(p) ? (p.m === 'brick' ? 'brickCore' : 'broken') : p.m;
-        (groups.get(name) ?? groups.set(name, []).get(name)).push(p);
-      }
-      for (const [name, parts] of groups) {
-        const mesh = new THREE.Mesh(merge(parts), M[name]);
-        mesh.castShadow = mesh.receiveShadow = true;
-        mesh.customDepthMaterial = api.depth;
-        mesh.frustumCulled = false;
-        floors[f].add(mesh);
-        meshes.push(mesh);
-      }
-      for (const p of [...set.face, ...set.bars]) p.geo.dispose();
+    // broken concrete and brick show their insides
+    for (const part of out.face) add(body.material === 'brick' ? 'brickCore' : 'broken', part);
+    for (const part of out.bars) add('rust', part);
+    made = [...groups].map(([name, parts]) => {
+      const mesh = new THREE.Mesh(merge(parts), M[name]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = api.depth;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      floors[body.storey].add(mesh);
+      return mesh;
     });
+    for (const part of [...out.face, ...out.bars]) part.geo.dispose();
+    built.set(key, made);
+    return made;
+  }
+  /** the state of a body after change c */
+  const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
+  function show(i, meshes) {
+    for (const m of shown.get(i) ?? []) m.visible = false;
+    for (const m of meshes) m.visible = true;
+    shown.set(i, meshes);
+  }
+  function clearBroken() {
+    for (const meshes of built.values()) for (const m of meshes) { m.parent.remove(m); m.geometry.dispose(); }
+    built.clear();
+    shown.clear();
+  }
+  function prebuild() {
+    const state = new Map();
+    for (const c of run.changes) {
+      const s = next(state.get(c.body), c);
+      state.set(c.body, s);
+      build(c.body, s);
+    }
   }
 
   const quat = new THREE.Quaternion(), v = new THREE.Vector3();
@@ -145,8 +165,13 @@ export function createBodies(building) {
     patch,
     depth: null,
     uniforms,
-    attach(o) { ({ scene, H, materials: M, fx, floors } = o); brokenDirty = false; },
-    setRun(next) { run = next; reset(); if (floors) rebuildBroken(); },
+    attach(o) { ({ scene, H, materials: M, fx, floors } = o); },
+    setRun(value) {
+      if (value !== run) clearBroken();
+      run = value;
+      reset();
+      if (run?.done && floors) prebuild();
+    },
     moving: () => moving,
     /** tick may be fractional. onEvent gets every event passed since `from` */
     pose(tick, from, onEvent) {
@@ -164,17 +189,29 @@ export function createBodies(building) {
         // a piece that has moved this far has lost its windows
         if (!loose[i] && d > 0.22) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], loose[i] ? 0 : 1, changed.get(i)?.parts ? 0 : 1, b.pos);
-        // the brick skin does not survive a long drop
-        if (!burst[i] && b.facade.length && b.pos[1] - pos[1] > 1.7) { burst[i] = 1; fx.crumble(b, pos, tick - from > 30); }
-        if (burst[i]) data[i * 16 + 12] = data[(i + N) * 16 + 12] = 0;
+        // glass goes first, then the bricks and whatever else is loose crack off, one piece after the other
+        const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
+        const hurt = drop > 0.45 || lean > 0.012;
+        if (since[i] < 0 && hurt && H.falls.has(i)) since[i] = tick;
+        if (since[i] >= 0) {
+          const want = Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
+          if (want > broke[i]) {
+            const dt = Math.max(1, tick - from) / 60;
+            const v = [0, 1, 2].map((n) => Math.max(-9, Math.min(9, (pos[n] - last[i * 3 + n]) / dt)));
+            if (tick - from < 30) for (const piece of H.falls.get(i)) { if (piece.u > want) break; if (piece.u > broke[i]) fx.debris(piece, pos, quat, b.pos, v); }
+            broke[i] = want;
+          }
+        }
+        data[i * 16 + 12] = data[(i + N) * 16 + 12] = broke[i];
+        last.set(pos, i * 3);
       }
       while (applied < run.changes.length && run.changes[applied].tick <= tick) {
         const c = run.changes[applied++], old = changed.get(c.body);
-        changed.set(c.body, { parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
+        const state = next(old, c);
+        changed.set(c.body, state);
+        show(c.body, build(c.body, state));
         if (c.parts) { data[c.body * 16 + 11] = 0; data[c.body * 16 + 3] = 0; }
-        brokenDirty = true;
       }
-      if (brokenDirty) rebuildBroken();
       while (evented < run.events.length && run.events[evented].tick <= tick) onEvent(run.events[evented++]);
       tex.needsUpdate = true;
     },

@@ -130,7 +130,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       mesh, items,
       take(o, color) {
         const it = items[(next = (next + 1) % Math.max(20, Math.round(n * amount)))];
-        Object.assign(it, { live: true, age: 0, vx: 0, vy: 0, vz: 0, rx: rand(7), ry: rand(7), rz: rand(7), spin: rand(9, -9), life: 1e9, g: 9.8, rest: false, floor: 0.02, sx: 1, sy: 1, sz: 1 }, o);
+        Object.assign(it, { live: true, age: 0, q0: null, vx: 0, vy: 0, vz: 0, rx: rand(7), ry: rand(7), rz: rand(7), spin: rand(9, -9), life: 1e9, g: 9.8, rest: false, floor: 0.02, sx: 1, sy: 1, sz: 1 }, o);
         it.color.set(color ?? '#ffffff');
         return it;
       },
@@ -151,6 +151,22 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const rocks = [pool(lump(1), M.broken, MAX_ROCK, true), pool(lump(2), M.brickCore, MAX_ROCK / 2, true), pool(lump(3), M.broken, MAX_ROCK / 2, true)];
   const glass = pool(new THREE.CircleGeometry(0.5, 3), new THREE.MeshStandardMaterial({ color: '#b8dbe0', roughness: 0.03, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 2 }), MAX_GLASS, false);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
+  // what cracks off the building keeps its own size and stuff
+  const tex = (name, rx, ry, color, more) => {
+    const set = M.textures[name], maps = {};
+    for (const [k, t] of Object.entries(set)) { maps[k] = t.clone(); maps[k].repeat.set(rx, ry); }
+    return new THREE.MeshStandardMaterial({ ...maps, color, ...more });
+  };
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const rubbleSets = {
+    brick: pool(unitBox, tex('brick', 1, 0.5, '#c9aca0'), 1400, true),
+    plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#d8d6d0'), 700, true),
+    concrete: pool(unitBox, tex('concrete', 0.4, 0.4, '#b9bcbf'), 400, true),
+    wood: pool(unitBox, tex('wood', 1, 1, '#a98b6c'), 400, true),
+    metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#5b6260', roughness: 0.55, metalness: 0.5 }), 900, true),
+  };
+  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete' };
+  const loose = Object.values(rubbleSets);
   const sparks = pool(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 4, 1) }), MAX_SPARK, false);
 
   // flashes and pressure rings
@@ -169,7 +185,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   });
   const light = new THREE.PointLight('#ffb35c', 0, 40, 1.6);
   scene.add(light);
-  let fn = 0, flashAll = 0;
+  let fn = 0, flashAll = 0, spraying = 0;
 
   // ---------------- sunlight shafts through the windows
   const shafts = new THREE.Group();
@@ -221,6 +237,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   }
 
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), dirv = new THREE.Vector3(), Z = new THREE.Vector3(0, 0, 1);
+  const middle = new THREE.Vector3();
   const order = [], byDepth = (a, b) => b.depth - a.depth;
 
   function burst(x, y, z, n, speed, color, sizeNow, spread = 1) {
@@ -233,7 +250,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const heap = (x, z) => Math.max(0.02, rand(1.2, -0.3) * Math.max(0, 1 - Math.max(Math.abs(x) / 17, Math.abs(z) / 9)) * 2);
   function stones(x, y, z, n, speed, brick) {
     for (let i = 0; i < n * amount; i++) {
-      const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = Math.pow(rand(), 3) * 0.75 + 0.07;
+      const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = Math.pow(rand(), 2.4) * 0.95 + 0.09;
       const k = brick && rand() < 0.7 ? 1 : rand() < 0.5 ? 0 : 2;
       rocks[k].take({ x: x + rand(1, -1), y, z: z + rand(1, -1), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(speed * 0.8, -speed * 0.2), floor: heap(x, z), sx: sizeNow * rand(1.7, 0.8), sy: sizeNow * rand(1, 0.45), sz: sizeNow }, new THREE.Color().setScalar(rand(1, 0.65)));
     }
@@ -255,42 +272,55 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         }
       }
     },
-    /** the outer skin of a slab breaks up into bricks */
-    crumble(body, pos, quiet) {
-      for (const { side } of body.facade) {
-        const along = side[0] === 'z', sign = side[1] === '+' ? 1 : -1, len = body.size[along ? 0 : 2], out = body.size[along ? 2 : 0] / 2 + 0.3;
-        for (let i = 0; i < (quiet ? 40 : 70) * amount; i++) {
-          const u = rand(len / 2, -len / 2), x = pos[0] + (along ? u : sign * out), z = pos[2] + (along ? sign * out : u), k = rand(0.3, 0.08), v = rand(4, 0.3);
-          rocks[1].take({ x, y: Math.max(0.3, pos[1] - rand(2.6, -0.2)), z, vx: (along ? rand(1, -1) : sign * v), vz: (along ? sign * v : rand(1, -1)), vy: rand(1, -2), floor: heap(x, z), sx: k * 1.9, sy: k * 0.7, sz: k }, new THREE.Color().setScalar(rand(1, 0.7)));
-        }
-        burst(pos[0] + (along ? 0 : sign * out), Math.max(1, pos[1] - 1.5), pos[2] + (along ? sign * out : 0), Math.round(8 * amount), 6, '#b59a86', 1.6, 2);
+    /** one piece that has cracked off a moving body */
+    debris(piece, pos, quat, rest, v) {
+      // nothing comes off in one big sheet: long and wide pieces break up on the way
+      const n = piece.size.map((d) => Math.min(4, Math.max(1, Math.round(d / 0.9))));
+      const thin = [...piece.size].sort((a, b) => a - b)[1] < 0.09;
+      for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+        // of the thin rods of the window frames only some are worth seeing
+        if (thin && rand() < 0.65) continue;
+        const size = piece.size.map((d, a) => (d / n[a]) * (n[a] > 1 ? rand(1, 0.7) : 1));
+        const off = [i, j, k].map((m, a) => ((m + 0.5) / n[a] - 0.5) * piece.size[a]);
+        this.chunk(piece, pos, quat, rest, v, size, p.set(...off).applyQuaternion(piece.quat).toArray());
       }
+    },
+    chunk(piece, pos, quat, rest, v, size, off) {
+      const at = p.set(piece.c[0] + off[0] - rest[0], piece.c[1] + off[1] - rest[1], piece.c[2] + off[2] - rest[2]).applyQuaternion(quat);
+      const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
+      const out = Math.hypot(x / 15, z / 7) || 1, push = rand(2.6, 0.3);
+      const kind = KIND[piece.m] ?? 'metal';
+      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / 15 / out) * push + rand(0.6, -0.6), vy: v[1] * 0.7 + rand(1, -0.6), vz: v[2] + (z / 7 / out) * push + rand(0.6, -0.6),
+        rx: 0, ry: 0, rz: 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0], sy: size[1], sz: size[2] }, new THREE.Color().setScalar(rand(1, 0.75)));
+      if (rand() < 0.07) puff(x, y, z, rand(2, -2), rand(1, -0.5), rand(2, -2), rand(0.8, 0.4), rand(1.6, 0.8), 0.55, rand(5, 3), '#b8ada0');
     },
     /** an event of the run */
     event({ type, x, y, z, strength = 1 }) {
       if (type === 'blast') {
+        spraying = 7;
         const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
         f.age = 0;
         f.sprite.position.set(x, y, z);
         f.ring.position.set(x, y, z);
+        f.ringed = fn % 6 === 0;
         light.position.set(x, y + 0.3, z);
         light.intensity = 260;
         flashAll = Math.min(0.12, flashAll + 0.05);
         burst(x, y, z, 26 * amount, 9, '#a79c8c', 1.1, 0.5);
         stones(x, y, z, 28, 9, false);
-        for (let i = 0; i < 40 * amount; i++) {
+        for (let i = 0; i < 16 * amount; i++) {
           const a = rand(7), u = rand(1, -0.4), v = rand(26, 9), k = Math.sqrt(1 - u * u);
-          sparks.take({ x, y, z, vx: Math.cos(a) * k * v, vy: u * v, vz: Math.sin(a) * k * v, life: rand(0.9, 0.25) });
+          sparks.take({ x, y, z, vx: Math.cos(a) * k * v, vy: u * v, vz: Math.sin(a) * k * v, life: rand(0.55, 0.12) });
         }
         for (let i = 0; i < 8 * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(7, -7), vy: rand(6, 0), vz: rand(7, -7), g: 1.2 });
       } else if (type === 'impact') {
         burst(x, Math.max(0.6, y), z, Math.round((6 + 26 * strength) * amount), 4 + 9 * strength, y < 4 ? '#b3a48e' : '#bdb4a6', 1.2 + 2.4 * strength, 2);
-        stones(x, Math.max(0.3, y), z, 10 + 34 * strength, 2 + 6 * strength, rand() < 0.4);
+        stones(x, Math.max(0.3, y), z, 16 + 50 * strength, 2 + 6 * strength, rand() < 0.4);
         if (strength > 0.5 && y < 5) {
           // the cloud that rolls out along the ground
           for (let i = 0; i < 44 * amount; i++) {
-            const a = rand(7), v = rand(15, 5) * strength;
-            puff(x + Math.cos(a) * 3, rand(2, 0.6), z + Math.sin(a) * 3, Math.cos(a) * v, rand(0.9, 0.1), Math.sin(a) * v, rand(3, 1.8), rand(2.6, 1.4), rand(0.85, 0.6), rand(20, 11), '#ab9b83', 0.75);
+            const a = Math.atan2(z / 7, x / 15) + rand(1.5, -1.5), v = rand(17, 6) * strength;
+            puff(x + Math.cos(a) * 2, rand(1.6, 0.4), z + Math.sin(a) * 2, Math.cos(a) * v, rand(0.7, 0.05), Math.sin(a) * v, rand(3, 1.8), rand(2.6, 1.4), rand(0.85, 0.6), rand(20, 11), '#a8998a', 0.5);
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
@@ -305,10 +335,11 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     },
     reset() {
       for (const o of dust) o.live = false;
-      for (const set of [...rocks, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }
+      for (const set of [...rocks, ...loose, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }
       for (const f of flashes) { f.age = 9; f.sprite.visible = f.ring.visible = false; }
       light.intensity = 0;
       flashAll = 0;
+      spraying = 0;
     },
     update(dt, clock, { inside, cut }) {
       // shafts show where one can see into the building
@@ -335,16 +366,20 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (o.depth > -o.size) order.push(o);
       }
       order.sort(byDepth);
+      middle.set(0, 0, 0);
+      for (const o of order) middle.x += o.x, middle.y += o.y, middle.z += o.z;
+      middle.divideScalar(order.length || 1);
       order.forEach((o, i) => {
         const t = o.age / o.life;
         iPos.setXYZ(i, o.x, o.y, o.z);
         iData.setXYZW(i, o.size, o.alpha * Math.min(1, o.age / 0.12) * Math.pow(1 - t, 1.3), o.rot, o.tex);
-        iColor.setXYZ(i, o.r, o.g, o.b);
+        const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * sunDir.x + (o.y - middle.y) * sunDir.y + (o.z - middle.z) * sunDir.z) / 9));
+        iColor.setXYZ(i, o.r * (1 + side * 0.34), o.g * (1 + side * 0.28), o.b * (1 + side * 0.18));
       });
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }
 
-      for (const set of [...rocks, glass, paper, sparks]) {
+      for (const set of [...rocks, ...loose, glass, paper, sparks]) {
         let n = 0;
         const isSpark = set === sparks, isPaper = set === paper;
         for (const o of set.items) {
@@ -355,15 +390,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
             if (isPaper) { o.vx *= 1 - dt; o.vz *= 1 - dt; o.vy = Math.max(o.vy, -1.1); o.x += Math.sin(o.age * 4 + o.rx) * dt * 0.6; }
             o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
             o.rx += o.spin * dt; o.rz += o.spin * 0.6 * dt;
-            const floor = Math.max(o.floor, o.sy * 0.3);
+            const floor = Math.max(o.floor, o.q0 ? 0.08 : o.sy * 0.3);
             if (o.y < floor) {
               o.y = floor;
-              if (Math.abs(o.vy) < 2 || isPaper || set === glass) { o.rest = true; o.rx = isPaper || set === glass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || set === glass ? o.rz : 0; }
+              if (Math.abs(o.vy) < 2 || isPaper || set === glass) {
+                // a panel comes to rest on its broad side
+                if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || set === glass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || set === glass ? o.rz : 0; }
               o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
             }
           }
-          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(1, 1, Math.hypot(o.vx, o.vy, o.vz) * 0.03); }
-          else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); s.set(o.sx, o.sy, o.sz); }
+          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(0.7, 0.7, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
+          else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); if (o.q0) q.multiply(o.q0); s.set(o.sx, o.sy, o.sz); }
           set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
           set.mesh.setColorAt(n, o.color);
           n++;
@@ -381,9 +418,14 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         f.sprite.scale.setScalar(1.2 + k * 4);
         f.sprite.material.opacity = 1 - k;
         const g = f.age / 0.4;
-        f.ring.visible = g < 1;
-        f.ring.scale.setScalar(0.5 + g * 11);
-        f.ring.material.opacity = 0.4 * (1 - g) ** 2;
+        f.ring.visible = g < 1 && f.ringed;
+        f.ring.scale.setScalar(1 + g * 20);
+        f.ring.material.opacity = 0.16 * (1 - g) ** 2;
+      }
+      // the water cannon works against the dust
+      if (spraying > 0 && dt > 0) {
+        spraying -= dt;
+        for (let i = 0; i < 2 * amount; i++) puff(-18, 2.1, 13.6, rand(13, 9), rand(5.5, 3.5), rand(-4, -7), rand(0.3, 0.18), rand(1.1, 0.6), rand(0.45, 0.25), rand(2.4, 1.6), '#dfe8ee', 0.5);
       }
       light.intensity *= Math.exp(-dt * 16);
       flashAll *= Math.exp(-dt * 14);

@@ -1,7 +1,7 @@
 // A late-afternoon sky painted by a shader. It also lights the scene: it is captured once into the environment map.
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(0.62, 0.40, 0.68).normalize();
+export const SUN_DIR = new THREE.Vector3(0.3, 0.5, 0.81).normalize();
 
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
@@ -17,9 +17,9 @@ export function createSky(renderer, scene) {
       void main(){
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
-        vec3 zenith = vec3(0.105, 0.245, 0.52), mid = vec3(0.36, 0.52, 0.74), haze = vec3(0.86, 0.72, 0.60);
-        vec3 c = mix(mid, zenith, smoothstep(0.12, 0.75, up));
-        c = mix(haze, c, smoothstep(0.0, 0.30, up));
+        vec3 zenith = vec3(0.04, 0.15, 0.44), mid = vec3(0.19, 0.38, 0.68), haze = vec3(0.72, 0.64, 0.60);
+        vec3 c = mix(mid, zenith, smoothstep(0.08, 0.55, up));
+        c = mix(haze, c, smoothstep(0.0, 0.17, up));
         c += vec3(1.0, 0.55, 0.22) * pow(toSun, 6.0) * 0.45 * (1.0 - up);
         if (d.y > 0.0) {
           vec2 uv = d.xz / (d.y + 0.12);
@@ -46,6 +46,6 @@ export function createSky(renderer, scene) {
   const env = pm.fromScene(envScene, 0.02).texture;
   pm.dispose();
   scene.environment = env;
-  scene.fog = new THREE.FogExp2(new THREE.Color(0.66, 0.6, 0.55), 0.0032);
+  scene.fog = new THREE.FogExp2(new THREE.Color(0.55, 0.55, 0.58), 0.0032);
   return sky;
 }

@@ -49,7 +49,12 @@ function addBox(buf, part, yMax) {
   const half = [sx / 2, sy / 2, sz / 2];
   // a different patch of the texture on every piece
   const ou = ((cx * 7.31 + cz * 3.77 + cy * 1.13) % 4), ov = ((cx * 2.17 + cz * 5.51 + cy * 0.71) % 4);
+  // of a sheet (paper, glass, wire) only the two faces one can see
+  const thin = part.s.findIndex((v) => v <= 0.012);
   for (const [axis, sign, au, av, su] of FACES) {
+    if (thin >= 0 && axis !== thin) continue;
+    // a phone never looks under small things
+    if (buf.low && axis === 1 && sign < 0 && sx < 2 && sz < 2) continue;
     if (part.skip && part.skip.includes(axis * 2 + (sign < 0 ? 1 : 0))) continue;
     n.set(0, 0, 0).setComponent(axis, sign).applyQuaternion(q);
     const ids = [];
@@ -97,7 +102,7 @@ function addGeometry(buf, geo, tint, yMax) {
   else for (let i = 0; i < p.count; i++) buf.i.push(base + i);
 }
 
-function addCyl(buf, part, yMax) {
+function addCyl(buf, part, yMax, low) {
   const a = new THREE.Vector3(...part.a), b = new THREE.Vector3(...part.b);
   if (yMax !== undefined) {
     if (Math.min(a.y, b.y) >= yMax) return;
@@ -105,7 +110,7 @@ function addCyl(buf, part, yMax) {
   }
   dir.subVectors(b, a);
   const len = dir.length();
-  const seg = part.seg ?? (part.r > 0.12 ? 14 : 8);
+  const seg = low ? (part.r > 0.12 ? 8 : 5) : part.seg ?? (part.r > 0.12 ? 14 : 8);
   const geo = new THREE.CylinderGeometry(part.r1 ?? part.r, part.r, len, seg, 1, !!part.open);
   const uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * part.r, uv.getY(i) * len);
@@ -116,14 +121,15 @@ function addCyl(buf, part, yMax) {
 }
 
 /** one geometry from many parts of one material. ranges tell which part each triangle came from. */
-export function merge(parts, yMax) {
+export function merge(parts, yMax, low) {
   const buf = new Buf(), ranges = [];
+  buf.low = low;
   for (const part of parts) {
     const before = buf.i.length;
     // the body it moves with, plus a fraction that says what can break off it: glass, or the outer skin
-    buf.body = part.bd >= 0 ? part.bd + (part.glass ? 0.25 : part.skin ? 0.5 : 0) : -1;
+    buf.body = part.bd >= 0 ? part.bd + (part.glass ? 0.25 : part.skin ? 0.5 + part.skin * 0.45 : 0) : -1;
     if (part.k === 'box') addBox(buf, part, yMax);
-    else if (part.k === 'cyl') addCyl(buf, part, yMax);
+    else if (part.k === 'cyl') addCyl(buf, part, yMax, low);
     else addGeometry(buf, part.geo, part.t, yMax);
     if (buf.i.length > before) ranges.push([before / 3, buf.i.length / 3, part]);
   }

@@ -30,6 +30,12 @@ Object.assign(SCENES, {
     'falling': fired(2.2, `v.setCamera([38, 15, 46], [0, 7, 6])`),
     'dust': fired(4.5, `v.setCamera([38, 14, 48], [0, 5, 8])`),
     'settled': fired(14, `v.setCamera([30, 16, 38], [0, 3, 8])`),
-    'close': fired(14, `v.setCamera([13, 5.5, 23], [1, 1.5, 9])`),
+    'close': fired(9, `v.setCamera([27, 7, 6], [13, 1.5, -3])`),
+    'fold': fired(7, `v.setCamera([30, 14, 40], [0, 4, 2])`, '', 'fold'),
+    'foldclose': fired(13, `v.setCamera([15, 6, 18], [2, 2, 3])`, '', 'fold'),
   },
 });
+
+SCENES.views.bands = scene(`v.setXray(true); const u = window.__look.usePercent(); ['A4-0','B4-0','C4-0','D4-0','E4-0','F4-0','K2-0'].forEach((id, i) => u[id] = [30, 65, 82, 104, 82, 65, 95][i]); v.setUse(u); v.setCamera([2, 6, 22], [0, 1.5, 3])`);
+
+SCENES.views.home = scene(`v.jump('home', 0.001)`);

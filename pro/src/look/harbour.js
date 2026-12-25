@@ -12,8 +12,8 @@ export function harbourHouse(building) {
   const HB = (zs[1] - zs[0]) / 2; // half a bay in z
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = F * H;
   const parts = [], windows = [], labels = [], members = new Map();
-  let id = null, f = 0, b = -1, skin = 0;
-  const add = (p) => { parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin }); return p; };
+  let id = null, f = 0, b = -1, skin = 0, loose = 0;
+  const add = (p) => { parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: p.skin ?? (skin ? loose || r(0.99, skin) : 0) }); return p; };
   const shade = (k = 0.08) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
   const bodyOf = new Map(building.bodies.map((o, i) => [o.id, i]));
   const use = (bid) => { id = bid; b = bodyOf.get(bid) ?? -1; return building.bodies[b]; };
@@ -74,8 +74,7 @@ export function harbourHouse(building) {
     for (let k = 0; k < cols; k++) {
       for (const [a, c] of [[y0 + t, ty], [ty + t * 0.8, y1 - t]]) {
         const u = u0 + k * cw + t / 2, v = u0 + (k + 1) * cw - t / 2, roll = r();
-        if (roll < 0.07) { shards(side, u, v, a, c); continue; }
-        if (roll < 0.1) { fbox(side, u - 0.02, v + 0.02, a, c, 0.13, 0.16, 'wood', { t: shade(0.3) }); continue; }
+        if (roll < 0.09) { shards(side, u, v, a, c); continue; }
         fbox(side, u, v, a, c, 0.185, 0.195, 'glass', { t: shade(0.35), glass: 1 });
       }
     }
@@ -88,6 +87,7 @@ export function harbourHouse(building) {
     const o = use(m.id); f = m.storey;
     const [x, , z] = o.pos, w = o.size[0], y = f * H, edge = Math.abs(x) === x1 || Math.abs(z) === z1;
     add(box(x - w / 2, y, z - w / 2, x + w / 2, y + H - PLATE, z + w / 2, edge ? 'frame' : 'column', { t: shade(0.1), st: 'column' }));
+    for (const [a, c] of [[0.02, 0.2], [H - PLATE - 0.22, H - PLATE - 0.08]]) add(box(x - w / 2 - 0.008, y + a, z - w / 2 - 0.008, x + w / 2 + 0.008, y + c, z + w / 2 + 0.008, 'paintflat', { t: 0xd9661f, skip: [2, 3] }));
     // the survey's grid mark, sprayed on
     const name = m.id.split('-')[0];
     for (const [dx, dz, ry] of [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]]) {
@@ -116,7 +116,7 @@ export function harbourHouse(building) {
     if (eX1) band(bx + 0.17, bx + 0.34, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
     if (eX0) band(ax - 0.34, ax - 0.17, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
     // piers of the frame's face, where a column is set back from the band
-    skin = 1;
+    skin = 0.3;
     for (const sk of o.facade) facade(o, sk, ax, bx, az, bz);
     skin = 0;
   }
@@ -126,9 +126,19 @@ export function harbourHouse(building) {
     const a = (along ? ax : az) + 0.24, c = (along ? bx : bz) - 0.24, mid = (a + c) / 2;
     const i = xs.findIndex((v) => Math.abs(v - ax) < 0.1), bayNo = along ? i : zs.findIndex((v) => Math.abs(v - az) < 0.1);
     if (side === 'x-' && bayNo === 1) return; // the gable wall member stands there
-    const brick = (u0, u1, v0, v1) => fbox(side, u0, u1, v0, v1, 0.04, 0.24, 'brick', { t: shade(0.14) });
-    const inner = (u0, u1, v0, v1) => fbox(side, u0, u1, v0, v1, 0.24, 0.28, 'partition');
-    const both = (u0, u1, v0, v1) => { brick(u0, u1, v0, v1); inner(u0, u1, v0, v1); };
+    // brick work is made of panels, so that it can crack apart and fall piece by piece
+    const both = (u0, u1, v0, v1) => {
+      const nu = Math.max(1, Math.ceil((u1 - u0) / 1.1)), nv = Math.max(1, Math.ceil((v1 - v0) / 0.55));
+      for (let i = 0; i < nu; i++) {
+        for (let j = 0; j < nv; j++) {
+          const a = u0 + ((u1 - u0) / nu) * i, c = u0 + ((u1 - u0) / nu) * (i + 1), d = v0 + ((v1 - v0) / nv) * j, e = v0 + ((v1 - v0) / nv) * (j + 1);
+          loose = r(0.95, 0.12);
+          fbox(side, a, c, d, e, 0.04, 0.24, 'brick', { t: shade(0.2) });
+          fbox(side, a, c, d, e, 0.24, 0.28, 'partition');
+          loose = 0;
+        }
+      }
+    };
     if (sk.material === 'glass') {
       // ground floor to the car park: tall windows and the entrance
       if (bayNo === 2) {
@@ -152,6 +162,29 @@ export function harbourHouse(building) {
     }
   }
 
+  /** a patch of old plaster on a wall across x, with a torn outline: the free edges are jagged */
+  function ragged(x, y0, y1, z0, z1, fromTop) {
+    const pts = [];
+    const jag = () => r(0.09, -0.09);
+    const n = 7;
+    for (let k = 0; k <= n; k++) pts.push([z0 + ((z1 - z0) * k) / n + jag(), (fromTop ? y0 : y1) + jag() * 2.2]);
+    for (let k = 1; k <= n; k++) pts.push([z1 + jag(), (fromTop ? y0 + ((y1 - y0) * k) / n : y1 - ((y1 - y0) * k) / n)]);
+    pts.push([z0, fromTop ? y1 : y0]);
+    const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.025, bevelEnabled: false });
+    // drawn in (z, y), then stood up across x
+    geo.applyMatrix4(new THREE.Matrix4().set(0, 0, 1, x - 0.0125, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
+    const flat = geo.index ? geo.toNonIndexed() : geo;
+    const index = flat.attributes.position.count;
+    // the matrix mirrors: turn every triangle round again
+    for (const name of ['position', 'uv']) {
+      const a = flat.attributes[name];
+      for (let i = 0; i < index; i += 3) for (let k = 0; k < a.itemSize; k++) { const t = a.array[(i + 1) * a.itemSize + k]; a.array[(i + 1) * a.itemSize + k] = a.array[(i + 2) * a.itemSize + k]; a.array[(i + 2) * a.itemSize + k] = t; }
+    }
+    flat.computeVertexNormals();
+    add(raw(flat, 'partition', { t: shade(0.15) }));
+  }
+
   // ---------------- gable wall and partitions (members that the preparation can take out)
   for (const m of building.members.filter((o) => o.kind === 'wall' || o.kind === 'partition')) {
     const o = use(m.id); f = m.storey;
@@ -168,8 +201,10 @@ export function harbourHouse(building) {
       add(box(x - 0.07, y + 2.15, z - 0.55, x + 0.07, head, z + 0.55, 'brick', { t: 0xd8b0a0 }));
       add(box(x - 0.09, y + 2.1, z - 0.62, x + 0.09, y + 2.17, z + 0.62, 'wood'));
       // old plaster still clings to parts of it
-      add(box(x - 0.09, y, z - len / 2, x + 0.09, y + r(2.4, 1.0), z - r(1.5, 0.8), 'partition', { t: shade(0.15) }));
-      add(box(x - 0.09, y + r(1.4, 0.2), z + 0.56, x + 0.09, head, z + r(1.8, 1.0), 'partition', { t: shade(0.15) }));
+      for (const dx of [-0.085, 0.085]) {
+        ragged(x + dx, y, y + r(2.4, 1.2), z - len / 2, z - r(1.2, 0.7), false);
+        ragged(x + dx, y + r(1.5, 0.3), head, z + 0.58, z + r(1.8, 1.1), true);
+      }
     }
   }
 
@@ -224,6 +259,14 @@ export function harbourHouse(building) {
       put(0.42, 0.48, 0, 0.42, 0.46, 0.64, 'wood');
       put(0.42, 0.55, 0.33, 0.2, 0.025, 0.025, 'galv');
     };
+    const cabinet = (x, y, z, ry) => {
+      add({ k: 'box', c: [x, y + 0.65, z], s: [0.46, 1.3, 0.62], ry, m: 'paintflat', t: 0x55604f });
+      const c = Math.cos(ry), s = Math.sin(ry);
+      for (let k = 0; k < 4; k++) {
+        add({ k: 'box', c: [x + s * 0.315, y + 0.17 + k * 0.32, z + c * 0.315], s: [0.42, 0.29, 0.012], ry, m: 'paintflat', t: 0x6f7a69 });
+        add({ k: 'box', c: [x + s * 0.33, y + 0.25 + k * 0.32, z + c * 0.33], s: [0.14, 0.025, 0.02], ry, m: 'galv', d: 1 });
+      }
+    };
     const chair = (x, y, z, ry, tipped) => {
       const m = 'cloth', t = r() < 0.5 ? 0x4d5a63 : 0x6b4a3a, c = Math.cos(ry), s = Math.sin(ry);
       if (tipped) { add({ k: 'box', c: [x, y + 0.24, z], s: [0.45, 0.45, 0.07], ry, rz: 0.2, m, t }); add({ k: 'box', c: [x + s * 0.25, y + 0.05, z + c * 0.25], s: [0.45, 0.07, 0.45], ry, m, t }); return; }
@@ -247,17 +290,18 @@ export function harbourHouse(building) {
           id = f ? slabId(i, j, f - 1) : null; b = f ? bodyOf.get(id) : -1;
           const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
           // floor finish: boards and bare screed where they were lifted
-          const bare = r() < 0.35;
-          for (let k = 0; k < 2; k++) add(box(xs[i] + k * 3, y, zs[j], xs[i] + k * 3 + 3, y + fy - r(0.006), zs[j + 1], bare || (k && r() < 0.2) ? 'screed' : 'floor', { t: shade(0.18), skip: [3] }));
+          add(box(xs[i], y, zs[j], xs[i + 1], y + fy, zs[j + 1], f ? 'floor' : 'screed', { t: shade(0.08), skip: [3] }));
+          skin = 0.25;
           // furniture left behind
           const px = cx + r(1.6, -1.6), pz = cz + r(1.0, -1.0), roll = r();
           if (roll < 0.5) { const ry = r(7), tip = r() < 0.2; desk(px, y + fy, pz, ry, tip); if (r() < 0.6) chair(px + Math.sin(ry) * 0.9, y + fy, pz + Math.cos(ry) * 0.9, ry + 3.14 + r(1, -0.5), r() < 0.25); }
-          else if (roll < 0.62) add({ k: 'box', c: [px, y + fy + 0.65, pz], s: [0.46, 1.3, 0.62], ry: r(7), m: 'paintflat', t: 0x6d766b });
+          else if (roll < 0.62) cabinet(px, y + fy, pz, r(7));
           else if (roll < 0.72) chair(px, y + fy, pz, r(7), true);
-          if (r() < 0.5) rubble(cx + r(2, -2), y + fy, cz + r(1.4, -1.4), r(0.9, 0.4), 16, r() < 0.5 ? 'brick' : 'partition');
+          if (r() < 0.5) rubble(cx + r(2, -2), y + fy, cz + r(1.4, -1.4), r(0.9, 0.4), 16, r() < 0.6 ? 'brick' : 'screed');
           const sheets = r() < 0.55 ? 15 : 4, ax = cx + r(1.5, -1.5), az = cz + r(1, -1);
           for (let k = 0; k < sheets; k++) add({ k: 'box', c: [ax + r(1.3, -1.3), y + fy + 0.004 + k * 0.0004, az + r(1.1, -1.1)], s: [0.21, 0.003, 0.3], ry: r(7), m: 'cloth', t: r() < 0.8 ? 0xe9e4d4 : 0xc9b98e, d: k % 3 ? 1 : 0 });
-          // half stripped stud partitions on the column lines
+          // half stripped stud partitions on the column lines (they ride and break with the floor they stand on)
+          id = f ? slabId(i, j, f - 1) : null; b = f ? bodyOf.get(id) : -1;
           if (r() < 0.3 && i > 0) {
             const x = xs[i] + 0.02, a = zs[j] + 0.3, c = zs[j + 1] - 0.3, wall = r(2.6, 0.8);
             for (let z = a; z <= c; z += 0.6) add(box(x - 0.035, y, z, x + 0.035, yt, z + 0.05, 'wood', { t: shade(0.2) }));
@@ -266,14 +310,16 @@ export function harbourHouse(building) {
           }
           // radiators under the long windows
           if (f && (j === 0 || j === NZ - 1)) {
-            id = slabId(i, j, f); b = bodyOf.get(id);
+            id = slabId(i, j, f - 1); b = bodyOf.get(id);
             const z = j ? z1 - 0.12 : z0 + 0.12, a = xs[i] + 1.6 + r(0.8);
-            for (let k = 0; k < 14; k++) add(box(a + k * 0.11, y + 0.2, z - 0.06, a + k * 0.11 + 0.08, y + 0.8, z + 0.06, 'enamel', { d: k % 2 }));
+            for (let k = 0; k < 14; k++) add(box(a + k * 0.11, y + 0.2, z - 0.06, a + k * 0.11 + 0.08, y + 0.8, z + 0.06, 'enamel', { d: k % 3 ? 1 : 0 }));
             add(bar([a - 0.3, y + 0.25, z], [a, y + 0.25, z], 0.02, 'rust'));
             add(bar([a - 0.3, y, z], [a - 0.3, y + 0.25, z], 0.02, 'rust'));
           }
+          skin = 0;
         }
       }
+      skin = 0.3;
       // pipes and cable trays under the ceiling beside the middle aisle, lights hanging
       const py = yt - 0.16;
       for (let i = 0; i < NX; i++) {
@@ -295,6 +341,7 @@ export function harbourHouse(building) {
           if (drop) add(bar([x + 0.45, yt - 0.16, zl], [x + 0.45, yt + PLATE - SLAB, zl], 0.008, 'dark'));
         }
       }
+      skin = 0;
       // riser pipes by two columns
       id = null; b = slabAt(xs[2] + 0.4, coreZ[0] + 0.3, f);
       add(bar([xs[2] + 0.45, y, coreZ[0] + 0.3], [xs[2] + 0.45, y + H, coreZ[0] + 0.3], 0.08, 'rust'));
@@ -305,10 +352,11 @@ export function harbourHouse(building) {
   // ---------------- roof
   function roof() {
     f = F - 1;
+    skin = 0.35;
     for (const o of slabs.filter((s) => s.storey === f)) {
       use(o.id);
       const [cx, , cz] = o.pos, ax = cx - 3, bx = cx + 3, az = cz - HB, bz = cz + HB;
-      add(box(ax - (ax === x0 ? 0.25 : 0), top, az - (az === z0 ? 0.25 : 0), bx + (bx === x1 ? 0.25 : 0), top + 0.05, bz + (bz === z1 ? 0.25 : 0), 'roof', { skip: [3] }));
+      add(box(ax - (ax === x0 ? 0.25 : 0), top, az - (az === z0 ? 0.25 : 0), bx + (bx === x1 ? 0.25 : 0), top + 0.05, bz + (bz === z1 ? 0.25 : 0), 'roof', { skip: [3], skin: 0 }));
       for (const { side } of o.facade) {
         const along = SIDES[side].axis === 'x';
         const a = along ? ax - (ax === x0 ? OUT : 0) : az - (az === z0 ? OUT : 0), c = along ? bx + (bx === x1 ? OUT : 0) : bz + (bz === z1 ? OUT : 0), t = shade(0.1);
@@ -316,6 +364,7 @@ export function harbourHouse(building) {
         fbox(side, a, c, top + 0.8, top + 0.92, -0.06, 0.38, 'frame');
       }
     }
+    skin = 0;
     // the core bay has no slab of its own: lift house on the core
     const front = core.find((m) => m.pos[2] > 0);
     id = `K2-${f}`; b = bodyOf.get(id) ?? front?.body ?? -1;
@@ -340,10 +389,29 @@ export function harbourHouse(building) {
     add(box(-11.6, top + 3.0, -2.02, -10.4, top + 3.03, -1.98, 'steel'));
     // drain pipes down the front
     for (const x of [xs[1] + 0.4, xs[4] - 0.4]) {
+      skin = 0;
       for (f = 0; f < F; f++) { b = slabAt(x, z1 - 1, f); add(bar([x, f * H, z1 + 0.4], [x, f * H + H, z1 + 0.4], 0.065, 'dark')); }
     }
   }
 
+  const falls = new Map();
+  for (const p of parts) {
+    if (!p.skin || p.bd < 0 || p.glass || p.k === 'raw') continue;
+    let c, size, quat;
+    if (p.k === 'box') {
+      c = p.c; size = p.s;
+      quat = new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx || 0, p.ry || 0, p.rz || 0, 'YXZ'));
+    } else {
+      const d = new THREE.Vector3(...p.b).sub(new THREE.Vector3(...p.a));
+      c = p.a.map((v, k) => (v + p.b[k]) / 2); size = [p.r * 2, d.length(), p.r * 2];
+      quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    }
+    // crumbs and sheets of paper just vanish into the dust
+    if (size[0] * size[1] * size[2] < 0.0012) continue;
+    (falls.get(p.bd) ?? falls.set(p.bd, []).get(p.bd)).push({ u: p.skin, c, size, quat, m: p.m });
+  }
+  for (const list of falls.values()) list.sort((a, c) => a.u - c.u);
+
   const levels = Array.from({ length: F + 1 }, (_, i) => i * H);
-  return { parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ } };
+  return { falls, parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ } };
 }

@@ -32,7 +32,7 @@ float fbm(vec2 p){ return vnoise(p) * 0.55 + vnoise(p * 2.7) * 0.3 + vnoise(p * 
 `;
 
 /** stains, faded patches, rain streaks on walls, dirt creeping up from the ground */
-function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null }) {
+function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null, chipAt = 0.7, sat = 1 }) {
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
@@ -45,8 +45,9 @@ function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null }) {
     vec2 wp = vec2(vWPos.x + vWPos.z, vWPos.y);
     vec2 q = wall > 0.5 ? wp : vWPos.xz;
     float big = fbm(q * 0.23 + 3.1), small = fbm(q * 1.7);
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${sat.toFixed(3)});
     diffuseColor.rgb *= 1.0 + (big - 0.5) * ${(blotch * 2).toFixed(3)} + (small - 0.5) * ${blotch.toFixed(3)};
-    ${chip ? `float ch = smoothstep(0.70, 0.73, fbm(q * 0.55 + 11.0) + (small - 0.5) * 0.25);
+    ${chip ? `float ch = smoothstep(${chipAt.toFixed(3)}, ${(chipAt + 0.03).toFixed(3)}, fbm(q * 0.55 + 11.0) + (small - 0.5) * 0.25);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${chip}) * (0.8 + small * 0.4), ch);` : ''}
     float st = vnoise(vec2(wp.x * 5.0, wp.y * 0.22)) * vnoise(vec2(wp.x * 1.3 + 7.0, wp.y * 0.6));
     diffuseColor.rgb *= 1.0 - wall * ${streak.toFixed(3)} * smoothstep(0.18, 0.7, st);
@@ -54,7 +55,7 @@ function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null }) {
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), gr * ${grime.toFixed(3)});
   }`);
   };
-  mat.customProgramCacheKey = () => `w${blotch}-${streak}-${grime}-${chip}`;
+  mat.customProgramCacheKey = () => `w${blotch}-${streak}-${grime}-${chip}-${chipAt}-${sat}`;
   return mat;
 }
 
@@ -85,17 +86,17 @@ export async function loadMaterials(renderer) {
 
   const M = {
     // outside
-    frame: pbr('concrete', 3, { color: '#e9e0cc', streak: 0.42, grime: 0.7, blotch: 0.22, chip: '0.20, 0.17, 0.14' }),
-    brick: pbr('brick', 2.2, { color: '#e2c4b4', streak: 0.3, grime: 0.65, blotch: 0.3, normal: 1.3 }),
+    frame: pbr('concrete', 3, { color: '#e6ebf0', sat: 0.22, streak: 0.42, grime: 0.6, blotch: 0.22, chip: '0.17, 0.17, 0.17' }),
+    brick: pbr('brick', 1.15, { color: '#e8d6ce', sat: 0.68, streak: 0.3, grime: 0.55, blotch: 0.42, normal: 1.3 }),
     render: pbr('plaster', 2.4, { color: '#d8d2c2', streak: 0.45, grime: 0.7, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
     paint: pbr('metal', 1.4, { color: '#8fa6a3', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
     roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),
     // inside: less of the sky reaches these
-    column: pbr('concrete', 2, { color: '#cfcac1', env: 0.55, blotch: 0.3, streak: 0.18, grime: 0.25, chip: '0.16, 0.14, 0.12', normal: 1.4 }),
-    ceiling: pbr('concrete', 3.2, { color: '#bfbab0', env: 0.6, blotch: 0.35 }),
+    column: pbr('concrete', 2, { color: '#ffffff', sat: 0.15, env: 1, blotch: 0.2, streak: 0.14, grime: 0.12, chip: '0.22, 0.22, 0.22', normal: 1.4 }),
+    ceiling: pbr('concrete', 3.2, { color: '#e2e5e8', sat: 0.2, env: 1.1, blotch: 0.3 }),
     partition: pbr('plaster', 2.4, { color: '#e6dfcd', env: 0.55, blotch: 0.18, chip: '0.35, 0.22, 0.14' }),
-    floor: pbr('wood', 2.6, { color: '#b9a894', env: 0.5, rough: 0.85, blotch: 0.5 }),
-    screed: pbr('concrete', 3, { color: '#9a958c', env: 0.5, blotch: 0.5 }),
+    floor: pbr('wood', 2.6, { color: '#8d8175', sat: 0.55, env: 0.5, rough: 0.85, blotch: 0.45, chip: '0.050, 0.046, 0.040', chipAt: 0.6 }),
+    screed: pbr('concrete', 3, { color: '#7d7c7a', sat: 0.15, env: 0.5, blotch: 0.45 }),
     wood: pbr('wood', 1.2, { color: '#c99a6a', env: 0.6, rough: 0.7, blotch: 0.2 }),
     rust: pbr('metal', 0.9, { color: '#d9b59c', metal: 0.45, env: 0.7, blotch: 0.3 }),
     steel: pbr('metal', 1.6, { color: '#56605f', metal: 0.55, rough: 0.8, env: 0.7, blotch: 0.3 }),
@@ -107,9 +108,10 @@ export async function loadMaterials(renderer) {
     // ground
     asphalt: pbr('asphalt', 5, { color: '#a7a5a2', blotch: 0.35 }),
     lot: pbr('asphalt', 6, { color: '#c4bfb4', blotch: 0.5 }),
-    gravel: pbr('rubble', 4, { color: '#d9c7a8', blotch: 0.45, normal: 1.4 }),
-    paving: pbr('concrete', 2, { color: '#b7b0a2', blotch: 0.4 }),
-    earth: pbr('rubble', 9, { color: '#9c8f70', blotch: 0.6 }),
+    gravel: pbr('rubble', 4, { color: '#c9c6bf', sat: 0.4, blotch: 0.45, normal: 1.4 }),
+    paving: pbr('concrete', 2, { color: '#c3c7ca', sat: 0.2, blotch: 0.3 }),
+    grass: pbr('rubble', 2.5, { color: '#5f7a34', flat: true, blotch: 0.75, normal: 2 }),
+    earth: pbr('rubble', 9, { color: '#8d8a78', sat: 0.6, blotch: 0.6 }),
     line: plain('#d8d3bd', 0.85),
     // things
     yellow: pbr('metal', 2.4, { color: '#ffffff', flat: true, rough: 0.8, metal: 0.2, blotch: 0.3, streak: 0.35, grime: 0.6 }),

@@ -21,7 +21,7 @@ try {
   for (const [name, scene] of Object.entries(SCENES[set]).filter(([n]) => !process.env.ONLY || process.env.ONLY.split(",").includes(n))) {
     const info = await page.evaluate(scene);
     await page.waitForTimeout(100);
-    const file = name.startsWith('release:') ? `release/${name.slice(8)}.png` : `out/look/${name}${Number(width) === 1600 ? '' : `-${width}`}.png`;
+    const file = name.startsWith('release:') ? `../release/${name.slice(8)}.png` : `out/look/${name}${Number(width) === 1600 ? '' : `-${width}`}.png`;
     await page.screenshot({ path: file });
     console.log(file, info ?? '');
   }
