@@ -96,16 +96,16 @@ export function createPost(renderer) {
         c = sum / w;
       }
       c += (texture2D(b0, vUv).rgb * 0.5 + texture2D(b1, vUv).rgb * 0.8 + texture2D(b2, vUv).rgb + texture2D(b3, vUv).rgb) * bloom;
-      c += flash * vec3(1.0, 0.82, 0.55);
+      c += flash * vec3(1.0, 0.9, 0.72);
       c = aces(c * exposure / 0.6);
-      // grade: warm lights, slightly cool shadows, a little more contrast
+      // grade: neutral lights, slightly cool shadows, clear contrast
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.08);
-      c *= mix(vec3(0.95, 0.99, 1.07), vec3(1.015, 1.0, 0.975), smoothstep(0.05, 0.65, l));
+      c = mix(vec3(l), c, 1.16);
+      c *= mix(vec3(0.96, 0.99, 1.06), vec3(1.0), smoothstep(0.02, 0.45, l));
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
       vec2 d = vUv - 0.5;
-      c *= 1.0 - dot(d, d) * 0.32;
+      c *= 1.0 - dot(d, d) * 0.22;
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },
@@ -142,7 +142,7 @@ export function createPost(renderer) {
         blur.uniforms.tex.value = aoA.texture; blur.uniforms.step_.value.set(2 / width, 0); run(blur, aoB);
         blur.uniforms.tex.value = aoB.texture; blur.uniforms.step_.value.set(0, 2 / height); run(blur, aoA);
       }
-      combine.uniforms.amount.value = useAO ? 0.85 : 0;
+      combine.uniforms.amount.value = useAO ? 0.95 : 0;
       run(combine, comp);
       if (overlay) { renderer.autoClear = false; renderer.setRenderTarget(comp); renderer.render(overlay, camera); renderer.autoClear = true; }
       let src = comp;

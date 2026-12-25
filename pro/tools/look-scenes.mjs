@@ -27,6 +27,8 @@ Object.assign(SCENES, {
   },
   run: {
     'blast': fired(0.12, `v.setCamera([26, 8, 36], [0, 6, 4])`),
+    'blast2': fired(0.55, `v.setCamera([24, 9, 38], [0, 5, 4])`, '', 'fold'),
+    'blast3': fired(1.15, `v.setCamera([30, 12, 40], [0, 5, 4])`, '', 'fold'),
     'falling': fired(2.2, `v.setCamera([38, 15, 46], [0, 7, 6])`),
     'dust': fired(4.5, `v.setCamera([38, 14, 48], [0, 5, 8])`),
     'settled': fired(14, `v.setCamera([30, 16, 38], [0, 3, 8])`),

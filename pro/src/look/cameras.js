@@ -5,7 +5,7 @@ export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
 
 export function createCameras(camera, canvas, controls) {
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
-  let aspect = 16 / 9, tween = null;
+  let aspect = 16 / 9, tween = null, shake = 0, time = 0;
   const keys = new Set(), pointers = new Map(), offs = [];
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
   /** the direction from the target to the camera */
@@ -22,6 +22,11 @@ export function createCameras(camera, canvas, controls) {
       camera.position.copy(s.pos);
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
       camera.fov = aspect < 1 ? 78 : 62;
+    }
+    if (shake > 0.002) {
+      camera.position.x += Math.sin(time * 61) * shake;
+      camera.position.y += Math.sin(time * 47 + 2) * shake * 0.8;
+      camera.rotateZ(Math.sin(time * 37) * shake * 0.012);
     }
     camera.updateProjectionMatrix();
   }
@@ -81,6 +86,8 @@ export function createCameras(camera, canvas, controls) {
 
   return {
     setAspect(a) { aspect = a; },
+    /** a blast shakes the camera */
+    kick(amount) { shake = Math.min(0.42, shake + amount); },
     inside() { const p = camera.position; return Math.abs(p.x) < 15.2 && Math.abs(p.z) < 7.7 && p.y < 19.2; },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
@@ -115,6 +122,8 @@ export function createCameras(camera, canvas, controls) {
       tween = { t: 0, seconds: Math.max(0.001, seconds), from: { target: s.target.clone(), pos: s.pos.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist }, goal: { ...goal, yaw: s.yaw + dy } };
     },
     update(dt) {
+      time += dt;
+      shake *= Math.exp(-dt * 7);
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
         tween = null;
         toWalk();

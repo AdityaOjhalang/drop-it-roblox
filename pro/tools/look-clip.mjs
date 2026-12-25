@@ -7,7 +7,7 @@ import { chromium } from 'playwright-core';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 mkdirSync('out/look', { recursive: true });
 const plan = process.argv[2] ?? 'fold';
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
   page.on('pageerror', (e) => console.log(e.stack));
@@ -17,10 +17,12 @@ try {
     document.body.classList.add('shot');
     const L = window.__look, v = L.view;
     const run = await L.run(L.demoPlan(plan));
-    v.setCamera([35, 15, 45], [0, 6.5, 2]);
+    v.setCamera([35, 14, 46], [0, 6.5, 2]);
     await new Promise((ok) => setTimeout(ok, 1500));
     const canvas = v.renderer.domElement;
-    const chunks = [], recorder = new MediaRecorder(canvas.captureStream(60), { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 10e6 });
+    const stream = canvas.captureStream(60), sound = v.soundTrack();
+    if (sound) stream.addTrack(sound);
+    const chunks = [], recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 10e6 });
     recorder.ondataavailable = (e) => chunks.push(e.data);
     recorder.start(500);
     // the frame times of the fall as it plays, 1920 x 1080
@@ -32,8 +34,12 @@ try {
     await wait(1.5);
     v.setPose(run.fireTick - 20);
     v.play(true);
+    // slow motion while the charges go one after the other
+    v.setTime(0.35);
     const t0 = performance.now();
-    await wait(11.5);
+    await wait(4.2);
+    v.setTime(1);
+    await wait(7.3);
     on = false;
     recorder.stop();
     await new Promise((ok) => (recorder.onstop = ok));
@@ -52,7 +58,7 @@ try {
   const viewer = await browser.newPage({ viewport: { width: 960, height: 540 } });
   writeFileSync('out/look/clip.html', '<video muted style="width:100%" src="../../../release/first-fall.webm"></video><style>body{margin:0}</style>');
   await viewer.goto(pathToFileURL('out/look/clip.html').href);
-  for (const [i, t] of [0.5, 2.3, 3.6, 5.5, 9].entries()) {
+  for (const [i, t] of [0.5, 2.4, 3.8, 6.5, 8.5, 12].entries()) {
     await viewer.evaluate((t) => new Promise((ok) => { const v = document.querySelector('video'); v.onseeked = () => setTimeout(ok, 100); v.currentTime = t; }), t);
     await viewer.screenshot({ path: `out/look/clip-${i}.png` });
   }

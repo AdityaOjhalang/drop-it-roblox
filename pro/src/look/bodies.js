@@ -17,6 +17,7 @@ export function createBodies(building) {
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
   let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
+  const glazed = new Set();
   const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N);
   const last = new Float32Array(N * 3);
 
@@ -165,7 +166,7 @@ export function createBodies(building) {
     patch,
     depth: null,
     uniforms,
-    attach(o) { ({ scene, H, materials: M, fx, floors } = o); },
+    attach(o) { ({ scene, H, materials: M, fx, floors } = o); for (const w of H.windows) glazed.add(w.b); },
     setRun(value) {
       if (value !== run) clearBroken();
       run = value;
@@ -187,7 +188,9 @@ export function createBodies(building) {
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
         // a piece that has moved this far has lost its windows
-        if (!loose[i] && d > 0.22) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
+        // glass bursts storey after storey behind the first charge
+        const burst = run.fireTick !== null && glazed.has(i) && tick >= run.fireTick + 8 + b.storey * 8;
+        if (!loose[i] && (d > 0.22 || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], loose[i] ? 0 : 1, changed.get(i)?.parts ? 0 : 1, b.pos);
         // glass goes first, then the bricks and whatever else is loose crack off, one piece after the other
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);

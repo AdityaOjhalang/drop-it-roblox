@@ -10,6 +10,7 @@ import { createCameras } from './cameras.js';
 import { createMarks } from './marks.js';
 import { createFx } from './fx.js';
 import { createBodies } from './bodies.js';
+import { createSound } from './sound.js';
 
 export const QUALITY = {
   pc: { ratio: 1.25, shadow: 4096, ao: 16, bloom: true, dust: 1, detail: 1 },
@@ -27,15 +28,15 @@ export function createView(canvas, building, options = {}) {
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 900);
-  const sun = new THREE.DirectionalLight('#ffd9b4', 4.6);
+  const sun = new THREE.DirectionalLight('#fff3e2', 4.4);
   sun.position.copy(SUN_DIR).multiplyScalar(90).add(new THREE.Vector3(0, 0, 6));
   sun.target.position.set(0, 0, 6);
   Object.assign(sun.shadow.camera, { left: -48, right: 48, top: 40, bottom: -40, near: 20, far: 200 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
-  sun.shadow.radius = 2.5;
+  sun.shadow.radius = 1.6;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#b4cdff', '#8d8a86', 0.8);
+  const fill = new THREE.HemisphereLight('#bdd8ff', '#8f8d88', 0.7);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
@@ -49,7 +50,8 @@ export function createView(canvas, building, options = {}) {
 
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
   let cut = null, xray = false, width = 0, height = 0, dirtyShadow = true, lost = false;
-  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 1, photo = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.94, photo = false;
+  const sound = createSound(options.sound !== false);
   const removed = new Set();
   const frames = [];
   const stats = { frameMs: 0, calls: 0, triangles: 0, level };
@@ -220,22 +222,31 @@ export function createView(canvas, building, options = {}) {
     marks.update(clock, floors);
     fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut });
     const inside = cameras.inside();
-    exposure += ((inside ? 1.85 : 1) - exposure) * Math.min(1, dt * 3);
+    exposure += ((inside ? 1.8 : 0.94) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo ? 1 : 0;
     post.final.focus.value = cameras.distance();
     // indoors the bounced light from floor and windows carries the ceiling
-    fill.intensity = inside ? 1.25 : 0.8;
-    fill.groundColor.set(inside ? '#d9d2c8' : '#8d8a86');
-    fill.color.set(inside ? '#e6e1da' : '#b4cdff');
-    scene.environmentIntensity = inside ? 1 : 0.95;
+    fill.intensity = inside ? 1.7 : 0.7;
+    fill.groundColor.set(inside ? '#d6cab8' : '#8f8d88');
+    fill.color.set(inside ? '#fff6e8' : '#bdd8ff');
+    scene.environmentIntensity = inside ? 0.45 : 0.9;
     if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     renderer.info.reset();
     post.render(scene, camera, overlay);
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
+  }
+
+  /** the kick and the boom of an event; the sound travels slower than the light */
+  const at = new THREE.Vector3();
+  function feel({ type, x, y, z, strength = 1 }) {
+    if (type !== 'blast' && !(type === 'impact' && strength > 0.3)) return;
+    const d = camera.position.distanceTo(at.set(x, y, z)), near = Math.min(1.5, 30 / Math.max(10, d));
+    if (type === 'blast') { cameras.kick(0.13 * near); sound.boom(d / 160, near); }
+    else { cameras.kick(0.2 * strength * near); sound.rumble(d / 160, near * strength); }
   }
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -307,13 +318,21 @@ export function createView(canvas, building, options = {}) {
     setPose(t) {
       if (!run) return;
       const next = Math.max(0, Math.min(t, run.ticks));
-      bodies.pose(next, tick, (e) => { fx.event(e); options.onEvent?.(e); });
+      const jumped = next - tick > 30;
+      bodies.pose(next, tick, (e) => {
+        fx.event(e);
+        if (!jumped) feel(e);
+        options.onEvent?.(e);
+      });
       tick = next;
     },
     get tick() { return tick; },
     play(on = true) { playing = on; },
     /** 0.25 for slow motion */
     setTime(scale) { timeScale = scale; },
+    /** an audio track of the effects, for a recording; null without sound */
+    soundTrack: () => sound.track(),
+    mute(on) { sound.mute(on); },
     /** depth of field, for photo moments only */
     photo(on) { photo = !!on; },
     setQuality(q) {
@@ -327,7 +346,7 @@ export function createView(canvas, building, options = {}) {
     render(dt = 1 / 60) { frame(dt); },
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; },
     fx: { puff: (...a) => fx.event(...a) },
-    dispose() { renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },
+    dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },
   };
 
   if (options.controls !== false) {

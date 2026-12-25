@@ -1,12 +1,12 @@
-// A late-afternoon sky painted by a shader. It also lights the scene: it is captured once into the environment map.
+// A clear bright day sky painted by a shader. It also lights the scene: it is captured once into the environment map.
 import * as THREE from 'three';
 
-export const SUN_DIR = new THREE.Vector3(0.3, 0.5, 0.81).normalize();
+export const SUN_DIR = new THREE.Vector3(0.3, 0.68, 0.67).normalize();
 
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { sun: { value: SUN_DIR }, ground: { value: new THREE.Color('#6d5c48') } },
+    uniforms: { sun: { value: SUN_DIR }, ground: { value: new THREE.Color('#74726c') } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
       uniform vec3 sun, ground; varying vec3 vDir;
@@ -17,22 +17,22 @@ export function createSky(renderer, scene) {
       void main(){
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
-        vec3 zenith = vec3(0.04, 0.15, 0.44), mid = vec3(0.19, 0.38, 0.68), haze = vec3(0.72, 0.64, 0.60);
+        vec3 zenith = vec3(0.015, 0.10, 0.46), mid = vec3(0.10, 0.31, 0.76), haze = vec3(0.56, 0.70, 0.90);
         vec3 c = mix(mid, zenith, smoothstep(0.08, 0.55, up));
         c = mix(haze, c, smoothstep(0.0, 0.17, up));
-        c += vec3(1.0, 0.55, 0.22) * pow(toSun, 6.0) * 0.45 * (1.0 - up);
+        c += vec3(1.0, 0.95, 0.85) * pow(toSun, 8.0) * 0.18 * (1.0 - up);
         if (d.y > 0.0) {
           vec2 uv = d.xz / (d.y + 0.12);
           float n = fbm(uv * 0.9 + vec2(3.0, 1.0));
           float wisps = fbm(vec2(uv.x * 0.5, uv.y * 2.2) + 20.0);
-          float cloud = smoothstep(0.50, 0.80, n) * 0.95 + smoothstep(0.52, 0.85, wisps) * 0.45;
+          float cloud = smoothstep(0.56, 0.78, n) * 0.95 + smoothstep(0.62, 0.9, wisps) * 0.3;
           float thick = smoothstep(0.58, 0.9, n);
           float facing = clamp(0.5 + (n - fbm((uv - sun.xz * 0.14) * 0.9 + vec2(3.0, 1.0))) * -3.0, 0.0, 1.0);
-          vec3 lit = mix(vec3(0.62, 0.58, 0.66), vec3(1.25, 0.93, 0.70), 1.0 - thick * 0.7);
-          lit = mix(lit * 0.8, lit * 1.15, facing) + vec3(1.0, 0.6, 0.25) * pow(toSun, 4.0) * 0.6;
+          vec3 lit = mix(vec3(0.55, 0.64, 0.80), vec3(1.15, 1.14, 1.12), 1.0 - thick * 0.7);
+          lit = mix(lit * 0.8, lit * 1.15, facing) + vec3(1.0, 0.92, 0.8) * pow(toSun, 4.0) * 0.3;
           c = mix(c, lit, clamp(cloud, 0.0, 1.0) * smoothstep(0.015, 0.16, d.y));
         }
-        c += vec3(1.0, 0.82, 0.55) * (pow(toSun, 900.0) * 3.0 + smoothstep(0.99962, 0.99975, toSun) * 18.0);
+        c += vec3(1.0, 0.95, 0.86) * (pow(toSun, 900.0) * 3.0 + smoothstep(0.99962, 0.99975, toSun) * 18.0);
         c = mix(c, ground, smoothstep(0.0, -0.12, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,
@@ -46,6 +46,6 @@ export function createSky(renderer, scene) {
   const env = pm.fromScene(envScene, 0.02).texture;
   pm.dispose();
   scene.environment = env;
-  scene.fog = new THREE.FogExp2(new THREE.Color(0.55, 0.55, 0.58), 0.0032);
+  scene.fog = new THREE.FogExp2(new THREE.Color(0.58, 0.69, 0.86), 0.0022);
   return sky;
 }

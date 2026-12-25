@@ -86,17 +86,17 @@ export async function loadMaterials(renderer) {
 
   const M = {
     // outside
-    frame: pbr('concrete', 3, { color: '#e6ebf0', sat: 0.22, streak: 0.42, grime: 0.6, blotch: 0.22, chip: '0.17, 0.17, 0.17' }),
-    brick: pbr('brick', 1.15, { color: '#e8d6ce', sat: 0.68, streak: 0.3, grime: 0.55, blotch: 0.42, normal: 1.3 }),
-    render: pbr('plaster', 2.4, { color: '#d8d2c2', streak: 0.45, grime: 0.7, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
-    paint: pbr('metal', 1.4, { color: '#8fa6a3', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
+    frame: pbr('concrete', 3, { color: '#f4f7fa', sat: 0.15, streak: 0.22, grime: 0.35, blotch: 0.22, chip: '0.17, 0.17, 0.17' }),
+    brick: pbr('brick', 1.15, { color: '#eeb09c', sat: 1, streak: 0.14, grime: 0.3, blotch: 0.3, normal: 1.3 }),
+    render: pbr('plaster', 2.4, { color: '#f1efe9', sat: 0.4, streak: 0.22, grime: 0.35, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
+    paint: pbr('metal', 1.4, { color: '#3d5c64', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
     roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),
     // inside: less of the sky reaches these
     column: pbr('concrete', 2, { color: '#ffffff', sat: 0.15, env: 1, blotch: 0.2, streak: 0.14, grime: 0.12, chip: '0.22, 0.22, 0.22', normal: 1.4 }),
     ceiling: pbr('concrete', 3.2, { color: '#e2e5e8', sat: 0.2, env: 1.1, blotch: 0.3 }),
     partition: pbr('plaster', 2.4, { color: '#e6dfcd', env: 0.55, blotch: 0.18, chip: '0.35, 0.22, 0.14' }),
-    floor: pbr('wood', 2.6, { color: '#8d8175', sat: 0.55, env: 0.5, rough: 0.85, blotch: 0.45, chip: '0.050, 0.046, 0.040', chipAt: 0.6 }),
-    screed: pbr('concrete', 3, { color: '#7d7c7a', sat: 0.15, env: 0.5, blotch: 0.45 }),
+    floor: pbr('wood', 2.6, { color: '#a89478', sat: 0.8, env: 0.5, rough: 0.85, blotch: 0.45, chip: '0.050, 0.046, 0.040', chipAt: 0.6 }),
+    screed: pbr('concrete', 3, { color: '#a3a09a', sat: 0.15, env: 0.5, blotch: 0.45 }),
     wood: pbr('wood', 1.2, { color: '#c99a6a', env: 0.6, rough: 0.7, blotch: 0.2 }),
     rust: pbr('metal', 0.9, { color: '#d9b59c', metal: 0.45, env: 0.7, blotch: 0.3 }),
     steel: pbr('metal', 1.6, { color: '#56605f', metal: 0.55, rough: 0.8, env: 0.7, blotch: 0.3 }),
@@ -104,13 +104,13 @@ export async function loadMaterials(renderer) {
     enamel: plain('#d9d5c8', 0.42, 0.05, { envMapIntensity: 0.6 }),
     dark: plain('#22211f', 0.75, 0.1),
     rubber: plain('#1b1b1c', 0.9),
-    glass: new THREE.MeshStandardMaterial({ color: '#27353a', roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.55, vertexColors: true, depthWrite: false, envMapIntensity: 1.5 }),
+    glass: new THREE.MeshStandardMaterial({ color: '#3f8f92', roughness: 0.03, metalness: 0.85, transparent: true, opacity: 0.62, vertexColors: true, depthWrite: false, envMapIntensity: 2.2 }),
     // ground
-    asphalt: pbr('asphalt', 5, { color: '#a7a5a2', blotch: 0.35 }),
-    lot: pbr('asphalt', 6, { color: '#c4bfb4', blotch: 0.5 }),
+    asphalt: pbr('asphalt', 5, { color: '#7e8186', blotch: 0.35 }),
+    lot: pbr('asphalt', 6, { color: '#a6a9ae', blotch: 0.5 }),
     gravel: pbr('rubble', 4, { color: '#c9c6bf', sat: 0.4, blotch: 0.45, normal: 1.4 }),
-    paving: pbr('concrete', 2, { color: '#c3c7ca', sat: 0.2, blotch: 0.3 }),
-    grass: pbr('rubble', 2.5, { color: '#5f7a34', flat: true, blotch: 0.75, normal: 2 }),
+    paving: pbr('concrete', 2, { color: '#d3d8dc', sat: 0.2, blotch: 0.3 }),
+    grass: pbr('rubble', 2.5, { color: '#628c2e', flat: true, blotch: 0.75, normal: 2 }),
     earth: pbr('rubble', 9, { color: '#8d8a78', sat: 0.6, blotch: 0.6 }),
     line: plain('#d8d3bd', 0.85),
     // things
