@@ -386,3 +386,38 @@ test('charge this floor: good counts, front row first, far row free as the hinge
   // on its own ground there is no hinge
   assert.equal(chargeFloor(brick, 'footprint', 0, []).hinge.length, 0);
 });
+
+test('level 3: from the plan on the desk the tips lead to three stars in at most four steps', async () => {
+  await loadSim();
+  const lv = findLevel('pencil'), b = lv.building();
+  for (const job of lv.jobs) {
+    const plan = fromSim(levelExamples['pencil-office'][job.id].bad, b.grid.storeys), protect = newProtect(), said = [];
+    let stars = 0;
+    for (let step = 0; step <= 4; step++) {
+      const fired = simPlan(plan, b), run = createRun(fired);
+      while (!run.done) run.advance(400);
+      const m = measure(b, run, job.goal, lv.floors);
+      const s = score(job, plan, fired.charges, protect, { ...m, betPct: 0, betPays: false, price: checkPlan(fired).price, surcharge: 0 }, lv.prices);
+      const { tip } = report(b, run, fired, m, lv.floors, { job, plan, protect, score: s, prices: lv.prices });
+      run.dispose();
+      stars = s.stars;
+      if (stars === 3 || step === 4) break;
+      said.push(`${tip.kind} (${s.stars}★, ${Math.round(m.inZonePct)} %)`);
+      assert.ok(tip.text, said.join(', '));
+      if (tip.kind === 'tower_floor' || tip.kind === 'tower_clear') {
+        plan.charges = plan.charges.filter((c) => !tip.meta.clear?.includes(b.members.find((o) => o.id === c.id).storey));
+        if (tip.meta.storey !== undefined) {
+          const f = tip.meta.storey, done = chargeFloor(b, job.goal, f, plan.prep, { step: job.rowStep });
+          plan.charges = [...plan.charges.filter((c) => b.members.find((o) => o.id === c.id).storey !== f), ...done.charges];
+        }
+      } else if (tip.kind === 'tower_wait') plan.floorExtra[tip.meta.storey] = tip.meta.to;
+      else if (tip.kind === 'tower_weaken') for (const [id, action] of tip.meta.ids) plan.prep.push({ id, action });
+      else if (tip.kind === 'windows_wrap') protect.wrap = true;
+      else if (tip.kind === 'windows_screen') protect.screen = true;
+      else if (tip.kind === 'windows_both') protect.wrap = protect.screen = true;
+      else assert.fail(`no way to follow ${tip.kind}: ${tip.text}`);
+    }
+    console.log(job.id, said.join(' > '), '->', stars);
+    assert.equal(stars, 3, `${job.id}: ${said.join(', ')}`);
+  }
+});

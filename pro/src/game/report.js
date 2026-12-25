@@ -1,6 +1,7 @@
 // What the inspection reads out. The simulation's own result is used as far as it has one; anything it does not
 // give is measured here from the final poses and the log, so it only says what really happened.
 import { activeNeighbours, money, windowCauses } from './rules.js';
+import { chargeFloor } from './floor.js';
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
 const SIDE_END = { 'z+': 'front', 'z-': 'back', 'x+': 'right end', 'x-': 'left end' };
@@ -246,6 +247,12 @@ function edgeSupports(building, floor, side) {
  */
 export function planTip({ building, job, plan, fired, protect, res = {}, m = {}, s, prices }) {
   if (s.stars >= 3) return { text: '', step: null, kind: 'clean_job', cleanJob: true };
+
+  // a job that cuts whole floors (a tower) has its own advice for the fall; windows and the wish are as everywhere
+  if (job.cuts) {
+    const tip = towerTip({ building, job, plan, fired, res, m, s });
+    if (tip) return tip;
+  }
 
   const memberMap = new Map(building.members.map((o) => [o.id, o]));
   const { x: xs, z: zs } = building.grid;
@@ -597,6 +604,63 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   }
 
   return { text: '', step: null, kind: 'none' };
+}
+
+/**
+ * Advice for a tower: job.cuts names the storeys to cut, the upper one first (it may also be one of its neighbours),
+ * job.wait the seconds the lower cut waits. Null: nothing tower-like to say.
+ */
+function towerTip({ building, job, plan, fired, res, m, s }) {
+  const { names, levels } = building.grid;
+  const member = new Map(building.members.map((o) => [o.id, o]));
+  const charges = fired?.charges ?? [], prep = plan?.prep ?? [];
+  const on = (f) => charges.filter((c) => member.get(c.id).storey === f);
+  const charged = [...new Set(charges.map((c) => member.get(c.id).storey))].sort((a, b) => a - b);
+  const upper = job.cuts.length > 1 ? charged.find((f) => Math.abs(f - job.cuts[0]) <= 1) ?? job.cuts[0] : null;
+  const needed = upper === null ? [job.cuts[0]] : [upper, job.cuts.at(-1)];
+  const extra = charged.filter((f) => !needed.includes(f));
+  const clear = () => `Take the charges off the ${extra.map((f) => names[f]).join(' and the ')} (“Clear this floor”)`;
+  const hingeWords = 'front row first, and the back row stays as the hinge the tower turns on';
+
+  if (s.goal && s.clean && (s.wish || !extra.length)) return null;
+  if (s.goal && s.clean) return { text: `${clear()}: the other cuts do the work.`, step: 'charges', kind: 'tower_clear', meta: { clear: extra } };
+
+  /** the notch is right: enough on every support, nothing on the far row, the front clearly before the last row */
+  const right = (f) => {
+    const want = chargeFloor(building, job.goal, f, prep), have = on(f);
+    const count = (list, id) => list.filter((c) => c.id === id).length;
+    if (want.charges.some((c) => count(have, c.id) < count(want.charges, c.id)) || want.hinge.some((id) => count(have, id))) return false;
+    const last = Math.max(...want.charges.map((c) => c.base));
+    const at = (base) => have.filter((c) => want.charges.some((w) => w.id === c.id && w.base === base)).map((c) => c.delay);
+    return Math.max(...at(0)) < Math.min(...at(last)) - 0.3;
+  };
+  const start = (f) => Math.min(...on(f).map((c) => c.delay));
+  const gap = upper === null || !on(upper).length || !on(0).length ? null : start(0) - start(upper);
+  const waitTip = (by) => {
+    const to = Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[0] ?? 0) + by)) * 10) / 10;
+    return { text: `The upper cut has to go first. On the ground floor, set “This floor waits” to ${to.toFixed(1)} s.`, step: 'order', kind: 'tower_wait', meta: { storey: 0, to } };
+  };
+
+  if (s.goal) { // the goal is met, the street is not clean
+    if (!(m.neighbourHits ?? []).some((h) => h.hit > 0.1)) return null; // windows: as for every house
+    return gap !== null && gap < 3 ? waitTip(0.5) : null;
+  }
+  if (res.early) return null;
+  if (extra.length) {
+    return { text: `${clear()}, then press “Charge this floor” on the ${names[needed[0]]}: ${hingeWords}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storey: needed[0] } };
+  }
+  const wrong = needed.find((f) => !right(f));
+  if (wrong !== undefined) {
+    const text = upper !== null && wrong === upper
+      ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long. Go to the ${names[wrong]} and press “Charge this floor” for a second hinge.`
+      : `Press “Charge this floor” on the ${names[wrong]}: ${hingeWords}.`;
+    return { text, step: 'charges', kind: 'tower_floor', meta: { clear: [], storey: wrong } };
+  }
+  if (gap !== null && gap < job.wait - 0.5) return waitTip(job.wait - gap);
+  const soft = building.members.filter((o) => o.storey === 0 && (o.kind === 'core' || o.kind === 'stair') && !prep.some((p) => p.id === o.id));
+  if (soft.length) return { text: 'Weaken both core walls on the ground floor and cut the stairs there.', step: 'prepare', kind: 'tower_weaken', meta: { ids: soft.map((o) => [o.id, o.kind === 'stair' ? 'remove' : 'weaken']) } };
+  if (gap !== null && gap > job.wait + 0.5) return waitTip(job.wait - gap);
+  return { text: 'Both cuts are where they belong. Read “Show me why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
 }
 
 /**
