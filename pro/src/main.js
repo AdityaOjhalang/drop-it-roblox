@@ -210,7 +210,7 @@ function lookUp(seconds) {
   let d = 40, eye = 4, mid = 0;
   for (; d < 600; d += 3) {
     // over what stands in front, so that the ground floor is not hidden
-    eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * d) / n.z0 + 1.5));
+    eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
     const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3 - eye) / near), down = Math.atan(-eye / near);
     mid = (up + down) / 2;
     if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
