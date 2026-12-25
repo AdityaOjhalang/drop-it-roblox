@@ -5,12 +5,23 @@ import { chromium } from 'playwright-core';
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
 try {
-  const all = [['pc', 1600, 900], ['pc', 1920, 1080], ['pc', 1280, 720], ['middle', 1600, 900], ['phone', 390, 796], ['pc', 1920, 1080, 12], ['pc', 1920, 1080, 24], ['phone', 390, 796, 24]];
-  for (const [quality, width, height, floors] of all.filter((c) => !process.env.ONLY || process.env.ONLY.split(',').includes(String(c[2])))) {
+  // [quality, width, height, building, floors]
+  const all = [
+    ['pc', 1920, 1080, 'harbour-house', 0],
+    ['pc', 1920, 1080, 'brick-house', 0],
+    ['pc', 1600, 900, 'harbour-house', 0],
+    ['phone', 390, 796, 'harbour-house', 0],
+    ['phone', 390, 796, 'brick-house', 0],
+  ];
+  for (const [quality, width, height, building, floors] of all.filter((c) => !process.env.ONLY || process.env.ONLY.split(',').some((k) => String(c[2]) === k || c[3] === k))) {
     const page = await browser.newPage({ viewport: { width, height } });
-    await page.goto(`${pathToFileURL('release/look.html').href}?q=${quality}${floors ? `&floors=${floors}` : ''}`);
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const q = `?q=${quality}${building !== 'harbour-house' ? `&building=${building}` : ''}${floors ? `&floors=${floors}` : ''}`;
+    await page.goto(`${pathToFileURL('release/look.html').href}${q}`);
     await page.waitForFunction(() => window.__look, null, { timeout: 90000 });
-    const result = await page.evaluate(async (floors) => {
+    const result = await page.evaluate(async ({ building, floors }) => {
       const L = window.__look, v = L.view, gl = v.renderer.getContext(), px = new Uint8Array(4);
       v.pause(true);
       const time = (n, step, skip = 5) => {
@@ -23,29 +34,38 @@ try {
           if (i >= skip) times.push(performance.now() - t0);
         }
         times.sort((a, b) => a - b);
-        return { avg: +(times.reduce((a, b) => a + b) / times.length).toFixed(1), worst95: +times[(times.length * 0.95) | 0].toFixed(1), max: +times.at(-1).toFixed(1), draws: v.stats.calls, ktris: Math.round(v.stats.triangles / 1000) };
+        const avg = times.reduce((a, b) => a + b, 0) / times.length;
+        return { avg: +avg.toFixed(1), fps: +(1000 / avg).toFixed(1), worst95: +times[(times.length * 0.95) | 0].toFixed(1), max: +times.at(-1).toFixed(1), draws: v.stats.calls, ktris: Math.round(v.stats.triangles / 1000) };
       };
       v.jump('home', 0.001);
-      const out = { gpu: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL).slice(0, 80), standing: time(90) };
+      const out = { gpu: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL).slice(0, 80), standing: time(60) };
       v.inside(2, 0.01);
-      out.inside = time(60);
-      // a tall stand-in cannot be fired: cut and structure view instead
+      out.inside = time(45);
       if (floors) {
         v.jump('home', 0.001); v.setCut(floors >> 1);
-        out.cut = time(60);
+        out.cut = time(45);
         v.setCut(null); v.setXray(true);
-        out.xray = time(60);
+        out.xray = time(45);
         return out;
       }
-      const r = await L.run(L.demoPlan('fold'));
+      const plan = building === 'brick-house' ? L.sim.levelExamples['brick-house'].footprint.good : L.sim.examples.foldWell;
+      const r = await L.run(plan);
       v.setRun(r);
-      v.setCamera([30, 14, 40], [0, 4, 2]);
+      v.setCamera(building === 'brick-house' ? [26, 3.2, 46] : [30, 14, 40], building === 'brick-house' ? [0, 16, 0] : [0, 4, 2]);
       let tick = r.fireTick - 20;
       out.falling = time(240, () => v.setPose((tick += 1)), 0);
       out.thickDust = time(60);
+      r.dispose();
       return out;
-    }, floors ?? 0);
-    console.log(quality, `${width}x${height}${floors ? ` ${floors} floors` : ''}`, JSON.stringify(result));
+    }, { building, floors });
+    console.log(building, quality, `${width}x${height}${floors ? ` ${floors}f` : ''}`, JSON.stringify(result));
+    if (errors.length) { console.error('ERRORS:', errors); process.exitCode = 1; }
+    if (quality === 'pc' && width === 1920 && result.falling) {
+      if (result.falling.fps < 60 || result.falling.max >= 50) {
+        console.error(`PERF FAIL ${building} 1920x1080: fps=${result.falling.fps} max=${result.falling.max}ms`);
+        process.exitCode = 1;
+      }
+    }
     await page.close();
   }
 } finally {

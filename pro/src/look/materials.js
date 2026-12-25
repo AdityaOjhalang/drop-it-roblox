@@ -203,6 +203,8 @@ export async function loadMaterials(renderer) {
   M.broken.normalScale.set(1.8, 1.8);
   M.brickCore = pbr('brick', 1.1, { color: '#c49680', sat: 0.75, blotch: 0.4, normal: 2.2, env: 0.45, rough: 0.95 });
   M.pileBrick = pbr('brick', 1.1, { color: '#ab8f7e', sat: 0.48, blotch: 0.45, normal: 2.0, env: 0.38, rough: 0.96 });
+  M.brickHeap = pbr('brick', 0.95, { color: '#d47c58', sat: 0.95, blotch: 0.42, normal: 2.4, env: 0.44, rough: 0.95 });
+  M.brickRubble = pbr('rubble', 1.3, { color: '#c4896c', sat: 0.78, blotch: 0.45, normal: 2.2, env: 0.42, rough: 0.96 });
 
   // styles for apartment blocks & office towers (data-driven materials)
   const wallPaperTex = canvasTexture(256, 256, (g) => {
