@@ -953,7 +953,7 @@ function trayInspect() {
   return `<p class="verdict">${headline}</p>${subSummary}
     ${tipBlock}
     ${teach}
-    <div class="row">${btn('change', 'Change one thing', 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
+    <div class="row">${btn('change', 'Change one thing', teach ? 'steel' : 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
     <div class="row">${whyBtn}</div>${whyList}
     <div class="row">${starText(r.ball ? 0 : r.stars)}</div>${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
@@ -1173,6 +1173,7 @@ function hint() {
   if (!teaching()) return null;
   if (ui.phase === 'plunger') return { text: 'Hold the plunger down.', at: null };
   const step = ui.step, say_ = hints();
+  const looking = step === 'job' || step === 'look'; // the hints about looking belong to these steps only
   if (tutor === 0) {
     if (step === 'inspect') return ui.result.demo ? { text: say_.street, at: at('[data-act="rewind"]') } : { text: 'Read why. Then change one thing.', at: at('[data-act="change"]') };
     if (step === 'fire') return { text: 'Sound the siren.', at: at('[data-act="clear"]') };
@@ -1181,13 +1182,14 @@ function hint() {
   if (tutor === 1) {
     if (step === 'inspect') return ui.result.learned ? { text: ui.result.stars >= 3 ? say_.clean : say_.learned, at: at('[data-act="own"]') } : { text: 'Not yet. Read why, then change one thing.', at: at('[data-act="change"]') };
     if (plan().stroke) {
+      if (step === 'job') return null;
       if (step === 'fire') return { text: 'Now the plunger again.', at: at('[data-act="clear"]') };
       if (!protect().street) return { text: 'Close the street first.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
       return { text: 'That is your order. Fire it.', at: at('[data-act="step fire"]') };
     }
-    if (!ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]', '#floors .tower') };
-    if (!ui.sawXray) return { text: say_.loads, at: at('[data-act="xray"]', '[data-act="step look"]') };
-    if (!ui.sawColumn) {
+    if (looking && !ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]', '#floors .tower') };
+    if (looking && !ui.sawXray) return { text: say_.loads, at: at('[data-act="xray"]', '[data-act="step look"]') };
+    if (looking && !ui.sawColumn) {
       const col = hottest();
       const topName = col ? BAND_NAME[bandOf(liveUse().use[col])] : 'hottest';
       const txt = ui.selected && step === 'look' ? `That one is calmer. Click ${topName === 'orange' ? 'an orange' : `a ${topName}`} column.` : say_.column;
@@ -1198,7 +1200,7 @@ function hint() {
     return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(), tr = $('#tray').getBoundingClientRect(); if (!r.width || r.bottom < tr.top + 10 || r.top > tr.bottom - 10) return null; return [r.left + r.width / 2, r.top + r.height / 2]; } };
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
-  if (plan().prep.filter((p) => p.action === 'weaken').length < 2) {
+  if ((looking || step === 'prepare') && plan().prep.filter((p) => p.action === 'weaken').length < 2) {
     return { text: say_.weaken, at: at('[data-act="doit"]', '[data-act^="preview K1"]', '[data-act^="preview K2"]', '[data-act="step prepare"]') };
   }
   if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own.replace(/\.$/, '')} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
