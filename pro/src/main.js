@@ -852,6 +852,7 @@ async function triggerEarlyFall() {
     run.advance(40);
     await new Promise((r) => setTimeout(r, 0));
   }
+  run.plan = ui.fired; // the effects want to know the kind of each charge
   ui.run = run;
   ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal) };
   view.setRun(ui.run);
@@ -882,11 +883,7 @@ function events(from, to) {
   for (const ev of ui.run.events) {
     if (ev.tick < from) continue;
     if (ev.tick >= to) break;
-    if (ev.type === 'blast') { sound.boom('toy', 1); ui.shake = Math.max(ui.shake, 0.5); }
-    if (ev.type === 'crack' || ev.type === 'fail' || ev.type === 'tear') sound.crack(ev.strength);
-    if (ev.type === 'creak') sound.groan(1);
-    if (ev.type === 'impact') { sound.clack(ev.strength, 0.35); sound.rumble(ev.strength * 0.25); ui.shake = Math.max(ui.shake, ev.strength * 0.7); }
-    if (ev.type === 'release' && ui.phase === 'playing') { if (state.settings.slow) ui.slowUntil = performance.now() + 1800; sound.thunder(); }
+    if (ev.type === 'release' && ui.phase === 'playing' && state.settings.slow) ui.slowUntil = performance.now() + 1800; // the view makes the sounds and the shake
   }
 }
 const activeRun = () => (ui.step === 'inspect' && ui.showLast && ui.last ? ui.last : ui.run);

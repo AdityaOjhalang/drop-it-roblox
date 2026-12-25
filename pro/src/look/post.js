@@ -79,26 +79,47 @@ export function createPost(renderer) {
       gl_FragColor = vec4(s, 1.0); }`, { tex: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
 
   const final = pass(/* glsl */`
-    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash; uniform vec2 texel; ${POS}
+    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec4 uWaves[4]; ${POS}
     vec3 aces(vec3 x){
       const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
       const mat3 o = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
       vec3 v = i * x; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081;
       return clamp(o * (a / b), 0.0, 1.0); }
     void main(){
-      vec3 c = texture2D(tex, vUv).rgb;
+      // Thin spherical shockwave air-bend refraction (0..180 ms, zero flat cards!)
+      vec2 uv = vUv;
+      float waveGlint = 0.0;
+      for (int wi = 0; wi < 4; wi++) {
+        vec4 w = uWaves[wi];
+        if (w.w > 0.001) {
+          vec2 delta = (vUv - w.xy) * vec2(uAspect, 1.0);
+          float dist = length(delta);
+          float band = 0.014 + w.z * 0.08;
+          float x = (dist - w.z) / max(0.006, band);
+          float shell = exp(-x * x * 1.45);
+          if (shell > 0.01) {
+            vec2 rDir = delta / max(0.0001, dist);
+            float bend = -x * shell * w.w * 0.0095;
+            uv += vec2(rDir.x / uAspect, rDir.y) * bend;
+            waveGlint += shell * w.w * 0.075;
+          }
+        }
+      }
+      uv = clamp(uv, vec2(0.001), vec2(0.999));
+      vec3 c = texture2D(tex, uv).rgb;
       if (dof > 0.0) {
-        float z = -viewPos(vUv).z;
+        float z = -viewPos(uv).z;
         float coc = clamp(abs(z - focus) / z - 0.08, 0.0, 1.0) * dof;
         vec3 sum = c; float w = 1.0;
         for (int i = 1; i < 40; i++) {
           float a = float(i) * 2.39996, rr = sqrt(float(i) / 40.0) * coc * 14.0;
-          sum += texture2D(tex, vUv + vec2(cos(a), sin(a)) * rr * texel).rgb; w += 1.0;
+          sum += texture2D(tex, uv + vec2(cos(a), sin(a)) * rr * texel).rgb; w += 1.0;
         }
         c = sum / w;
       }
-      c += (texture2D(b0, vUv).rgb * 0.5 + texture2D(b1, vUv).rgb * 0.8 + texture2D(b2, vUv).rgb + texture2D(b3, vUv).rgb) * bloom;
-      c += flash * vec3(1.0, 0.9, 0.72);
+      c += (texture2D(b0, uv).rgb * 0.5 + texture2D(b1, uv).rgb * 0.8 + texture2D(b2, uv).rgb + texture2D(b3, uv).rgb) * bloom;
+      c += waveGlint * vec3(1.0, 0.96, 0.88);
+      c += flash * vec3(1.0, 0.88, 0.66);
       c = aces(c * exposure / 0.6);
       // Bright striking sunny-day contrast: protect white wall highlights, keep rich shadow detail, crisp colours
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -112,7 +133,7 @@ export function createPost(renderer) {
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },
-    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, time: { value: 0 }, flash: { value: 0 }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
+    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0.5, 0.5, 0, 0)) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
   });
 
   let width = 4, height = 4, useAO = true, useBloom = true;
@@ -132,6 +153,7 @@ export function createPost(renderer) {
       aoA.setSize(hw, hh); aoB.setSize(hw, hh);
       levels.forEach((pair, i) => pair.forEach((t) => t.setSize(Math.max(1, width >> (i + 1)), Math.max(1, height >> (i + 1)))));
       final.uniforms.texel.value.set(1 / width, 1 / height);
+      final.uniforms.uAspect.value = width / Math.max(1, height);
     },
     /** overlay: a scene with see-through effects that read the depth themselves */
     render(scene, camera, overlay) {

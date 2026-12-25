@@ -7,9 +7,12 @@ export function createCameras(camera, canvas, controls) {
   // grows with the building (see fit)
   const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
-  let aspect = 16 / 9, tween = null, shake = 0, time = 0, follow = null;
+  let aspect = 16 / 9, tween = null, time = 0, follow = null;
+  // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
+  let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
+  const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   const keys = new Set(), pointers = new Map(), offs = [];
-  const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3();
+  const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   /** the direction from the target to the camera */
   const back = (out = v) => out.set(Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.yaw) * Math.cos(s.pitch));
   const portraitPad = () => (aspect < 0.85 ? Math.min(15, (0.85 - aspect) * 40) : 0);
@@ -28,10 +31,20 @@ export function createCameras(camera, canvas, controls) {
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
       camera.fov = aspect < 1 ? 78 : 62;
     }
-    if (shake > 0.002) {
-      camera.position.x += Math.sin(time * 61) * shake;
-      camera.position.y += Math.sin(time * 47 + 2) * shake * 0.8;
-      camera.rotateZ(Math.sin(time * 37) * shake * 0.012);
+    const allowShake = shakeScale > 0 && !reducedMotion();
+    if (allowShake && (hit > 0.002 || tremble > 0.002)) {
+      const h = hit * shakeScale, tr = tremble * shakeScale;
+      camera.updateMatrixWorld();
+      right.setFromMatrixColumn(camera.matrixWorld, 0);
+      up.setFromMatrixColumn(camera.matrixWorld, 1);
+      // Short sharp multi-harmonic blast hit (19..38 Hz) + directional recoil + roll jolt
+      const hx = (Math.sin(time * 138) * 0.55 + Math.sin(time * 211 + 1.3) * 0.45) * h * 0.48 + hitDirX * h * 0.32;
+      const hy = (Math.sin(time * 163 + 2.1) * 0.6 + Math.cos(time * 247) * 0.4) * h * 0.42 + hitDirY * h * 0.25;
+      // Long deep seismic rumble when mass hits ground (6..12 Hz heavy vertical heave)
+      const tx = (Math.sin(time * 43 + 0.7) * 0.6 + Math.sin(time * 67) * 0.4) * tr * 0.42;
+      const ty = (Math.sin(time * 38 + 1.9) * 0.65 + Math.cos(time * 59 + 0.4) * 0.35) * tr * 0.68;
+      camera.position.addScaledVector(right, hx + tx).addScaledVector(up, hy + ty);
+      camera.rotateZ(Math.sin(time * 149 + 0.5) * h * 0.011 + Math.sin(time * 34 + 1.2) * tr * 0.0085);
     }
     camera.updateProjectionMatrix();
   }
@@ -144,8 +157,37 @@ export function createCameras(camera, canvas, controls) {
 
   return {
     setAspect(a) { aspect = a; },
-    /** a blast or heavy ground slam shakes the camera */
-    kick(amount) { shake = Math.min(0.95, shake + amount); },
+    setShake(scale) { shakeScale = Math.max(0, Math.min(1, Number(scale) || 0)); },
+    /** short sharp blast hit scaled by charge power & closeness, soft-saturated for rapid salvos */
+    kickBlast(power = 1, dist = 40, reach = 42, worldPos = null) {
+      if (reducedMotion() || shakeScale <= 0) return;
+      const near = Math.min(1.65, Math.pow(reach / Math.max(12, dist), 0.72));
+      const amt = Math.min(0.95, (0.18 + 0.34 * power) * near);
+      hit = Math.min(1.25, hit + amt * (1 - hit * 0.42));
+      if (worldPos) {
+        camera.updateMatrixWorld();
+        v.set(worldPos.x, worldPos.y, worldPos.z).sub(camera.position).normalize();
+        right.setFromMatrixColumn(camera.matrixWorld, 0);
+        up.setFromMatrixColumn(camera.matrixWorld, 1);
+        hitDirX = -v.dot(right);
+        hitDirY = -v.dot(up) * 0.65 + 0.35;
+      } else {
+        hitDirX = 0; hitDirY = 0.25;
+      }
+    },
+    /** long deep seismic tremble when heavy mass lands */
+    kickTremble(strength = 1, dist = 45, reach = 50) {
+      if (reducedMotion() || shakeScale <= 0) return;
+      const near = Math.min(1.5, Math.pow(reach / Math.max(14, dist), 0.62));
+      const amt = Math.min(0.95, 0.42 * strength * near);
+      tremble = Math.min(1.2, Math.max(tremble, amt) + amt * 0.35 * (1 - tremble * 0.55));
+    },
+    /** backwards-compatible generic shake kick */
+    kick(amount) {
+      if (reducedMotion() || shakeScale <= 0) return;
+      hit = Math.min(1.1, hit + amount * 0.7);
+      tremble = Math.min(1.0, tremble + amount * 0.4);
+    },
     inside() { const p = camera.position; return Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y; },
     /** a taller building is seen from further away, with a lower eye so height reads */
     fit(size) {
@@ -209,7 +251,10 @@ export function createCameras(camera, canvas, controls) {
     },
     update(dt) {
       time += dt;
-      shake *= Math.exp(-dt * 5.2);
+      hit *= Math.exp(-dt * 11.5);
+      tremble *= Math.exp(-dt * 2.15);
+      if (hit < 0.001) hit = 0;
+      if (tremble < 0.001) tremble = 0;
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
         tween = follow = null;
         toWalk();

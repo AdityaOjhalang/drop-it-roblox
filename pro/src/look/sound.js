@@ -1,54 +1,355 @@
-// Game sound, made here from noise and a low tone: the boom of a charge and the rumble of what comes down.
-export function createSound(enabled) {
-  let ctx = null, out = null, tap = null, noise = null, silent = !enabled;
+// Procedural demolition sound engine (Web Audio, zero external assets).
+// Works identically on live window.AudioContext (following menu/sounds.js volume & mute bus)
+// and on OfflineAudioContext for deterministic offline peak/loudness verification.
+// Layers: distance delay (340 m/s), deep crack & chest boom, drum-roll clarity for rapid salvos,
+// surrounding house echoes, glass rain, structural groaning, fall roar, belly-thump landing. Never clips.
+
+const SPEED_OF_SOUND = 340; // m/s
+
+function makeRng(seed = 1337) {
+  let s = seed >>> 0;
+  return (a = 1, b = 0) => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return b + (s / 4294967296) * (a - b);
+  };
+}
+
+function makeSoftClipCurve(samples = 1024) {
+  const curve = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const x = (i / (samples - 1)) * 2 - 1;
+    // Smooth saturator bounded strictly inside [-0.88, +0.88] (~ -1.1 dBFS) so master never clips
+    curve[i] = Math.tanh(x * 1.35) * 0.88;
+  }
+  return curve;
+}
+
+/**
+ * Core synthesis graph bound to any BaseAudioContext (AudioContext or OfflineAudioContext).
+ * Connects directly to `destination` (for live AudioContext, `ctx.destination` is the menu volume/mute bus).
+ */
+export function createSoundEngine(ctx, destination = ctx.destination, seed = 4201) {
+  const rand = makeRng(seed);
+  const rate = ctx.sampleRate;
+
+  // Pre-build white, pink, and deep brown noise buffers once
+  const white = ctx.createBuffer(1, rate * 2, rate);
+  const pink = ctx.createBuffer(1, rate * 2, rate);
+  const brown = ctx.createBuffer(1, rate * 3, rate);
+  {
+    const w = white.getChannelData(0), p = pink.getChannelData(0), br = brown.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < w.length; i++) {
+      const wn = rand(1, -1);
+      w[i] = wn;
+      b0 = 0.99886 * b0 + wn * 0.0555179;
+      b1 = 0.99332 * b1 + wn * 0.0750759;
+      b2 = 0.96900 * b2 + wn * 0.1538520;
+      b3 = 0.86650 * b3 + wn * 0.3104856;
+      b4 = 0.55000 * b4 + wn * 0.5329522;
+      b5 = -0.7616 * b5 - wn * 0.0168980;
+      p[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + wn * 0.5362) * 0.11;
+      b6 = wn * 0.115926;
+    }
+    let last = 0;
+    for (let i = 0; i < br.length; i++) {
+      last = (last + 0.035 * rand(1, -1)) / 1.022;
+      br[i] = Math.max(-1, Math.min(1, last * 3.4));
+    }
+  }
+
+  // Master chain: bus gain -> glue compressor -> tanh soft-clipper -> brickwall limiter -> destination
+  const master = ctx.createGain();
+  master.gain.value = 0.82;
+
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14;
+  comp.knee.value = 10;
+  comp.ratio.value = 4.2;
+  comp.attack.value = 0.003;
+  comp.release.value = 0.14;
+
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = makeSoftClipCurve();
+  shaper.oversample = '2x';
+
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -2.0;
+  limiter.knee.value = 0;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.001;
+  limiter.release.value = 0.055;
+
+  master.connect(comp).connect(shaper).connect(limiter).connect(destination);
+
+  // Subtle stereo pan helper (falls back cleanly if StereoPannerNode unavailable)
+  const route = (node, pan = 0) => {
+    if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.02) {
+      const sp = ctx.createStereoPanner();
+      sp.pan.value = Math.max(-0.85, Math.min(0.85, pan));
+      node.connect(sp).connect(master);
+    } else {
+      node.connect(master);
+    }
+  };
+
+  function noiseBurst({ buf = white, type = 'lowpass', freq = 1800, to = null, q = 0.8, gain = 0.5, at = 0, attack = 0.003, decay = 0.25, pan = 0 }) {
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(Math.max(25, freq), at);
+    if (to) f.frequency.exponentialRampToValueAtTime(Math.max(25, to), at + attack + decay);
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, gain), at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+    src.connect(f).connect(g);
+    route(g, pan);
+    src.start(at, rand(1.4));
+    src.stop(at + attack + decay + 0.04);
+  }
+
+  function pitchTone({ type = 'sine', freq = 110, to = 30, gain = 0.6, at = 0, attack = 0.003, decay = 0.35, pan = 0, lp = null }) {
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(Math.max(18, freq), at);
+    if (to) o.frequency.exponentialRampToValueAtTime(Math.max(18, to), at + attack + decay);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(Math.max(0.0002, gain), at + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
+    if (lp) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(lp, at);
+      o.connect(f).connect(g);
+    } else {
+      o.connect(g);
+    }
+    route(g, pan);
+    o.start(at);
+    o.stop(at + attack + decay + 0.04);
+  }
+
+  // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
+  const recentBlasts = [];
+  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastImpact = -9;
+
+  const api = {
+    output: limiter,
+
+    /**
+     * One demolition charge blast:
+     * - Speed-of-sound delay (dist / 340 s) + distance air absorption
+     * - Sharp supersonic crack + chest-punch boom
+     * - Automatic drum-roll tightening when multiple charges fire in rapid sequence
+     * - Discrete early slapback echoes off the surrounding houses
+     */
+    blast({ dist = 35, power = 1, pan = 0, streetWidth = 34, isSky = false, at = ctx.currentTime } = {}) {
+      const delay = Math.max(0, dist / SPEED_OF_SOUND);
+      const t = at + delay;
+
+      // Track recent arrivals within 0.55 s for drum-roll clarity
+      while (recentBlasts.length && recentBlasts[0] < t - 0.55) recentBlasts.shift();
+      const crowd = recentBlasts.length;
+      recentBlasts.push(t);
+
+      // Distance attenuation + air absorption (far skyscraper blasts sound deeper & more cavernous)
+      const refDist = isSky ? 62 : 34;
+      const distGain = Math.min(1.18, Math.pow(refDist / Math.max(12, dist), 0.58));
+      const airCut = Math.max(1500, 9600 * Math.exp(-dist / 170));
+
+      // Drum-roll articulation: rapid blasts shorten their low tail and duck slightly while keeping the crack crisp
+      const rollGain = 1 / Math.pow(1 + crowd * 0.24, 0.52);
+      const tailTight = Math.max(0.34, 1 / (1 + crowd * 0.22));
+      const level = Math.min(1.25, (0.14 + 0.76 * power) * distGain * rollGain);
+      const pitchVar = rand(1.13, 0.89);
+
+      // 1. Razor-sharp supersonic crack (0..26 ms) — gives every charge in a salvo a distinct drum-roll hit!
+      noiseBurst({
+        buf: white, type: 'bandpass',
+        freq: Math.min(airCut, 2900 * pitchVar), to: 680 * pitchVar, q: 0.75,
+        gain: 0.76 * level, at: t, attack: 0.001, decay: 0.032 + 0.015 * power, pan,
+      });
+      noiseBurst({
+        buf: white, type: 'highpass',
+        freq: Math.min(airCut * 0.75, 1900 * pitchVar),
+        gain: 0.42 * level, at: t, attack: 0.001, decay: 0.022, pan,
+      });
+
+      // 2. Deep chest-punch sub-boom (0..450 ms, tightened during rapid drum rolls)
+      const subDecay = (0.28 + 0.26 * power) * tailTight;
+      pitchTone({
+        type: 'sine', freq: (108 + 16 * power) * pitchVar, to: 27,
+        gain: 0.88 * level, at: t, attack: 0.002, decay: subDecay, pan: pan * 0.35,
+      });
+      pitchTone({
+        type: 'triangle', freq: 215 * pitchVar, to: 52,
+        gain: 0.34 * level, at: t, attack: 0.002, decay: 0.11 * tailTight, pan: pan * 0.5, lp: 420,
+      });
+
+      // 3. Mid-low blast body + rolling pressure wave
+      noiseBurst({
+        buf: pink, type: 'lowpass',
+        freq: Math.min(airCut * 0.6, 2200 * pitchVar), to: 140,
+        gain: 0.62 * level, at: t + 0.004, attack: 0.003, decay: (0.24 + 0.18 * power) * tailTight, pan,
+      });
+      if (crowd < 8) {
+        noiseBurst({
+          buf: brown, type: 'lowpass',
+          freq: 360, to: 62,
+          gain: 0.48 * level * (1 / (1 + crowd * 0.3)), at: t + 0.025, attack: 0.02, decay: (0.55 + 0.45 * power) * tailTight, pan: pan * 0.3,
+        });
+      }
+
+      // 4. Echo from the surrounding houses (canyon slapback reflections off opposite facades)
+      // Throttle echo density during 30-charge salvos so street echoes stay spacious rather than muddy
+      if (crowd < 6 || crowd % 2 === 0) {
+        const echoScale = Math.max(0.7, Math.min(2.2, streetWidth / 28));
+        const taps = crowd > 4 ? [0.085, 0.21] : [0.072, 0.148, 0.255, 0.39, 0.66, 1.04];
+        const cuts = [2200, 1350, 820, 520, 400, 300];
+        const gains = [0.28, 0.2, 0.15, 0.12, 0.09, 0.06];
+        for (let i = 0; i < taps.length; i++) {
+          const et = t + taps[i] * echoScale + rand(0.012, -0.006);
+          const epan = (i % 2 === 0 ? -1 : 1) * (0.45 + 0.25 * (1 - i / taps.length)) + pan * 0.25;
+          noiseBurst({
+            buf: pink, type: 'bandpass',
+            freq: Math.min(airCut, cuts[i] * pitchVar), to: cuts[i] * 0.45, q: 0.9,
+            gain: gains[i] * level * (0.85 + 0.25 * power),
+            at: et, attack: 0.008, decay: 0.14 + i * 0.08, pan: epan,
+          });
+        }
+      }
+
+      // 5. Accompanying glass rain burst from blown windows (160..900 ms after arrival)
+      if (power >= 0.55) {
+        api.glassRain({ dist, amount: 0.45 + 0.55 * power, pan, at: at + 0.12 });
+      }
+      return { arriveAt: t, level };
+    },
+
+    /** Crystalline sparkling glass rain pattering down onto the street */
+    glassRain({ dist = 35, amount = 0.8, pan = 0, at = ctx.currentTime } = {}) {
+      const t0 = at + Math.max(0, dist / SPEED_OF_SOUND);
+      if (t0 - lastGlass < 0.09) return;
+      lastGlass = t0;
+      const distGain = Math.min(1.0, 36 / Math.max(14, dist));
+      const count = Math.max(3, Math.min(10, Math.round(4 + amount * 6)));
+      for (let i = 0; i < count; i++) {
+        const dt = rand(0.85, 0.02) + i * 0.055;
+        const f = rand(7600, 2900);
+        const g = rand(0.075, 0.025) * amount * distGain;
+        const p = Math.max(-0.85, Math.min(0.85, pan + rand(0.45, -0.45)));
+        pitchTone({ type: 'sine', freq: f, to: f * rand(0.98, 0.91), gain: g, at: t0 + dt, attack: 0.001, decay: rand(0.085, 0.024), pan: p });
+        if (i % 2 === 0) {
+          noiseBurst({ buf: white, type: 'bandpass', freq: f * 0.92, q: 14, gain: g * 1.4, at: t0 + dt, attack: 0.001, decay: rand(0.038, 0.014), pan: p });
+        }
+      }
+    },
+
+    /** Deep structural steel/concrete groaning as supports lean and yield */
+    groan({ dist = 35, strength = 0.8, pan = 0, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist / SPEED_OF_SOUND);
+      if (t - lastGroan < 0.28) return;
+      lastGroan = t;
+      const distGain = Math.min(1.0, 44 / Math.max(16, dist));
+      const f = rand(105, 58);
+      const lvl = (0.14 + 0.16 * strength) * distGain;
+      pitchTone({ type: 'sawtooth', freq: f, to: f * rand(0.76, 0.58), gain: lvl, at: t, attack: 0.09, decay: 0.55 + rand(0.3), pan, lp: 340 });
+      pitchTone({ type: 'sawtooth', freq: f * 1.49, to: f * 1.12, gain: lvl * 0.55, at: t + 0.04, attack: 0.12, decay: 0.45, pan, lp: 520 });
+      noiseBurst({ buf: pink, type: 'bandpass', freq: rand(680, 320), to: 180, q: 5.5, gain: lvl * 0.9, at: t + 0.03, attack: 0.06, decay: 0.42, pan });
+    },
+
+    /** Concrete & masonry tearing / cracking snaps */
+    crack({ dist = 35, strength = 0.7, pan = 0, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist / SPEED_OF_SOUND);
+      if (t - lastCrack < 0.075) return;
+      lastCrack = t;
+      const distGain = Math.min(1.0, 42 / Math.max(14, dist));
+      const lvl = (0.22 + 0.32 * strength) * distGain;
+      for (let i = 0; i < 3; i++) {
+        const dt = i * rand(0.045, 0.016);
+        noiseBurst({ buf: white, type: 'bandpass', freq: rand(2400, 820), q: rand(6, 2.2), gain: lvl, at: t + dt, attack: 0.001, decay: rand(0.055, 0.022), pan });
+        pitchTone({ type: 'triangle', freq: rand(310, 160), to: 65, gain: lvl * 0.36, at: t + dt, attack: 0.002, decay: 0.065, pan });
+      }
+    },
+
+    /** Rising cascading roar as the structure lets go and falls */
+    fallRoar({ dist = 40, strength = 1, isTower = false, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist / SPEED_OF_SOUND);
+      if (t - lastRoar < 0.85) return;
+      lastRoar = t;
+      const distGain = Math.min(1.0, (isTower ? 68 : 42) / Math.max(18, dist));
+      const dur = isTower ? 2.6 : 1.7;
+      const lvl = (0.42 + 0.28 * strength) * distGain;
+      noiseBurst({ buf: brown, type: 'lowpass', freq: 520, to: 110, gain: lvl * 0.95, at: t, attack: 0.28, decay: dur, pan: 0 });
+      noiseBurst({ buf: pink, type: 'bandpass', freq: 680, to: 210, q: 0.7, gain: lvl * 0.58, at: t + 0.08, attack: 0.35, decay: dur * 0.9, pan: rand(0.25, -0.25) });
+      pitchTone({ type: 'sine', freq: 62, to: 26, gain: lvl * 0.65, at: t, attack: 0.14, decay: dur * 0.75 });
+    },
+
+    /** Heavy mass landing in the belly: visceral sub-bass thump + seismic ground roll */
+    impact({ dist = 40, strength = 1, isTower = false, pan = 0, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist / SPEED_OF_SOUND);
+      if (t - lastImpact < 0.06) return;
+      lastImpact = t;
+      const refDist = isTower ? 70 : 40;
+      const distGain = Math.min(1.15, Math.pow(refDist / Math.max(14, dist), 0.52));
+      const s = Math.max(0.25, Math.min(1.4, strength));
+      const lvl = (0.45 + 0.55 * s) * distGain;
+
+      // Deep belly sub-bass punch (58 Hz -> 21 Hz)
+      pitchTone({ type: 'sine', freq: 58 + s * 14, to: 21, gain: 0.92 * lvl, at: t, attack: 0.004, decay: isTower ? 0.95 : 0.62, pan: pan * 0.25 });
+      pitchTone({ type: 'triangle', freq: 112, to: 32, gain: 0.38 * lvl, at: t, attack: 0.003, decay: 0.26, pan: pan * 0.35, lp: 260 });
+      // Heavy crushing rubble thud + low seismic tail
+      noiseBurst({ buf: brown, type: 'lowpass', freq: 340 + s * 220, to: 52, gain: 0.82 * lvl, at: t, attack: 0.008, decay: isTower ? 1.85 : 1.15, pan: pan * 0.3 });
+      noiseBurst({ buf: pink, type: 'lowpass', freq: 1200, to: 180, gain: 0.42 * lvl, at: t + 0.01, attack: 0.006, decay: 0.48, pan });
+    },
+  };
+  return api;
+}
+
+/** Live Web Audio wrapper used by createView(); creates AudioContext lazily so it automatically inherits menu/sounds.js tapAudio() volume & mute. */
+export function createSound(enabled = true) {
+  let ctx = null, engine = null, tap = null, silent = !enabled;
+
   function start() {
-    if (ctx || silent) return !silent;
-    ctx = new AudioContext();
-    out = ctx.createDynamicsCompressor();
-    out.connect(ctx.destination);
-    noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
-    const d = noise.getChannelData(0);
-    for (let i = 0, last = 0; i < d.length; i++) d[i] = (last = (last + 0.04 * (Math.random() * 2 - 1)) / 1.02) * 3.5;
+    if (silent) return false;
+    if (ctx) {
+      if (ctx.state === 'suspended' && !document.hidden) ctx.resume().catch(() => {});
+      return true;
+    }
+    const AC = window.AudioContext ?? window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    engine = createSoundEngine(ctx, ctx.destination);
     return true;
   }
-  const unlock = () => ctx?.resume();
-  addEventListener('pointerdown', unlock);
-  addEventListener('keydown', unlock);
-  function burst(when, length, gain, from, to) {
-    const src = ctx.createBufferSource(), low = ctx.createBiquadFilter(), g = ctx.createGain();
-    src.buffer = noise;
-    low.type = 'lowpass';
-    low.frequency.setValueAtTime(from, when);
-    low.frequency.exponentialRampToValueAtTime(to, when + length);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(gain, when + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + length);
-    src.connect(low).connect(g).connect(out);
-    src.start(when, Math.random(), length);
-  }
+
+  const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
+  addEventListener('pointerdown', unlock, true);
+  addEventListener('keydown', unlock, true);
+
   return {
-    boom(delay, strength) {
-      if (!start()) return;
-      const t = ctx.currentTime + delay, o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.setValueAtTime(85, t);
-      o.frequency.exponentialRampToValueAtTime(30, t + 0.7);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.7 * strength, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
-      o.connect(g).connect(out);
-      o.start(t); o.stop(t + 0.85);
-      burst(t, 0.25, 0.9 * strength, 6000, 800);
-      burst(t + 0.03, 1.4, 1.1 * strength, 700, 90);
-    },
-    rumble(delay, strength) { if (start()) burst(ctx.currentTime + delay, 2.6, 0.8 * strength, 320, 60); },
+    blast(opts) { if (start()) return engine.blast(opts); },
+    glassRain(opts) { if (start()) engine.glassRain(opts); },
+    groan(opts) { if (start()) engine.groan(opts); },
+    crack(opts) { if (start()) engine.crack(opts); },
+    fallRoar(opts) { if (start()) engine.fallRoar(opts); },
+    impact(opts) { if (start()) engine.impact(opts); },
+    // Backwards-compatible shims
+    boom(delay, strength = 1) { if (start()) engine.blast({ dist: Math.max(0, delay * SPEED_OF_SOUND), power: strength }); },
+    rumble(delay, strength = 1) { if (start()) engine.impact({ dist: Math.max(0, delay * SPEED_OF_SOUND), strength }); },
     track() {
       if (!start()) return null;
-      if (!tap) out.connect((tap = ctx.createMediaStreamDestination()));
-      ctx.resume();
+      if (!tap) engine.output.connect((tap = ctx.createMediaStreamDestination()));
+      ctx.resume().catch(() => {});
       return tap.stream.getAudioTracks()[0];
     },
-    warm() { try { start(); } catch {} },
-    mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend(); else ctx?.resume(); },
-    dispose() { removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); ctx?.close(); },
+    warm() { try { start(); } catch { /* autoplay blocked until gesture */ } },
+    mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend?.().catch(() => {}); else ctx?.resume?.().catch(() => {}); },
+    dispose() { removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
   };
 }

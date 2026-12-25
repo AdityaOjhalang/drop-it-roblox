@@ -9,6 +9,7 @@ import { createPost } from './post.js';
 import { createCameras } from './cameras.js';
 import { createMarks } from './marks.js';
 import { createFx } from './fx.js';
+import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
 
@@ -192,7 +193,7 @@ export function createView(canvas, building, options = {}) {
     await pause();
     scene.add((screens = buildScreens(M, building)));
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
-    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
+    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(level === 'phone') });
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();
     applyQuality();
@@ -273,7 +274,8 @@ export function createView(canvas, building, options = {}) {
     fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
     exposure += ((inside ? 1.75 : 0.90) - exposure) * Math.min(1, dt * 3);
-    post.final.exposure.value = exposure;
+    post.final.exposure.value = exposure * (1 + fx.exposureKick());
+    post.final.uWaves.value = fx.shockWaves;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo ? 1 : 0;
@@ -291,13 +293,18 @@ export function createView(canvas, building, options = {}) {
   }
 
   /** the kick and the boom of an event; the sound travels slower than the light */
-  const at = new THREE.Vector3();
-  function feel({ type, x, y, z, strength = 1 }) {
-    if (type !== 'blast' && !(type === 'impact' && strength > 0.3)) return;
-    const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95);
-    const near = Math.min(1.8, reach / Math.max(10, d));
-    if (type === 'blast') { cameras.kick(0.34 * near); sound.boom(d / 160, near); }
-    else { cameras.kick((H.size.h > 50 ? 0.62 : 0.26) * strength * near); sound.rumble(d / 160, near * strength); }
+  let lastGust = -9;
+  const at = new THREE.Vector3(), side = new THREE.Vector3();
+  function feel({ type, x, y, z, strength = 1 }, power = 1) {
+    if (type === 'settled') return;
+    const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
+    const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
+    at.set(x, y, z);
+    if (type === 'blast') { cameras.kickBlast(power, d, reach, at); sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
+    else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower }); } }
+    else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });
+    else if (type === 'creak') sound.groan({ dist: d, pan });
+    else if (type === 'release') { sound.groan({ dist: d, strength: 1, pan }); sound.fallRoar({ dist: d, isTower }); }
   }
 
   /** the middles of all pieces, now and a moment ahead, for the camera that goes with the fall */
@@ -401,7 +408,7 @@ export function createView(canvas, building, options = {}) {
       playing = false;
       bodies.setRun(next);
       fx.reset();
-      fx.setRun(next);
+      fx.setRun(next, next?.plan);
       site?.userData?.damage?.reset();
       if (!next) siteDamage = null;
       for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
@@ -422,12 +429,15 @@ export function createView(canvas, building, options = {}) {
       const jumped = next - tick > 30 || rewound;
       if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
       bodies.pose(next, tick, (e, vy) => {
-        if (!jumped) fx.event(e, vy);
+        const blast = jumped ? null : fx.event(e, vy);
+        if (!jumped) feel(e, blast?.power);
         else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
         if (!jumped) {
-          feel(e);
           if (e.type === 'blast' || (e.type === 'impact' && (e.strength ?? 0) > 0.35)) {
-            site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 1.35 : (e.strength ?? 0.8), clock);
+            if (e.type === 'impact' || clock - lastGust > 0.45 || clock < lastGust) { // the trees show one wave at a time; a salvo is one gust
+              if (e.type === 'blast') lastGust = clock;
+              site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 0.7 + 0.9 * (blast?.power ?? 0.7) : (e.strength ?? 0.8), clock);
+            }
           }
         }
         options.onEvent?.(e);

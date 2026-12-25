@@ -40,6 +40,7 @@ async function run(plan = demoPlan()) {
   await sim.loadSim();
   const r = sim.createRun(plan);
   while (!r.done) { r.advance(30); await new Promise((ok) => setTimeout(ok)); }
+  r.plan = plan;
   view.setRun(r);
   return r;
 }
