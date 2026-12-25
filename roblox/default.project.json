@@ -1,0 +1,9 @@
+{
+  "name": "Drop It",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": { "DropIt": { "$path": "shared" } },
+    "ServerScriptService": { "DropIt": { "$path": "server" } },
+    "StarterPlayer": { "StarterPlayerScripts": { "DropIt": { "$path": "client" } } }
+  }
+}
