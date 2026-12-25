@@ -6,11 +6,11 @@
       "$properties": { "StreamingEnabled": true, "StreamingMinRadius": 256, "StreamingTargetRadius": 1024, "StreamOutBehavior": "Opportunistic", "PhysicsSteppingMethod": "Fixed", "Gravity": 137.34 },
       "Ground": {
         "$className": "Part",
-        "$properties": { "Anchored": true, "Locked": true, "Size": [2040, 4, 2040], "Position": [0, -2, 0], "Material": "Asphalt", "Color": [0.42, 0.43, 0.45], "TopSurface": "Smooth", "BottomSurface": "Smooth" }
+        "$properties": { "Anchored": true, "Locked": true, "Size": [2040, 4, 2040], "CFrame": { "CFrame": { "position": [0, -2, 0], "orientation": [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } }, "Material": "Asphalt", "Color": [0.42, 0.43, 0.45], "TopSurface": "Smooth", "BottomSurface": "Smooth" }
       },
       "Spawn": {
         "$className": "SpawnLocation",
-        "$properties": { "Anchored": true, "Neutral": true, "Transparency": 1, "CanCollide": false, "Size": [24, 1, 12], "Position": [0, 0.5, 150], "Orientation": [0, 0, 0], "Duration": 0 }
+        "$properties": { "Anchored": true, "Neutral": true, "Transparency": 1, "CanCollide": false, "Size": [24, 1, 12], "CFrame": { "CFrame": { "position": [0, 0.5, 150], "orientation": [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } }, "Duration": 0 }
       }
     },
     "Lighting": {

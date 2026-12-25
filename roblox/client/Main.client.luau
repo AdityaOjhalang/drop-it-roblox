@@ -149,6 +149,7 @@ end)
 RunService.Heartbeat:Connect(function(dt)
 	local now = workspace:GetServerTimeNow()
 	site.siren(waiting, now)
+	effects.step(dt)
 	traffic, trafficTime = traffic * 0.99 + Stats.DataReceiveKbps * dt, trafficTime * 0.99 + dt
 	if waiting then
 		local left = if starts then starts - now else math.huge

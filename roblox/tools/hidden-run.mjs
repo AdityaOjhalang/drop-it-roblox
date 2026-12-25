@@ -4,8 +4,8 @@ import path from 'node:path';
 import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
 const all = (o) => ['middle', 'side', 'nocore'].map((plan) => ({ plan, ...o }));
 export const JOBS = {
-  first: all({ name: 'as in the web version' }),
-  tune: [{ batch: 0.1 }, { batch: 0.1, speed: 2 }, { batch: 0.2, speed: 2 }].flatMap((o) => all({ name: JSON.stringify(o), ...o })),
+  first: all({ name: 'as in the game' }),
+  repeat: Array.from({ length: 5 }, (_, k) => all({ name: `run ${k + 1}` })).flat(),
 };
 const name = process.argv[2], jobs = process.argv[3] ? JSON.parse(process.argv[3]).flatMap((o) => (o.plan ? [o] : all({ name: JSON.stringify(o), ...o }))) : JOBS[name];
 const file = place(`hidden-${name}`, (t) => { t.ServerScriptService.DropIt = { $className: 'Folder', Fall: { $path: path.join(ROBLOX, 'server/Fall.luau') } }; t.ServerScriptService.Test = { $path: path.join(ROBLOX, 'studio/hidden-fall.server.luau') }; t.StarterPlayer = { $className: 'StarterPlayer' }; return t; });

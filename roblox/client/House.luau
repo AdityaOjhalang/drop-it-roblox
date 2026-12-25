@@ -1,6 +1,5 @@
 -- What the player sees: Harbour House from shared/HarbourHouse, the street around it, dust and light.
 -- Everything here is made on this device only. The server never sees it, and nothing of it decides anything.
-local TweenService = game:GetService("TweenService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
 local Building = require(Shared.Building)
 local Tune = require(Shared.Tune)
@@ -189,7 +188,7 @@ function House.effects()
 		return function()
 			k = k % n + 1
 			return list[k]
-		end
+		end, list
 	end
 	local function anchor()
 		local p = part(folder, V(1, 1, 1), CFrame.new(0, -50, 0), Enum.Material.Neon, rgb(255, 236, 190))
@@ -211,13 +210,13 @@ function House.effects()
 		e.Parent = p
 		return { p = p, e = e }
 	end)
-	local flash = pool(12, function()
+	local flash, flashes = pool(12, function()
 		local p = anchor()
 		p.Shape = Enum.PartType.Ball
 		local l = Instance.new("PointLight")
 		l.Range, l.Color, l.Brightness, l.Enabled = 50, rgb(255, 214, 140), 0, true
 		l.Parent = p
-		return { p = p, l = l }
+		return { p = p, l = l, age = 1 }
 	end)
 	local boom = pool(8, function()
 		local p = anchor()
@@ -244,10 +243,20 @@ function House.effects()
 	end
 	function effects.blast(at)
 		local f = flash()
-		f.p.Position, f.p.Size, f.p.Transparency, f.l.Brightness = at, V(3, 3, 3), 0, 14
-		TweenService:Create(f.p, TweenInfo.new(0.22), { Size = V(13, 13, 13), Transparency = 1 }):Play()
-		TweenService:Create(f.l, TweenInfo.new(0.3), { Brightness = 0 }):Play()
+		f.p.Position, f.age = at, 0
 		effects.dust(at, 9, 8)
+	end
+	function effects.step(dt) -- the flashes grow and fade within a quarter of a second
+		for _, f in flashes do
+			if f.age < 1 then
+				local size = 3 + 10 * math.sqrt(f.age)
+				f.p.Size, f.p.Transparency, f.l.Brightness = V(size, size, size), f.age, 14 * (1 - f.age)
+				f.age += dt / 0.25
+				if f.age >= 1 then
+					f.p.Transparency, f.l.Brightness = 1, 0
+				end
+			end
+		end
 	end
 	return effects
 end

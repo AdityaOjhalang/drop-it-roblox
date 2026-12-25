@@ -38,7 +38,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local frames, bodies = {}, Building.getBuilding().bodies
 	local plan = PLANS[job.plan]()
 	local ok, run = pcall(Fall.run, plan, {
-		parent = workspace, origin = Vector3.new(job.far or 0, 0, 0), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own, off = job.off,
+		parent = workspace, origin = Vector3.new(job.far or 0, 0, 0), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
 			local s = table.create(#bodies)
 			for i, b in bodies do
@@ -66,7 +66,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	end
 	local smashed, counts = {}, {}
 	for _, l in run.log do
-		counts[l.type] = if l.type:sub(1, 4) == "slow" then l.tick else (counts[l.type] or 0) + 1
+		counts[l.type] = (counts[l.type] or 0) + 1
 		if l.type == "blast" or l.type == "fail" or l.type == "crushed" then
 			table.insert(smashed, { Building.getBuilding().members[l.member].body, l.tick / 60 })
 		end
