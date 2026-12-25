@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './materials.js';
 import { seeded } from './geo.js';
 
-const MAX_DUST = 2600, MAX_GLASS = 2400, MAX_ROCK = 1400, MAX_SPARK = 1400, MAX_PAPER = 260, MAX_FLASH = 24, LAMPS = 5;
+const MAX_DUST = 2600, MAX_GLASS = 2800, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 520, MAX_FLASH = 48, LAMPS = 8;
 
 /** four different soft puffs in one picture: rg = surface normal, a = density */
 function puffAtlas() {
@@ -48,6 +48,7 @@ function puffAtlas() {
 export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M }) {
   const halfW = H.size.w / 2, halfD = H.size.d / 2;
   const isBrickBuilding = H.bodies.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
+  const isTower = H.size.h >= 50;
   const isTall = H.size.h >= 28;
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
   const dustSun = new THREE.Vector3(0.78, 0.6, 0.18).normalize();
@@ -89,20 +90,20 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       ${LINEAR}
       void main() {
         vec4 t = texture2D(map, vUv);
-        // soft where it meets walls and ground, and when the camera is inside it
-        float soft = clamp((sceneZ() - vZ) / (vSize * 0.55) + 0.25, 0.0, 1.0) * smoothstep(0.4, 4.0, vZ);
-        float a = t.a * vAlpha * soft * smoothstep(-0.1, 0.5, vY);
-        if (a < 0.004) discard;
+        // soft where it meets walls and ground, fades near the lens, and stays thinner higher up so the fall stays readable
+        float soft = clamp((sceneZ() - vZ) / (vSize * 0.52) + 0.25, 0.0, 1.0) * smoothstep(1.6, 7.5, vZ);
+        float heightThin = mix(1.0, 0.25, smoothstep(2.2, 10.5, vY));
+        float a = min(0.76, t.a * vAlpha * soft * smoothstep(-0.1, 0.45, vY) * heightThin);
+        if (a < 0.005) discard;
         vec2 n = vRot * (t.rg * 2.0 - 1.0);
         vec3 normal = vec3(n, sqrt(max(0.0, 1.0 - dot(n, n))));
-        // wrapped light: the sunward side glows warm, the far side and the underside stay cool and dark
-        float lit = clamp(dot(normal, sunView) * 0.85 + 0.3, 0.0, 1.0);
-        float low = smoothstep(0.0, 9.0, vY);
-        vec3 shade = vec3(0.25, 0.24, 0.22) * (0.75 + 0.45 * low);
-        vec3 light = vec3(1.32, 1.28, 1.20);
-        vec3 col = vColor * mix(shade, light, lit * lit * (0.6 + 0.4 * low));
-        // thin edges against the sun shine
-        col += vec3(1.0, 0.9, 0.72) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.5;
+        // wrapped sculptural light: sunward edges catch warm daylight, undersides stay deep warm-grey (never a flat white wall)
+        float lit = clamp(dot(normal, sunView) * 0.85 + 0.28, 0.0, 1.0);
+        float low = smoothstep(0.0, 8.0, vY);
+        vec3 shade = vec3(0.28, 0.26, 0.24) * (0.8 + 0.35 * low);
+        vec3 light = vec3(1.16, 1.11, 1.03);
+        vec3 col = vColor * mix(shade, light, lit * lit * (0.65 + 0.35 * low));
+        col += vec3(0.95, 0.86, 0.7) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.32;
         gl_FragColor = vec4(col, a);
       }`,
   }));
@@ -178,27 +179,61 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   };
   const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete' };
   const loose = [...Object.values(rubbleSets), looseBars];
-  const sparks = pool(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 8, 2.5) }), MAX_SPARK, false);
+  const sparks = pool(new THREE.BoxGeometry(0.036, 0.036, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(18, 9.5, 2.8) }), MAX_SPARK, false);
 
-  // flashes and pressure rings (tight, punchy, 2-4 frames so the building stays readable)
+  // hard bright flash core, turbulent orange fireball, and pressure ring (readable order, striking without blinding full-screen white)
   const glow = canvasTexture(128, 128, (g) => {
     const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, 'rgba(255,250,235,1)'); r.addColorStop(0.22, 'rgba(255,205,120,0.85)'); r.addColorStop(0.55, 'rgba(255,125,30,0.22)'); r.addColorStop(1, 'rgba(255,100,15,0)');
+    r.addColorStop(0, 'rgba(255,255,245,1)'); r.addColorStop(0.24, 'rgba(255,220,130,0.95)'); r.addColorStop(0.55, 'rgba(255,130,30,0.34)'); r.addColorStop(1, 'rgba(255,90,10,0)');
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   }, { repeat: false });
+  const fireTex = canvasTexture(128, 128, (g) => {
+    const rr = seeded(77), S = 128;
+    const img = g.createImageData(S, S);
+    const lat = Array.from({ length: 32 * 32 }, () => rr());
+    const n2 = (x, y) => {
+      const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+      const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+      const at = (a, b) => lat[(a & 31) + (b & 31) * 32];
+      return (at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy;
+    };
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const u = (x / S) * 2 - 1, v = (y / S) * 2 - 1;
+        const turb = n2(u * 2.8 + 4, v * 2.8 + 4) * 0.55 + n2(u * 6.5 + 9, v * 6.5 + 2) * 0.3 + n2(u * 13, v * 13) * 0.15;
+        const d = Math.hypot(u, v) + (0.48 - turb) * 0.58;
+        const a = Math.max(0, Math.min(1, (0.94 - d) / 0.42));
+        const heat = Math.max(0, Math.min(1, (0.78 - d) / 0.55 + (turb - 0.45) * 0.35));
+        const o = (y * S + x) * 4;
+        // white-yellow hot center -> vivid orange -> dark smoky red-orange rim
+        img.data[o] = Math.round(Math.min(255, 160 + heat * 120));
+        img.data[o + 1] = Math.round(Math.min(255, 42 + heat * heat * 205));
+        img.data[o + 2] = Math.round(Math.min(255, 8 + Math.pow(heat, 3.2) * 190));
+        img.data[o + 3] = Math.round(Math.pow(a, 0.85) * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }, { repeat: false });
+  const ringGeo = new THREE.RingGeometry(0.92, 1, 64);
   const flashes = Array.from({ length: MAX_FLASH }, () => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(6.4, 4.0, 1.8) }));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96), new THREE.MeshBasicMaterial({ color: '#fffaf0', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(8.2, 5.1, 2.0) }));
+    const fire = new THREE.Sprite(new THREE.SpriteMaterial({ map: fireTex, depthWrite: false, transparent: true, color: new THREE.Color(3.2, 1.45, 0.35) }));
+    const ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#f7ebd6', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const vRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#ffe4b5', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
-    sprite.visible = ring.visible = false;
-    scene.add(sprite, ring);
-    return { sprite, ring, age: 9 };
+    sprite.visible = fire.visible = ring.visible = vRing.visible = false;
+    sprite.renderOrder = 8;
+    fire.renderOrder = 7;
+    ring.renderOrder = 7;
+    vRing.renderOrder = 7;
+    scene.add(sprite, fire, ring, vRing);
+    return { sprite, fire, ring, vRing, age: 9, scale: 1, spin: 0 };
   });
   // every charge really lights the walls round it. A fixed number of lamps, so that no shader is made again
-  const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffd7a0', 0, 36, 1.7));
+  const lamps = Array.from({ length: LAMPS }, () => new THREE.PointLight('#ffbd72', 0, 44, 1.5));
   scene.add(...lamps);
   let calm = -1;
-  let ln = 0, fn = 0, flashAll = 0, spraying = 0;
+  let ln = 0, fn = 0, flashAll = 0, lastFullFlash = -9, simTime = 0, spraying = 0;
 
   // ---------------- sunlight shafts through the windows
   const shafts = new THREE.Group();
@@ -255,8 +290,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
 
   function burst(x, y, z, n, speed, color, sizeNow, spread = 1) {
     for (let i = 0; i < n; i++) {
-      const a = rand(7), v = rand(speed, speed * 0.2);
-      puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(9, 5), color);
+      const a = rand(7), v = rand(speed, speed * 0.28);
+      puff(x + rand(spread, -spread), Math.max(0.25, Math.min(y + rand(spread * 0.35, -spread * 0.45), y + 1.4)), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.12, -speed * 0.10), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 0.62, sizeNow * 0.25), rand(0.44, 0.25), rand(5.0, 2.8), color, 1.5);
     }
   }
   /** where rubble comes to rest: a broad talus mound over and around the footprint, flat ground outside */
@@ -364,62 +399,86 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         puff(x + rand(1.1, -1.1), Math.max(0.35, y + rand(0.7, -0.5)), z + rand(1.1, -1.1), rand(3.5, -3.5), rand(1.4, -0.6), rand(3.5, -3.5), rand(1.1, 0.6), rand(1.8, 0.9), rand(0.55, 0.32), rand(6, 3.5), '#c7a492', 1.8);
       }
     },
-    /** one charge: flash, shock ring, a jet of dust and chips out of the face, sparks, paper */
+    /** one charge: hard bright flash, short orange fire ball, sparks, pressure ring in the dust, wall light, then a ~0.4 s puff */
     blast(x, y, z) {
       calm = -1;
       spraying = 7;
       const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
-      const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
-      f.age = 0;
-      f.sprite.position.set(x + ox * 0.9, y, z + oz * 0.9);
-      f.ring.position.set(x, y - 0.6, z);
-      const lamp = lamps[(ln = (ln + 1) % LAMPS)];
-      lamp.position.set(x + ox * 1.1, y + 0.2, z + oz * 1.1);
-      lamp.intensity = 340;
-      flashAll = Math.min(0.024, flashAll + 0.014);
-      // interior wall charges (e.g. Brick House middle cross walls behind the brick facade) visibly vent a fiery flash, sparks & brick-dust jet out the front/back windows
-      const insideBrick = isBrickBuilding && Math.abs(x) < halfW - 0.3 && Math.abs(z) < halfD - 0.3;
-      const ventZ = z >= -0.2 ? halfD + 0.65 : -halfD - 0.65;
-      const vDir = z >= -0.2 ? 1 : -1;
-      if (insideBrick) {
-        const f2 = flashes[(fn = (fn + 1) % MAX_FLASH)];
-        f2.age = 0;
-        f2.sprite.position.set(x, y + 0.15, ventZ);
-        f2.ring.position.set(x, y - 0.5, ventZ);
-        const lamp2 = lamps[(ln = (ln + 1) % LAMPS)];
-        lamp2.position.set(x, y + 0.2, ventZ + vDir * 0.6);
-        lamp2.intensity = 380;
-        for (let i = 0; i < 20 * amount; i++) {
-          const v = rand(21, 7);
-          puff(x + rand(0.9, -0.9), Math.max(0.4, y + rand(0.6, -0.5)), ventZ, rand(3.5, -3.5), rand(2.5, -0.8), vDir * v, rand(1.05, 0.5), rand(2.2, 1.1), rand(0.88, 0.62), rand(8, 4.5), '#d4b8a6', 2.0);
+      const blastScale = isTower ? 1.48 : isBrickBuilding ? 1.18 : 1.06;
+      const spawnVisual = (bx, by, bz, nx, nz, sc) => {
+        const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
+        f.age = 0;
+        f.scale = sc;
+        f.spin = rand(6.28);
+        f.sprite.position.set(bx, by + 0.12, bz);
+        f.fire.position.set(bx + nx * 0.25, by + 0.15, bz + nz * 0.25);
+        f.fire.material.rotation = f.spin;
+        f.ring.position.set(bx, Math.max(0.25, by - 0.5), bz);
+        f.vRing.position.set(bx + nx * 0.45, by + 0.1, bz + nz * 0.45);
+        f.vRing.rotation.set(0, Math.atan2(nx, nz), 0);
+        const lamp = lamps[(ln = (ln + 1) % LAMPS)];
+        lamp.position.set(bx + nx * 0.9, by + 0.3, bz + nz * 0.9);
+        lamp.intensity = 520 * sc;
+        // tight ~0.45 s smoke puff right at the charge point so rings & rows read cleanly
+        const puffCol = isBrickBuilding ? '#e2c5b4' : '#e0dbd2';
+        for (let i = 0; i < Math.max(4, Math.round(7 * amount)); i++) {
+          const pv = rand(8.5, 2.5) * sc;
+          puff(bx + rand(0.35, -0.35), Math.max(0.35, by + rand(0.45, -0.35)), bz + rand(0.35, -0.35), nx * pv + rand(2.2, -2.2), rand(2.2, -0.4), nz * pv + rand(2.2, -2.2), rand(0.85, 0.45) * sc, rand(1.9, 1.0) * sc, rand(0.76, 0.56), rand(0.78, 0.48), puffCol, 3.8);
         }
-        for (let i = 0; i < 55 * amount; i++) {
-          const a = rand(1.1, -1.1), v = rand(28, 10);
-          sparks.take({ x: x + rand(0.7, -0.7), y: y + rand(0.4, -0.3), z: ventZ, vx: Math.sin(a) * v * 0.55, vy: rand(7, -2), vz: vDir * Math.cos(a) * v, life: rand(0.65, 0.18) });
-        }
-        stones(x, y, ventZ, 26, 11, true, 0.45, 0.9);
+      };
+
+      spawnVisual(x + ox * 0.85, y, z + oz * 0.85, ox, oz, blastScale);
+      // photosensitive-safe subtle full-frame warmth: strictly <= 2.5 pulses per second, never blinding white
+      if (simTime - lastFullFlash >= 0.4) {
+        flashAll = Math.min(0.014, flashAll + 0.011);
+        lastFullFlash = simTime;
       }
-      // the shock wave throws the dust that already hangs there aside
+
+      // interior charges (core walls, inner columns, inner brick walls) visibly vent out the nearest facade bay so rings vs rows read from the street
+      const distX = halfW - Math.abs(x), distZ = halfD - Math.abs(z);
+      const inside = distX > 0.45 && distZ > 0.45;
+      if (inside) {
+        const useZ = isBrickBuilding || distZ <= distX * 1.15;
+        const vDirZ = z >= -0.3 ? 1 : -1;
+        const vDirX = x >= -0.3 ? 1 : -1;
+        const vx = useZ ? x : vDirX * (halfW + 0.55);
+        const vz = useZ ? vDirZ * (halfD + 0.55) : z;
+        const nx = useZ ? 0 : vDirX, nz = useZ ? vDirZ : 0;
+        spawnVisual(vx, y + 0.15, vz, nx, nz, blastScale * 0.94);
+        for (let i = 0; i < 12 * amount; i++) {
+          const v = rand(18, 6);
+          puff(vx + rand(0.7, -0.7), Math.max(0.4, y + rand(0.5, -0.4)), vz + rand(0.7, -0.7), nx * v + rand(2.8, -2.8), rand(1.8, -0.6), nz * v + rand(2.8, -2.8), rand(0.95, 0.5), rand(1.6, 0.8), rand(0.55, 0.34), rand(2.4, 1.2), isBrickBuilding ? '#d4b8a6' : '#d2cec6', 2.4);
+        }
+        for (let i = 0; i < 32 * amount; i++) {
+          const a = rand(1.1, -1.1), v = rand(26, 9);
+          sparks.take({ x: vx + rand(0.5, -0.5), y: y + rand(0.4, -0.3), z: vz + rand(0.5, -0.5), vx: (useZ ? Math.sin(a) * 0.55 : nx * Math.cos(a)) * v, vy: rand(6.0, -2), vz: (useZ ? nz * Math.cos(a) : Math.sin(a) * 0.55) * v, life: rand(0.52, 0.16) });
+        }
+        stones(vx, y, vz, 18, 10, isBrickBuilding, 0.42, 0.88);
+      }
+
+      // the shock wave throws existing dust aside (pressure ring in the dust)
       for (const o of dust) {
         if (!o.live) continue;
         const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
-        if (d < 12 && d > 0.1) { o.vx += (dx / d) * (12 - d) * 0.8; o.vz += (dz / d) * (12 - d) * 0.8; }
+        if (d < 14 && d > 0.1) { o.vx += (dx / d) * (14 - d) * 1.1; o.vz += (dz / d) * (14 - d) * 1.1; }
       }
-      const bCol = isBrickBuilding ? '#d6beb0' : '#d6d3cc';
-      for (let i = 0; i < 22 * amount; i++) {
-        const a = (i / 22) * Math.PI * 2 + rand(0.2), v = rand(19, 13);
-        puff(x + Math.cos(a), Math.max(0.3, y - 0.8), z + Math.sin(a), Math.cos(a) * v, rand(0.4), Math.sin(a) * v, rand(0.7, 0.4), rand(1.6, 0.9), rand(0.6, 0.4), rand(3.5, 2), bCol, 3.6);
+      // crisp outward pressure ring of dust around the blast
+      const bCol = isBrickBuilding ? '#d8bfb0' : '#d8d5ce';
+      for (let i = 0; i < 20 * amount; i++) {
+        const a = (i / 20) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.25 : 1);
+        puff(x + Math.cos(a) * 1.1, Math.max(0.3, y - 0.6), z + Math.sin(a) * 1.1, Math.cos(a) * v, rand(0.3, -0.1), Math.sin(a) * v, rand(0.7, 0.4) * blastScale, rand(1.3, 0.7), rand(0.5, 0.3), rand(2.2, 1.2), bCol, 3.4);
       }
-      for (let i = 0; i < 26 * amount; i++) {
-        const v = rand(17, 4);
-        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.7, -0.7)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3.5, -3.5), rand(3, -1.5), oz * v + rand(3.5, -3.5), rand(0.9, 0.45), rand(2.4, 1.2), rand(0.85, 0.6), rand(13, 7), isBrickBuilding ? '#cfb4a4' : '#cfccc5', 2);
+      // short-lived directional ejection plume (clears fast so later fall stays crisp)
+      for (let i = 0; i < 14 * amount; i++) {
+        const v = rand(16, 4);
+        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.6, -0.5)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3, -3), rand(2.2, -1.0), oz * v + rand(3, -3), rand(0.85, 0.45) * blastScale, rand(1.6, 0.8), rand(0.55, 0.36), rand(3.4, 1.8), isBrickBuilding ? '#cfb4a4' : '#cfccc5', 2.2);
       }
-      stones(x + ox * 0.6, y, z + oz * 0.6, 44, 13, isBrickBuilding, 0.42, isBrickBuilding ? 0.9 : 0.7);
-      for (let i = 0; i < 70 * amount; i++) {
-        const a = rand(7), u = rand(1, -0.4), v = rand(30, 8), k = Math.sqrt(1 - u * u);
-        sparks.take({ x: x + ox * 0.6, y, z: z + oz * 0.6, vx: Math.cos(a) * k * v + ox * 9, vy: u * v, vz: Math.sin(a) * k * v + oz * 9, life: rand(0.8, 0.18) });
+      stones(x + ox * 0.6, y, z + oz * 0.6, 40, 13, isBrickBuilding, 0.42, isBrickBuilding ? 0.9 : 0.7);
+      for (let i = 0; i < 48 * amount; i++) {
+        const a = rand(7), u = rand(0.95, -0.35), v = rand(28, 8) * (isTower ? 1.2 : 1), k = Math.sqrt(1 - u * u);
+        sparks.take({ x: x + ox * 0.6, y, z: z + oz * 0.6, vx: Math.cos(a) * k * v + ox * 9, vy: u * v, vz: Math.sin(a) * k * v + oz * 9, life: rand(0.62, 0.16) });
       }
-      for (let i = 0; i < 6 * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(7, -7), vy: rand(6, 0), vz: rand(7, -7), g: 1.2, life: rand(5.5, 3.2) });
+      for (let i = 0; i < (isTower ? 14 : 6) * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(8, -8), vy: rand(6, 0), vz: rand(8, -8), g: 1.1, life: rand(6.0, 3.5) });
     },
     /** an event of the run */
     event({ type, x, y, z, strength = 1 }) {
@@ -428,36 +487,50 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         return;
       }
       if (type === 'impact') {
-        const impCol = isBrickBuilding ? (y < 4 ? '#bfa08e' : '#cbb0a0') : (y < 4 ? '#bbb8b3' : '#c6c4c0');
-        burst(x, Math.max(0.6, y), z, Math.round((6 + 26 * strength) * amount), 4 + 9 * strength, impCol, 1.2 + 2.4 * strength, 2);
-        stones(x, Math.max(0.3, y), z, 18 + 56 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45);
+        const impCol = isBrickBuilding ? (y < 4 ? '#bfa08e' : '#cbb0a0') : (y < 4 ? '#b7b4ae' : '#c3c0ba');
+        burst(x, Math.max(0.5, Math.min(y, 4.5)), z, Math.round((4 + 14 * strength) * amount), 4 + 8 * strength, impCol, 0.85 + 1.35 * strength, 1.8);
+        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45);
         if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
-        if (strength > 0.5) calm = 0;
-        if (strength > 0.5 && y < 5) {
-          // the cloud that rolls out along the ground and down the street
-          const nRoll = isTall ? 75 : 60;
-          const rollDrag = isTall ? 0.44 : 0.55;
-          const rollCol = isBrickBuilding ? '#c2a696' : '#b6b4b0';
+        if (strength > 0.45) calm = 0;
+        if (strength > 0.45 && y < 6) {
+          // low ground-hugging dust cloud rolling outwards away from the pile (never an opaque white wall over the rubble)
+          const nRoll = isTower ? 54 : isTall ? 48 : 42;
+          const rollDrag = isTower ? 0.32 : isTall ? 0.40 : 0.46;
+          const rollCol = isBrickBuilding ? '#c2a696' : '#b2afa9';
           for (let i = 0; i < nRoll * amount; i++) {
-            const a = Math.atan2(z / halfD, x / halfW) + rand(1.6, -1.6), v = rand(isTall ? 36 : 32, 7) * strength;
-            puff(x + Math.cos(a) * 2, rand(1.6, 0.4), z + Math.sin(a) * 2, Math.cos(a) * v, rand(0.65, 0.04), Math.sin(a) * v, rand(3.0, 1.6), rand(3.5, 1.8), rand(0.62, 0.38), rand(10, 6), rollCol, rollDrag);
+            const a = Math.atan2(z / halfD, x / halfW) + rand(1.4, -1.4), v = rand(isTower ? 44 : isTall ? 38 : 32, 11) * strength;
+            puff(x + Math.cos(a) * 2.4, rand(1.2, 0.3), z + Math.sin(a) * 2.4, Math.cos(a) * v, rand(0.28, -0.06), Math.sin(a) * v, rand(2.3, 1.25), rand(2.5, 1.2), rand(0.46, 0.26), rand(6.4, 3.8), rollCol, rollDrag);
           }
-          if (isTall) {
+          if (isTower) {
+            // long low dust front running forward along the strip (+z) and curling around the left & right rows of houses
+            for (let i = 0; i < 28 * amount; i++) {
+              const side = i % 3 === 0 ? (i % 2 ? 1 : -1) : 0;
+              const vx = side ? side * rand(22, 10) : rand(14, -14);
+              const vz = rand(36, 16) * strength;
+              puff(x + rand(6, -6), rand(1.3, 0.35), Math.max(2, z) + rand(5, 0), vx, rand(0.28, -0.05), vz, rand(2.6, 1.4), rand(2.8, 1.3), rand(0.42, 0.22), rand(6.4, 3.8), rollCol, 0.32);
+            }
+            for (let i = 0; i < 26 * amount; i++) {
+              paper.take({ x: x + rand(7, -7), y: Math.max(1.2, y + rand(3, 0)), z: z + rand(7, -7), vx: rand(9, -9), vy: rand(6, 1), vz: rand(14, 2), g: 0.95, life: rand(7.5, 4.2) });
+            }
+          } else if (isTall) {
             // dedicated street-rolling surge pushing low forward into the car park & along the front curb
-            for (let i = 0; i < 24 * amount; i++) {
-              const vx = rand(18, -18), vz = rand(24, 10) * strength;
-              puff(x + rand(5, -5), rand(1.3, 0.35), Math.max(halfD, z) + rand(3, 0), vx, rand(0.35, 0.02), vz, rand(2.6, 1.5), rand(3.2, 1.8), rand(0.56, 0.34), rand(8.5, 5.2), rollCol, 0.42);
+            for (let i = 0; i < 18 * amount; i++) {
+              const vx = rand(18, -18), vz = rand(26, 12) * strength;
+              puff(x + rand(5, -5), rand(1.05, 0.3), Math.max(halfD, z) + rand(3, 0), vx, rand(0.22, -0.05), vz, rand(2.0, 1.1), rand(2.2, 1.1), rand(0.38, 0.2), rand(5.4, 3.2), rollCol, 0.4);
             }
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        burst(x, y, z, Math.round(6 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.45, 0.3);
+        burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.42, 0.3);
         stones(x, y, z, 6, 2, isBrickBuilding);
+        if (isTower && type === 'tear') {
+          for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
+        }
       } else if (type === 'creak') {
-        for (let i = 0; i < 6; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.25, 0.5, 2.5, '#cfc6b6', 0.2);
+        for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, '#cfc6b6', 0.2);
       } else if (type === 'release') {
-        burst(x, y, z, Math.round(30 * amount), 7, isBrickBuilding ? '#c4a999' : '#c0bdb6', 1.6, 5);
-        for (let i = 0; i < (isTall ? 45 : 90) * amount; i++) paper.take({ x: x + rand(12, -12), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(3, -3), vy: rand(3, 0), vz: rand(3, -3), g: 0.9, life: rand(6.5, 3.5) });
+        burst(x, y, z, Math.round(18 * amount), 7, isBrickBuilding ? '#c4a999' : '#c0bdb6', 1.2, 4);
+        for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },
     /** force WebGL to compile shaders and upload all particle/flash/dust GPU buffers before the first blast */
@@ -479,9 +552,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       flashes[0].sprite.position.set(0, -200, 0);
       flashes[0].sprite.scale.setScalar(0.001);
       flashes[0].sprite.visible = true;
+      flashes[0].fire.position.set(0, -200, 0);
+      flashes[0].fire.scale.setScalar(0.001);
+      flashes[0].fire.visible = true;
       flashes[0].ring.position.set(0, -200, 0);
       flashes[0].ring.scale.setScalar(0.001);
       flashes[0].ring.visible = true;
+      flashes[0].vRing.position.set(0, -200, 0);
+      flashes[0].vRing.scale.setScalar(0.001);
+      flashes[0].vRing.visible = true;
       lamps[0].position.set(0, -200, 0);
       lamps[0].intensity = 0.001;
       renderOnce();
@@ -490,13 +569,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     reset() {
       for (const o of dust) o.live = false;
       for (const set of [...rocks, ...loose, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }
-      for (const f of flashes) { f.age = 9; f.sprite.visible = f.ring.visible = false; }
+      for (const f of flashes) { f.age = 9; f.sprite.visible = f.fire.visible = f.ring.visible = f.vRing.visible = false; }
       for (const lamp of lamps) lamp.intensity = 0;
       flashAll = 0;
+      lastFullFlash = -9;
+      simTime = 0;
       spraying = 0;
       calm = -1;
     },
     update(dt, clock, { inside, cut }) {
+      simTime += dt;
       // shafts show where one can see into the building
       const mat = shafts.userData.material;
       mat.uniforms.time.value = clock;
@@ -508,16 +590,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       sunView.value.copy(dustSun).transformDirection(camera.matrixWorldInverse);
       order.length = 0;
       if (calm >= 0) calm += dt;
-      const wind = calm > 3 ? 1 : 0, clear = calm > 3 ? Math.max(0, 1 - (calm - 3) / 4) : 1;
+      const wind = calm > 2.2 ? 1 : 0, clear = calm > 2.2 ? Math.max(0, 1 - (calm - 2.2) / 3.8) : 1;
       for (const o of dust) {
         if (!o.live) continue;
         if ((o.age += dt) >= o.life) { o.live = false; continue; }
         const k = Math.exp(-o.drag * dt);
-        o.vx = o.vx * k - wind * 4.5 * dt; o.vz = o.vz * k + wind * 1.5 * dt; o.vy = o.vy * k - 0.09 * dt; // it settles
+        o.vx = o.vx * k - wind * 4.2 * dt; o.vz = o.vz * k + wind * 1.4 * dt; o.vy = o.vy * k - (o.y > 2.2 ? 0.42 : 0.14) * dt; // settles low
         o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-        const rest = o.size * 0.35;
-        if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.5); o.vy = Math.max(0, o.vy); }
-        o.size += o.grow * dt * Math.exp(-o.age * 0.8);
+        const rest = Math.min(1.6, o.size * 0.24);
+        if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.6); o.vy = Math.max(0, o.vy); }
+        o.size += o.grow * dt * Math.exp(-o.age * 0.95);
         o.rot += o.spin * dt * Math.exp(-o.age * 0.3);
         o.depth = (o.x - camera.position.x) * dirv.x + (o.y - camera.position.y) * dirv.y + (o.z - camera.position.z) * dirv.z;
         if (o.depth > -o.size) order.push(o);
@@ -529,9 +611,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       order.forEach((o, i) => {
         const t = o.age / o.life;
         iPos.setXYZ(i, o.x, o.y, o.z);
-        iData.setXYZW(i, o.size, o.alpha * clear * Math.min(1, o.age / 0.12) * Math.pow(1 - t, 1.8), o.rot, o.tex);
+        iData.setXYZW(i, o.size, o.alpha * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65), o.rot, o.tex);
         const side = Math.max(-1, Math.min(1, ((o.x - middle.x) * dustSun.x + (o.y - middle.y) * dustSun.y + (o.z - middle.z) * dustSun.z) / 8));
-        iColor.setXYZ(i, o.r * (1 + side * (side > 0 ? 0.3 : 0.52)), o.g * (1 + side * (side > 0 ? 0.27 : 0.46)), o.b * (1 + side * (side > 0 ? 0.2 : 0.32)));
+        iColor.setXYZ(i, o.r * (1 + side * (side > 0 ? 0.24 : 0.44)), o.g * (1 + side * (side > 0 ? 0.22 : 0.38)), o.b * (1 + side * (side > 0 ? 0.16 : 0.28)));
       });
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }
@@ -556,7 +638,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
               o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
             }
           }
-          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(0.7, 0.7, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
+          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(0.72, 0.72, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
           else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); if (o.q0) q.multiply(o.q0); s.set(o.sx, o.sy, o.sz); }
           set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
           set.mesh.setColorAt(n, o.color);
@@ -570,14 +652,34 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (const f of flashes) {
         if (f.age > 1) continue;
         f.age += dt;
-        const k = f.age / (isBrickBuilding ? 0.085 : 0.065);
+        const sc = f.scale;
+        // 1. hard bright white-yellow flash (~0.095 s)
+        const k = f.age / 0.095;
         f.sprite.visible = k < 1;
-        f.sprite.scale.setScalar((isBrickBuilding ? 2.1 : 1.5) + k * (isBrickBuilding ? 3.4 : 2.3));
-        f.sprite.material.opacity = 1 - k * k;
-        const g = f.age / 0.28;
+        f.sprite.scale.setScalar((2.3 + k * 2.6) * sc);
+        f.sprite.material.opacity = Math.max(0, 1 - k * k);
+        // 2. short vivid orange fire ball (~0.28 s), cooling from bright orange-gold to smoky ember
+        const fk = f.age / 0.28;
+        f.fire.visible = fk < 1;
+        if (fk < 1) {
+          const swell = Math.pow(fk, 0.4);
+          f.fire.scale.setScalar((1.5 + swell * 3.4) * sc);
+          f.fire.material.rotation = f.spin + fk * 0.65;
+          f.fire.material.color.setRGB(3.2 - fk * 1.6, 1.55 - fk * 1.12, 0.38 - fk * 0.32);
+          f.fire.material.opacity = Math.min(1, fk * 10) * Math.pow(1 - fk, 1.3);
+        }
+        // 3. pressure ring in the dust (ground shock ring + tight, brief blast-wave ripple — never giant cartoon rings)
+        const g = f.age / 0.32;
         f.ring.visible = g < 1;
-        f.ring.scale.setScalar(1 + 14 * (1 - (1 - g) ** 2));
-        f.ring.material.opacity = 0.36 * (1 - g) ** 2;
+        f.vRing.visible = g < 0.55;
+        if (g < 1) {
+          const grow = 1 + 12 * sc * (1 - (1 - g) ** 2);
+          f.ring.scale.setScalar(grow);
+          f.ring.material.opacity = 0.32 * (1 - g) ** 2;
+          const vg = g / 0.55;
+          f.vRing.scale.setScalar(0.9 + 3.6 * sc * (1 - (1 - vg) ** 2));
+          f.vRing.material.opacity = 0.22 * (1 - vg) ** 2;
+        }
       }
       // the water cannon works against the dust
       if (spraying > 0 && dt > 0) {
@@ -585,8 +687,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         const wx = isBrickBuilding ? 15.5 : -18, wz = isBrickBuilding ? 18.6 : 13.6, vxSign = isBrickBuilding ? -1 : 1;
         for (let i = 0; i < 2 * amount; i++) puff(wx, 2.1, wz, vxSign * rand(13, 9), rand(5.5, 3.5), rand(-4, -7), rand(0.3, 0.18), rand(1.1, 0.6), rand(0.45, 0.25), rand(2.4, 1.6), '#dfe8ee', 0.5);
       }
-      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 38);
-      flashAll *= Math.exp(-dt * 45);
+      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 18);
+      flashAll *= Math.exp(-dt * 42);
     },
   };
   return api;
