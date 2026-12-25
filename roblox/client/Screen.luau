@@ -37,16 +37,17 @@ local function with(r, props)
 	return props
 end
 
-function Screen.new(plans, act, titleText)
+--- entries: Offers with .house (its name) and .line (title, budget and wish of the job). act: sends a request
+function Screen.new(entries, act)
 	local gui = make("ScreenGui", game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui"), { Name = "DropIt", ResetOnSpawn = false, IgnoreGuiInset = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local self = {}
 
 	local L = Layout.rects(1600, 900) -- what does not depend on the size of the screen
 
-	-- plans in a strip at the top, Fire and Again under them ---------------------------------
+	-- house, job and plans in a strip at the top, Fire and Again under them -------------------
 	local side = make("Frame", gui, with(L.strip, { BackgroundColor3 = INK, BackgroundTransparency = 0.08 }), { round(10) })
-	text(side, with(L.title, { Text = titleText or "Choose a plan", Font = BOLD, TextSize = 17 }))
-	local chosen, buttons = 1, {}
+	local title = text(side, with(L.title, { Text = "", TextSize = 14, TextColor3 = SIGN }))
+	local entry, chosen, buttons = 0, 1, {}
 	local function button(parent, props)
 		local base = { AutoButtonColor = true, Font = BOLD, TextSize = 18, TextColor3 = PAPER, BackgroundColor3 = LINE, BorderSizePixel = 0 }
 		for k, v in props do
@@ -55,25 +56,68 @@ function Screen.new(plans, act, titleText)
 		return make("TextButton", parent, base, { round(8) })
 	end
 	local about
-	local function choose(k)
-		chosen = k
-		for i, b in buttons do
+	local function mark(list, k)
+		for i, b in list do
 			b.BackgroundColor3 = if i == k then PAPER else LINE
 			b.TextColor3 = if i == k then INK else PAPER
 		end
-		about.Text = plans[k].about
 	end
-	for k, p in plans do
-		buttons[k] = button(side, with(L.plans[k], { Text = p.name }))
+	local function choose(k)
+		chosen = k
+		mark(buttons, k)
+		about.Text = entries[entry].plans[k].about
+	end
+	for k, r in L.plans do
+		buttons[k] = button(side, with(r, {}))
 		buttons[k].Activated:Connect(function()
 			choose(k)
 		end)
+	end
+	-- the choice is for everybody: the server answers, and only then the buttons change
+	local houseNames, houseButtons, jobButtons = {}, {}, {}
+	for _, e in entries do
+		if not table.find(houseNames, e.house) then
+			table.insert(houseNames, e.house)
+		end
+	end
+	local function wish(house, number)
+		for k, e in entries do
+			if e.house == house and e.number == number and k ~= entry then
+				act("pick", k)
+			end
+		end
+	end
+	for k, name in houseNames do
+		houseButtons[k] = button(side, with(L.houses[k], { Text = name }))
+		houseButtons[k].Activated:Connect(function()
+			if entries[entry].house ~= name then
+				wish(name, 1)
+			end
+		end)
+	end
+	for k, r in L.jobs do
+		jobButtons[k] = button(side, with(r, { Text = `Job {k}` }))
+		jobButtons[k].Activated:Connect(function()
+			wish(entries[entry].house, k)
+		end)
+	end
+	function self.pick(k)
+		entry = k
+		local e = entries[k]
+		mark(houseButtons, table.find(houseNames, e.house))
+		mark(jobButtons, e.number)
+		title.Text = e.line
+		for i, b in buttons do
+			b.Visible = e.plans[i] ~= nil
+			b.Text = if e.plans[i] then e.plans[i].name else ""
+		end
+		choose(1)
 	end
 	about = text(side, with(L.about, { Text = "", TextSize = 15, TextColor3 = rgb(206, 208, 210) }))
 	local fire = button(side, with(L.fire, { Text = "Fire", TextSize = 24, BackgroundColor3 = SIGN, TextColor3 = INK }))
 	local again = button(side, with(L.again, { Text = "Again" }))
 	fire.Activated:Connect(function()
-		act("fire", chosen)
+		act("fire", entry, chosen)
 	end)
 	again.Activated:Connect(function()
 		act("again")
@@ -93,8 +137,13 @@ function Screen.new(plans, act, titleText)
 		hasRecording = on
 		enable()
 	end
-	choose(1)
+	self.pick(1)
 	enable()
+	local view = button(gui, { Text = "Walk", TextSize = 16, Size = UDim2.new(0, L.view.w, 0, L.view.h), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, L.view.y) })
+	view.Activated:Connect(function()
+		view.Text = if self.onView() then "Walk" else "Whole house"
+		view.TextSize = if #view.Text > 6 then 14 else 16
+	end)
 
 	-- countdown -----------------------------------------------------------------------------
 	local count = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.new(0, 250, 0, 104), BackgroundColor3 = INK, BackgroundTransparency = 0.08, Visible = false }, { round(10) })
@@ -129,6 +178,7 @@ function Screen.new(plans, act, titleText)
 	local function show(on, reopen)
 		sheet.Visible, open.Visible = on, reopen
 		covered = on and narrow
+		view.Visible = not on
 		side.Visible = not (busy or covered)
 	end
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
@@ -145,6 +195,7 @@ function Screen.new(plans, act, titleText)
 	function self.hideSheet()
 		show(false, false)
 	end
+	side.Name, count.Name, sheet.Name, open.Name, view.Name = "Side", "Count", "Sheet", "Open", "View" -- the tests ask for them
 	--- lines: { { label, value, limit, good } }, copy: the text that can be copied
 	function self.showSheet(title, sentences, lines, copy)
 		for _, c in list:GetChildren() do

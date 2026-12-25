@@ -11,16 +11,19 @@ function Layout.rects(w, h)
 	local sheet = if narrow then { x = 8, y = 8, w = w - 16, h = h - 16 } else { x = w - 12 - 520, y = 12, w = 520, h = math.min(640, h - 24) }
 	return {
 		narrow = narrow,
-		-- the plans: a strip at the top, so that walking (lower left) and jumping (lower right) stay free
-		strip = { x = 8, y = 8, w = 540, h = 140 },
+		-- house, job and plans: a strip at the top, so that walking (lower left) and jumping (lower right) stay free
+		strip = { x = 8, y = 6, w = 540, h = 169 },
 		-- inside the strip
-		title = { x = 8, y = 8, w = 524, h = 20 },
-		plans = { { x = 8, y = 34, w = 170, h = 44 }, { x = 185, y = 34, w = 170, h = 44 }, { x = 362, y = 34, w = 170, h = 44 } },
-		about = { x = 8, y = 84, w = 282, h = 48 },
-		fire = { x = 298, y = 84, w = 130, h = 48 },
-		again = { x = 436, y = 84, w = 96, h = 48 },
+		houses = { { x = 8, y = 6, w = 170, h = 44 }, { x = 182, y = 6, w = 170, h = 44 } },
+		jobs = { { x = 362, y = 6, w = 83, h = 44 }, { x = 449, y = 6, w = 83, h = 44 } },
+		title = { x = 8, y = 52, w = 524, h = 18 },
+		plans = { { x = 8, y = 72, w = 170, h = 44 }, { x = 185, y = 72, w = 170, h = 44 }, { x = 362, y = 72, w = 170, h = 44 } },
+		about = { x = 8, y = 120, w = 282, h = 44 },
+		fire = { x = 298, y = 120, w = 130, h = 44 },
+		again = { x = 436, y = 120, w = 96, h = 44 },
 		count = { x = (w - 250) // 2, y = 14, w = 250, h = 104 },
 		numbers = { x = w - 8 - 96, y = 8, w = 96, h = 44 }, -- opens the sheet again
+		view = { x = w - 8 - 96, y = 58, w = 96, h = 44 }, -- the whole house, or walk around
 		sheet = sheet,
 		-- inside the sheet
 		heading = { x = 14, y = 8, w = sheet.w - 112, h = 44 },

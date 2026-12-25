@@ -7,25 +7,41 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("DropIt")
 local Jobs = require(Shared:WaitForChild("Jobs"))
+local Offers = require(Shared:WaitForChild("Offers"))
+local Rules = require(Shared:WaitForChild("Rules"))
 local House = require(script.Parent:WaitForChild("House"))
 local Playback = require(script.Parent:WaitForChild("Playback"))
 local Screen = require(script.Parent:WaitForChild("Screen"))
 local net = ReplicatedStorage:WaitForChild("DropItNet")
 local ask, tell = net:WaitForChild("Ask"), net:WaitForChild("Tell")
 
-local level = Jobs.findLevel()
-local PLANS = {
-	{ name = "Middle first", about = "The middle goes first and pulls the sides in." },
-	{ name = "Front first", about = `It leans over the front and lies down in the {level.front}.` },
-	{ name = "Core forgotten", about = "All columns, but nobody touched the stair core." },
-}
-local site = House.site()
-local house = House.build()
+local entries = {}
+for k, o in Offers do
+	local level = Jobs.findLevel(o.level)
+	local job = level.jobs[o.number]
+	entries[k] = {
+		house = level.name, number = o.number, plans = o.plans, goal = job.goal, building = level.building,
+		line = `{job.title}. Budget {Rules.money(job.budget)}. Wish: {job.wish:sub(1, 1):lower()}{job.wish:sub(2)}`,
+	}
+end
 local effects = House.effects()
-local film = Playback.new(house, effects)
-local screen = Screen.new(PLANS, function(...)
+local screen = Screen.new(entries, function(...)
 	ask:FireServer(...)
-end, `{level.name}: choose a plan`)
+end)
+local here, site, house, film -- the chosen entry and what belongs to it
+local function show(k)
+	if site then
+		site.destroy()
+		house.destroy()
+	end
+	here = entries[k]
+	local building = here.building()
+	site = House.site(building, here.goal)
+	house = House.build(building)
+	film = Playback.new(house, effects, building)
+	screen.pick(k)
+end
+show(1)
 
 local id, starts, waiting = nil, nil, false -- waiting: a fall is coming, the siren is on
 local measure = nil
@@ -83,10 +99,10 @@ local function report(r)
 		{ "Playback had to slow down", f(film.waited, 1) .. " s", "good: 0.2 s or less", film.waited <= 0.2 },
 		{ "Data for this fall", f(n.bytes / 1024, 0) .. " KB", "good: 300 KB or less", n.bytes <= 300 * 1024 },
 		{ "Memory used here", f(memory, 0) .. " MB", `good: {room} MB or less`, memory <= room },
-		{ "Pieces that moved", `{film.moved} of {n.pieces}`, `drawn as {house.parts} parts`, house.parts <= 600 },
+		{ "Pieces that moved", `{film.moved} of {n.pieces}`, `drawn as {house.parts + site.parts} parts, street included`, house.parts + site.parts <= 1200 },
 		{ "Hidden parts that got here", tostring(hidden), "good: 0", hidden == 0 },
 	}
-	local copy = { `Drop It test, {if RunService:IsStudio() then "Studio" else "real server"}, {if phone then "phone" else "PC"}, {#Players:GetPlayers()} players, plan "{PLANS[r.plan].name}", result: {r.how}, {f(r.inZone, 0)} % in the zone, stars: {r.stars} of 3` }
+	local copy = { `Drop It test, {if RunService:IsStudio() then "Studio" else "real server"}, {if phone then "phone" else "PC"}, {#Players:GetPlayers()} players, {here.house} job {here.number}, plan "{here.plans[r.plan].name}", result: {r.how}, {f(r.inZone, 0)} % in the zone, stars: {r.stars} of 3` }
 	for _, l in lines do
 		table.insert(copy, `{l[1]}: {l[2]} {if l[4] then "GOOD" else "BAD"} ({l[3]})`)
 	end
@@ -94,8 +110,45 @@ local function report(r)
 	screen.showSheet(r.title, { `Stars: {r.stars} of 3. Money left: {r.pay}. {f(r.inZone, 0)} % lies where it should.`, r.cause, r.advice }, lines, table.concat(copy, "\n"))
 end
 
+-- The camera shows the whole house and the landing zone, also on a phone, unless the player wants to walk ------------
+local overview = true
+screen.onView = function()
+	overview = not overview
+	return overview
+end
+local lastView, frame = nil, nil
+local function look()
+	local camera = workspace.CurrentCamera
+	if not overview then
+		if camera.CameraType == Enum.CameraType.Scriptable then
+			camera.CameraType, camera.FieldOfView = Enum.CameraType.Custom, 70
+		end
+		return
+	end
+	local size = camera.ViewportSize
+	local wide = if size.Y > 100 then size.X / size.Y else 16 / 9
+	camera.CameraType = Enum.CameraType.Scriptable
+	camera.FieldOfView = 60
+	local key = `{here.house} {here.number} {wide}`
+	if key ~= lastView then
+		lastView = key
+		frame = House.camera(site, wide, 60)
+	end
+	camera.CFrame = frame -- every picture: Roblox moves the camera itself when a character appears
+end
+
 -- messages from the server ----------------------------------------------------------------------
 local on = {}
+function on.pick(k)
+	if entries[k] ~= here then
+		seq += 1
+		id, starts, waiting, measure = nil, nil, false, nil
+		screen.hideSheet()
+		screen.countdown(nil)
+		screen.recording(false)
+		show(k)
+	end
+end
 function on.prepare(newId, plan, by)
 	seq += 1
 	id, starts, waiting = newId, nil, true
@@ -157,6 +210,7 @@ end)
 RunService.Heartbeat:Connect(function(dt)
 	local now = workspace:GetServerTimeNow()
 	site.siren(waiting, now)
+	look()
 	effects.step(dt)
 	traffic, trafficTime = traffic * 0.99 + Stats.DataReceiveKbps * dt, trafficTime * 0.99 + dt
 	screen.busy(not free or waiting or film.playing) -- no buttons while this device still shows a fall

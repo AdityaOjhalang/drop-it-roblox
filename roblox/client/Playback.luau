@@ -1,18 +1,17 @@
 -- Plays a recording: ten pictures per second, smooth in between. It never gets ahead of what has arrived.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
-local Building = require(Shared.Building)
 local Recording = require(Shared.Recording)
 
 local V = Vector3.new
 local SAFE = 0.3 -- seconds of recording that must be there before it goes on at full speed
 local Playback = {}
 
-function Playback.new(house, effects)
+function Playback.new(house, effects, building)
 	local K = house.K
 	local pieces = house.pieces
 	local B = #pieces
 	local rest = {}
-	for _, b in Building.getBuilding().bodies do -- the same numbers as on the server, or the differences would not fit
+	for _, b in building.bodies do -- the same numbers as on the server, or the differences would not fit
 		for _, v in { b.pos[1], b.pos[2], b.pos[3], 0, 0, 0, 1 } do
 			table.insert(rest, v)
 		end
@@ -93,6 +92,12 @@ function Playback.new(house, effects)
 		end
 		self.moved = math.max(self.moved, #busy)
 	end
+	local function bare(piece)
+		if piece.open and not piece.bare then
+			piece.bare = true
+			house.strip(piece)
+		end
+	end
 	local function happen(e, now)
 		local piece = pieces[e.body]
 		local p = pictures[math.min(at + 1, #pictures)]
@@ -111,8 +116,15 @@ function Playback.new(house, effects)
 			effects.sound(where, 1.6, 0.9 + e.body % 5 * 0.05)
 		elseif e.kind == "hit" and now - lastDust > 0.08 then
 			lastDust = now
-			effects.dust(V(where.X, math.max(2, where.Y - 2), where.Z), 22, 5)
+			if where.Y < 10 * K then
+				effects.cloud(V(where.X, math.max(4, where.Y - 2), where.Z))
+			else
+				effects.dust(V(where.X, where.Y - 2, where.Z), 24, 5)
+			end
 			effects.sound(where, 0.7, 0.45)
+		end
+		if e.kind == "hit" then
+			bare(piece)
 		end
 	end
 
@@ -133,6 +145,10 @@ function Playback.new(house, effects)
 			end
 			nextEvent += 1
 		end
+		local landed = {}
+		for n = 1, nextEvent - 1 do
+			landed[events[n].body] = events[n].kind == "hit" or landed[events[n].body]
+		end
 		local p = pictures[k]
 		local parts, frames = {}, {}
 		for i = 1, B do
@@ -140,6 +156,9 @@ function Playback.new(house, effects)
 			if #piece.glass > 0 and not piece.open and (p.pos[i] - piece.rest.Position).Magnitude > 0.35 then
 				piece.open = true
 				house.shatter(piece)
+			end
+			if landed[i] then
+				bare(piece)
 			end
 			local cf = p.turn[i] + p.pos[i] * K
 			for _, x in piece.list do
@@ -200,6 +219,9 @@ function Playback.new(house, effects)
 		end
 		if complete and t >= there then
 			self.playing, self.done = false, true
+			for _, piece in pieces do
+				bare(piece)
+			end
 		end
 	end
 	function self.reset()

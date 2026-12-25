@@ -1,22 +1,23 @@
-// node roblox/tools/hidden-game.mjs [players] [plans, e.g. 123] [late] [slow]   the whole game on a test server with real clients.
+// node roblox/tools/hidden-game.mjs [players] [plans: entry.plan of shared/Offers, e.g. 1.1,3.2, or all] [late] [slow]   the whole game on a test server with real clients.
 // Tests of repairs: exposed (hidden house where everybody gets it: the sheet must see it), slowstart (building it takes 2.5 s),
 // boom (the first computation fails: nothing stays behind), race (player 2 plays slowly while player 1 presses Again).
 // Checks: same kind of fall as before, what every client shows = what the physics did, "Again" = the same, bad messages do nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
-const [players = '2', plans = '123', ...more] = process.argv.slice(2), late = more.includes('late'), slow = more.includes('slow'), at = (f) => ({ $path: path.join(ROBLOX, f) });
+const [players = '2', which = 'all', ...more] = process.argv.slice(2), late = more.includes('late'), slow = more.includes('slow'), at = (f) => ({ $path: path.join(ROBLOX, f) });
+const WANT = { 1.1: 'folded', 1.2: 'turned', 2.1: 'laid', 3.1: 'stands', 3.2: 'folded', 3.3: 'laid', 4.1: 'laid', 4.2: 'folded' }, plans = which === 'all' ? ['1.1', '3.2', '3.3', '3.1', '4.1', '4.2', '2.1', '1.2'] : which.split(',');
 const file = place('hidden-game', (t) => { t.ServerScriptService.Test = at('studio/hidden-game.server.luau'); t.StarterPlayer.StarterPlayerScripts.Test = at('studio/hidden-game.client.luau'); return t; });
-const r = await studio(file, { players: Number(players), minutes: 12, args: JSON.stringify({ players: Number(players), plans: [...plans].map(Number), rude: true, late, slow, exposed: more.includes('exposed'), slowstart: more.includes('slowstart'), boom: more.includes('boom'), race: more.includes('race') }) });
+const r = await studio(file, { players: Number(players), minutes: 25, args: JSON.stringify({ players: Number(players), plans: plans.map((p) => p.split('.').map(Number)), rude: true, late, slow, exposed: more.includes('exposed'), slowstart: more.includes('slowstart'), boom: more.includes('boom'), race: more.includes('race') }) });
 fs.writeFileSync(path.join(RAW, 'hidden-game.json'), JSON.stringify(r));
 const own = r.trouble.filter((l) => /DropIt|Error/.test(l) && !/CoreGui|Stack Begin|Stack End/.test(l)); if (own.length) console.log(own.slice(0, 15).join('\n'));
-const xyz = (s) => s.split(' ').map((p) => p.split(',').map(Number)), WANT = { 1: 'folded', 2: 'laid', 3: 'turned' };
+const xyz = (s) => s.split(' ').map((p) => p.split(',').map(Number));
 let bad = 0; const ok = (yes) => { if (!yes) bad++; return yes ? 'ok ' : 'BAD'; };
 let truth = null;
 for (const x of r.results.filter((x) => x.kind === 'true')) {
   truth = x.run; truth.pictures.forEach((p) => { p.x = xyz(p.p); });
-  console.log(ok(truth.how === WANT[x.number]), `plan ${x.number}: ${truth.how}, fall ${truth.fall.toFixed(1)} s, computed in ${truth.compute.toFixed(1)} s, longest server frame ${(truth.freeze * 1000).toFixed(0)} ms, ${truth.freezes} freezes`);
-  const seen = r.results.filter((s) => s.kind === 'seen'), k = [...plans].indexOf(String(x.number));
+  console.log(ok(truth.how === WANT[plans[x.number - 1]]), `plan ${plans[x.number - 1]}: ${truth.how}, fall ${truth.fall.toFixed(1)} s, computed in ${truth.compute.toFixed(1)} s, longest server frame ${(truth.freeze * 1000).toFixed(0)} ms, ${truth.freezes} freezes`);
+  const seen = r.results.filter((s) => s.kind === 'seen'), k = x.number - 1;
   for (const s of [...new Set(seen.map((s) => s.player))].flatMap((p) => seen.filter((s) => s.player === p).slice(k * 2, k * 2 + 2))) {
     let sum = 0, n = 0, worst = 0, near = 0, over = 0, rest = 0;
     s.samples.forEach((f, q) => {
@@ -36,6 +37,6 @@ if (!more.includes('race')) console.log(ok(r.lines.some((l) => /rude messages:\s
 for (const l of r.results.filter((x) => x.kind === 'layout')) { const cut = l.list.filter((e) => e[10] === false && e[6]).map((e) => e[6]); if (cut.length) console.log(`   ${l.name} ${l.w} x ${l.h}, text does not fit:`, [...new Set(cut)].slice(0, 8).join(' | ')); }
 if (more.includes('exposed')) { const line = r.results.find((x) => x.kind === 'seen')?.copy.join('\n').match(/Hidden parts that got here: .*/)?.[0] ?? 'no sheet'; console.log(ok(/: [1-9]\d* BAD/.test(line)), 'the sheet sees exposed parts:', line); }
 if (more.includes('slowstart')) for (const x of r.results.filter((x) => x.kind === 'seen' && x.round === 'fire')) console.log(ok(x.wait <= 10), `slow start: the fall began ${x.wait.toFixed(1)} s after the button`);
-for (const s of r.results.filter((x) => x.kind === 'seen').slice(0, 1)) console.log(s.copy.join('\n'));
+for (const s of r.results.filter((x) => x.kind === 'seen' && x.round === 'fire' && x.player === 'Player1')) console.log(s.copy.join('\n'));
 console.log(ok(!r.error), r.error ?? 'Studio ended well', `| ${bad} bad`);
 process.exit(bad ? 1 : 0);

@@ -49,8 +49,12 @@ for _, d in DEVICES do
 	local function named(name, rect, button)
 		return { name = name, r = rect, button = button }
 	end
-	group("the screen", { named("strip", r.strip), named("Numbers", r.numbers, true) }, nil, w, h, true)
+	group("the screen", { named("strip", r.strip), named("Numbers", r.numbers, true), named("View", r.view, true) }, nil, w, h, true)
 	group("the strip", {
+		named("house 1", r.houses[1], true),
+		named("house 2", r.houses[2], true),
+		named("job 1", r.jobs[1], true),
+		named("job 2", r.jobs[2], true),
 		named("title", r.title),
 		named("plan 1", r.plans[1], true),
 		named("plan 2", r.plans[2], true),
@@ -59,7 +63,7 @@ for _, d in DEVICES do
 		named("Fire", r.fire, true),
 		named("Again", r.again, true),
 	}, r.strip, r.strip.w, r.strip.h, true)
-	group("the screen", { named("countdown", r.count) }, nil, w, h, true)
+	group("the screen", { named("countdown", r.count), named("View", r.view, true) }, nil, w, h, true)
 	group("the screen", { named("sheet", r.sheet) }, nil, w, h, false)
 	group("the sheet", { named("heading", r.heading), named("Close", r.close, true), named("list", r.list) }, r.sheet, r.sheet.w, r.sheet.h, false)
 	group("the sheet", { named("heading", r.heading), named("Close", r.close, true) }, r.sheet, r.sheet.w, r.sheet.h, true)

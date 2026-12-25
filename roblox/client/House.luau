@@ -1,7 +1,7 @@
--- What the player sees: the active building from shared/Jobs, the street around it, dust and light.
+-- What the player sees: the chosen house, the street around it, dust and light.
 -- Everything here is made on this device only. The server never sees it, and nothing of it decides anything.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
-local Jobs = require(Shared.Jobs)
+local Rules = require(Shared.Rules)
 local Tune = require(Shared.Tune)
 
 local K = 3.5 -- studs per metre
@@ -31,46 +31,100 @@ local function vec(t)
 end
 
 -- The street ----------------------------------------------------------------------------------
-function House.site()
-	local b = Jobs.findLevel().building()
+-- The place around a house for one goal: only the neighbours that are there in this job, and the zone where it has to land.
+function House.site(b, goal)
 	local site = Instance.new("Folder")
 	site.Name = "Street"
+	local parts = 0
 	local function box(x0, x1, y0, y1, z0, z1, material, color, solid)
+		parts += 1
 		return part(site, V(x1 - x0, y1 - y0, z1 - z0) * K, CFrame.new(V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * K), material, color, solid)
 	end
 	local M = Enum.Material
-	box(-22, 22, 0, 0.03, -14, 9, M.Pavement, rgb(186, 184, 178)) -- yard
-	box(-20, 20, 0, 0.04, 10, 34, M.Asphalt, rgb(78, 80, 84)) -- front yard / lot
-	for k = -6, 6 do
-		for _, z in { 12, 27 } do
-			box(k * 2.8 - 0.06, k * 2.8 + 0.06, 0.04, 0.06, z, z + 5, M.SmoothPlastic, rgb(238, 238, 232))
+	local grid, zone = b.grid, b.zones[goal]
+	local halfX, halfZ, high = grid.x[#grid.x], grid.z[#grid.z], grid.levels[grid.storeys + 1]
+	-- closed for people: the house and the zone, with some room around them
+	local x0, x1 = math.min(-halfX - 6, zone.x0 - 3), math.max(halfX + 6, zone.x1 + 3)
+	local z0, z1 = math.min(-halfZ - 6, zone.z0 - 3), math.max(halfZ + 6, zone.z1 + 3)
+	box(x0, x1, 0, 0.03, z0, z1, M.Pavement, rgb(198, 194, 184))
+
+	-- the landing zone: a green field with a white edge and words that can be read from the street
+	local GREEN, WHITE = rgb(74, 170, 108), rgb(250, 250, 244)
+	box(zone.x0, zone.x1, 0.03, 0.06, zone.z0, zone.z1, M.SmoothPlastic, GREEN)
+	for _, e in { { zone.x0, zone.x1, zone.z0, zone.z0 + 0.5 }, { zone.x0, zone.x1, zone.z1 - 0.5, zone.z1 }, { zone.x0, zone.x0 + 0.5, zone.z0, zone.z1 }, { zone.x1 - 0.5, zone.x1, zone.z0, zone.z1 } } do
+		box(e[1], e[2], 0.06, 0.09, e[3], e[4], M.SmoothPlastic, WHITE)
+	end
+	-- the words lie on the biggest free strip of the zone: beside the house or in front of it
+	local right, front = zone.x1 - halfX, zone.z1 - halfZ
+	local words = part(site, if right > front then V(right - 2, 0.02, 7) * K else V(math.min(26, zone.x1 - zone.x0 - 2), 0.02, math.max(2.6, front * 0.4)) * K,
+		CFrame.new((if right > front then V(halfX + right / 2, 0.08, (zone.z0 + zone.z1) / 2) else V((zone.x0 + zone.x1) / 2, 0.08, halfZ + front / 2)) * K), M.SmoothPlastic, GREEN)
+	parts += 1
+	local sheet = Instance.new("SurfaceGui")
+	sheet.Face, sheet.SizingMode, sheet.PixelsPerStud, sheet.LightInfluence = Enum.NormalId.Top, Enum.SurfaceGuiSizingMode.PixelsPerStud, 4, 1 -- scaled text ends at 100 pixels, so 25 studs
+	local label = Instance.new("TextLabel")
+	label.Size, label.BackgroundTransparency, label.TextScaled = UDim2.fromScale(1, 1), 1, true
+	label.Font, label.TextColor3, label.Text = Enum.Font.BuilderSansBold, WHITE, "LAND IT HERE"
+	label.Parent, sheet.Parent = sheet, words
+
+	-- the street in front, wider for a higher house: this is where the players stand
+	local s0 = z1 + 3
+	local s1 = s0 + math.max(12, high / 2)
+	box(-150, 150, 0, 0.12, s0 - 3, s0, M.Concrete, rgb(206, 204, 198))
+	box(-150, 150, 0, 0.12, s1, s1 + 4, M.Concrete, rgb(206, 204, 198))
+	box(-150, 150, 0, 0.05, s0, s1, M.Asphalt, rgb(66, 69, 75))
+	for k = -7, 7 do
+		box(k * 14 - 3, k * 14 + 3, 0.05, 0.08, (s0 + s1) / 2 - 0.12, (s0 + s1) / 2 + 0.12, M.SmoothPlastic, WHITE)
+	end
+
+	local doors = Rules.activeNeighbours(b, goal)
+	for k, n in doors do
+		local look = if k % 2 == 1 then { M.Plaster, rgb(240, 206, 140), rgb(150, 74, 56) } else { M.Plaster, rgb(150, 192, 214), rgb(74, 80, 92) }
+		box(n.x0, n.x1, 0, n.height - 0.4, n.z0, n.z1, look[1], look[2], true)
+		box(n.x0 - 0.4, n.x1 + 0.4, n.height - 0.4, n.height, n.z0 - 0.4, n.z1 + 0.4, M.Slate, look[3], true)
+		for y = 1, n.height - 2.4, 3 do
+			for x = n.x0 + 1.2, n.x1 - 2.4, 3 do
+				box(x, x + 1.6, y, y + 1.5, n.z1 - 0.05, n.z1 + 0.06, M.Glass, rgb(70, 104, 126))
+			end
 		end
 	end
-	for idx, n in b.neighbours do
-		local brick = idx == 1
-		box(n.x0, n.x1, 0, n.height - 0.3, n.z0, n.z1, if brick then M.Brick else M.Concrete, if brick then rgb(186, 110, 82) else rgb(176, 186, 190), true)
-		box(n.x0 - 0.3, n.x1 + 0.3, n.height - 0.3, n.height, n.z0 - 0.3, n.z1 + 0.3, M.Slate, rgb(88, 92, 98), true)
-		for x = n.x0 + 1.5, n.x1 - 2.5, 3 do
-			box(x, x + 1.6, 1, 2.6, n.z1 - 0.05, n.z1 + 0.05, M.Glass, rgb(120, 170, 190))
+	-- some green behind the fence, never where the house may go
+	for k = 1, 8 do
+		local x, z = -52 + k * 11.5, z0 - 9 - k % 2 * 3
+		local free = true
+		for _, n in doors do
+			free = free and (x < n.x0 - 3 or x > n.x1 + 3 or z < n.z0 - 3 or z > n.z1 + 3)
+		end
+		if free then
+			box(x - 0.25, x + 0.25, 0, 2.6, z - 0.25, z + 0.25, M.Wood, rgb(104, 76, 52))
+			box(x - 2.2, x + 2.2, 2, 6.4, z - 2.2, z + 2.2, M.Grass, rgb(92, 148, 74)).Shape = Enum.PartType.Ball
 		end
 	end
 	-- a fence with an invisible wall on it: nobody stands under the building
-	for _, f in { { -24, 24, -15, -15 }, { -24, 24, 36, 36 }, { -24, -24, 7, 36 }, { 24, 24, -15, 36 }, { -20, -20, -15, 7 }, { -24, -20, 7, 7 } } do
+	for _, f in { { x0, x1, z0, z0 }, { x0, x1, z1, z1 }, { x0, x0, z0, z1 }, { x1, x1, z0, z1 } } do
 		local wall = box(f[1] - 0.05, f[2] + 0.05, 0, 20, f[3] - 0.05, f[4] + 0.05, M.SmoothPlastic, rgb(255, 255, 255), true)
 		wall.Transparency, wall.CastShadow, wall.CanQuery = 1, false, false -- the camera looks through it
 		for _, y in { 0.5, 1.1 } do
 			box(f[1] - 0.05, f[2] + 0.05, y, y + 0.16, f[3] - 0.05, f[4] + 0.05, M.SmoothPlastic, if y < 1 then rgb(240, 240, 236) else rgb(214, 62, 48))
 		end
 	end
-	site.Parent = workspace
 
 	-- the warning light at the gate
-	local post = box(4, 4.2, 0, 2.6, 36.2, 36.4, M.Metal, rgb(60, 62, 66))
+	local post = box(4, 4.2, 0, 2.6, z1 + 0.5, z1 + 0.7, M.Metal, rgb(60, 62, 66))
 	local lamp = part(site, V(1.6, 1.2, 1.6), post.CFrame * CFrame.new(0, post.Size.Y / 2 + 0.6, 0), M.Glass, rgb(120, 70, 20))
+	parts += 1
 	local beam = Instance.new("SpotLight")
 	beam.Angle, beam.Range, beam.Brightness, beam.Color, beam.Enabled = 70, 60, 12, rgb(255, 150, 30), false
 	beam.Parent = lamp
+	site.Parent = workspace
 	return {
+		parts = parts,
+		-- what the camera has to show, in metres: the house as it stands and the zone on the ground
+		low = V(math.min(-halfX, zone.x0), 0, math.min(-halfZ, zone.z0)),
+		top = V(math.max(halfX, zone.x1), 0, math.max(halfZ, zone.z1)),
+		house = V(halfX, high, halfZ),
+		destroy = function()
+			site:Destroy()
+		end,
 		siren = function(on, now)
 			beam.Enabled = on
 			lamp.Material = if on then M.Neon else M.Glass
@@ -82,17 +136,62 @@ function House.site()
 	}
 end
 
+-- Where the camera has to stand so that the whole house and the landing zone are in the picture. wide: width / height
+function House.camera(site, wide, fieldOfView)
+	local corners = {}
+	for _, x in { site.low.X, site.top.X } do
+		for _, z in { site.low.Z, site.top.Z } do
+			table.insert(corners, V(x, 0, z))
+		end
+	end
+	for _, x in { -site.house.X, site.house.X } do
+		for _, z in { -site.house.Z, site.house.Z } do
+			table.insert(corners, V(x, site.house.Y + 2, z))
+		end
+	end
+	local middle = Vector3.zero
+	for _, c in corners do
+		middle += c / #corners
+	end
+	local up = math.tan(math.rad(fieldOfView / 2)) * 0.9 -- a little air at the edges
+	local from = V(0.38, 0.3, 1).Unit -- from the street, a little to the right and above
+	local frame
+	for far = 20, 200, 2 do
+		frame = CFrame.lookAt(middle + from * far, middle)
+		local all = true
+		for _, c in corners do
+			local p = frame:PointToObjectSpace(c)
+			all = all and p.Z < -1 and math.abs(p.Y) <= -p.Z * up and math.abs(p.X) <= -p.Z * up * wide
+		end
+		if all then
+			break
+		end
+	end
+	return frame.Rotation + frame.Position * K
+end
+
 -- The house -----------------------------------------------------------------------------------
--- One entry per piece: its parts with their place in the piece. Glass and brick bands hang on the outer floors.
-function House.build()
-	local b = Jobs.findLevel().building()
+-- One entry per piece: its parts with their place in the piece. The facade hangs on the outer floors: a brick band, glass
+-- and brick piers between the windows. Where a carrying wall stands behind it there is only a small window.
+function House.build(b)
 	local model = Instance.new("Model")
 	model.Name = b.id
 	local pieces, all = {}, 0
 	local PLATE = b.grid.plate
+	local BRICK, PALE = rgb(188, 92, 68), rgb(240, 232, 216)
+	local function wallBehind(body, x, sign) -- a wall that stands on this side of this floor piece
+		for _, w in b.bodies do
+			if w.kind == "wall" and w.storey == body.storey and table.find(body.nodes, w.nodes[1]) and table.find(body.nodes, w.nodes[2]) then
+				if math.abs((if x then w.pos[1] - body.pos[1] else w.pos[3] - body.pos[3]) * sign - (if x then body.size[1] else body.size[3]) / 2) < 0.5 then
+					return true
+				end
+			end
+		end
+		return false
+	end
 	for i, body in b.bodies do
 		local look = LOOK[body.kind]
-		local piece = { rest = CFrame.new(vec(body.pos)), list = {}, glass = {}, kind = body.kind, size = vec(body.size) }
+		local piece = { rest = CFrame.new(vec(body.pos)), list = {}, glass = {}, skin = {}, kind = body.kind, size = vec(body.size) }
 		local function add(size, at, material, color)
 			local p = part(model, size * K, CFrame.new((vec(body.pos) + at) * K), material, color, true)
 			p.Name = tostring(i)
@@ -101,12 +200,24 @@ function House.build()
 			all += 1
 			return e
 		end
-		for _, p in body.parts do
+		for k, p in body.parts do
 			local size = vec(p.size)
 			if body.kind == "slab" then -- close the small gaps between the plates that only the physics needs
 				size += V(0.05, 0, 0.05)
 			end
-			add(size, vec(p.pos), look[1], look[2])
+			if k > 1 and body.balcony then
+				add(size, vec(p.pos), Enum.Material.Concrete, PALE)
+			else
+				add(size, vec(p.pos), look[1], look[2])
+			end
+		end
+		if body.balcony then -- the railing
+			local p = body.parts[2]
+			local x = body.balcony.side:sub(1, 1) == "x"
+			local out = if body.balcony.side:sub(2, 2) == "+" then 1 else -1
+			local at, size = vec(p.pos), vec(p.size)
+			local e = add(if x then V(0.08, 1, size.Z) else V(size.X, 1, 0.08), at + V(if x then out * size.X / 2 else 0, 0.6, if x then 0 else out * size.Z / 2), Enum.Material.SmoothPlastic, PALE)
+			table.insert(piece.skin, e)
 		end
 		for _, f in body.facade do
 			local x = f.side:sub(1, 1) == "x"
@@ -119,11 +230,26 @@ function House.build()
 			end
 			local top = PLATE / 2
 			local last = body.storey == b.grid.storeys - 1
-			sheet(0.2, -0.5, if last then top + 0.5 else top + 0.75, Enum.Material.Brick, rgb(178, 88, 68), 0.32)
-			local ground = f.material == "glass" or body.storey == 0
-			local g = sheet(0.06, -(b.grid.height - PLATE / 2) + (if ground then 0.05 else 0.75), -0.5, Enum.Material.Glass, rgb(92, 142, 160), 0.3)
-			g.part.Reflectance, g.part.Transparency, g.part.CastShadow = 0.15, 0.15, false
-			table.insert(piece.glass, g)
+			local low = -(b.grid.height - PLATE / 2)
+			table.insert(piece.skin, sheet(0.2, -0.5, if last then top + 0.5 else top + 0.75, Enum.Material.Brick, BRICK, 0.32))
+			local shop = f.material == "glass"
+			local glass = rgb(64, 98, 122)
+			if not shop and wallBehind(body, x, sign) then
+				local g = add(if x then V(0.08, 1.4, 1.2) else V(1.2, 1.4, 0.08), out * (half + 0.3) + V(0, -1.3, 0), Enum.Material.Glass, glass)
+				table.insert(piece.glass, g)
+			else
+				local g = sheet(0.06, low + (if shop then 0.05 else 0.75), -0.5, Enum.Material.Glass, glass, 0.26)
+				g.part.Reflectance, g.part.Transparency, g.part.CastShadow = 0.12, 0.1, false
+				table.insert(piece.glass, g)
+				if not shop then
+					local wide = long * 0.17
+					for _, side in { -1, 1 } do
+						local along = side * (long - wide) / 2
+						local e = add(if x then V(0.2, -0.5 - low - 0.75, wide) else V(wide, -0.5 - low - 0.75, 0.2), out * (half + 0.32) + V(if x then 0 else along, (low + 0.75 - 0.5) / 2, if x then along else 0), Enum.Material.Brick, BRICK)
+						table.insert(piece.skin, e)
+					end
+				end
+			end
 		end
 		pieces[i] = piece
 	end
@@ -142,6 +268,14 @@ function House.build()
 			g.part.Transparency = 1
 		end
 	end
+	function house.strip(piece) -- the floor has landed: its facade is dust
+		for _, e in piece.skin do
+			e.part.Transparency, e.part.CastShadow = 1, false
+		end
+	end
+	function house.destroy()
+		model:Destroy()
+	end
 	function house.crush(piece) -- a broken support is a low heap from now on
 		if piece.kind == "slab" or piece.crushed then
 			return
@@ -156,7 +290,7 @@ function House.build()
 	end
 	function house.reset()
 		for _, piece in pieces do
-			piece.open = false
+			piece.open, piece.bare = false, false
 			if piece.crushed then
 				piece.crushed = false
 				for _, e in piece.list do
@@ -164,7 +298,10 @@ function House.build()
 				end
 			end
 			for _, g in piece.glass do
-				g.part.Transparency = 0.15
+				g.part.Transparency = 0.1
+			end
+			for _, e in piece.skin do
+				e.part.Transparency, e.part.CastShadow = 0, true
 			end
 			for _, e in piece.list do
 				e.part.CFrame = CFrame.new(piece.rest.Position * K) * e.offset
@@ -195,26 +332,26 @@ function House.effects()
 		p.Transparency, p.CastShadow = 1, false
 		return p
 	end
-	local dust = pool(24, function()
+	local dust = pool(40, function()
 		local p = anchor()
 		local e = Instance.new("ParticleEmitter")
 		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
 		e.Enabled, e.Rate = false, 0
-		e.Color = ColorSequence.new(rgb(206, 198, 184), rgb(226, 222, 214))
+		e.Color = ColorSequence.new(rgb(214, 202, 182), rgb(236, 230, 220))
 		e.LightInfluence, e.LightEmission = 1, 0
-		e.Lifetime = NumberRange.new(2.5, 4.5)
-		e.Speed = NumberRange.new(8, 22)
+		e.Lifetime = NumberRange.new(1.8, 3.6)
+		e.Speed = NumberRange.new(10, 30)
 		e.Drag, e.SpreadAngle = 1.6, Vector2.new(180, 60)
 		e.Acceleration = V(0, 1.5, 0)
 		e.RotSpeed, e.Rotation = NumberRange.new(-20, 20), NumberRange.new(0, 360)
 		e.Parent = p
 		return { p = p, e = e }
 	end)
-	local flash, flashes = pool(12, function()
+	local flash, flashes = pool(16, function()
 		local p = anchor()
 		p.Shape = Enum.PartType.Ball
 		local l = Instance.new("PointLight")
-		l.Range, l.Color, l.Brightness, l.Enabled = 50, rgb(255, 214, 140), 0, true
+		l.Range, l.Color, l.Brightness, l.Enabled = 60, rgb(255, 214, 140), 0, true
 		l.Parent = p
 		return { p = p, l = l, age = 1 }
 	end)
@@ -234,9 +371,10 @@ function House.effects()
 		s.s.TimePosition = 0
 		s.s:Play()
 	end
-	function effects.dust(at, size, count)
+	function effects.dust(at, size, count, fast)
 		local d = dust()
 		d.p.Position = at
+		d.e.Speed = NumberRange.new(10 * (fast or 1), 30 * (fast or 1))
 		d.e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.3), NumberSequenceKeypoint.new(0.3, size), NumberSequenceKeypoint.new(1, size * 1.7) })
 		d.e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.4, 0.6), NumberSequenceKeypoint.new(1, 1) })
 		d.e:Emit(count)
@@ -244,14 +382,18 @@ function House.effects()
 	function effects.blast(at)
 		local f = flash()
 		f.p.Position, f.age = at, 0
-		effects.dust(at, 9, 8)
+		effects.dust(at, 16, 12)
 	end
-	function effects.step(dt) -- the flashes grow and fade within a quarter of a second
+	-- the mass lands: a cloud that rolls outwards along the ground and is gone 4 seconds later (the longest Lifetime is 3.6)
+	function effects.cloud(at)
+		effects.dust(at, 46, 9, 2.2)
+	end
+	function effects.step(dt) -- the flashes grow and fade within a third of a second
 		for _, f in flashes do
 			if f.age < 1 then
-				local size = 3 + 10 * math.sqrt(f.age)
-				f.p.Size, f.p.Transparency, f.l.Brightness = V(size, size, size), f.age, 14 * (1 - f.age)
-				f.age += dt / 0.25
+				local size = 6 + 20 * math.sqrt(f.age)
+				f.p.Size, f.p.Transparency, f.l.Brightness = V(size, size, size), f.age, 22 * (1 - f.age)
+				f.age += dt / 0.3
 				if f.age >= 1 then
 					f.p.Transparency, f.l.Brightness = 1, 0
 				end
