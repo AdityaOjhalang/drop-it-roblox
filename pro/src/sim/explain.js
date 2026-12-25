@@ -56,9 +56,32 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   const coreStands = members.filter((m) => m.kind === 'core' && standing.includes(m.id));
   const away = abs(dx) > abs(dz) ? (dx > 0 ? 'x+' : 'x-') : (dz > 0 ? 'z+' : 'z-');
   const far = sqrt(dx * dx + dz * dz);
-  const side = far > 1 ? away : null;
   const burst = log.find((l) => l.type === 'burst');
-  const how = fallenPct < 10 ? 'stands' : fallenPct >= 80 && far < 0.17 * high && top > 0.8 * high ? 'partly' : fallenPct < 80 ? (coreStands.some((m) => m.storey > 0) ? 'turned' : 'partly') : far > 0.17 * high ? 'laid' : lead > 0.12 && !burst ? 'folded' : 'dropped';
+  const slender = high > 6 * max(half[0], half[1]); // more than three times as high as wide
+  const tower = slender ? lying() : null; // a slender building: did it go over like a tree, and in how many sections?
+  const stump = !!tower?.over && fallenPct >= 10 && fallenPct < 80;
+  const how = stump ? 'partly' : tower?.over && fallenPct >= 80 && top <= 0.8 * high ? 'laid' : tower && booms.length && booms.at(-1).tick - booms[0].tick > 15 && fallenPct >= 80 && far <= 0.17 * high && !burst ? 'folded' : fallenPct < 10 ? 'stands' : fallenPct >= 80 && far < 0.17 * high && top > 0.8 * high ? 'partly' : fallenPct < 80 ? (coreStands.some((m) => m.storey > 0) ? 'turned' : 'partly') : far > 0.17 * high ? 'laid' : lead > 0.12 && !burst ? 'folded' : 'dropped';
+
+  const side = tower?.side ?? (far > 1 ? away : null);
+  /** Follows the roof on its way down: which way it leaned, and whether a lower part leaned less at the same time (two sections). */
+  function lying() {
+    const cut = [...new Set(log.filter((l) => l.type === 'blast').map((l) => members[l.member].storey))].sort((a, b) => a - b), upper = cut.at(-1) ?? 0;
+    const tilt = (list, t) => { let x = 0, z = 0, y = 0, h = 0; for (const i of list) { const q = poses, k = at(i, t); x += 2 * (q[k + 3] * q[k + 4] - q[k + 6] * q[k + 5]); z += 2 * (q[k + 4] * q[k + 5] + q[k + 6] * q[k + 3]); y += 1 - 2 * (q[k + 3] * q[k + 3] + q[k + 5] * q[k + 5]); h += q[k + 1]; } const n = list.length; return { x: x / n, y: y / n, z: z / n, h: h / n }; };
+    const plates = (s) => bodies.map((b, i) => i).filter((i) => bodies[i].kind === 'slab' && bodies[i].storey === s), roof = plates(S - 1), low = plates(max(0, upper - 1));
+    let over = false, side = null, bend = 0, t = 0;
+    for (; t < tick; t += 6) {
+      const a = tilt(roof, t), b = tilt(low, t);
+      if (a.h < 0.35 * high) break;
+      if (!over && a.y < 0.9) { over = true; side = abs(a.x) > abs(a.z) ? (a.x > 0 ? 'x+' : 'x-') : a.z > 0 ? 'z+' : 'z-'; } // 26 degrees
+      bend = max(bend, 1 - (a.x * b.x + a.y * b.y + a.z * b.z) / sqrt((a.x * a.x + a.y * a.y + a.z * a.z) * (b.x * b.x + b.y * b.y + b.z * b.z)));
+    }
+    if (!over && far > 0.08 * high) { over = true; side = away; } // it broke up before the roof leaned, but the weight went to one side
+    const k = side === null || side[0] === 'x' ? 0 : 2, sign = side?.[1] === '-' ? -1 : 1;
+    // how far the tower lies out, from its old front wall: the last 3 % of the weight do not count
+    const spots = bodies.map((b, i) => [sign * poses[at(i) + k] + b.size[1] / 2, absent[i] ? 0 : b.mass]).sort((a, b) => b[0] - a[0]);
+    let rest = all * 0.03, reach = 0; for (const [v, m] of spots) { rest -= m; if (rest < 0) { reach = v; break; } }
+    return { over, side, upper, cut, sections: upper > 0 && cut.length > 1 && cut[0] < upper - 1 && bend > 0.06 ? 2 : 1, reach: reach - half[k / 2], k, sign }; // 0.06: 20 degrees
+  }
 
   // --- words --------------------------------------------------------------------------------
   const causes = [];
@@ -154,7 +177,6 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     say(n.tick, `${name} hit the ${n.name.toLowerCase()}${n.hit < 0.1 ? ', only lightly' : ''}.${why}`, b.member ? [b.member] : []);
   }
   if (far > 1 && fallenPct >= 80 && how !== 'laid' && inZonePct < 85) say(tick, `The rubble slid ${far.toFixed(0)} m ${SIDE[side]}.`);
-  causes.sort((a, b) => a.tick - b.tick);
 
   const worst = max(0, ...hits.map((n) => n.hit));
   let stars = 0;
@@ -163,17 +185,28 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     if (inZonePct >= G0.two && top <= G0.block * high && worst < 0.15) stars = 2;
     if (stars === 2 && inZonePct >= G0.three && top <= G0.pile * high && worst < 0.1 && shock < G0.shock) stars = 3;
   }
+  // a tower that went over: where the hinge was and how far it reached
+  const end = tower?.over ? tower.sign * (tower.sign > 0 ? zone[`${'x z'[tower.k]}1`] : zone[`${'x z'[tower.k]}0`]) - half[tower.k / 2] : 0, tooFar = how === 'laid' && tower?.over && tower.reach > end;
+  if (how === 'laid' && tower?.over) {
+    const first = (s) => log.find((l) => l.type === 'blast' && what(l).storey === s), a = first(tower.upper), b = first(tower.cut[0]);
+    if (tower.sections > 1) say(a.tick, `It bent on the ${grid.names[tower.upper]} and went ${SIDE[side]}. The ${grid.names[tower.cut[0]]} followed ${((b.tick - a.tick) / 60).toFixed(1)} s later, so the tower folded in two sections and lies shorter than it stood.`, members.filter((m) => m.storey === tower.upper && m.kind !== 'stair').map((m) => m.id));
+    else if (a) say(a.tick, `The hinge was on the ${grid.names[tower.upper]}. The ${(high - grid.levels[tower.upper]).toFixed(0)} m above it went over in one length, like a tree.`, members.filter((m) => m.storey === tower.upper && m.kind !== 'stair').map((m) => m.id));
+    say(tick, `The rubble reaches ${tower.reach.toFixed(0)} m ${TURN[side]}.${tooFar && inZonePct < G0.three ? ` The free ground ends at ${end.toFixed(0)} m.` : ''}`);
+  }
+  const noHinge = tower && members.every((m) => m.storey !== tower.cut[0] || !m.charges || log.some((l) => l.type === 'boom' && what(l) === m)); // every support of the lowest cut was charged
   // the zone lies to one side, but the building did not go there
   const mid = [(zone.x0 + zone.x1) / 2, (zone.z0 + zone.z1) / 2], k = abs(mid[0]) > abs(mid[1]) ? 0 : 1, want = abs(mid[k]) > 5 ? `${'xz'[k]}${mid[k] > 0 ? '+' : '-'}` : null;
   const missed = want && inZonePct < G0.two && !(how === 'laid' && side === want);
   if (missed && fallenPct >= 80) say(tick, `The zone lies ${TURN[want]}, but the building ${how === 'laid' ? `went ${TURN[side]}` : 'came down on its own ground'}: nothing made it lean ${TURN[want]}.`);
-  const advice = fallenPct < 10 && idle.length ? `${idleText}. Switch on the load view and charge the supports that carry weight.` : fallenPct < 10 ? 'Take out more supports that stand next to each other.' : fallenPct < 80 ? (coreStands.length ? 'The core still holds a part up. Weaken it and charge it too.' : 'A part still has supports. Charge those as well.')
+  causes.sort((a, b) => a.tick - b.tick);
+  const advice = stump ? (tower.cut[0] < tower.upper ? `The top went over, but the lower part still stands. Take more supports on the ${grid.names[tower.cut[0]]}, or fire them earlier, while the top still presses on them.` : 'The hinge was too high: the floors below it still stand. Cut on a lower floor, or cut the ground floor as well.') : fallenPct < 10 && idle.length ? `${idleText}. Switch on the load view and charge the supports that carry weight.` : fallenPct < 10 ? 'Take out more supports that stand next to each other.' : fallenPct < 80 ? (coreStands.length ? 'The core still holds a part up. Weaken it and charge it too.' : 'A part still has supports. Charge those as well.')
+    : tooFar && (worst >= 0.1 || inZonePct < G0.three) ? (tower.sections > 1 ? `It reaches too far. ${noHinge ? `Leave the last row on the ${grid.names[tower.cut[0]]} without charges: without that hinge the lower part throws the top forward.` : `Put the upper cut on another floor, or let the ${grid.names[tower.cut[0]]} go later, or to the other side.`}` : 'The tower is longer than the free ground. Cut it into two sections: a floor in the middle first, the ground floor two seconds later.')
     : worst >= 0.15 ? 'Keep the rubble away from the neighbours: let the middle fall first, or lay the building the other way.'
       : missed ? `Make it lean ${TURN[want]}: take the supports on that side first and leave the other side standing longest.` : inZonePct < G0.two ? 'Too much rubble is outside the zone.' : stars === 3 ? ''
         : shock >= G0.shock ? 'The knock on the ground was too hard. Fire fewer charges at the same moment.'
           : top > G0.pile * high ? `A block ${top.toFixed(0)} m high is left. Weaken the core on the upper floors, or charge an upper floor as well.`
             : worst >= 0.1 ? 'A neighbour got a scratch.' : 'Bring more of the rubble into the zone.';
-  const title = {
+  const title = stump ? 'The top went over, the lower floors still stand.' : tower && how === 'laid' && tower.sections > 1 ? `It folded over in two sections, ${TURN[side]}.` : tower && how === 'laid' && far <= 0.17 * high ? `It leaned ${TURN[side]} and broke up on the way.` : tower && how === 'folded' ? 'It sank into its own ground.' : {
     stands: 'It still stands.', partly: fallenPct < 80 ? 'Only a part came down.' : 'It dropped a floor and stands on.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
     dropped: burst ? 'It dropped at once and burst apart.' : 'It dropped straight down.', laid: `It lay down ${SIDE[side] ?? ''}.`,
   }[how];

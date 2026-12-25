@@ -319,7 +319,7 @@ export function createRun(plan) {
         if (n.by.has(i)) break;
         n.by.add(i);
         if (!n.tick) { n.tick = tick; n.first = i; }
-        n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000);
+        n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000 / (n.tough ?? 1));
         break;
       }
     }

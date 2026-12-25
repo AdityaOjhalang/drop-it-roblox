@@ -32,12 +32,12 @@ for (const [goal, L] of Object.entries(levelPlans[id])) {
   for (const [text, p] of L.extra ?? []) row('-', text, vary(p), () => true);
   const most = Math.max(...[...L.good, ...L.second].map(([, p]) => p.charges.length)); if (most > 40 && !L.wholeFloors) { bad++; console.log(`Point 8 missed: ${most} charges`); }
   for (const [text, r] of told) console.log(`\n"${text}" says: ${r.title} ${r.causes.map((c) => c.text).join(' ')} **Advice:** ${r.advice}`);
-  if (!fast) for (const [text, p] of [...L.good, ...L.second]) {
+  if (!fast) for (const [text, p] of [...L.good, ...L.second]) { // only the good plan has to pass, the second is for information
     const base = go(p), all = p.charges.length, picks = [...Array(all).keys()].filter((i) => i % Math.max(1, Math.floor(all / 12)) === 0);
     const kinds = {}, same = (q) => { const r = go(q); kinds[`${r.how} ${r.stars}*`] = (kinds[`${r.how} ${r.stars}*`] ?? 0) + 1; return r.how === base.how && Math.abs(r.stars - base.stars) <= 1; };
     const moved = picks.flatMap((i) => [-1, 1].filter((d) => p.charges[i].delay * 10 + d >= 0).map((d) => { const q = clone(p); move(q.charges[i], d); return same(q); }));
     const less = picks.map((i) => { const q = clone(p); q.charges.splice(i, 1); return same(q); });
-    if (pct(moved) < 80 || pct(less) < 80) bad++;
+    if (L.good.some((g) => g[1] === p) && (pct(moved) < 80 || pct(less) < 80)) bad++;
     console.log(`\nPoint 6, ${text} (${base.how}, ${base.stars} stars): one delay by 0.1 s ${pct(moved)} % of ${moved.length} the same; one charge left out ${pct(less)} % of ${less.length} the same. ${JSON.stringify(kinds)}`);
   }
 }

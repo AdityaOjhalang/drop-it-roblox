@@ -1,5 +1,6 @@
 // Turns a building table (plain data, see buildings/) into members, pieces and rooms. Plain arithmetic, no special cases per building.
 import brickHouse from './buildings/brick-house.js';
+import pencilOffice from './buildings/pencil-office.js';
 import harbourHouse from './buildings/harbour-house.js';
 
 export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
@@ -92,3 +93,4 @@ export function getBuilding(id = harbourHouse.id) {
 }
 addBuilding(harbourHouse);
 addBuilding(brickHouse);
+addBuilding(pencilOffice);
