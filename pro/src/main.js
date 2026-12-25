@@ -904,6 +904,12 @@ function prepare() {
   view.setSiteDamage?.(ui.runDamage);
   ui.take = 0;
   warmShaders(view.renderer, view.scene, view.camera);
+  // the letters of the result, too: laid out once where nobody sees it
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:%−★☆✓✗', dry = document.createElement('div');
+  dry.className = 'paper';
+  dry.style.cssText = 'position:fixed;visibility:hidden;left:0;top:0;width:400px';
+  dry.innerHTML = `<p class="verdict">${abc}</p><p class="note">${abc}</p>${award.html({ stars: 1, pay: 0 }, abc)}<p class="tryline"><b>${abc}</b> ${abc}</p><div class="row">${btn('', abc, 'red big')}${btn('', abc, 'steel small')}</div><ul class="causes"><li><b>${abc}</b></li></ul><table><tr><td>${abc}</td></tr><tr class="total"><td>${abc}</td></tr></table>`;
+  document.body.append(dry); dry.offsetHeight; dry.remove();
   ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf()) : null };
 }
 let fired0 = 0; // when the plunger was down

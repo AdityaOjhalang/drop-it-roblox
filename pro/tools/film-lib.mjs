@@ -26,7 +26,7 @@ export const arg = (name, otherwise = null) => { const i = process.argv.indexOf(
 export const has = (name) => process.argv.includes(`--${name}`);
 
 /** opens the page and runs fn(page, job) for the jobs whose name begins with one of --only a,b */
-export async function withJobs({ size = 'pc', extra = [] }, fn) {
+export async function withJobs({ size = 'pc', extra = [], init = null }, fn) {
   const file = pathToFileURL(resolve(arg('page', `${root}../release/drop-it-pro.html`))).href, only = arg('only')?.split(',');
   const [width, height] = SIZES[size], touch = size === 'tall' || size === 'wide', errors = [];
   const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...extra] });
@@ -36,6 +36,7 @@ export async function withJobs({ size = 'pc', extra = [] }, fn) {
       page.on('console', (m) => { if (m.type() === 'error') errors.push(`${job[0]}: ${m.text().slice(0, 300)}`); });
       page.on('pageerror', (e) => errors.push(`${job[0]}: ${e.stack.slice(0, 500)}`));
       await page.addInitScript(() => localStorage.setItem('dropit-pro-story', JSON.stringify({ tutor: 3, shots: {} })));
+      if (init) await page.addInitScript(init);
       await page.goto(`${file}?open=1&level=${job[1]}`);
       await page.waitForFunction(() => window.game && window.film && window.menu.scene === 'off', null, { timeout: 90000 });
       await page.evaluate(([l, j]) => { const b = document.createElement('button'); b.dataset.act = `job ${l} ${j}`; document.body.append(b); b.click(); b.remove(); }, [job[1], job[2]]);
