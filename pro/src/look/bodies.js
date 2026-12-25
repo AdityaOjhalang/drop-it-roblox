@@ -1,16 +1,284 @@
 // The rigid pieces of a run. The whole house stays merged in a few meshes: each vertex knows its body, and the vertex
-// shader moves it by that body's pose, read from a small texture. Broken faces are added as the run reports them.
-// Texture, one row per body: position + glass visible | rotation | rest position + visible | outer skin visible.
-// The second half of the rows holds the same poses for the broken faces and smashed lumps.
+// shader moves it by that body's pose, read from a small texture. Broken slabs reuse 6 pre-built shattered shapes
+// (tilted jagged chunks, missing corners, bent bars, rubble heaps) merged once so there is no mid-fall hitch.
+// Texture, one row per body: position + glass visible | rotation | rest position + visible | outer skin broke + dust.
+// The second half of the rows (i + N) holds the poses for the broken slabs, broken faces and smashed lumps.
 import * as THREE from 'three';
 import { seeded, merge, box, raw } from './geo.js';
 
 const PARS = /* glsl */`
 attribute float aBody; uniform sampler2D bodyTex;
+varying float vDust; varying float vBodyUp;
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }`;
+
+// ---------------- 6 reusable shattered-slab archetypes (canonical 6.0 x 4.2 m bay, built once)
+let ARCHETYPES = null;
+
+function makeBuf() { return { p: [], n: [], u: [], c: [], i: [] }; }
+
+/** append a Three BufferGeometry into a plain buffer with transform and vertex tint */
+function pushGeo(dst, geo, mat4, tint = 1) {
+  const flat = geo.index ? geo.toNonIndexed() : geo;
+  const p = flat.attributes.position, nn = flat.attributes.normal, uv = flat.attributes.uv, col = flat.attributes.color;
+  const nMat = new THREE.Matrix3().getNormalMatrix(mat4);
+  const v = new THREE.Vector3(), nor = new THREE.Vector3();
+  const base = dst.p.length / 3;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).applyMatrix4(mat4);
+    nor.fromBufferAttribute(nn, i).applyMatrix3(nMat).normalize();
+    dst.p.push(v.x, v.y, v.z);
+    dst.n.push(nor.x, nor.y, nor.z);
+    dst.u.push(uv ? uv.getX(i) : v.x * 0.5, uv ? uv.getY(i) : v.z * 0.5);
+    const cr = col ? col.getX(i) * tint : tint, cg = col ? col.getY(i) * tint : tint, cb = col ? col.getZ(i) * tint : tint;
+    dst.c.push(cr, cg, cb);
+    dst.i.push(base + i);
+  }
+  if (flat !== geo) flat.dispose();
+}
+
+/** jagged concrete slab chunk from a 2D polygon in bay metres, with rough edges and independent tilt/shift */
+function addShard(dst, pts, thick, { rx = 0, ry = 0, rz = 0, dx = 0, dy = 0, dz = 0 }, r) {
+  // subdivide each polygon edge with ragged fracture offsets
+  const ring = [];
+  for (let k = 0; k < pts.length; k++) {
+    const a = pts[k], b = pts[(k + 1) % pts.length];
+    const ex = b[0] - a[0], ez = b[1] - a[1], len = Math.hypot(ex, ez) || 1;
+    const nx = -ez / len, nz = ex / len;
+    const steps = len > 2.2 ? 4 : len > 1.1 ? 3 : 2;
+    for (let s = 0; s < steps; s++) {
+      const t = s / steps;
+      const jag = s === 0 ? r(0.12, -0.12) : r(0.24, -0.24);
+      ring.push([a[0] + ex * t + nx * jag, a[1] + ez * t + nz * jag]);
+    }
+  }
+  const n = ring.length;
+  let cx = 0, cz = 0;
+  for (const [x, z] of ring) { cx += x; cz += z; }
+  cx /= n; cz /= n;
+  const mat = new THREE.Matrix4().compose(
+    new THREE.Vector3(cx + dx, dy, cz + dz),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')),
+    new THREE.Vector3(1, 1, 1),
+  );
+  const top = ring.map(([x, z]) => new THREE.Vector3(x - cx, thick * 0.5 + r(0.05, -0.04), z - cz).applyMatrix4(mat));
+  const bot = ring.map(([x, z]) => new THREE.Vector3(x - cx, -thick * 0.5 + r(0.05, -0.05), z - cz).applyMatrix4(mat));
+  const cTop = new THREE.Vector3(0, thick * 0.5 + r(0.06, -0.04), 0).applyMatrix4(mat);
+  const cBot = new THREE.Vector3(0, -thick * 0.5 + r(0.04, -0.06), 0).applyMatrix4(mat);
+  const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
+  const tri = (a, b, c, shade, uvSide) => {
+    e1.subVectors(b, a); e2.subVectors(c, a); fn.crossVectors(e1, e2).normalize();
+    const base = dst.p.length / 3;
+    for (const q of [a, b, c]) {
+      dst.p.push(q.x, q.y, q.z);
+      dst.n.push(fn.x, fn.y, fn.z);
+      dst.u.push(uvSide ? (q.x + q.z) * 0.65 : q.x * 0.45, uvSide ? q.y * 0.9 : q.z * 0.45);
+      dst.c.push(shade, shade * 0.98, shade * 0.95);
+    }
+    dst.i.push(base, base + 1, base + 2);
+  };
+  // top cap (CCW looking down => outward +y: a, c, b)
+  for (let k = 0; k < n; k++) {
+    const a = top[k], b = top[(k + 1) % n];
+    tri(cTop, b, a, r(0.95, 0.74), false);
+    tri(cBot, bot[k], bot[(k + 1) % n], r(0.82, 0.66), false);
+    // fractured side quad (darker raw broken concrete edge)
+    const t0 = top[k], t1 = top[(k + 1) % n], b0 = bot[k], b1 = bot[(k + 1) % n];
+    const sh = r(0.68, 0.48);
+    tri(t0, t1, b1, sh, true);
+    tri(t0, b1, b0, sh * 0.92, true);
+  }
+  return { ring, mat, cx, cz };
+}
+
+function createArchetypes() {
+  if (ARCHETYPES) return ARCHETYPES;
+  const r = seeded(404);
+  // 6 distinct fracture patterns in canonical 6.0 x 4.2 m bay (x in [-3, 3], z in [-2.1, 2.1])
+  // Most patterns deliberately drop a corner or bite deep wedges out so slabs never read as intact rectangles
+  const patterns = [
+    // 0: diagonal split + missing front-right corner
+    [
+      [[-3.0, -2.1], [0.5, -2.1], [-0.4, 0.3], [-3.0, 1.1]],
+      [[0.7, -2.1], [3.0, -2.1], [2.9, 0.2], [0.1, -0.1]],
+      [[-2.9, 1.1], [-0.2, 0.4], [1.4, 2.0], [-2.5, 2.1]],
+    ],
+    // 1: cross-cracked into 4 uneven tilted quadrants with center sunken
+    [
+      [[-3.0, -2.0], [-0.2, -2.1], [0.1, -0.1], [-2.9, 0.2]],
+      [[0.2, -2.0], [2.8, -1.9], [2.9, 0.1], [0.2, -0.2]],
+      [[-2.8, 0.3], [0.0, 0.1], [-0.3, 2.1], [-3.0, 1.9]],
+      [[0.3, 0.2], [2.9, 0.3], [2.4, 1.8], [0.1, 2.0]],
+    ],
+    // 2: shear split + missing back-left corner, 4 stepped pieces
+    [
+      [[-1.1, -2.1], [1.4, -2.0], [0.9, 0.4], [-1.5, 0.0]],
+      [[1.5, -2.0], [3.0, -1.8], [3.0, 1.6], [1.2, 0.9]],
+      [[-3.0, -0.3], [-1.3, 0.1], [-0.8, 2.1], [-2.9, 2.0]],
+      [[-0.7, 0.5], [1.1, 0.9], [2.3, 2.1], [-0.6, 2.1]],
+    ],
+    // 3: heavy smash — 3 tilted slabs + corner gap
+    [
+      [[-3.0, -2.1], [2.1, -2.1], [1.4, -0.3], [-2.9, -0.1]],
+      [[-2.9, 0.2], [-0.1, 0.0], [0.4, 2.0], [-2.4, 2.1]],
+      [[0.3, 0.1], [2.9, -0.2], [2.7, 1.7], [0.6, 2.0]],
+    ],
+    // 4: hinged V-fold across the bay + side fragments
+    [
+      [[-3.0, -2.0], [-0.1, -2.1], [-0.2, 2.0], [-2.8, 2.1]],
+      [[0.1, -2.0], [2.7, -1.8], [2.9, 0.5], [0.1, 0.3]],
+      [[0.2, 0.6], [2.8, 0.6], [2.2, 2.1], [0.1, 1.9]],
+    ],
+    // 5: 5 chaotic smaller tumbled plates
+    [
+      [[-3.0, -2.1], [-0.5, -2.0], [-0.8, -0.1], [-2.9, -0.2]],
+      [[-0.3, -2.1], [1.9, -2.0], [1.6, 0.0], [-0.5, -0.2]],
+      [[1.9, -1.7], [3.0, -1.9], [2.9, 1.2], [1.7, 0.6]],
+      [[-2.9, 0.1], [0.2, 0.1], [-0.1, 2.0], [-2.7, 1.9]],
+      [[0.4, 0.3], [2.6, 0.8], [2.0, 2.1], [0.2, 2.0]],
+    ],
+  ];
+
+  // reusable jagged lump geometry for rubble heaps on slabs
+  const lumpGeo = (seed) => {
+    const g = new THREE.IcosahedronGeometry(0.55, 0), p = g.attributes.position, rr = seeded(seed), moved = new Map();
+    for (let i = 0; i < p.count; i++) {
+      const k = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
+      if (!moved.has(k)) moved.set(k, new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).multiplyScalar(rr(1.35, 0.65)));
+      p.setXYZ(i, ...moved.get(k).toArray());
+    }
+    g.computeVertexNormals();
+    return g;
+  };
+  const lumps = [lumpGeo(11), lumpGeo(23)];
+  const brickBox = new THREE.BoxGeometry(1, 1, 1);
+
+  ARCHETYPES = patterns.map((polyList, pIdx) => {
+    const concrete = makeBuf(), brick = makeBuf(), rebar = makeBuf(), roofExtra = makeBuf(), roofMetal = makeBuf();
+    const shards = [];
+    for (const pts of polyList) {
+      const thick = r(0.32, 0.2);
+      const tf = {
+        rx: r(0.28, -0.28),
+        ry: r(0.16, -0.16),
+        rz: r(0.28, -0.28),
+        dx: r(0.38, -0.38),
+        dy: r(0.14, -0.36),
+        dz: r(0.34, -0.34),
+      };
+      shards.push({ ...addShard(concrete, pts, thick, tf, r), thick, tf });
+    }
+    // bent exposed rebar rods sticking out of the jagged edges & cracks
+    for (let k = 0; k < 9; k++) {
+      const sh = shards[k % shards.length];
+      const pt = sh.ring[(r(sh.ring.length)) | 0];
+      const dirX = pt[0] - sh.cx, dirZ = pt[1] - sh.cz, dl = Math.hypot(dirX, dirZ) || 1;
+      const ux = dirX / dl, uz = dirZ / dl;
+      const s0 = new THREE.Vector3(pt[0] - sh.cx - ux * 0.15, r(0.06, -0.06), pt[1] - sh.cz - uz * 0.15).applyMatrix4(sh.mat);
+      const len = r(1.25, 0.45);
+      const s1 = s0.clone().add(new THREE.Vector3(ux * len * 0.55 + r(0.15, -0.15), r(0.22, -0.12), uz * len * 0.55 + r(0.15, -0.15)));
+      const s2 = s1.clone().add(new THREE.Vector3(ux * len * 0.45 + r(0.35, -0.35), r(0.38, -0.28), uz * len * 0.45 + r(0.35, -0.35)));
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s0, s1, s2]), 3, r(0.03, 0.022), 4);
+      pushGeo(rebar, tube, new THREE.Matrix4(), r(0.95, 0.65));
+      tube.dispose();
+    }
+    // loose concrete lumps and dusty brick heaps nestled low on top of the tilted shards
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(), pos = new THREE.Vector3();
+    for (let k = 0; k < 10; k++) {
+      const sh = shards[k % shards.length];
+      const lx = r(1.1, -1.1), lz = r(0.85, -0.85);
+      const sz = r(0.48, 0.16);
+      pos.set(lx, sh.thick * 0.45 + sz * 0.16, lz).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.8, -0.8), r(6), r(0.8, -0.8)));
+      sc.set(sz * r(1.65, 0.85), sz * r(0.62, 0.32), sz * r(1.4, 0.75));
+      m4.compose(pos, q, sc);
+      pushGeo(concrete, lumps[k % 2], m4, r(0.86, 0.58));
+    }
+    for (let k = 0; k < 12; k++) {
+      const sh = shards[(k + 1) % shards.length];
+      const lx = r(1.25, -1.25), lz = r(0.95, -0.95);
+      const sx = r(0.58, 0.2), sy = r(0.22, 0.08), sz = r(0.45, 0.16);
+      pos.set(lx, sh.thick * 0.45 + sy * 0.38, lz).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.55, -0.55), r(6), r(0.55, -0.55)));
+      m4.compose(pos, q, sc.set(sx, sy, sz));
+      pushGeo(brick, brickBox, m4, r(0.95, 0.65));
+    }
+    // extra rubble heaps & crushed bent pipes for roof slabs
+    for (let k = 0; k < 8; k++) {
+      const sh = shards[k % shards.length];
+      const lx = r(1.3, -1.3), lz = r(1.0, -1.0), sz = r(0.62, 0.22);
+      pos.set(lx, sh.thick * 0.46 + sz * 0.2, lz).applyMatrix4(sh.mat);
+      q.setFromEuler(e.set(r(0.8, -0.8), r(6), r(0.8, -0.8)));
+      m4.compose(pos, q, sc.set(sz * 1.6, sz * 0.55, sz * 1.25));
+      pushGeo(roofExtra, lumps[k % 2], m4, r(0.84, 0.56));
+    }
+    if (pIdx % 2 === 0) {
+      // a bent, crushed roof vent pipe lying crookedly on the wrecked roof
+      const sh = shards[0];
+      const a = new THREE.Vector3(r(0.8, -0.8), sh.thick * 0.5 + 0.08, r(0.6, -0.6)).applyMatrix4(sh.mat);
+      const b = a.clone().add(new THREE.Vector3(r(0.5, 0.15), r(0.32, 0.08), r(0.5, -0.5)));
+      const c = b.clone().add(new THREE.Vector3(r(0.7, 0.2), r(0.05, -0.15), r(0.5, -0.5)));
+      const pipe = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, b, c]), 4, 0.11, 6);
+      pushGeo(roofMetal, pipe, new THREE.Matrix4(), 0.78);
+      pipe.dispose();
+    }
+    return { concrete, brick, rebar, roofExtra, roofMetal };
+  });
+  for (const g of lumps) g.dispose();
+  brickBox.dispose();
+  return ARCHETYPES;
+}
+
+/** combine copied archetype buffers for all slabs into one BufferGeometry with aBody attributes */
+function packSlabs(entries) {
+  let nVert = 0, nIdx = 0;
+  for (const { src } of entries) { nVert += src.p.length / 3; nIdx += src.i.length; }
+  if (!nVert) return null;
+  const pos = new Float32Array(nVert * 3), nor = new Float32Array(nVert * 3), uv = new Float32Array(nVert * 2), col = new Float32Array(nVert * 3), bod = new Float32Array(nVert);
+  const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+  let vo = 0, io = 0;
+  for (const { src, sx, sz, bx, by, bz, row, flipX, flipZ } of entries) {
+    const cnt = src.p.length / 3;
+    const fx = flipX ? -sx : sx, fz = flipZ ? -sz : sz;
+    const flipWinding = (flipX ? 1 : 0) ^ (flipZ ? 1 : 0);
+    for (let k = 0; k < cnt; k++) {
+      const k3 = k * 3, o3 = (vo + k) * 3;
+      pos[o3] = bx + src.p[k3] * fx;
+      pos[o3 + 1] = by + src.p[k3 + 1];
+      pos[o3 + 2] = bz + src.p[k3 + 2] * fz;
+      const nx = src.n[k3] * (flipX ? -1 : 1), ny = src.n[k3 + 1], nz = src.n[k3 + 2] * (flipZ ? -1 : 1);
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nor[o3] = nx / nl; nor[o3 + 1] = ny / nl; nor[o3 + 2] = nz / nl;
+      uv[(vo + k) * 2] = src.u[k * 2]; uv[(vo + k) * 2 + 1] = src.u[k * 2 + 1];
+      col[o3] = src.c[k3]; col[o3 + 1] = src.c[k3 + 1]; col[o3 + 2] = src.c[k3 + 2];
+      bod[vo + k] = row;
+    }
+    for (let k = 0; k < src.i.length; k += 3) {
+      if (flipWinding) {
+        idx[io + k] = vo + src.i[k];
+        idx[io + k + 1] = vo + src.i[k + 2];
+        idx[io + k + 2] = vo + src.i[k + 1];
+      } else {
+        idx[io + k] = vo + src.i[k];
+        idx[io + k + 1] = vo + src.i[k + 1];
+        idx[io + k + 2] = vo + src.i[k + 2];
+      }
+    }
+    vo += cnt; io += src.i.length;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('aBody', new THREE.BufferAttribute(bod, 1));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
 
 export function createBodies(building) {
   const list = building.bodies, N = list.length;
+  const maxStorey = Math.max(1, ...list.map((b) => b.storey));
   const data = new Float32Array(N * 2 * 16);
   const tex = new THREE.DataTexture(data, 4, N * 2, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
@@ -18,30 +286,61 @@ export function createBodies(building) {
   let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
   const glazed = new Set();
-  /** what a hurt piece shows besides what the run reports: torn ends on columns, a ragged edge or two on slabs */
-  const wear = list.map((b, i) => (b.kind === 'slab' ? [['x+', 'z+'], ['x-', 'z+'], ['x+', 'z-'], ['x-', 'z-']][i % 4] : b.material === 'concrete' ? ['y+', 'y-'] : []));
+  // columns/cores show broken ends when damaged; slabs swap completely to shattered multi-piece assemblies
+  const wear = list.map((b) => (b.kind !== 'slab' && b.material === 'concrete' ? ['y+', 'y-'] : []));
+  const isSlab = list.map((b) => b.kind === 'slab');
   const torn = new Uint8Array(N);
-  const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N);
+  const shattered = new Uint8Array(N), shatterAt = new Float32Array(N);
+  const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N), dust = new Float32Array(N);
   const last = new Float32Array(N * 3);
 
-  const row = (i, pos, quat, glass, visible, rest) => {
-    for (const [r, v] of [[i, visible], [i + N, 1]]) {
-      const o = r * 16;
-      data.set([0, 0, 0, 0], o + 12);
-      data.set([pos[0], pos[1], pos[2], glass], o);
-      data.set(quat, o + 4);
-      data.set([rest[0], rest[1], rest[2], v], o + 8);
-    }
+  // deterministic per-slab settle offsets (slump lower, spread wider, step roof bays unevenly)
+  const sr = seeded(909);
+  const halfW = Math.max(4, ...list.map((b) => Math.abs(b.pos[0]) + b.size[0] / 2));
+  const halfD = Math.max(4, ...list.map((b) => Math.abs(b.pos[2]) + b.size[2] / 2));
+  const settleOff = list.map((b) => {
+    if (b.kind !== 'slab') return null;
+    const isRoof = b.storey === maxStorey;
+    const rad = Math.hypot(b.pos[0], b.pos[2]) || 1;
+    const edge = Math.max(Math.abs(b.pos[0]) / halfW, Math.abs(b.pos[2]) / halfD);
+    const spread = (0.35 + edge * 1.15) * sr(1.25, 0.7);
+    const dx = (b.pos[0] / rad) * spread + sr(0.45, -0.45);
+    const dz = (b.pos[2] / rad) * spread + sr(0.45, -0.45);
+    const step = isRoof ? sr(-0.25, -1.15) : -(0.18 + (b.storey / maxStorey) * 0.78) + sr(0.18, -0.28);
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(
+      sr(isRoof ? 0.24 : 0.19, isRoof ? -0.24 : -0.19),
+      sr(0.16, -0.16),
+      sr(isRoof ? 0.24 : 0.19, isRoof ? -0.24 : -0.19),
+      'YXZ',
+    ));
+    return { dx, dy: step, dz, q };
+  });
+
+  const slabMeshes = [];
+
+  const row = (i, pos, quat, glass, visible, rest, brokeVal = 0, dustVal = 0, bPos = pos, bQuat = quat, bVisible = 1) => {
+    const o0 = i * 16, o1 = (i + N) * 16;
+    data.set([pos[0], pos[1], pos[2], glass], o0);
+    data.set(quat, o0 + 4);
+    data.set([rest[0], rest[1], rest[2], visible], o0 + 8);
+    data.set([brokeVal, dustVal, 0, 0], o0 + 12);
+    data.set([bPos[0], bPos[1], bPos[2], glass], o1);
+    data.set(bQuat, o1 + 4);
+    data.set([rest[0], rest[1], rest[2], bVisible], o1 + 8);
+    data.set([brokeVal, dustVal, 0, 0], o1 + 12);
   };
   function reset() {
-    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos));
+    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos, 0, 0, b.pos, [0, 0, 0, 1], isSlab[i] ? 0 : 1));
     tex.needsUpdate = true;
     applied = 0; evented = 0; moving = false;
     changed.clear();
     loose.fill(0);
     torn.fill(0);
+    shattered.fill(0);
+    shatterAt.fill(-1);
     since.fill(-1);
     broke.fill(0);
+    dust.fill(0);
     list.forEach((b, i) => last.set(b.pos, i * 3));
     for (const i of [...shown.keys()]) show(i, []);
   }
@@ -53,7 +352,14 @@ export function createBodies(building) {
       s.uniforms.bodyTex = uniforms.bodyTex;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${PARS}`)
-        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  if (aBody >= 0.0) objectNormal = qrot(texelFetch(bodyTex, ivec2(1, int(aBody + 0.01)), 0), objectNormal);')
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  vDust = 0.0; vBodyUp = objectNormal.y;
+  if (aBody >= 0.0) {
+    int nRow = int(aBody + 0.01);
+    objectNormal = qrot(texelFetch(bodyTex, ivec2(1, nRow), 0), objectNormal);
+    vBodyUp = objectNormal.y;
+    vDust = texelFetch(bodyTex, ivec2(3, nRow), 0).y;
+  }`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   if (aBody >= 0.0) {
     int row = int(aBody + 0.01);
@@ -61,14 +367,28 @@ export function createBodies(building) {
     vec4 at = texelFetch(bodyTex, ivec2(0, row), 0), q = texelFetch(bodyTex, ivec2(1, row), 0), rest = texelFetch(bodyTex, ivec2(2, row), 0);
     transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? step(texelFetch(bodyTex, ivec2(3, row), 0).x, (kind - 0.5) / 0.45 + 0.001) : kind > 0.1 ? at.w : 1.0);
   }`);
+      if (s.fragmentShader.includes('#include <color_fragment>')) {
+        s.fragmentShader = s.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vDust; varying float vBodyUp;')
+          .replace('#include <color_fragment>', `#include <color_fragment>
+  if (vDust > 0.001) {
+    float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+    float dAmt = clamp(vDust * (0.48 + 0.32 * max(0.0, vBodyUp)), 0.0, 0.78);
+    vec3 dustTone = vec3(0.32, 0.295, 0.26) * (0.52 + 1.05 * lum);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dustTone, dAmt);
+  }`);
+      }
+      if (s.fragmentShader.includes('#include <roughnessmap_fragment>')) {
+        s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, 0.96, vDust * 0.85);`);
+      }
     };
-    material.customProgramCacheKey = () => `body-${key.call(material)}`;
+    material.customProgramCacheKey = () => `body2-${key.call(material)}`;
     return material;
   }
 
-  // ---------------- broken faces
+  // ---------------- broken faces for columns/cores/walls
   const r = seeded(77);
-  /** a rough, broken surface over one face of a box, with bent steel bars sticking out */
   function broken(b, part, face, out) {
     const axis = 'xyz'.indexOf(face[0]), sign = face[1] === '+' ? 1 : -1;
     const [au, av] = [[2, 1], [0, 2], [0, 1]][axis];
@@ -88,7 +408,6 @@ export function createBodies(building) {
       const k = 0.55 + r(0.45) + deep;
       col.set([k, k, k], i * 3);
     }
-    // the face must look outwards
     const idx = geo.index.array, a = new THREE.Vector3().fromBufferAttribute(p, idx[0]), e1 = new THREE.Vector3().fromBufferAttribute(p, idx[1]).sub(a), e2 = new THREE.Vector3().fromBufferAttribute(p, idx[2]).sub(a);
     if (e1.cross(e2).getComponent(axis) * sign < 0) for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
     geo.computeVertexNormals();
@@ -107,15 +426,46 @@ export function createBodies(building) {
       const mid = [...s], end = [...s], len = r(0.55, 0.15);
       mid[axis] += sign * len * 0.6; end[axis] += sign * len;
       mid[au] += r(0.08, -0.08); end[au] += r(0.3, -0.3); end[av] += r(0.3, -0.3);
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 3, 0.018, 4);
+      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 3, 0.022, 4);
       out.bars.push(raw(tube, 'rust', { bd: out.row }));
     }
   }
 
-  // every state a body goes through is built once (ahead of time if the run is already computed) and only shown later
-  const built = new Map(); // key -> meshes
-  const shown = new Map(); // body -> meshes now visible
+  /** build the 3 merged broken-slab meshes once from the 6 cached archetypes */
+  function buildSlabRubble() {
+    if (slabMeshes.length) return;
+    const archs = createArchetypes();
+    const groups = { broken: [], pileBrick: [], rust: [], steel: [] };
+    list.forEach((b, i) => {
+      if (!isSlab[i]) return;
+      const a = archs[(i * 7 + b.storey * 3) % archs.length];
+      const sx = b.size[0] / 6.0, sz = b.size[2] / 4.2;
+      const base = { sx, sz, bx: b.pos[0], by: b.pos[1], bz: b.pos[2], row: i + N, flipX: (i & 1) === 1, flipZ: ((i >> 1) & 1) === 1 };
+      groups.broken.push({ ...base, src: a.concrete });
+      groups.pileBrick.push({ ...base, src: a.brick });
+      groups.rust.push({ ...base, src: a.rebar });
+      if (b.storey === maxStorey) {
+        groups.broken.push({ ...base, src: a.roofExtra });
+        if (a.roofMetal.p.length) groups.steel.push({ ...base, src: a.roofMetal });
+      }
+    });
+    for (const [matName, entries] of Object.entries(groups)) {
+      const geo = packSlabs(entries);
+      if (!geo) continue;
+      const mesh = new THREE.Mesh(geo, M[matName]);
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.customDepthMaterial = api.depth;
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      slabMeshes.push(mesh);
+    }
+  }
+
+  // non-slab broken states (columns, cores, walls, partitions), built ahead of time on setRun
+  const built = new Map();
+  const shown = new Map();
   function build(i, c) {
+    if (isSlab[i]) return [];
     const key = `${i}|${c.parts ? JSON.stringify(c.parts) : ''}|${c.faces.join('')}`;
     let made = built.get(key);
     if (made) return made;
@@ -124,11 +474,10 @@ export function createBodies(building) {
     for (const part of c.parts ?? body.parts) {
       if (c.parts) {
         const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
-        add(body.material === 'brick' ? 'brick' : 'column', box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, 'column', { bd: out.row }));
+        add(body.material === 'brick' ? 'pileBrick' : 'broken', box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, 'broken', { bd: out.row }));
       }
       for (const face of c.faces) broken(body, part, face, out);
     }
-    // broken concrete and brick show their insides
     for (const part of out.face) add(body.material === 'brick' ? 'brickCore' : 'broken', part);
     for (const part of out.bars) add('rust', part);
     made = [...groups].map(([name, parts]) => {
@@ -144,7 +493,6 @@ export function createBodies(building) {
     built.set(key, made);
     return made;
   }
-  /** the state of a body after change c */
   const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
   const worn = (i, s) => next(s, { brokenFaces: wear[i] });
   function show(i, meshes) {
@@ -160,22 +508,26 @@ export function createBodies(building) {
   function prebuild() {
     const state = new Map();
     for (const c of run.changes) {
+      if (isSlab[c.body]) continue;
       const s = next(state.get(c.body), c);
       state.set(c.body, s);
       build(c.body, s);
       build(c.body, worn(c.body, s));
     }
-    // and the worn look of every piece that moves before the run ends
     const end = run.pose(run.ticks);
-    list.forEach((b, i) => { if (wear[i].length && b.pos[1] - end[i * 7 + 1] > 0.45) build(i, worn(i, state.get(i))); });
+    list.forEach((b, i) => { if (!isSlab[i] && wear[i].length && b.pos[1] - end[i * 7 + 1] > 0.45) build(i, worn(i, state.get(i))); });
   }
 
-  const quat = new THREE.Quaternion(), v = new THREE.Vector3();
+  const quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTmp = new THREE.Quaternion(), v = new THREE.Vector3();
   const api = {
     patch,
     depth: null,
     uniforms,
-    attach(o) { ({ scene, H, materials: M, fx, floors } = o); for (const w of H.windows) glazed.add(w.b); },
+    attach(o) {
+      ({ scene, H, materials: M, fx, floors } = o);
+      for (const w of H.windows) glazed.add(w.b);
+      buildSlabRubble();
+    },
     setRun(value) {
       if (value !== run) clearBroken();
       run = value;
@@ -183,29 +535,45 @@ export function createBodies(building) {
       if (run?.done && floors) prebuild();
     },
     moving: () => moving,
-    /** tick may be fractional. onEvent gets every event passed since `from` */
     pose(tick, from, onEvent) {
       if (tick < from) reset();
       const a = Math.floor(tick), bTick = Math.min(run.ticks, a + 1), k = tick - a;
       const pa = run.pose(a), pb = k > 0.001 ? run.pose(bTick) : pa;
+      // advance events & changes first so slab shatter triggers on exact impact/tear tick
+      while (applied < run.changes.length && run.changes[applied].tick <= tick) {
+        const c = run.changes[applied++];
+        const old = changed.get(c.body);
+        const state = next(old, c);
+        changed.set(c.body, state);
+        if (!isSlab[c.body]) show(c.body, build(c.body, torn[c.body] ? worn(c.body, state) : state));
+      }
+      while (evented < run.events.length && run.events[evented].tick <= tick) {
+        const e = run.events[evented++];
+        if (e.body >= 0 && isSlab[e.body] && !shattered[e.body]) {
+          if (e.type === 'impact' && (e.strength > 0.12 || e.y < 8)) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
+          else if (e.type === 'tear' && (list[e.body].pos[1] - pa[e.body * 7 + 1] > 0.65 || e.storey === maxStorey)) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
+        }
+        onEvent(e);
+      }
+
       moving = false;
       for (let i = 0; i < N; i++) {
         const o = i * 7, b = list[i];
         const pos = [0, 1, 2].map((n) => pa[o + n] + (pb[o + n] - pa[o + n]) * k);
         quat.set(pa[o + 3], pa[o + 4], pa[o + 5], pa[o + 6]);
-        if (pb !== pa) quat.slerp(new THREE.Quaternion(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
+        if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
-        // a piece that has moved this far has lost its windows
-        // glass bursts storey after storey behind the first charge
         const burst = run.fireTick !== null && glazed.has(i) && tick >= run.fireTick + 8 + b.storey * 8;
         if (!loose[i] && (d > 0.22 || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
-        row(i, pos, [quat.x, quat.y, quat.z, quat.w], loose[i] ? 0 : 1, changed.get(i)?.parts ? 0 : 1, b.pos);
-        // glass goes first, then the bricks and whatever else is loose crack off, one piece after the other
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const hurt = drop > 0.45 || lean > 0.012;
         if (since[i] < 0 && hurt && H.falls.has(i)) since[i] = tick;
-        if (hurt && !torn[i] && wear[i].length) {
+        if (isSlab[i] && !shattered[i] && (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)))) {
+          shattered[i] = 1;
+          shatterAt[i] = tick;
+        }
+        if (!isSlab[i] && hurt && !torn[i] && wear[i].length) {
           torn[i] = 1;
           show(i, build(i, worn(i, changed.get(i))));
         }
@@ -213,22 +581,37 @@ export function createBodies(building) {
           const want = Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
           if (want > broke[i]) {
             const dt = Math.max(1, tick - from) / 60;
-            const v = [0, 1, 2].map((n) => Math.max(-9, Math.min(9, (pos[n] - last[i * 3 + n]) / dt)));
-            if (tick - from < 30) for (const piece of H.falls.get(i)) { if (piece.u > want) break; if (piece.u > broke[i]) fx.debris(piece, pos, quat, b.pos, v); }
+            const vel = [0, 1, 2].map((n) => Math.max(-9, Math.min(9, (pos[n] - last[i * 3 + n]) / dt)));
+            if (tick - from < 30) for (const piece of H.falls.get(i)) { if (piece.u > want) break; if (piece.u > broke[i]) fx.debris(piece, pos, quat, b.pos, vel); }
             broke[i] = want;
           }
         }
-        data[i * 16 + 12] = data[(i + N) * 16 + 12] = broke[i];
+        // dust coats every fallen/broken piece in the pile (deterministic from motion/shatter so jumping matches playing)
+        const targetDust = shattered[i]
+          ? Math.min(0.92, 0.55 + (tick - shatterAt[i]) / 45)
+          : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
+        if (targetDust > dust[i]) dust[i] = targetDust;
+
+        let visible = changed.get(i)?.parts ? 0 : 1;
+        let bVisible = isSlab[i] ? 0 : 1;
+        let bPos = pos;
+        let bQuat = [quat.x, quat.y, quat.z, quat.w];
+        if (isSlab[i] && shattered[i]) {
+          visible = 0;
+          bVisible = 1;
+          const ease = Math.min(1, Math.max(0, (tick - shatterAt[i]) / 16));
+          const sm = ease * ease * (3 - 2 * ease);
+          const off = settleOff[i];
+          // gently compress high stack downward while keeping above ground, and spread outward
+          const yComp = pos[1] > 1.2 ? (pos[1] - 1.2) * 0.22 * sm : 0;
+          bPos = [pos[0] + off.dx * sm, Math.max(0.28, pos[1] + off.dy * sm - yComp), pos[2] + off.dz * sm];
+          qTmp.copy(quat).multiply(q2.copy(qId).slerp(off.q, sm));
+          bQuat = [qTmp.x, qTmp.y, qTmp.z, qTmp.w];
+        }
+        const glassVis = loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
+        row(i, pos, [quat.x, quat.y, quat.z, quat.w], glassVis, visible, b.pos, broke[i], dust[i], bPos, bQuat, bVisible);
         last.set(pos, i * 3);
       }
-      while (applied < run.changes.length && run.changes[applied].tick <= tick) {
-        const c = run.changes[applied++], old = changed.get(c.body);
-        const state = next(old, c);
-        changed.set(c.body, state);
-        show(c.body, build(c.body, torn[c.body] ? worn(c.body, state) : state));
-        if (c.parts) { data[c.body * 16 + 11] = 0; data[c.body * 16 + 3] = 0; }
-      }
-      while (evented < run.events.length && run.events[evented].tick <= tick) onEvent(run.events[evented++]);
       tex.needsUpdate = true;
     },
     /** where a point of a body is now */

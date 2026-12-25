@@ -33,7 +33,7 @@ export function createView(canvas, building, options = {}) {
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 1.6;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#bdd8ff', '#8f8d88', 0.7);
+  const fill = new THREE.HemisphereLight('#dce8f6', '#b5aa98', 0.78);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
@@ -245,9 +245,9 @@ export function createView(canvas, building, options = {}) {
     post.final.dof.value = photo ? 1 : 0;
     post.final.focus.value = cameras.distance();
     // indoors the bounced light from floor and windows carries the ceiling
-    fill.intensity = inside ? 1.7 : 0.7;
-    fill.groundColor.set(inside ? '#d6cab8' : '#8f8d88');
-    fill.color.set(inside ? '#fff6e8' : '#bdd8ff');
+    fill.intensity = inside ? 1.7 : 0.78;
+    fill.groundColor.set(inside ? '#d6cab8' : '#b5aa98');
+    fill.color.set(inside ? '#fff6e8' : '#dce8f6');
     scene.environmentIntensity = inside ? 0.45 : 0.9;
     if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     renderer.info.reset();

@@ -96,8 +96,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         // wrapped light: the sunward side glows warm, the far side and the underside stay cool and dark
         float lit = clamp(dot(normal, sunView) * 0.85 + 0.3, 0.0, 1.0);
         float low = smoothstep(0.0, 9.0, vY);
-        vec3 shade = vec3(0.15, 0.19, 0.29) * (0.75 + 0.45 * low);
-        vec3 light = vec3(1.38, 1.32, 1.22);
+        vec3 shade = vec3(0.25, 0.24, 0.22) * (0.75 + 0.45 * low);
+        vec3 light = vec3(1.32, 1.28, 1.20);
         vec3 col = vColor * mix(shade, light, lit * lit * (0.6 + 0.4 * low));
         // thin edges against the sun shine
         col += vec3(1.0, 0.9, 0.72) * pow(max(0.0, -sunView.z), 3.0) * (1.0 - t.a) * 0.5;
@@ -138,47 +138,50 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       },
     };
   }
-  /** a lump of broken stuff: a box with its corners knocked about */
+  /** a jagged lump of broken concrete/masonry (angular fractured facets) */
   function lump(seed) {
-    const g = new THREE.IcosahedronGeometry(0.62, 1), p = g.attributes.position, r = seeded(seed), moved = new Map();
+    const g = new THREE.IcosahedronGeometry(0.62, 0), p = g.attributes.position, r = seeded(seed), moved = new Map();
     for (let i = 0; i < p.count; i++) {
       const key = `${p.getX(i).toFixed(2)},${p.getY(i).toFixed(2)},${p.getZ(i).toFixed(2)}`;
-      if (!moved.has(key)) moved.set(key, new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).multiplyScalar(r(1.35, 0.65)).clampScalar(-0.5, 0.5));
+      if (!moved.has(key)) moved.set(key, new THREE.Vector3(p.getX(i), p.getY(i), p.getZ(i)).multiplyScalar(r(1.38, 0.62)).clampScalar(-0.52, 0.52));
       p.setXYZ(i, ...moved.get(key).toArray());
     }
     g.computeVertexNormals();
     g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(p.count * 3).fill(1), 3));
     return g;
   }
-  const rocks = [pool(lump(1), M.broken, MAX_ROCK, true), pool(lump(2), M.brickCore, MAX_ROCK / 2, true), pool(lump(3), M.broken, MAX_ROCK / 2, true)];
-  const glass = pool(new THREE.CircleGeometry(0.5, 3), new THREE.MeshStandardMaterial({ color: '#b8dbe0', roughness: 0.03, metalness: 1, side: THREE.DoubleSide, envMapIntensity: 2 }), MAX_GLASS, false);
+  const rocks = [pool(lump(1), M.broken, 2000, true), pool(lump(2), M.pileBrick, 1200, true), pool(lump(3), M.broken, 1000, true)];
+  const bentBarGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.6, 0, 0), new THREE.Vector3(-0.1, 0.08, 0.05), new THREE.Vector3(0.35, -0.04, -0.06), new THREE.Vector3(0.75, 0.18, 0.08)]), 5, 0.024, 4);
+  bentBarGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bentBarGeo.attributes.position.count * 3).fill(1), 3));
+  const looseBars = pool(bentBarGeo, M.rust, 240, true);
+  const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: '#a5b5b8', roughness: 0.14, metalness: 0.45, side: THREE.DoubleSide, envMapIntensity: 0.9 }), MAX_GLASS, false);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
-  // what cracks off the building keeps its own size and stuff
+  // what cracks off the building keeps its own size and stuff, dusted by the collapse
   const tex = (name, rx, ry, color, more) => {
     const set = M.textures[name], maps = {};
     for (const [k, t] of Object.entries(set)) { maps[k] = t.clone(); maps[k].repeat.set(rx, ry); }
-    return new THREE.MeshStandardMaterial({ ...maps, color, ...more });
+    return new THREE.MeshStandardMaterial({ ...maps, color, roughness: 0.95, envMapIntensity: 0.4, ...more });
   };
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const rubbleSets = {
-    brick: pool(unitBox, tex('brick', 1, 0.5, '#c9aca0'), 1400, true),
-    plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#d8d6d0'), 700, true),
-    concrete: pool(unitBox, tex('concrete', 0.4, 0.4, '#b9bcbf'), 400, true),
-    wood: pool(unitBox, tex('wood', 1, 1, '#a98b6c'), 400, true),
-    metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#5b6260', roughness: 0.55, metalness: 0.5 }), 900, true),
+    brick: pool(unitBox, tex('brick', 1, 0.5, '#b8a89d'), 1400, true),
+    plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#bfb9ae'), 700, true),
+    concrete: pool(unitBox, tex('concrete', 0.4, 0.4, '#b0aba0'), 500, true),
+    wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),
+    metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#6b6d6a', roughness: 0.72, metalness: 0.35, envMapIntensity: 0.45 }), 900, true),
   };
   const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete' };
-  const loose = Object.values(rubbleSets);
+  const loose = [...Object.values(rubbleSets), looseBars];
   const sparks = pool(new THREE.BoxGeometry(0.035, 0.035, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 8, 2.5) }), MAX_SPARK, false);
 
-  // flashes and pressure rings
+  // flashes and pressure rings (tight, punchy, 2-4 frames so the building stays readable)
   const glow = canvasTexture(128, 128, (g) => {
     const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
-    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.2, 'rgba(255,225,160,0.9)'); r.addColorStop(0.55, 'rgba(255,140,40,0.3)'); r.addColorStop(1, 'rgba(255,120,20,0)');
+    r.addColorStop(0, 'rgba(255,250,235,1)'); r.addColorStop(0.22, 'rgba(255,205,120,0.85)'); r.addColorStop(0.55, 'rgba(255,125,30,0.22)'); r.addColorStop(1, 'rgba(255,100,15,0)');
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
   }, { repeat: false });
   const flashes = Array.from({ length: MAX_FLASH }, () => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(14, 11, 7) }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, color: new THREE.Color(5.2, 3.6, 1.7) }));
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 96), new THREE.MeshBasicMaterial({ color: '#fffaf0', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.rotation.x = -Math.PI / 2;
     sprite.visible = ring.visible = false;
@@ -250,13 +253,46 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(9, 5), color);
     }
   }
-  /** where rubble comes to rest: a mound over the footprint, flat ground outside */
-  const heap = (x, z) => Math.max(0.02, rand(1.2, -0.3) * Math.max(0, 1 - Math.max(Math.abs(x) / (halfW + 2), Math.abs(z) / (halfD + 2))) * 2);
+  /** where rubble comes to rest: a broad talus mound over and around the footprint, flat ground outside */
+  const heap = (x, z) => {
+    const d = Math.max(Math.abs(x) / (halfW + 5.8), Math.abs(z) / (halfD + 5.8));
+    if (d >= 1) return 0.02;
+    const slope = (1 - d) * (1 - d * 0.45);
+    return Math.max(0.02, slope * rand(2.3, 0.25));
+  };
   function stones(x, y, z, n, speed, brick, scale = 1, dark = 1) {
     for (let i = 0; i < n * amount; i++) {
-      const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = (Math.pow(rand(), 2.4) * 0.95 + 0.09) * scale;
-      const k = brick && rand() < 0.7 ? 1 : rand() < 0.5 ? 0 : 2;
-      rocks[k].take({ x: x + rand(1, -1), y, z: z + rand(1, -1), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(speed * 0.8, -speed * 0.2), floor: heap(x, z), sx: sizeNow * rand(1.7, 0.8), sy: sizeNow * rand(1, 0.45), sz: sizeNow }, new THREE.Color().setScalar(rand(1, 0.65) * dark));
+      const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = (Math.pow(rand(), 2.1) * 1.15 + 0.11) * scale;
+      const k = brick && rand() < 0.65 ? 1 : rand() < 0.5 ? 0 : 2;
+      const sx = x + rand(1.4, -1.4), sz = z + rand(1.4, -1.4);
+      const vx = Math.cos(a) * v, vz = Math.sin(a) * v;
+      rocks[k].take({ x: sx, y, z: sz, vx, vz, vy: rand(speed * 0.75, -speed * 0.2), floor: heap(sx + vx * 0.5, sz + vz * 0.5), sx: sizeNow * rand(1.75, 0.8), sy: sizeNow * rand(0.95, 0.4), sz: sizeNow * rand(1.3, 0.75) }, new THREE.Color().setScalar(rand(0.95, 0.68) * dark));
+    }
+  }
+  function footRubble(x, y, z, strength) {
+    const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
+    // bigger dusty concrete blocks & brick heaps spilled around the foot of the pile
+    const n = Math.round((8 + 18 * strength) * amount);
+    for (let i = 0; i < n; i++) {
+      const spread = rand(4.8, 0.4), lat = rand(3.2, -3.2);
+      const rx = x + ox * spread - oz * lat, rz = z + oz * spread + ox * lat;
+      const sizeNow = rand(1.05, 0.22), k = rand() < 0.42 ? 1 : rand() < 0.5 ? 0 : 2;
+      rocks[k].take({
+        x: x + rand(1.5, -1.5), y: Math.max(0.4, y + rand(0.8)), z: z + rand(1.5, -1.5),
+        vx: ox * rand(7.5, 2.0) + rand(2.5, -2.5), vy: rand(3.5, 0.4), vz: oz * rand(7.5, 2.0) + rand(2.5, -2.5),
+        floor: heap(rx, rz), sx: sizeNow * rand(1.8, 0.9), sy: sizeNow * rand(0.75, 0.35), sz: sizeNow * rand(1.4, 0.7),
+      }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+    }
+    // bent rebar rods poking out around the foot
+    const nb = Math.round((2 + 4 * strength) * amount);
+    for (let i = 0; i < nb; i++) {
+      const rx = x + ox * rand(4.5, 0.5) + rand(2.5, -2.5), rz = z + oz * rand(4.5, 0.5) + rand(2.5, -2.5);
+      const sc = rand(1.6, 0.8);
+      looseBars.take({
+        x: x + rand(1.5, -1.5), y: Math.max(0.5, y), z: z + rand(1.5, -1.5),
+        vx: ox * rand(6, 1.5) + rand(2, -2), vy: rand(3.5, 0.5), vz: oz * rand(6, 1.5) + rand(2, -2),
+        floor: heap(rx, rz) + rand(0.35, 0.05), sx: sc, sy: sc, sz: sc,
+      }, new THREE.Color().setScalar(rand(0.95, 0.65)));
     }
   }
 
@@ -294,8 +330,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
       const out = Math.hypot(x / halfW, z / halfD) || 1, push = rand(2.6, 0.3);
       const kind = KIND[piece.m] ?? 'metal';
+      const shrink = kind === 'brick' ? rand(0.76, 0.48) : 1;
       rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / halfW / out) * push + rand(0.6, -0.6), vy: v[1] * 0.7 + rand(1, -0.6), vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
-        rx: 0, ry: 0, rz: 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0], sy: size[1], sz: size[2] }, new THREE.Color().setScalar(rand(1, 0.75)));
+        rx: 0, ry: 0, rz: 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0] * shrink, sy: size[1] * shrink, sz: size[2] * shrink }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+      if (kind === 'brick' && rand() < 0.35) {
+        const rs = rand(0.42, 0.16);
+        rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (x / halfW / out) * push * 1.2 + rand(1, -1), vy: v[1] * 0.6 + rand(1.2, -0.4), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+      }
       if (rand() < 0.07) puff(x, y, z, rand(2, -2), rand(1, -0.5), rand(2, -2), rand(0.8, 0.4), rand(1.6, 0.8), 0.55, rand(5, 3), '#b8ada0');
     },
     /** one charge: flash, shock ring, a jet of dust and chips out of the face, sparks, paper */
@@ -309,8 +350,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       f.ring.position.set(x, y - 0.6, z);
       const lamp = lamps[(ln = (ln + 1) % LAMPS)];
       lamp.position.set(x + ox * 1.1, y + 0.2, z + oz * 1.1);
-      lamp.intensity = 1500;
-      flashAll = Math.min(0.1, flashAll + 0.045);
+      lamp.intensity = 320;
+      flashAll = Math.min(0.022, flashAll + 0.014);
       // the shock wave throws the dust that already hangs there aside
       for (const o of dust) {
         if (!o.live) continue;
@@ -340,7 +381,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       if (type === 'impact') {
         burst(x, Math.max(0.6, y), z, Math.round((6 + 26 * strength) * amount), 4 + 9 * strength, y < 4 ? '#bbb8b3' : '#c6c4c0', 1.2 + 2.4 * strength, 2);
-        stones(x, Math.max(0.3, y), z, 16 + 50 * strength, 2 + 6 * strength, rand() < 0.4);
+        stones(x, Math.max(0.3, y), z, 18 + 56 * strength, 2.5 + 6.5 * strength, rand() < 0.45);
+        if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.5) calm = 0;
         if (strength > 0.5 && y < 5) {
           // the cloud that rolls out along the ground
@@ -442,22 +484,22 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (const f of flashes) {
         if (f.age > 1) continue;
         f.age += dt;
-        const k = f.age / 0.13;
+        const k = f.age / 0.055;
         f.sprite.visible = k < 1;
-        f.sprite.scale.setScalar(3 + k * 5);
+        f.sprite.scale.setScalar(1.3 + k * 2.1);
         f.sprite.material.opacity = 1 - k * k;
-        const g = f.age / 0.32;
+        const g = f.age / 0.28;
         f.ring.visible = g < 1;
-        f.ring.scale.setScalar(1 + 15 * (1 - (1 - g) ** 2));
-        f.ring.material.opacity = 0.42 * (1 - g) ** 2;
+        f.ring.scale.setScalar(1 + 14 * (1 - (1 - g) ** 2));
+        f.ring.material.opacity = 0.36 * (1 - g) ** 2;
       }
       // the water cannon works against the dust
       if (spraying > 0 && dt > 0) {
         spraying -= dt;
         for (let i = 0; i < 2 * amount; i++) puff(-18, 2.1, 13.6, rand(13, 9), rand(5.5, 3.5), rand(-4, -7), rand(0.3, 0.18), rand(1.1, 0.6), rand(0.45, 0.25), rand(2.4, 1.6), '#dfe8ee', 0.5);
       }
-      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 10);
-      flashAll *= Math.exp(-dt * 14);
+      for (const lamp of lamps) lamp.intensity *= Math.exp(-dt * 38);
+      flashAll *= Math.exp(-dt * 45);
     },
   };
   return api;

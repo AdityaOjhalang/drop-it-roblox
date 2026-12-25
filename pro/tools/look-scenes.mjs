@@ -12,9 +12,17 @@ export const SCENES = {
 const HOME = `v.setCamera([35, 17, 46], [0, 8, 3])`;
 /** a run of the demo plan, shown `after` seconds after the first charge */
 const fired = (after, camera, extra = '', plan = 'wedge') => `(async () => { const L = window.__look, v = L.view; v.setCut(null); v.setXray(false); v.setUse(null); const r = (window.__runs ??= {})['${plan}'] ??= await L.run(L.demoPlan('${plan}')); v.setRun(null); v.setRun(r); ${camera}; ${extra};
-  const from = r.fireTick - 30, to = Math.min(r.ticks, Math.round(r.fireTick + ${after} * 60));
+  const from = r.fireTick - 30, want = Math.round(r.fireTick + ${after} * 60), to = Math.min(r.ticks, want);
   v.setPose(from); for (let t = from; t <= to; t += 2) { v.setPose(t); v.render(1 / 30); }
+  for (let t = to; t < want; t += 2) v.render(1 / 30);
   return 'tick ' + to + '/' + r.ticks + ' ' + (r.result?.how ?? '') + ' ' + v.stats.calls + ' draws ' + Math.round(v.stats.triangles / 1000) + 'k'; })()`;
+
+SCENES.pile = {
+  'release:still-pile': fired(14, `v.setCamera([27, 13, 35], [0, 2.2, 2])`, '', 'fold'),
+  'pile-close': fired(14, `v.setCamera([14, 6.5, 18], [0, 2.2, 1])`, '', 'fold'),
+  'pile-wedge': fired(14, `v.setCamera([30, 16, 38], [0, 3, 8])`, '', 'wedge'),
+  'blast-check': fired(0.12, `v.setCamera([26, 8, 36], [0, 6, 4])`, '', 'wedge'),
+};
 
 Object.assign(SCENES, {
   views: {

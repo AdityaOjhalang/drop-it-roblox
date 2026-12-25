@@ -63,7 +63,7 @@ export function createPost(renderer) {
 
   const combine = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex, tAO; uniform float amount;
-    void main(){ vec4 c = texture2D(tex, vUv); float a = mix(1.0, texture2D(tAO, vUv).r, amount);
+    void main(){ vec4 c = texture2D(tex, vUv); float a = mix(1.0, max(0.32, texture2D(tAO, vUv).r), amount);
       // very bright things (sky, lamps) are not shaded
       a = mix(a, 1.0, smoothstep(1.2, 2.5, dot(c.rgb, vec3(0.333))));
       gl_FragColor = vec4(c.rgb * a, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 } });
@@ -98,10 +98,10 @@ export function createPost(renderer) {
       c += (texture2D(b0, vUv).rgb * 0.5 + texture2D(b1, vUv).rgb * 0.8 + texture2D(b2, vUv).rgb + texture2D(b3, vUv).rgb) * bloom;
       c += flash * vec3(1.0, 0.9, 0.72);
       c = aces(c * exposure / 0.6);
-      // grade: neutral lights, slightly cool shadows, clear contrast
+      // grade: neutral lights and shadows, clear contrast (no blue-violet shift in deep shadows)
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.16);
-      c *= mix(vec3(0.96, 0.99, 1.06), vec3(1.0), smoothstep(0.02, 0.45, l));
+      c = mix(vec3(l), c, 1.12);
+      c *= mix(vec3(1.02, 1.0, 0.97), vec3(1.0), smoothstep(0.02, 0.45, l));
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
       vec2 d = vUv - 0.5;

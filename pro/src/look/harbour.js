@@ -350,10 +350,12 @@ export function harbourHouse(building) {
         }
       }
       skin = 0;
-      // riser pipes by two columns
+      // riser pipes by two columns (tear loose when the floor drops)
+      skin = 0.22;
       id = null; b = slabAt(xs[2] + 0.4, coreZ[0] + 0.3, f);
       add(bar([xs[2] + 0.45, y, coreZ[0] + 0.3], [xs[2] + 0.45, y + H, coreZ[0] + 0.3], 0.08, 'rust'));
       add(bar([xs[4] - 0.45, y, coreZ[0] - 0.25], [xs[4] - 0.45, y + H, coreZ[0] - 0.25], 0.06, 'galv'));
+      skin = 0;
     }
   }
 
@@ -373,33 +375,38 @@ export function harbourHouse(building) {
       }
     }
     skin = 0;
-    // the core bay has no slab of its own: lift house on the core
+    // the core bay has no slab of its own: lift house on the core (its upper shell breaks off when the core collapses)
     const front = core.find((m) => m.pos[2] > 0);
     id = `K2-${f}`; b = bodyOf.get(id) ?? front?.body ?? -1;
     add(box(coreAt, top - PLATE, coreZ[0], coreAt + 6, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
+    skin = 0.25;
     add(box(coreAt + 0.2, top, coreZ[0] + 0.2, coreAt + 5.8, top + 2.5, coreZ[1] - 0.1, 'render'));
     add(box(coreAt, top + 2.5, coreZ[0], coreAt + 6, top + 2.7, coreZ[1] + 0.1, 'frame'));
     add(box(coreAt + 1, top, coreZ[1] - 0.12, coreAt + 2, top + 2.0, coreZ[1] - 0.06, 'paint'));
-    // water tank on a steel stand
-    const tx = -4, tz = zs[0] + HB;
+    // water tank centred squarely on bay F6-B1 (breaks off its legs when the roof moves)
+    const tx = (xs[1] + xs[2]) / 2, tz = zs[0] + HB;
     use(slabId(1, 0, f));
+    skin = 0.16;
     for (const [dx, dz] of [[-1.3, -1.1], [1.3, -1.1], [-1.3, 1.1], [1.3, 1.1]]) add(box(tx + dx - 0.07, top, tz + dz - 0.07, tx + dx + 0.07, top + 1.2, tz + dz + 0.07, 'rust'));
-    add(box(tx - 1.6, top + 1.2, tz - 1.35, tx + 1.6, top + 2.7, tz + 1.35, 'steel', { t: 0xb7b2a6 }));
+    add(box(tx - 1.6, top + 1.2, tz - 1.35, tx + 1.6, top + 2.7, tz + 1.35, 'galv', { t: 0x9ea29e }));
     for (const hy of [1.6, 2.3]) add(box(tx - 1.63, top + hy, tz - 1.38, tx + 1.63, top + hy + 0.07, tz + 1.38, 'rust'));
     for (let k = 0; k < 9; k++) {
       const vx = x0 + 2 + r(x1 - x0 - 4), vz = zs[2] + 0.8 + r(2.6);
       id = null; b = slabAt(vx, vz, f);
+      skin = 0.18;
       add(bar([vx, top, vz], [vx, top + r(0.8, 0.4), vz], 0.14, 'galv'));
       add(bar([vx, top + 0.8, vz], [vx, top + 0.92, vz], 0.24, 'galv'));
     }
     id = null; b = slabAt(-11, -2, f);
+    skin = 0.15;
     add(bar([-11, top, -2], [-11, top + 3.6, -2], 0.03, 'steel'));
     add(box(-11.6, top + 3.0, -2.02, -10.4, top + 3.03, -1.98, 'steel'));
-    // drain pipes down the front
+    // drain pipes down the front (break off as the facade tears apart)
     for (const x of [xs[1] + 0.4, xs[4] - 0.4]) {
-      skin = 0;
+      skin = 0.22;
       for (f = 0; f < F; f++) { b = slabAt(x, z1 - 1, f); add(bar([x, f * H, z1 + 0.4], [x, f * H + H, z1 + 0.4], 0.065, 'dark')); }
     }
+    skin = 0;
   }
 
   const falls = new Map();

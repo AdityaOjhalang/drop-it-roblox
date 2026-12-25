@@ -93,7 +93,7 @@ export async function loadMaterials(renderer) {
     roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),
     // inside: less of the sky reaches these
     column: pbr('concrete', 2, { color: '#ffffff', sat: 0.15, env: 1, blotch: 0.2, streak: 0.14, grime: 0.12, chip: '0.22, 0.22, 0.22', normal: 1.4 }),
-    ceiling: pbr('concrete', 3.2, { color: '#e2e5e8', sat: 0.2, env: 1.1, blotch: 0.3 }),
+    ceiling: pbr('concrete', 3.2, { color: '#e2dfd8', sat: 0.2, env: 0.75, blotch: 0.3 }),
     partition: pbr('plaster', 2.4, { color: '#e6dfcd', env: 0.55, blotch: 0.18, chip: '0.35, 0.22, 0.14' }),
     floor: pbr('wood', 2.6, { color: '#a89478', sat: 0.8, env: 0.5, rough: 0.85, blotch: 0.45, chip: '0.050, 0.046, 0.040', chipAt: 0.6 }),
     screed: pbr('concrete', 3, { color: '#a3a09a', sat: 0.15, env: 0.5, blotch: 0.45 }),
@@ -197,8 +197,10 @@ export async function loadMaterials(renderer) {
       }
     }
   });
-  M.broken = new THREE.MeshStandardMaterial({ map: stones, normalMap: sets.rubble.normalMap, roughness: 0.95, vertexColors: true, color: '#d6d2cb' });
-  M.brickCore = pbr('brick', 1.1, { color: '#d98f70', blotch: 0.4, normal: 2.5 });
+  M.broken = new THREE.MeshStandardMaterial({ map: stones, normalMap: sets.rubble.normalMap, roughness: 0.96, metalness: 0, envMapIntensity: 0.4, vertexColors: true, color: '#b5ada0' });
+  M.broken.normalScale.set(1.8, 1.8);
+  M.brickCore = pbr('brick', 1.1, { color: '#c49680', sat: 0.75, blotch: 0.4, normal: 2.2, env: 0.45, rough: 0.95 });
+  M.pileBrick = pbr('brick', 1.1, { color: '#ab8f7e', sat: 0.48, blotch: 0.45, normal: 2.0, env: 0.38, rough: 0.96 });
   M.textures = sets;
   return M;
 }

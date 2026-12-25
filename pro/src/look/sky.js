@@ -6,10 +6,10 @@ export const SUN_DIR = new THREE.Vector3(0.3, 0.68, 0.67).normalize();
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { sun: { value: SUN_DIR }, ground: { value: new THREE.Color('#74726c') } },
+    uniforms: { sun: { value: SUN_DIR }, ground: { value: new THREE.Color('#74726c') }, ibl: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
-      uniform vec3 sun, ground; varying vec3 vDir;
+      uniform vec3 sun, ground; uniform float ibl; varying vec3 vDir;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -33,7 +33,13 @@ export function createSky(renderer, scene) {
           c = mix(c, lit, clamp(cloud, 0.0, 1.0) * smoothstep(0.015, 0.16, d.y));
         }
         c += vec3(1.0, 0.95, 0.86) * (pow(toSun, 900.0) * 3.0 + smoothstep(0.99962, 0.99975, toSun) * 18.0);
-        c = mix(c, ground, smoothstep(0.0, -0.12, d.y));
+        // keep visible sky crisp blue, but soften sky chroma and warm ground bounce in the env map so shadows stay natural
+        if (ibl > 0.5) {
+          float lum = dot(c, vec3(0.25, 0.55, 0.2));
+          c = mix(c, vec3(lum * 1.05, lum * 1.03, lum), 0.38);
+        }
+        vec3 gcol = ibl > 0.5 ? vec3(0.42, 0.39, 0.34) : ground;
+        c = mix(c, gcol, smoothstep(0.0, -0.12, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -42,8 +48,12 @@ export function createSky(renderer, scene) {
   sky.renderOrder = -10;
   scene.add(sky);
   const pm = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
-  envScene.add(sky.clone());
+  const envSky = sky.clone();
+  envSky.material = material.clone();
+  envSky.material.uniforms.ibl.value = 1;
+  envScene.add(envSky);
   const env = pm.fromScene(envScene, 0.02).texture;
+  envSky.material.dispose();
   pm.dispose();
   scene.environment = env;
   scene.fog = new THREE.FogExp2(new THREE.Color(0.58, 0.69, 0.86), 0.0022);
