@@ -66,8 +66,9 @@ export function createView(canvas, building, options = {}) {
     const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Object3D.DEFAULT_UP.constructor(0, 1, 0)).setPosition(sun.position).invert();
     const box = new THREE.Box3(), v = new THREE.Vector3(), shift = [-h * SUN_DIR.x / SUN_DIR.y, -h * SUN_DIR.z / SUN_DIR.y];
     const corners = [];
-    for (const x of [-42, h > 24 ? 48 : 42]) for (const z of [-24, 36]) corners.push([x, 0, z]);
-    for (const x of [-18, 18]) for (const z of [-10, 10]) corners.push([x, h + 5, z], [x + shift[0], 0, z + shift[1]]);
+    const zMax = h > 50 ? 92 : 36, zMin = h > 50 ? -36 : -24, xSpan = h > 50 ? 60 : h > 24 ? 48 : 42;
+    for (const x of [-xSpan, xSpan]) for (const z of [zMin, zMax]) corners.push([x, 0, z]);
+    for (const x of [-18, 18]) for (const z of [-10, h > 50 ? 78 : 10]) corners.push([x, h + 5, z], [x + shift[0], 0, z + shift[1]]);
     for (const c of corners) box.expandByPoint(v.set(...c).applyMatrix4(view));
     Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: Math.max(1, -box.max.z - 5), far: -box.min.z + 5 });
     sun.shadow.camera.updateProjectionMatrix();

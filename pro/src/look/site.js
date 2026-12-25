@@ -121,6 +121,202 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     }
   };
 
+  if (!isHarbour && building.id === 'pencil-office') {
+    // ---------------- Pencil Office: dense urban district with continuous street grid, kerbs, parks, yards, parking & instanced 3-18f blocks
+    const clearZones = [
+      ...(building.neighbours ?? []).map((n) => ({ x0: n.x0 - 2.5, x1: n.x1 + 2.5, z0: n.z0 - 2.5, z1: n.z1 + 2.5 })),
+      ...Object.values(building.zones ?? {}).map((z) => ({ x0: z.x0 - 2, x1: z.x1 + 2, z0: z.z0 - 2, z1: z.z1 + 2 })),
+      { x0: -25, x1: 25, z0: -14, z1: 84 }, // tower, strip & both flanking streets
+    ];
+    const inClear = (x, z, pad = 0) => clearZones.some((b) => x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad);
+    const pave = (x0, z0, x1, z1, y = 0.12, tint = null) => slab(x0, z0, x1, z1, y, 'paving', tint ? { t: tint } : { t: shade(0.08) });
+
+    // Urban base pavement (no bare grey mud expanse)
+    slab(-420, -420, 420, 420, -0.05, 'paving', { t: 0xb7b3aa });
+
+    // Demolition strip & work pad around Pencil Office
+    slab(-14.2, -13.5, 14.2, 12, 0.01, 'gravel', { t: 0xc5c2ba });
+    slab(-14.2, 12, 14.2, 80.5, 0.02, 'lot', { t: 0xb4b5b8 });
+    // Raised kerbs framing the demolition strip and flanking sidewalks
+    pave(-16, -16, -14, 84, 0.14, 0xcac6bc);
+    pave(14, -16, 16, 84, 0.14, 0xcac6bc);
+    pave(-16, 80.5, 16, 84, 0.14, 0xcac6bc);
+    pave(-16, -16, 16, -13.5, 0.14, 0xcac6bc);
+    pave(-27, -16, -24, 84, 0.14, 0xd0ccc2);
+    pave(24, -16, 27, 84, 0.14, 0xd0ccc2);
+
+    // Continuous city street grid (zero dead ends: roads extend to the outer urban horizon)
+    const nsStreets = [
+      [-254, -245], [-194, -185], [-134, -125], [-76, -67],
+      [-24, -16], [16, 24],
+      [67, 76], [125, 134], [185, 194], [245, 254],
+    ];
+    const ewStreets = [
+      [-254, -245], [-194, -185], [-136, -127], [-80, -71],
+      [-25, -16], [84, 93],
+      [146, 155], [204, 213],
+    ];
+    for (const [xa, xb] of nsStreets) {
+      slab(xa, -310, xb, 270, 0.025, 'asphalt');
+      slab(xa - 0.32, -310, xa, 270, 0.15, 'paving', { t: 0x9b968d });
+      slab(xb, -310, xb + 0.32, 270, 0.15, 'paving', { t: 0x9b968d });
+      const xm = (xa + xb) / 2;
+      for (let z = -260; z < 230; z += 7.5) {
+        if (ewStreets.some(([za, zb]) => z + 3 > za - 2 && z < zb + 2)) continue;
+        slab(xm - 0.1, z, xm + 0.1, z + 3.0, 0.032, 'line', { t: shade(0.18) });
+      }
+    }
+    for (const [za, zb] of ewStreets) {
+      slab(-310, za, 310, zb, 0.027, 'asphalt');
+      slab(-310, za - 0.32, 310, za, 0.15, 'paving', { t: 0x9b968d });
+      slab(-310, zb, 310, zb + 0.32, 0.15, 'paving', { t: 0x9b968d });
+      const zm = (za + zb) / 2;
+      for (let x = -260; x < 260; x += 7.5) {
+        if (nsStreets.some(([xa, xb]) => x + 3 > xa - 2 && x < xb + 2)) continue;
+        slab(x, zm - 0.1, x + 3.0, zm + 0.1, 0.034, 'line', { t: shade(0.18) });
+      }
+    }
+    // Crosswalks at the four corners of the demolition strip
+    for (const cx of [-20, 20]) {
+      for (const cz of [83.2, 93.8, -15.2, -25.8]) {
+        for (let k = -3; k <= 3; k++) slab(cx + k * 0.9 - 0.25, cz - 1.1, cx + k * 0.9 + 0.25, cz + 1.1, 0.036, 'line', { t: 0xe2dfd2 });
+      }
+    }
+
+    // Site fencing, barriers, cones, van, water cannon (tucked neatly at strip edges, clear of fall path)
+    fence(-14, -13, -14, 80); fence(14, -13, 14, 80); fence(-14, -13, 14, -13);
+    fence(-14, 80, -4, 80); fence(4, 80, 14, 80);
+    for (let x = -3.4; x < 3.8; x += 1.4) cone(x, 80);
+    for (const sx of [-20, 20]) for (let k = -3; k <= 3; k++) cone(sx + k * 1.1, 84.5, 0.03);
+    for (let i = 0; i < 6; i++) {
+      const x = -13.2 + i * 1.8;
+      hull([[x, 0.02, 78.2], [x + 1.6, 0.02, 78.2], [x, 0.02, 78.75], [x + 1.6, 0.02, 78.75], [x, 0.8, 78.38], [x + 1.6, 0.8, 78.38], [x, 0.8, 78.58], [x + 1.6, 0.8, 78.58]], 'paving', i % 2 ? 0xffffff : 0xd9a08c);
+    }
+    // Site van & water cannon near strip edge
+    {
+      const wheel = (x, y, z, rad = 0.4) => add(bar([x - 0.15, y, z], [x + 0.15, y, z], rad, 'rubber'));
+      add(box(-13.4, 0.55, 22, -11.4, 2.3, 25.2, 'paintflat', { t: 0xd9dde0 }));
+      add(box(-13.4, 0.55, 25.2, -11.4, 1.48, 26.4, 'paintflat', { t: 0xd9dde0 }));
+      add(box(-13.3, 1.48, 25.2, -11.5, 2.15, 25.9, 'glass'));
+      add(box(-13.42, 1.15, 21.99, -11.38, 1.38, 25.21, 'paintflat', { t: 0xd9661f }));
+      for (const x of [-13.3, -11.5]) { wheel(x, 0.44, 22.8); wheel(x, 0.44, 25.7); }
+      const wx = 11.8, wz = 22.5;
+      add(box(wx - 1.0, 0.48, wz - 0.55, wx + 1.0, 0.78, wz + 0.55, 'paintflat', { t: 0x2f6c8f }));
+      for (const dx of [-0.55, 0.55]) for (const dz of [-0.7, 0.55]) add(bar([wx + dx, 0.36, wz + dz], [wx + dx, 0.36, wz + dz + 0.16], 0.36, 'rubber'));
+      add(bar([wx, 0.78, wz], [wx, 1.4, wz], 0.17, 'steel'));
+      add({ ...bar([wx - 0.8, 1.55, wz + 0.28], [wx + 0.8, 2.08, wz - 0.28], 0.58, 'paintflat', { t: 0xd8d5c8 }), r1: 0.46, seg: 20, open: true });
+    }
+    // Street lamps along both strip streets and front cross-street
+    for (let z = -10; z <= 76; z += 17) {
+      for (const [lx, arm] of [[-24.6, 1.3], [24.6, -1.3]]) {
+        add(bar([lx, 0.12, z], [lx, 6.4, z], 0.08, 'steel'));
+        add(bar([lx, 6.4, z], [lx + arm, 6.75, z], 0.045, 'steel'));
+        add(box(lx + arm - 0.16, 6.64, z - 0.16, lx + arm + 0.16, 6.82, z + 0.16, 'dark'));
+      }
+    }
+    for (const lx of [-54, -30, 30, 54]) {
+      add(bar([lx, 0.12, 94.2], [lx, 6.4, 94.2], 0.08, 'steel'));
+      add(bar([lx, 6.4, 94.2], [lx, 6.75, 92.8], 0.045, 'steel'));
+      add(box(lx - 0.16, 6.64, 92.5, lx + 0.16, 6.82, 93.0, 'dark'));
+    }
+
+    // Loose gravel chips near the tower base
+    for (let i = 0; i < 240 * (detail < 1 ? 0.2 : 1); i++) {
+      const x = r(13.5, -13.5), z = r(11.5, -12.5), s = r(0.18, 0.05);
+      if (Math.abs(x) < 8.1 && Math.abs(z) < 8.1) continue;
+      add({ k: 'box', c: [x, s * 0.2, z], s: [s * r(1.8, 0.7), s * 0.6, s], ry: r(7), rz: r(0.4, -0.4), m: 'gravel', t: shade(0.32) });
+    }
+
+    // Build dense city district (parks, yards, parking places, 3-8f town blocks, taller blocks behind, parked cars, trees)
+    const { group: townGroup, treeSpots } = buildPencilDistrict(M, r, detail, {
+      nsStreets, ewStreets, slab, pave, shade, add,
+    });
+
+    group.add(mergeGroup(parts));
+    group.add(townGroup);
+    group.add(hills(r));
+    group.add(city());
+
+    // Detailed data-driven neighbours: left-row, right-row (5 attached varied townhouses each), and tram-depot (goal: sections)
+    const goalGroups = [];
+    const rowTints = [0xd69a82, 0xe2d5be, 0xc98b78, 0xd8c8a8, 0xb98574];
+    for (const n of building.neighbours ?? []) {
+      const np = [];
+      const { x0, x1, z0, z1, height: h } = n;
+      if (n.id === 'left-row' || n.id === 'right-row') {
+        const segs = 5, dz = (z1 - z0) / segs, faceStrip = n.id === 'left-row' ? 'x' : 'x-', faceYard = n.id === 'left-row' ? 'x-' : 'x';
+        const stripX = n.id === 'left-row' ? x1 : x0, yardX = n.id === 'left-row' ? x0 : x1;
+        for (let s = 0; s < segs; s++) {
+          const za = z0 + s * dz, zb = z0 + (s + 1) * dz;
+          const tint = rowTints[(s + (n.id === 'right-row' ? 2 : 0)) % rowTints.length];
+          const mat = s % 2 === 0 ? 'brick' : 'render';
+          const sh = h - (s % 2 ? 0.35 : 0);
+          add(box(x0, 0, za, x1, sh, zb, mat, { t: tint }), np);
+          // Stone plinth & cornice line
+          add(box(x0 - 0.06, 0, za, x1 + 0.06, 0.85, zb, 'stone', { t: 0xc9c3b8 }), np);
+          add(box(x0 - 0.1, sh - 0.22, za, x1 + 0.1, sh, zb, 'stone', { t: 0xded9ce }), np);
+          gable(x0, za + 0.08, x1, zb - 0.08, sh, sh + 2.5, s % 2 ? 'slate' : 'clay', 'z', np);
+          add(box((x0 + x1) / 2 - 0.45, sh + 0.8, za + 2.8, (x0 + x1) / 2 + 0.45, sh + 3.2, za + 3.7, 'brick', { t: 0xa46f5c }), np);
+          // Windows facing both strip street and back yard
+          for (let y = 1.25; y < sh - 1.4; y += 3.0) {
+            for (let z = za + 1.5; z + 1.8 < zb; z += 3.2) {
+              win(stripX, y, faceStrip === 'x' ? z + 1.4 : z, 1.4, 1.55, faceStrip, 'enamel', np);
+              win(yardX, y, faceYard === 'x' ? z + 1.4 : z, 1.4, 1.55, faceYard, 'enamel', np);
+            }
+          }
+          // Ground floor shopfront/entrance trim facing strip street
+          const zm = (za + zb) / 2;
+          const dx = n.id === 'left-row' ? 0.06 : -0.06;
+          add(box(stripX + Math.min(0, dx), 0.1, zm - 1.1, stripX + Math.max(0, dx), 2.5, zm + 1.1, 'wood', { t: 0x5c402c }), np);
+        }
+        // End gable windows at z1 (facing front street)
+        for (let y = 1.3; y < h - 1.5; y += 3.0) {
+          for (let x = x0 + 1.6; x + 1.6 < x1; x += 3.4) win(x, y, z1, 1.4, 1.55, 'z', 'enamel', np);
+        }
+      } else if (n.id === 'tram-depot') {
+        // Industrial brick & steel tram depot with 3 arched/framed rolling doors, sawtooth skylights, and tram rails
+        slab(x0 - 1, z0 - 1, x1 + 1, z1 + 12, 0.06, 'paving', { t: 0xc2beb5 }, np);
+        add(box(x0, 0, z0, x1, h, z1, 'brick', { t: 0xb87f68 }), np);
+        add(box(x0 - 0.15, h - 0.35, z0 - 0.15, x1 + 0.15, h + 0.25, z1 + 0.15, 'stone', { t: 0xd8d3c8 }), np);
+        // 3 sawtooth skylight bays on the roof
+        for (let bx = 0; bx < 3; bx++) {
+          const xa = x0 + 1.0 + bx * 8.8, xb = xa + 7.8;
+          hull([[xa, h + 0.1, z0 + 1.0], [xb, h + 0.1, z0 + 1.0], [xa, h + 0.1, z1 - 1.0], [xb, h + 0.1, z1 - 1.0], [xa, h + 2.3, z0 + 3.2], [xb, h + 2.3, z0 + 3.2]], 'slate', undefined, np);
+          add(box(xa + 0.3, h + 0.3, z0 + 2.9, xb - 0.3, h + 2.1, z0 + 3.1, 'glass'), np);
+          // Tall tram bay rolling doors on front (z1) & back (z0) + rails running to front street
+          const xm = (xa + xb) / 2;
+          for (const dz of [z1 + 0.04, z0 - 0.04]) {
+            add(box(xm - 2.3, 0.1, dz - 0.08, xm + 2.3, 4.9, dz + 0.08, 'steel', { t: 0x3f4c54 }), np);
+            add(box(xm - 2.5, 4.9, dz - 0.14, xm + 2.5, 5.25, dz + 0.14, 'stone', { t: 0xd6d1c6 }), np);
+            add(box(xm - 2.1, 3.6, dz - 0.1, xm + 2.1, 4.65, dz + 0.1, 'glass'), np);
+          }
+          for (const rx of [xm - 0.72, xm + 0.72]) add(box(rx - 0.05, 0.06, z1, rx + 0.05, 0.12, 84, 'steel'), np);
+        }
+        for (let z = z0 + 1.8; z + 2.0 < z1; z += 4.2) {
+          win(x0, 3.2, z, 2.0, 2.2, 'x-', 'steel', np);
+          win(x1, 3.2, z + 2.0, 2.0, 2.2, 'x', 'steel', np);
+        }
+      } else {
+        add(box(x0, 0, z0, x1, h, z1, 'brick', { t: 0xcab09c }), np);
+        gable(x0, z0, x1, z1, h, h + 2.2, 'slate', (x1 - x0) >= (z1 - z0) ? 'x' : 'z', np);
+      }
+      const ng = mergeGroup(np);
+      ng.userData.goals = n.goals ?? null;
+      group.add(ng);
+      goalGroups.push(ng);
+    }
+
+    group.add(trees(r, detail, inClear, treeSpots));
+    const damage = buildSiteDamage(M, []);
+    group.add(damage.group);
+    group.userData.damage = damage;
+    group.userData.setGoal = (g) => {
+      for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
+    };
+    group.userData.setGoal(goal);
+    return group;
+  }
+
   if (!isHarbour) {
     // ---------------- non-Harbour buildings (Brick House, Pencil Office, etc.): data-driven neighbours & goal-gated lots
     const clearZones = [
@@ -938,7 +1134,7 @@ export function fitUVs(geo, list) {
   uv.needsUpdate = true;
 }
 
-function trees(r, detail, skip = null) {
+function trees(r, detail, skip = null, customSpots = null) {
   const leaf = canvasTexture(256, 256, (g) => {
     const rr = seeded(5);
     for (let i = 0; i < 170; i++) {
@@ -951,14 +1147,16 @@ function trees(r, detail, skip = null) {
       g.restore();
     }
   }, { repeat: false });
-  const spots = [
+  const spots = customSpots ? [...customSpots] : [
     [-28, 24, 1.1], [-9, 49, 1.05], [9, 49, 0.9], [-27, 49, 1.15], [27, 49, 1], [43, 49, 0.95], [-23, -19, 1.2], [-42, 6, 1.4], [-43, -8, 1.2], [38, -12, 1.3], [39, 3, 1.1], [37, 22, 0.9],
     [-52, -30, 1.6], [-22, -36, 1.4], [-10, -40, 1.7], [6, -34, 1.3], [20, -38, 1.5], [36, -34, 1.2], [55, -30, 1.5], [70, 20, 1.6], [-62, 18, 1.7],
   ];
-  for (let i = 0; i < 70; i++) { const a = r(6.283), d = r(150, 85); spots.push([Math.cos(a) * d, Math.sin(a) * d, r(2.2, 1.2)]); }
+  if (!customSpots) {
+    for (let i = 0; i < 70; i++) { const a = r(6.283), d = r(150, 85); spots.push([Math.cos(a) * d, Math.sin(a) * d, r(2.2, 1.2)]); }
+  }
   const trunkGeos = [], cards = [];
   for (const [x, z, s] of spots) {
-    if (skip && skip(x, z, 2.5)) continue;
+    if (skip && skip(x, z, 2.2)) continue;
     const trunk = new THREE.CylinderGeometry(0.11 * s, 0.22 * s, 3 * s, 7);
     trunk.translate(x, 1.5 * s, z);
     trunkGeos.push(trunk);
@@ -967,9 +1165,9 @@ function trees(r, detail, skip = null) {
       br.translate(0, l / 2, 0); br.rotateZ(r(1.0, 0.4)); br.rotateY(a); br.translate(x, (2.1 + k * 0.25) * s, z);
       trunkGeos.push(br);
     }
-    const far = Math.hypot(x, z) > 70;
+    const far = Math.hypot(x, z) > 88;
     const hue = r(0.19, 0.11), lum = r(0.26, 0.19);
-    for (let i = 0; i < (far ? 60 : 320) * (detail < 1 ? 0.2 : 1); i++) {
+    for (let i = 0; i < (far ? 42 : customSpots ? 140 : 320) * (detail < 1 ? 0.22 : 1); i++) {
       const u = r(1, -1), a = r(6.283), d = Math.pow(r(), 0.35), f = Math.sqrt(1 - u * u);
       const lobe = 1 + Math.sin(a * 3 + s * 7) * 0.18 + Math.sin(u * 5 + a * 2) * 0.12;
       const dir = new THREE.Vector3(f * Math.cos(a), u, f * Math.sin(a));
@@ -1001,4 +1199,310 @@ function trees(r, detail, skip = null) {
   leaves.castShadow = leaves.receiveShadow = true;
   out.add(leaves);
   return out;
+}
+
+/** Instanced dense city district for Pencil Office: 3-8f town blocks, taller outer blocks, parks, yards, parking lots & cars (~7 draw calls). */
+function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, shade }) {
+  const out = new THREE.Group();
+  const treeSpots = [];
+
+  // 3 procedural town facade textures with world-space triplanar-box UVs so every building height has crisp unstretched storeys
+  const makeTownMat = (key, tex, rough, metal) => {
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: metal });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTWPos; varying vec3 vTWNorm;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  vec4 tWp = vec4(transformed, 1.0); vec3 tWn = objectNormal;
+  #ifdef USE_INSTANCING
+    tWp = instanceMatrix * tWp; tWn = mat3(instanceMatrix) * tWn;
+  #endif
+  vTWPos = (modelMatrix * tWp).xyz; vTWNorm = normalize(mat3(modelMatrix) * tWn);`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTWPos; varying vec3 vTWNorm;')
+        .replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec2 tUv = abs(vTWNorm.y) > 0.6
+    ? vec2(0.02, 0.02)
+    : vec2((abs(vTWNorm.x) > 0.5 ? vTWPos.z : vTWPos.x) * 0.28, vTWPos.y * 0.30);
+  diffuseColor *= texture2D(map, tUv);
+#endif`);
+    };
+    mat.customProgramCacheKey = () => `town-${key}`;
+    return mat;
+  };
+
+  const brickFacadeTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#cfbeb2'; g.fillRect(0, 0, 128, 128);
+    // subtle horizontal brick courses & stone lintels
+    g.fillStyle = 'rgba(85,55,40,0.14)';
+    for (let y = 0; y < 128; y += 8) g.fillRect(0, y, 128, 2);
+    // stone floor string course
+    g.fillStyle = '#ddd7cc'; g.fillRect(0, 118, 128, 10);
+    for (const x of [16, 76]) {
+      g.fillStyle = '#e4dfd4'; g.fillRect(x - 3, 22, 42, 74); // stone frame
+      g.fillStyle = '#2d414e'; g.fillRect(x, 26, 36, 66); // glass
+      g.fillStyle = 'rgba(195,222,238,0.28)'; g.fillRect(x, 26, 36, 20);
+      g.fillStyle = '#dcd7cc'; g.fillRect(x + 17, 26, 3, 66); g.fillRect(x, 54, 36, 3);
+    }
+  });
+  const renderFacadeTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#e4dfd5'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = 'rgba(60,55,48,0.08)'; g.fillRect(0, 0, 128, 12);
+    g.fillStyle = '#c8c2b6'; g.fillRect(0, 118, 128, 10);
+    for (const x of [14, 74]) {
+      g.fillStyle = '#364d5c'; g.fillRect(x, 24, 40, 68);
+      g.fillStyle = 'rgba(210,232,245,0.32)'; g.fillRect(x, 24, 40, 22);
+      g.fillStyle = '#ede9df'; g.fillRect(x + 19, 24, 2, 68); g.fillRect(x, 50, 40, 3);
+      g.fillStyle = '#b9b2a6'; g.fillRect(x - 3, 92, 46, 6);
+    }
+  });
+  const modernFacadeTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#d3d8dc'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#47687e'; g.fillRect(0, 26, 128, 72);
+    g.fillStyle = 'rgba(210,235,250,0.3)'; g.fillRect(0, 26, 128, 22);
+    g.fillStyle = '#9aa5ae';
+    for (let x = 0; x < 128; x += 32) g.fillRect(x, 26, 4, 72);
+    g.fillStyle = '#bcc3c8'; g.fillRect(0, 0, 128, 26); g.fillRect(0, 98, 128, 30);
+  });
+
+  const townMats = [
+    makeTownMat('brick', brickFacadeTex, 0.84, 0.04),
+    makeTownMat('render', renderFacadeTex, 0.78, 0.05),
+    makeTownMat('modern', modernFacadeTex, 0.48, 0.24),
+  ];
+
+  // Instance buckets: [cx, cy, cz, sx, sy, sz, ry, hexColor]
+  const bldgs = [[], [], []];
+  const flatRoofs = [];
+  const pitchedRoofs = [];
+  const cars = [];
+  const hedges = [];
+
+  const brickTints = [0xd6967c, 0xc78069, 0xddaa8d, 0xb87662, 0xcf9b7e, 0xc28a74];
+  const renderTints = [0xe8dfd0, 0xddd2bd, 0xcfd4d1, 0xe5cca6, 0xd8c3b4, 0xc7ccd0];
+  const modernTints = [0xd5dde4, 0xc4ced6, 0xd8d5ce, 0xb8c7d4, 0xcad0d2];
+  const roofPitchTints = [0x8c4c38, 0x7a4232, 0x4b5159, 0x585d66, 0x9c5942];
+  const carTints = [0xd4d8dc, 0x2c3c4f, 0x8f2e28, 0x454a4f, 0x2c4f3d, 0xb8bec4, 0x5c6873, 0xa8925a];
+
+  const addHouse = (x0, z0, x1, z1, floors, styleIdx = null) => {
+    const w = x1 - x0, d = z1 - z0;
+    if (w < 6 || d < 6) return;
+    const h = floors * 3.25;
+    const st = styleIdx ?? (floors >= 9 ? 2 : r() < 0.46 ? 0 : r() < 0.82 ? 1 : 2);
+    const palette = st === 0 ? brickTints : st === 1 ? renderTints : modernTints;
+    const col = palette[(r(palette.length)) | 0];
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    bldgs[st].push([cx, h / 2, cz, w, h, d, 0, col]);
+    if (st !== 2 && floors <= 6 && r() < 0.68) {
+      const pitchH = Math.min(3.4, Math.min(w, d) * 0.24);
+      const alongX = w >= d;
+      pitchedRoofs.push([cx, h + pitchH / 2, cz, alongX ? w + 0.5 : d + 0.5, pitchH, alongX ? d + 0.5 : w + 0.5, alongX ? 0 : Math.PI / 2, roofPitchTints[(r(roofPitchTints.length)) | 0]]);
+    } else {
+      flatRoofs.push([cx, h + 0.28, cz, w + 0.24, 0.56, d + 0.24, 0, 0x6f7378]);
+      flatRoofs.push([cx, h + 0.58, cz, Math.max(2, w - 0.9), 0.14, Math.max(2, d - 0.9), 0, 0x52565c]);
+      if (floors >= 4 && w > 8 && d > 8) {
+        flatRoofs.push([cx + r(w * 0.14, -w * 0.14), h + 1.45, cz + r(d * 0.14, -d * 0.14), w * 0.3, 1.9, d * 0.28, 0, 0x8e959c]);
+        flatRoofs.push([cx - r(w * 0.16, 0.05), h + 1.0, cz - r(d * 0.16, 0.05), Math.min(3.2, w * 0.2), 1.0, Math.min(2.6, d * 0.18), 0, 0x9aa3ab]);
+      }
+    }
+  };
+
+  const addParkingLot = (x0, z0, x1, z1) => {
+    slab(x0, z0, x1, z1, 0.05, 'lot', { t: 0x8e9296 });
+    const rows = Math.max(1, Math.floor((z1 - z0 - 4) / 11));
+    for (let row = 0; row < rows; row++) {
+      const rz = z0 + 4.5 + row * 11;
+      for (let x = x0 + 2.5; x + 2.6 < x1 - 2; x += 2.8) {
+        slab(x, rz - 2.3, x + 0.12, rz + 2.3, 0.058, 'line', { t: 0xdad7c8 });
+        if (r() < 0.58) {
+          cars.push([x + 1.4, 0.72, rz + r(0.3, -0.3), 1.85, 1.35, 4.1, r() < 0.5 ? 0 : Math.PI, carTints[(r(carTints.length)) | 0]]);
+        }
+      }
+    }
+    hedges.push([(x0 + x1) / 2, 0.45, z0 + 0.6, x1 - x0 - 1, 0.85, 0.9, 0, 0x4b6e35]);
+    hedges.push([(x0 + x1) / 2, 0.45, z1 - 0.6, x1 - x0 - 1, 0.85, 0.9, 0, 0x4b6e35]);
+  };
+
+  const addPark = (x0, z0, x1, z1, openCenter = false) => {
+    slab(x0 + 0.5, z0 + 0.5, x1 - 0.5, z1 - 0.5, 0.08, 'grass', { t: shade(0.1) });
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    pave(cx - 2.2, z0 + 0.5, cx + 2.2, z1 - 0.5, 0.11, 0xd4cfc4);
+    pave(x0 + 0.5, cz - 2.2, x1 - 0.5, cz + 2.2, 0.11, 0xd4cfc4);
+    // hedges framing the lawn
+    hedges.push([(x0 + cx - 3) / 2, 0.42, z0 + 1.2, Math.max(2, cx - x0 - 5), 0.78, 0.85, 0, 0x4a6f33]);
+    hedges.push([(cx + 3 + x1) / 2, 0.42, z0 + 1.2, Math.max(2, x1 - cx - 5), 0.78, 0.85, 0, 0x4a6f33]);
+    hedges.push([(x0 + cx - 3) / 2, 0.42, z1 - 1.2, Math.max(2, cx - x0 - 5), 0.78, 0.85, 0, 0x4a6f33]);
+    hedges.push([(cx + 3 + x1) / 2, 0.42, z1 - 1.2, Math.max(2, x1 - cx - 5), 0.78, 0.85, 0, 0x4a6f33]);
+    const nTrees = openCenter ? 4 : Math.min(20, Math.max(10, Math.round(((x1 - x0) * (z1 - z0)) / 145)));
+    for (let k = 0; k < nTrees; k++) {
+      const tx = r(x1 - 3.8, x0 + 3.8), tz = r(z1 - 3.8, z0 + 3.8);
+      if (Math.abs(tx - cx) < 3.4 || Math.abs(tz - cz) < 3.4) continue;
+      if (openCenter && tx > -12 && tx < 10) continue;
+      treeSpots.push([tx, tz, r(1.65, 1.05)]);
+    }
+  };
+
+  // Fill every grid block between streets
+  const xBands = [];
+  for (let i = 0; i < nsStreets.length - 1; i++) xBands.push([nsStreets[i][1] + 2.5, nsStreets[i + 1][0] - 2.5]);
+  const zBands = [];
+  for (let j = 0; j < ewStreets.length - 1; j++) zBands.push([ewStreets[j][1] + 2.5, ewStreets[j + 1][0] - 2.5]);
+
+  for (let ix = 0; ix < xBands.length; ix++) {
+    const [bx0, bx1] = xBands[ix];
+    for (let iz = 0; iz < zBands.length; iz++) {
+      const [bz0, bz1] = zBands[iz];
+      const cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2;
+      const bw = bx1 - bx0, bd = bz1 - bz0;
+
+      // 1. Strip cell itself ([-16, 16] x [-16, 84]): handled by site & tower
+      if (Math.abs(cx) < 15 && cz > -15 && cz < 83) continue;
+
+      // 2. Front sightline plaza south of the strip (keeps the street-level hero lookUp camera wide open!)
+      if (Math.abs(cx) < 15 && bz0 >= 90 && bz1 <= 152) {
+        addPark(bx0, bz0, bx1, bz1, true);
+        continue;
+      }
+
+      // 3. Blocks immediately flanking left-row and right-row: back yards, courtyard parking & perimeter 4-6f houses
+      if (cz > -15 && cz < 83 && Math.abs(cx) > 20 && Math.abs(cx) < 68) {
+        const isLeft = cx < 0;
+        const yardX0 = isLeft ? -51 : 40, yardX1 = isLeft ? -40 : 51;
+        const outerX0 = isLeft ? bx0 : 52.5, outerX1 = isLeft ? -52.5 : bx1;
+        // North corner apartment block beside the tower (z: -13.5..1)
+        addHouse(isLeft ? bx0 : 27.5, bz0, isLeft ? -27.5 : bx1, 0.5, 4 + ((ix + iz) % 2), isLeft ? 0 : 1);
+        // Lush green back yards right behind left-row / right-row
+        slab(yardX0, 4, yardX1, 78, 0.08, 'grass', { t: shade(0.1) });
+        for (let z = 12; z < 74; z += 14) {
+          treeSpots.push([(yardX0 + yardX1) / 2 + r(2.2, -2.2), z, r(1.15, 0.8)]);
+          hedges.push([(yardX0 + yardX1) / 2, 0.42, z - 6.5, yardX1 - yardX0 - 1.5, 0.75, 0.7, 0, 0x4d6f36]);
+        }
+        // Outer-street row of 4 to 6 floor residential blocks + a pocket parking lot
+        addHouse(outerX0, 4, outerX1, 22, 5, 0);
+        addHouse(outerX0, 23, outerX1, 41, 6, 1);
+        addParkingLot(outerX0, 42.5, outerX1, 58.5);
+        addHouse(outerX0, 60, outerX1, bz1, 4, 0);
+        continue;
+      }
+
+      const dist = Math.hypot(cx, cz);
+      const isOuter = dist > 125 || cz < -82;
+      const hash = (ix * 13 + iz * 29 + 7) % 17;
+
+      // Dedicated city parks
+      if ((ix === 2 && iz === 4) || (ix === 6 && iz === 3) || (ix === 3 && iz === 5) || (!isOuter && hash === 2)) {
+        addPark(bx0, bz0, bx1, bz1, false);
+        continue;
+      }
+
+      // Parking + commercial front block
+      if (!isOuter && (hash === 5 || hash === 11)) {
+        const splitZ = bz0 + bd * 0.44;
+        addHouse(bx0, bz0, bx0 + bw * 0.48, splitZ - 1.5, 4 + (hash % 3));
+        addHouse(bx0 + bw * 0.52, bz0, bx1, splitZ - 1.5, 5 + (hash % 2));
+        addParkingLot(bx0, splitZ, bx1, bz1);
+        continue;
+      }
+
+      // Outer taller urban blocks (7 to 16 floors stepping toward the skyline, keeping the corridor behind the tower medium)
+      if (isOuter) {
+        const behindTower = Math.abs(cx) < 32 && cz < -20 && cz > -135;
+        const minF = behindTower ? 4 : 6;
+        const maxF = behindTower ? 7 : cz < -125 ? 16 : 12;
+        const subX = bw > 36 ? 2 : 1, subZ = bd > 36 ? 2 : 1;
+        for (let sx = 0; sx < subX; sx++) {
+          for (let sz = 0; sz < subZ; sz++) {
+            const x0 = bx0 + (bw / subX) * sx + 1.2, x1 = bx0 + (bw / subX) * (sx + 1) - 1.2;
+            const z0 = bz0 + (bd / subZ) * sz + 1.2, z1 = bz0 + (bd / subZ) * (sz + 1) - 1.2;
+            const fl = Math.round(r(maxF, minF));
+            addHouse(x0, z0, x1, z1, fl, fl >= 9 ? 2 : null);
+          }
+        }
+        continue;
+      }
+
+      // Classic dense European perimeter courtyard block (3 to 8 floors around a green interior yard)
+      const depth = Math.min(12.5, Math.min(bw, bd) * 0.28);
+      const baseF = 3 + ((ix + iz * 2) % 4); // 3..6 base, up to 8 on corners
+      // Interior green yard with trees & walkways
+      slab(bx0 + depth, bz0 + depth, bx1 - depth, bz1 - depth, 0.08, 'grass', { t: shade(0.1) });
+      pave(cx - 1.4, bz0 + depth, cx + 1.4, bz1 - depth, 0.105, 0xd4cfc4);
+      treeSpots.push([cx - (bw / 2 - depth) * 0.45, cz + r(4, -4), r(1.15, 0.8)]);
+      treeSpots.push([cx + (bw / 2 - depth) * 0.45, cz + r(4, -4), r(1.15, 0.8)]);
+      // North & South street wings (split into 2 varied houses each)
+      const midX = bx0 + bw * (0.45 + r(0.12));
+      addHouse(bx0, bz0, midX - 0.3, bz0 + depth, baseF + ((ix + 1) % 3));
+      addHouse(midX + 0.3, bz0, bx1, bz0 + depth, baseF + ((iz + 2) % 3));
+      addHouse(bx0, bz1 - depth, midX - 0.3, bz1, baseF + (iz % 3));
+      addHouse(midX + 0.3, bz1 - depth, bx1, bz1, Math.min(8, baseF + ((ix + iz) % 3)));
+      // West & East street wings
+      if (bd > depth * 2 + 8) {
+        addHouse(bx0, bz0 + depth + 0.4, bx0 + depth, bz1 - depth - 0.4, baseF + ((ix + 2) % 2));
+        if (hash % 3 !== 0) {
+          addHouse(bx1 - depth, bz0 + depth + 0.4, bx1, bz1 - depth - 0.4, baseF + (iz % 2));
+        } else {
+          // open courtyard parking pocket on one side
+          addParkingLot(bx1 - depth, bz0 + depth + 1, bx1, bz1 - depth - 1);
+        }
+      }
+    }
+  }
+
+  // Street-lining avenue trees & curb-parked cars along the main streets
+  for (const [xa, xb] of nsStreets) {
+    if (Math.abs((xa + xb) / 2) > 140) continue;
+    for (let z = -120; z <= 135; z += 16) {
+      if (ewStreets.some(([za, zb]) => z > za - 4 && z < zb + 4)) continue;
+      if (Math.abs(xa) < 28 && z > -18 && z < 96) continue; // keep strip streets crisp & clear
+      if (detail >= 1 || ((z / 16) | 0) % 2 === 0) treeSpots.push([xa - 1.35, z, r(1.25, 0.92)]);
+      if (r() < 0.45 && Math.abs(xa) > 30) cars.push([xa + 1.4, 0.72, z + 4, 1.85, 1.35, 4.1, 0, carTints[(r(carTints.length)) | 0]]);
+    }
+  }
+  // A couple of framing street trees on the far side of the strip cross-street (matches the right-side tree in 01-job-a-start.png!)
+  for (const [tx, tz, ts] of [[25.8, 76, 1.1], [25.8, 42, 1.0], [-25.8, 62, 1.05], [19, 96.5, 1.15], [-21, 96.5, 1.1]]) {
+    treeSpots.push([tx, tz, ts]);
+  }
+
+  // Helper to stamp an InstancedMesh from [cx, cy, cz, sx, sy, sz, ry, hex]
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+  const buildInst = (geo, mat, list, shadow = true) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, z, sx, sy, sz, ry, hex] = list[i];
+      q.setFromEuler(eu.set(0, ry, 0));
+      mesh.setMatrixAt(i, m4.compose(pos.set(x, y, z), q, sc.set(sx, sy, sz)));
+      mesh.setColorAt(i, col.setHex(hex));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.castShadow = shadow;
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+  };
+
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  for (let s = 0; s < 3; s++) buildInst(unitBox, townMats[s], bldgs[s], true);
+  buildInst(unitBox, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.88 }), flatRoofs, true);
+
+  // Unit gable prism geometry (ridge along X, width 1, height 1, depth 1)
+  const prismGeo = new ConvexGeometry([
+    new THREE.Vector3(-0.5, -0.5, -0.5), new THREE.Vector3(0.5, -0.5, -0.5),
+    new THREE.Vector3(-0.5, -0.5, 0.5), new THREE.Vector3(0.5, -0.5, 0.5),
+    new THREE.Vector3(-0.5, 0.5, 0), new THREE.Vector3(0.5, 0.5, 0),
+  ]);
+  buildInst(prismGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.82 }), pitchedRoofs, true);
+
+  // Unit low-poly parked car geometry (hull + cabin merged)
+  const carHull = new THREE.BoxGeometry(1, 0.52, 1); carHull.translate(0, -0.14, 0);
+  const carCab = new THREE.BoxGeometry(0.86, 0.42, 0.54); carCab.translate(0, 0.28, -0.04);
+  const carGeo = mergeGeometries([carHull.toNonIndexed(), carCab.toNonIndexed()]);
+  carHull.dispose(); carCab.dispose();
+  buildInst(carGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.38, metalness: 0.35 }), cars, true);
+
+  // Hedges
+  buildInst(unitBox, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }), hedges, true);
+
+  return { group: out, treeSpots };
 }

@@ -32,8 +32,10 @@ SCENES.brick = {
 
 SCENES.tower = {
   // low-elevation hero shot clear of trees, showing full height from street/lobby to rooftop plant room + layered skyline
-  'release:still-tower': scene(`v.setCamera([54, 15, 122], [0, 44, 0])`),
+  'release:still-tower': scene(`v.setCamera([-6, 4.5, 118], [0, 39, 0])`),
   'tower-foot': scene(`v.jump('foot', 0.001)`),
+  'tower-aerial': scene(`v.setCamera([115, 92, 115], [0, 14, 32])`),
+  'tower-low-side': scene(`v.setCamera([23, 4.8, 86], [-2, 24, 24])`),
   'office-tower-cut': scene(`v.setCut(10); v.setCamera([16, 48, 22], [0, 33, 0])`),
 };
 
