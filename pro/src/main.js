@@ -720,6 +720,7 @@ addEventListener('keyup', (e) => {
 });
 
 // ---------------- the drawer on a phone
+$('#desk').addEventListener('transitionend', (e) => { if (e.target.id === 'desk' && !asleep) render(); }, { signal }); // at rest: the ladder takes the room that is left
 const drawerHeight = (name) => ({ peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[name]);
 panels.drawer($('#grip'), $('#desk'), signal, (h, speed) => {
   const order = ['peek', 'mid', 'full'];
@@ -1207,18 +1208,18 @@ function floorsWidget(count) {
     $('#floors').innerHTML = all + order.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
     return;
   }
-  const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 250 : 340);
+  const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 262 : 340);
   // over the full drawer of a phone there is only room for the arrows
   const short = phone() && !sideways() && room < 110, tall = Math.max(110, Math.min(440, room));
   // a number at every second floor, on a short ladder at every fourth
-  const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4;
+  const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4, each = count <= 15 && tall / count >= 14;
   if (same(`${count} ${tall} ${short}`)) {
     [...$('#floors').querySelectorAll('.tower i')].forEach((el, i) => { el.className = cls(floors[i]); });
     $('#floors > b').textContent = ui.floor === null ? 'all' : floorTag(ui.floor);
     return;
   }
   $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
-    ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${count <= 15 || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
+    ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${each || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
     <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
 }
 // drag on the ladder; the box stays while its inside is drawn again

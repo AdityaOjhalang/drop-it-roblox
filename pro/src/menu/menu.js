@@ -14,6 +14,7 @@ const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="
 export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
   const root = document.createElement('div');
   root.id = 'menu';
+  root.hidden = true;
   root.innerHTML = `<div id="cityhold"></div>
     <h1 id="title">${titleSvg()}</h1>
     <nav id="mainkeys"></nav>
