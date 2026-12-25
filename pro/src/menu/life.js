@@ -238,7 +238,7 @@ export function createScaffold(M, { w, d, h }) {
   for (const [ax, az, bx, bz] of faces) {
     const len = Math.hypot(bx - ax, bz - az), cols = Math.round(len / pw), rows = Math.max(2, Math.round((H - 3) / ph)), ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      if (r() < (j > rows * 0.7 ? 0.66 : 0.13)) continue;
+      if (r() < (h > 60 ? (j > rows * 0.36 ? 0.95 : 0.12) : j > rows * 0.6 ? 0.6 : 0.14)) continue; // a tower is closed at its foot only
       const t0 = (i / cols) * len + 0.05, t1 = ((i + 1) / cols) * len - 0.05, y0 = 2.6 + (j / rows) * (H - 3), y1 = 2.6 + ((j + 1) / rows) * (H - 3) - 0.06, k = pos.length / 3;
       for (const [t, y, u, v] of [[t0, y0, 0, 0], [t1, y0, 1, 0], [t1, y1, 1, 1], [t0, y1, 0, 1]]) { pos.push(ax + ux * t + nx * 0.12, y, az + uz * t + nz * 0.12); uv.push(u, v); nor.push(nx, 0, nz); }
       idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
@@ -249,7 +249,7 @@ export function createScaffold(M, { w, d, h }) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const mat = new THREE.MeshStandardMaterial({ color: '#5f8f7c', roughness: 0.92, side: THREE.DoubleSide, transparent: true, opacity: 0.66 });
+  const mat = new THREE.MeshStandardMaterial({ color: '#6f8d82', roughness: 0.92, side: THREE.DoubleSide, transparent: true, opacity: 0.56 });
   mat.userData.time = { value: 0 };
   mat.onBeforeCompile = (s) => {
     s.uniforms.time = mat.userData.time;
@@ -258,7 +258,7 @@ export function createScaffold(M, { w, d, h }) {
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 e = min(vP, 1.0 - vP); float hem = 1.0 - smoothstep(0.012, 0.03, min(e.x, e.y * 0.8));
         diffuseColor.rgb *= 0.88 + 0.16 * fbm(vP * vec2(9.0, 3.0) + vO.xz);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80, 0.86, 0.80), hem * 0.7); diffuseColor.a = mix(diffuseColor.a, 1.0, hem);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.66, 0.74, 0.69), hem * 0.6); diffuseColor.a = mix(diffuseColor.a, 0.9, hem);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { vec2 b = vec2(cos(vP.x * 3.1416), cos(vP.y * 3.1416)) * 0.16;
           b += vec2(sin(vP.x * 11.0 + vP.y * 5.0 + time * 1.3 + vO.y), sin(vP.y * 9.0 - time * 1.1 + vO.x)) * 0.09;

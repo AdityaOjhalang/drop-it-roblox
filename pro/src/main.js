@@ -1,4 +1,5 @@
 // Drop It Pro: one screen from the job to the inspection.
+import { HalfFloatType, WebGLRenderTarget } from 'three';
 import * as sim from './sim/index.js';
 import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
@@ -7,11 +8,14 @@ import { createPlan } from './ui/plan2d.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
-import { LEVELS } from './game/levels.js';
+import { LEVELS, findLevel } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
 import { activeNeighbours, brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 import { everySupport } from './game/floor.js';
+import { createMenu } from './menu/menu.js';
+import { createPanels } from './menu/panels.js';
+import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,9 +26,24 @@ const isTouch = () => phone() || matchMedia('(pointer: coarse)').matches;
 let storage = null;
 try { storage = window.localStorage; } catch { /* blocked */ }
 const params = new URLSearchParams(location.search);
-const state = createState(storage, { level: params.get('level') || undefined, openAll: params.get('open') === '1' });
-// one level per visit: choosing another one on the board loads the page again
-const level = state.level, prices = level.prices, building = level.building();
+tapAudio();
+const sound = createSound(), sounds = createSounds(), panels = createPanels({ sounds, reduced });
+const state = createState(storage, { level: params.get('level') || undefined, openAll: params.get('open') === '1', muted: sound.muted });
+const setSound = () => { const { volume, muted } = state.settings; sound.setMuted(muted); setLevel(volume, muted); };
+setSound();
+{ const click = sound.click; sound.click = () => { if (!panels.justPressed()) click(); }; } // the button has already made its own sound
+addEventListener('pointerdown', () => sound.unlock(), true);
+addEventListener('keydown', () => sound.unlock(), true);
+let story = null; // the first job with its hints, and how often each job was fired
+
+/** One house and everything around it. It loads asleep; `show` wakes it up. The menu makes it and throws it away.
+ *  (The body keeps its old indent, so that the history of the lines stays readable.) */
+function createGame(levelId) {
+let asleep = true, dead = false, away = false;
+const off = new AbortController(), signal = off.signal;
+// everything this game listens to stops with it, and pauses while the city is on the screen
+const addEventListener = (type, fn, capture = false) => window.addEventListener(type, (e) => { if (!asleep) fn(e); }, { capture, signal });
+const level = findLevel(levelId), firstJob = state.level === level ? state.job : level.jobs[0], prices = level.prices, building = level.building();
 const HAS_COLS = building.members.some((m) => m.kind === 'column');
 const NOUN = HAS_COLS ? 'column' : 'wall';
 const NOUNS = HAS_COLS ? 'columns' : 'walls';
@@ -36,12 +55,14 @@ const floorNo = (s) => Math.round(LEVEL[s] / H);
 /** '8–9' for a storey of two floors, otherwise the floor's number */
 const floorTag = (s) => (floorNo(s + 1) - floorNo(s) > 1 ? `${floorNo(s)}–${floorNo(s + 1) - 1}` : floorNo(s) || 'G');
 const member = new Map(building.members.map((m) => [m.id, m]));
-const sound = createSound();
-addEventListener('pointerdown', () => sound.unlock(), true);
-addEventListener('keydown', () => sound.unlock(), true);
 
-const canvas = $('#view');
-const view = createView(canvas, building, { onPick: (id) => pick(id), goal: state.job.goal });
+const canvas = document.createElement('canvas');
+canvas.id = 'view';
+document.body.prepend(canvas);
+const view = createView(canvas, building, { onPick: (id) => pick(id), goal: firstJob.goal, quality: { high: 'pc', light: 'phone' }[state.settings.graphics] });
+// the shaders are made for the picture they will be drawn into; without this most of them would be made twice
+const like = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
+view.renderer.setRenderTarget(like);
 const ground = createGround(view, building);
 const lastFrame = createLastFrame($('#lastcanvas'), building);
 const loaded = sim.loadSim();
@@ -49,7 +70,7 @@ const loaded = sim.loadSim();
 // ---------------- what the screen is doing (not saved)
 const ui = {
   step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
-  type: 'cut', scope: 'one', mode: 'place', waveMode: state.job.waveMode ?? (laySideOf(building, state.job.goal) ? 'along' : 'start'), per: 0.1, stroke: null, box: null,
+  type: 'cut', scope: 'one', mode: 'place', waveMode: firstJob.waveMode ?? (laySideOf(building, firstJob.goal) ? 'along' : 'start'), per: 0.1, stroke: null, box: null,
   phase: 'idle', run: null, runDamage: null, last: null, lastDamage: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
   result: null, cause: -1, showWhy: false, loads: false, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '', carryTip: null,
 };
@@ -62,12 +83,11 @@ const visited = () => {
 };
 const data = () => state.snapshot();
 // how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
-let tutor = 0, shots = {}, leaving = false;
-try { ({ tutor = 0, shots = {} } = JSON.parse(storage.getItem('dropit-pro-story')) ?? {}); } catch { /* none */ }
-const saveStory = () => { try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
+let tutor = 0, shots = {};
+try { ({ tutor = 0, shots = {} } = story ?? JSON.parse(storage.getItem('dropit-pro-story')) ?? {}); } catch { /* none */ }
+const saveStory = () => { story = { tutor, shots }; try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
 const teaching = () => !!state.job.taught && tutor < 3;
 const hints = () => state.job.hints;
-if (teaching() && tutor === 0) state.protect.street = true;
 
 const plan = () => state.plan;
 const protect = () => state.protect;
@@ -528,15 +548,8 @@ const actions = {
     if (ui.phase === 'count' || ui.phase === 'rewind') return;
     const [lv, id] = v.split(' ');
     const prevKey = state.key;
+    if (lv !== level.id) { menu.back({ level: lv, job: id }); return; } // another house: the way leads through the city
     if (!state.setJob(lv, id)) return;
-    if (lv !== level.id) { // the page starts again with the other house; until then nothing may draw the new plan on the old one
-      leaving = true;
-      const nextUrl = new URL(location.href);
-      if (params.get('open') === '1') { nextUrl.searchParams.set('level', lv); nextUrl.searchParams.set('open', '1'); }
-      else nextUrl.searchParams.delete('level');
-      location.assign(nextUrl.toString());
-      return;
-    }
     view.setGoal(state.job.goal);
     leaveFall();
     runsByJob.set(prevKey, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
@@ -562,7 +575,8 @@ const actions = {
     setFloor(null); camera('home'); changed();
   },
   undo: () => { if (state.undo()) { ui.preview = null; sound.click(); render(); } },
-  mute: () => { sound.setMuted(!sound.muted); render(); },
+  mute: () => { state.set('muted', !state.settings.muted); setSound(); render(); },
+  city: () => { if (!['count', 'plunger', 'playing', 'rewind'].includes(ui.phase)) menu.back(); },
   preview: (v) => { const [id, action] = v.split(':'); ui.preview = { id, action }; ui.selected = id; sound.click(); render(); },
   doit: () => setPrep(ui.preview.id, ui.preview.action),
   cancel: () => { ui.preview = null; render(); },
@@ -696,6 +710,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
   if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
   if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'plunger') plunge.key = true; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
+  if (e.code === 'Escape') { e.preventDefault(); if (ui.preview) actions.cancel(); else if (ui.betting) actions.bet(); else actions.city(); }
   const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
   if (cam) camera(cam);
 });
@@ -705,24 +720,21 @@ addEventListener('keyup', (e) => {
 });
 
 // ---------------- the drawer on a phone
-$('#grip').addEventListener('pointerdown', (e) => {
-  const y = e.clientY, el = $('#grip');
-  el.setPointerCapture(e.pointerId);
-  const up = (ev) => {
-    el.removeEventListener('pointerup', up);
-    const order = ['peek', 'mid', 'full'], i = order.indexOf(ui.drawer), d = ev.clientY - y;
-    ui.drawer = order[Math.max(0, Math.min(2, Math.abs(d) < 12 ? (i + 1) % 3 : d < 0 ? i + 1 : i - 1))];
-    render();
-  };
-  el.addEventListener('pointerup', up);
+const drawerHeight = (name) => ({ peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[name]);
+panels.drawer($('#grip'), $('#desk'), signal, (h, speed) => {
+  const order = ['peek', 'mid', 'full'];
+  // thrown: it slides on in that direction; let go slowly: to the nearest stop
+  if (h === null) ui.drawer = order[(order.indexOf(ui.drawer) + 1) % 3];
+  else ui.drawer = order.reduce((a, b) => (Math.abs(drawerHeight(b) - h - speed * 180) < Math.abs(drawerHeight(a) - h - speed * 180) ? b : a));
+  render();
 });
 
 // ---------------- firing
 const plunge = { at: 0, key: false, drag: null };
 const plunger = $('#plunger'), handle = $('#handle'), rod = $('#rod');
-plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.at * 110; });
-plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.at = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 90)); });
-for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () => { plunge.drag = null; });
+plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.at * 110; }, { signal });
+plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.at = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 90)); }, { signal });
+for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () => { plunge.drag = null; }, { signal });
 
 function blockers() {
   const check = sim.checkPlan(fired()), list = [];
@@ -803,7 +815,7 @@ function events(from, to) {
     if (ev.type === 'crack' || ev.type === 'fail' || ev.type === 'tear') sound.crack(ev.strength);
     if (ev.type === 'creak') sound.groan(1);
     if (ev.type === 'impact') { sound.clack(ev.strength, 0.35); sound.rumble(ev.strength * 0.25); ui.shake = Math.max(ui.shake, ev.strength * 0.7); }
-    if (ev.type === 'release' && ui.phase === 'playing') { ui.slowUntil = performance.now() + 1800; sound.thunder(); }
+    if (ev.type === 'release' && ui.phase === 'playing') { if (state.settings.slow) ui.slowUntil = performance.now() + 1800; sound.thunder(); }
   }
 }
 const activeRun = () => (ui.step === 'inspect' && ui.showLast && ui.last ? ui.last : ui.run);
@@ -829,7 +841,7 @@ function inspect() {
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
-    state.won(state.key, s.stars);
+    state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
     if (teaching() && tutor === 1 && s.goal) ui.result.learned = true;
     if (teaching() && tutor === 2 && s.goal) { tutor = 3; ui.result.graduated = true; }
   }
@@ -926,26 +938,19 @@ function trayJob() {
   const hintBox = job.hintNotes?.length
     ? `<details class="hints-box"><summary>Hints (${job.hintNotes.length})</summary><ol>${job.hintNotes.map((t) => `<li>${t}</li>`).join('')}</ol></details>`
     : '';
-  // the house in play comes first, then the next one, then the others
-  const here = LEVELS.indexOf(level), rank = (l) => (l === level ? 0 : LEVELS.indexOf(l) === here + 1 ? 1 : 2);
-  const board = [...LEVELS].sort((a, b) => rank(a) - rank(b)).map((l) => {
-    const open = state.isUnlocked(l);
+  // the jobs of this house; the other houses stand in the city
+  const board = [level].map((l) => {
     const totalStars = l.jobs.reduce((sum, j) => sum + state.stars(`${l.id}:${j.id}`), 0);
     const maxStars = l.jobs.length * 3;
     const flCount = l.building().grid.floors;
-    if (rank(l) === 2) {
-      return `<div class="sheet level-card one${open ? '' : ' locked'}"><button ${open ? `data-act="job ${l.id} ${l.jobs[0].id}"` : 'disabled'}><b>${l.name}</b><span class="level-meta">${open ? `${flCount} floors · ★ ${totalStars} / ${maxStars} · show jobs ›` : 'locked'}</span></button></div>`;
-    }
-    const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>${l === level ? '' : `<span class="note">${l.blurb}</span>`}`;
-    if (!open) {
-      return `<div class="sheet level-card locked">${head}<p class="lock-note">${l.unlock?.text ?? 'Locked.'}</p></div>`;
-    }
+    const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>`;
     return `<div class="sheet level-card">${head}<div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`;
   }).join('');
   return `<h2>${job.client} · ${job.place}</h2>
     <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
     ${intro}${startNote}${hintBox}
-    <h2 class="board">Contract board</h2>${board}`;
+    <h2 class="board">Contracts for this house</h2>${board}
+    <div class="row">${btn('city', 'All contracts', 'steel')}</div>`;
 }
 function trayLook() {
   const sel = ui.selected;
@@ -1082,8 +1087,9 @@ function trayInspect() {
     ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
 }
 
-let lastTray = '';
+let lastTray = '', lastSheet = '', lastSteps = '';
 function render() {
+  const held = document.activeElement?.closest('#desk,#top,#floors,#cams') && document.activeElement.dataset.act;
   const step = ui.step, root = document.body;
   view.setBought(protect());
   root.classList.toggle('inspect', step === 'inspect');
@@ -1102,7 +1108,10 @@ function render() {
     fire: v.has('fire') || !!ui.result,
     inspect: v.has('inspect'),
   };
-  $('#steps').innerHTML = STEPS.filter(([id]) => id !== 'inspect' || ui.result).map(([id, name]) => `<li><button class="${id === step ? 'now' : ''} ${done[id] ? 'done' : ''}" data-act="step ${id}"><i></i>${phone() ? SHORT[id] ?? name : name}</button></li>`).join('');
+  // the list stays the same paper: only a new tick lands and the marker moves
+  const steps = STEPS.filter(([id]) => id !== 'inspect' || ui.result).map(([id, name]) => `<li><button data-act="step ${id}"><i></i>${phone() ? SHORT[id] ?? name : name}</button></li>`).join('');
+  if (steps !== lastSteps) { $('#steps').innerHTML = steps; lastSteps = steps; }
+  for (const b of $('#steps').querySelectorAll('button')) { const id = b.dataset.act.slice(5); b.className = `${id === step ? 'now' : ''} ${done[id] ? 'done' : ''}`; }
   if (phone()) { const tab = $('#steps .now'), list = $('#steps'); if (tab) list.scrollLeft = tab.offsetLeft - list.offsetLeft - (list.clientWidth - tab.clientWidth) / 2; }
   $('#tools').innerHTML = `${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${btn('reset', 'Restart', 'steel')}`;
   // tray
@@ -1116,6 +1125,9 @@ function render() {
     const slider = document.activeElement?.id === 'speed' ? document.activeElement : null;
     if (!slider) {
       tray.innerHTML = html;
+      const sheet = `${state.key} ${step} ${step === 'fire' ? ui.phase : ''}`;
+      if (sheet !== lastSheet && !reduced) { tray.classList.add('fresh'); tray.addEventListener('animationend', () => tray.classList.remove('fresh'), { once: true }); } // a new sheet on the desk
+      lastSheet = sheet;
       tray.scrollTop = scroll;
       lastTray = html;
       const slot = $('#planslot');
@@ -1165,7 +1177,7 @@ function render() {
   // drawer: short steps shrink to their content; full/tall steps cap at --drawer
   const sized = phone() && !sideways() && (ui.drawer === 'full' || step === 'prepare' || step === 'charges' || step === 'inspect');
   $('#desk').classList.toggle('sized', sized && ui.phase === 'idle' && step === 'charges');
-  const h = { peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer];
+  const h = drawerHeight(ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer);
   root.style.setProperty('--drawer', `${h}px`);
   root.style.setProperty('--desk-h', `${$('#desk').offsetHeight}px`);
   root.style.setProperty('--clip-h', `${$('#clip').offsetHeight}px`);
@@ -1177,15 +1189,21 @@ function render() {
     ground.house(ui.betting ? { x0: xs[0] - 0.3, x1: xs[xs.length - 1] + 0.3, z0: zs[0] - 0.3, z1: zs[zs.length - 1] + 0.3 } : null, ui.betting ? 'house' : '');
     view.setCut(ui.floor);
   }
+  // the keyboard stays on its button when the sheet is written again
+  if (held && document.activeElement?.dataset.act !== held) document.querySelector(`[data-act="${CSS.escape(held)}"]`)?.focus({ preventScroll: true });
 }
+let ladder = '';
 function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
   const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();
   const isLadder = count > 8 || sideways();
   $('#floors').classList.toggle('ladder', isLadder);
+  /** the same ladder again: its tags only slide */
+  const same = (key) => { const yes = key === ladder && $('#floors').childElementCount > 0; ladder = key; if (yes) $('#floors .roof').className = `roof ${ui.floor === null ? 'now' : ''}`; return yes; };
   if (!isLadder) {
     const order = phone() ? [...Array(count).keys()] : floors;
+    if (same(`${order}`)) { for (const f of order) $(`#floors [data-act="floor ${f}"]`).className = `${f === 0 ? 'ground' : ''} ${cls(f)}`; return; }
     $('#floors').innerHTML = all + order.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
     return;
   }
@@ -1194,6 +1212,11 @@ function floorsWidget(count) {
   const short = phone() && !sideways() && room < 110, tall = Math.max(110, Math.min(440, room));
   // a number at every second floor, on a short ladder at every fourth
   const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4;
+  if (same(`${count} ${tall} ${short}`)) {
+    [...$('#floors').querySelectorAll('.tower i')].forEach((el, i) => { el.className = cls(floors[i]); });
+    $('#floors > b').textContent = ui.floor === null ? 'all' : floorTag(ui.floor);
+    return;
+  }
   $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
     ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${count <= 15 || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
     <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
@@ -1208,9 +1231,9 @@ function climb(e) {
   const f = i < 0 ? 0 : rows.length - 1 - i;
   if (f !== ui.floor) setFloor(f);
 }
-$('#floors').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tower')) return; climbing = true; $('#floors').setPointerCapture(e.pointerId); climb(e); });
-$('#floors').addEventListener('pointermove', (e) => { if (climbing) climb(e); });
-for (const t of ['pointerup', 'pointercancel']) $('#floors').addEventListener(t, () => { climbing = false; });
+$('#floors').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tower')) return; climbing = true; $('#floors').setPointerCapture(e.pointerId); climb(e); }, { signal });
+$('#floors').addEventListener('pointermove', (e) => { if (climbing) climb(e); }, { signal });
+for (const t of ['pointerup', 'pointercancel']) $('#floors').addEventListener(t, () => { climbing = false; }, { signal });
 function timeline() {
   const el = $('#timeline');
   if (!el) return;
@@ -1347,7 +1370,7 @@ function showHint() {
 // ---------------- every frame
 let lastTime = 0;
 function frame(now) {
-  if (leaving) return;
+  if (asleep) return;
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
   lastTime = now;
@@ -1432,7 +1455,7 @@ function frame(now) {
   // the picture's middle sits in the free part of the screen
   const W = innerWidth, Hh = innerHeight;
   let dx = 0, dy = 0;
-  if (ui.betting) { dx = 0; dy = 0; }
+  if (ui.betting || away) { dx = 0; dy = 0; }
   else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
   else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
   else if (ui.step === 'inspect') dx = 215;
@@ -1452,15 +1475,57 @@ function frame(now) {
   if (ui.message && now > toast) ui.message = '';
 }
 
-let ready = false;
-addEventListener('resize', () => { if (ready) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });
-view.ready.then(() => {
-  $('#loading').remove();
-  ready = true;
-  view.render(0); // ensure fit() sets canvas aspect before initial camera distance math
-  camera('home', 0.01);
-  render();
-  requestAnimationFrame(frame);
+addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });
+const ready = view.ready.then(() => { view.pause(asleep); like.dispose(); });
+const api = {
+  level, ready, ui, state, view, toScreen, planView, floorsWidget, get tutor() { return tutor; },
+  /** wake up in this job. from: the place where the camera of the city stands; it goes on from there */
+  show(jobId, from) {
+    asleep = away = false;
+    lastTime = 0; lastTray = lastSheet = lastSteps = ladder = '';
+    window.game = api; // for the browser test
+    view.pause(false);
+    ui.phase = 'idle';
+    state.setJob(level.id, jobId);
+    if (teaching() && tutor === 0) protect().street = true;
+    view.render(0); // fit() sets the canvas aspect before the distances of the camera are worked out
+    actions.job(`${level.id} ${jobId}`);
+    if (from) { view.setCamera(from.position, from.target); view.offset = { x: 0, y: 0 }; away = true; setTimeout(() => { if (asleep || !away) return; away = false; if (ui.step === 'job') camera('home', reduced ? 0.01 : 1.3); }, reduced ? 0 : 420); } // it stands still while the city fades
+    else camera('home', 0.01);
+    render();
+    requestAnimationFrame(frame);
+  },
+  /** towards the place where the city takes over */
+  leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
+  sleep() { asleep = true; sound.update(10); view.pause(true); },
+  dispose() {
+    asleep = dead = true;
+    off.abort();
+    for (const r of new Set([ui.run, ui.last, ...[...runsByJob.values()].flatMap((o) => [o.run, o.last])])) disposeRun(r);
+    // a house that is still loading goes when it is done
+    ready.catch(() => {}).then(() => { view.dispose(); view.renderer.forceContextLoss(); canvas.remove(); });
+  },
+};
+return api;
+}
+
+// ---------------- one game at a time, and the city it is reached from
+let game = null;
+const forget = () => { game?.dispose(); game = null; };
+const load = (id) => { if (game?.level.id !== id) { forget(); game = createGame(id); } return game; };
+const enter = (id, job, from) => { document.body.classList.remove('menu'); load(id).show(job, from); };
+const menu = createMenu({
+  levels: LEVELS, state, sounds, reduced, setSound,
+  host: {
+    load, enter,
+    has: (id) => game?.level.id === id,
+    leave: (to, seconds) => game.leave(to, seconds),
+    sleep: () => game.sleep(),
+    graphics: forget, // the next job is built with the new choice
+    wiped() { forget(); story = null; try { storage.removeItem('dropit-pro-story'); } catch { /* no storage */ } },
+    roomy: () => !matchMedia('(pointer: coarse)').matches,
+  },
 });
-// for the browser test
-window.game = { ui, state, view, toScreen, planView, floorsWidget, get tutor() { return tutor; } };
+if (params.get('level') || params.get('open') === '1') load(state.level.id).ready.then(() => { $('#loading').remove(); enter(state.level.id, state.job.id); });
+else { $('#loading').remove(); menu.start(); }
+window.menu = menu; // for the browser test

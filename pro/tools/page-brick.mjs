@@ -132,7 +132,8 @@ try {
   // First check: locked card without ?open=1
   const baseUrl = pathToFileURL(`${root}../release/drop-it-pro.html`).href;
   await page.goto(baseUrl);
-  await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await page.locator('#play').click(); // the page opens on the start screen
+  await page.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
   const lockedText = await page.evaluate(() => {
     // skip nephew demo view only if needed — check state directly
     return { level: window.game.state.level.id, unlocked: window.game.state.isUnlocked({ unlock: { key: 'harbour:footprint', minStars: 1 } }) };

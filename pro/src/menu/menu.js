@@ -1,0 +1,369 @@
+// The start screen and the contract board: a city, a few sheets of paper, and the way into a job and back.
+// It knows nothing about the game except: load(level), enter(...) and leave().
+import { money } from '../game/rules.js';
+import { createCity } from './city.js';
+import { jobDrawing } from './drawing.js';
+import { titleSvg } from './title.js';
+
+const $ = (s, from = document) => from.querySelector(s);
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const starText = (n) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
+const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="1.5" y="8" width="13" height="9" rx="1.2" fill="currentColor"/></svg>';
+
+/** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics() } */
+export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
+  const root = document.createElement('div');
+  root.id = 'menu';
+  root.innerHTML = `<div id="cityhold"></div>
+    <h1 id="title">${titleSvg()}</h1>
+    <nav id="mainkeys"></nav>
+    <div id="bar"></div>
+    <div id="tags"></div>
+    <section id="contract" aria-live="polite" hidden></section>
+    <section id="settings" class="paper" aria-label="Settings" hidden></section>
+    <p id="wait" class="paper" hidden>Unrolling the drawings…</p>
+    <p id="keyhelp" class="paper"></p>`;
+  document.body.append(root);
+  const tags = $('#tags', root), sheet = $('#contract', root), settings = $('#settings', root), hold = $('#cityhold', root);
+
+  let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0;
+  const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
+  const flat = () => matchMedia('(max-height:520px)').matches;
+  const level = (id) => levels.find((l) => l.id === id);
+  const key = (l, j) => `${l.id}:${j.id}`;
+  const starsOf = (l) => l.jobs.reduce((sum, j) => sum + state.stars(key(l, j)), 0);
+  const btn = (act, text, cls = '', more = '') => `<button class="btn ${cls}" data-go="${act}" ${more}>${text}</button>`;
+
+  // ---------------- the city behind it all
+  function openCity(first) {
+    const old = city, canvas = document.createElement('canvas');
+    canvas.className = 'city';
+    hold.append(canvas);
+    const mine = city = createCity(canvas, { levels, locked: (l) => !state.isUnlocked(l), quality: state.settings.graphics, reduced });
+    mine.fly(first);
+    live = false;
+    root.classList.add('blind'); // until the city can be seen the name tags stand in a list
+    mine.gone = mine.ready.then(async (ok) => {
+      if (!ok || city !== mine) return false;
+      live = true;
+      free();
+      root.classList.remove('blind');
+      canvas.classList.add('seen');
+      if (old) { await wait(reduced ? 0 : 420); drop(old); }
+      return true;
+    }).catch((e) => { console.warn('The city cannot be drawn here:', e.message); return false; });
+    return mine;
+  }
+  function drop(c) { const canvas = c.renderer.domElement; c.dispose(); canvas.remove(); }
+  /** the picture's middle goes where no paper lies */
+  function free() {
+    if (!live) return;
+    const paper = scene === 'house' && !sheet.hidden ? sheet : null;
+    if (!paper) { // beside or above the buttons
+      const first = scene === 'start' || scene === 'settings';
+      city.setFree(first && flat() ? innerWidth * 0.17 : 0, first && small() && !flat() ? 70 : 0);
+      return;
+    }
+    const h = innerHeight; // offsetLeft and offsetTop: where the sheet comes to rest, not where it is now
+    if (small() && !flat()) city.setFree(0, (h - paper.offsetTop) / 2 - 26);
+    else city.setFree(-(innerWidth - paper.offsetLeft) / 2 * 0.94, 0);
+  }
+
+  // ---------------- what stands on the screen
+  function show(next, house = null) {
+    const before = scene, from = at;
+    scene = next; at = house;
+    root.dataset.scene = next;
+    root.hidden = next === 'off';
+    settings.hidden = next !== 'settings';
+    sheet.hidden = next !== 'house';
+    if (next === 'start' || next === 'settings') { if (before !== 'start' && before !== 'settings') city?.fly('start', 1.7); }
+    if (next === 'board') city?.fly('board', before === 'off' ? 1.9 : 1.4);
+    if (next === 'house') {
+      if (from !== house || before !== 'house') { city?.fly({ house }, 1.35); sounds.play('flight'); }
+      const l = level(house);
+      job = l.jobs.find((j) => l === state.level && j === state.job) ?? l.jobs.find((j) => !state.stars(key(l, j))) ?? l.jobs[0];
+      drawSheet(true);
+    }
+    city?.hover(null);
+    for (const t of tags.children) t.classList.remove('hot');
+    if (next === 'settings') { ask = false; drawSettings(); }
+    drawKeys(); drawBar(); drawTags(); free();
+    $('#keyhelp', root).textContent = { start: '↑ ↓ choose · Enter', board: '← → choose a building · Enter · Esc back', house: '← → next building · ↑ ↓ choose · Enter · Esc back', settings: '↑ ↓ choose · ← → change · Esc back' }[next] ?? '';
+    clearTimeout(loadSoon);
+  }
+  function drawKeys() {
+    const { level: l, job: j } = state;
+    const play = state.fresh ? btn('play', '<b>Play</b>', 'red plate', 'id="play"') : btn('play', `<b>Continue</b><small>${j.title} · ${l.name}</small>`, 'red plate', 'id="play"');
+    $('#mainkeys', root).innerHTML = play + btn('board', 'Contracts', 'steel plate') + btn('settings', 'Settings', 'steel plate');
+  }
+  function drawBar() {
+    const all = levels.reduce((sum, l) => sum + starsOf(l), 0), most = levels.reduce((sum, l) => sum + l.jobs.length * 3, 0);
+    $('#bar', root).innerHTML = scene === 'board'
+      ? `${btn('start', '‹ Start', 'steel')}<div class="paper boardname"><b>Contract board</b><span><i class="star">★</i> ${all} of ${most}</span></div>${came ? btn('play', `Back to ${state.job.title}`, '') : ''}`
+      : scene === 'house' ? `${btn('board', '‹ City', 'steel')}<span class="pair">${btn('prev', '‹', 'steel', 'aria-label="the building before"')}${btn('next', '›', 'steel', 'aria-label="the next building"')}</span>` : '';
+  }
+  function drawTags() {
+    if (scene !== 'board') { tags.innerHTML = ''; return; }
+    tags.innerHTML = levels.map((l) => {
+      const open = state.isUnlocked(l);
+      return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)} of ${l.jobs.length * 3}` : `${LOCK} closed`}</span></button>`;
+    }).join('');
+    placeTags();
+  }
+  function placeTags() {
+    if (!live) return;
+    tags.classList.toggle('early', city.flying);
+    const list = [...tags.children].map((el) => {
+      const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
+      return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + 74, p[1]) };
+    }).sort((a, b) => a.y - b.y);
+    // two tags never cover each other: the lower one goes further down
+    list.forEach((t, i) => { for (const o of list.slice(0, i)) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 6 && t.y - o.y < t.h + 8) t.y = o.y + t.h + 8; });
+    for (const t of list) t.el.style.transform = `translate(${Math.round(t.x - t.w / 2)}px,${Math.round(t.y - t.h)}px)`;
+  }
+
+  // ---------------- the contract
+  function drawSheet(fresh) {
+    const l = level(at), b = l.building(), open = state.isUnlocked(l), best = state.best(key(l, job)), stars = state.stars(key(l, job));
+    const head = `<header><div><h2>${l.name}</h2><p>${b.grid.floors} floors · ${Math.round(b.grid.levels.at(-1))} m high</p></div>${open ? `<span class="count"><i class="star">★</i> ${starsOf(l)} of ${l.jobs.length * 3}</span>` : ''}</header>`;
+    let body;
+    if (!open) {
+      const [need] = l.unlock.key.split(':');
+      body = `<div class="page paper shut">${head}<div class="closed">${LOCK}<b>Closed</b></div><p class="why">${l.unlock.text}</p><p class="blurb">${l.blurb}</p>
+        <footer>${btn(`house ${need}`, `Go to ${level(need).name}`, 'big')}</footer></div>`;
+    } else {
+      const tabs = l.jobs.map((j, i) => `<button class="tab ${j === job ? 'now' : ''}" data-go="job ${j.id}" aria-pressed="${j === job}"><b>${i + 1}. ${j.title}</b>${starText(state.stars(key(l, j)))}</button>`).join('');
+      body = `<div class="tabs">${tabs}</div><div class="page paper">${head}
+        <div class="body"><figure>${jobDrawing(l, job)}${stars ? `<span class="stamp ${stars === 3 ? 'clean' : ''}">${stars === 3 ? 'Clean job' : 'Done'}</span>` : ''}</figure>
+        <div class="words"><h3>${job.title}</h3><p>${job.brief}</p><p class="client">${job.client}</p></div></div>
+        <dl><div><dt>Budget</dt><dd>${money(job.budget)}</dd></div><div><dt>Fee</dt><dd>${money(job.fee)}</dd></div><div class="wish"><dt>Wish</dt><dd>${job.wish}</dd></div>
+        <div class="best"><dt>Best</dt><dd>${best ? `${money(best.pay)} earned · ${best.charges} charges` : stars ? `${stars} of 3 stars` : 'not done yet'}</dd></div></dl>
+        <footer>${btn('take', 'Take this job', 'red big')}</footer></div>`;
+    }
+    sheet.innerHTML = body;
+    sheet.className = fresh ? 'in' : '';
+    if (fresh && !reduced) { void sheet.offsetWidth; }
+    // the drawings of this house can be unrolled while the player reads; with a phone's memory only after the choice
+    clearTimeout(loadSoon);
+    if (open && host.roomy()) loadSoon = setTimeout(() => prepare(at), 1500);
+  }
+
+  // ---------------- settings
+  const GRAPHICS = [['auto', 'Auto'], ['high', 'High'], ['light', 'Light']];
+  function drawSettings() {
+    const s = state.settings, on = document.activeElement?.dataset?.go;
+    const flip = (act, title, text, yes) => `<button class="btn steel switch ${yes ? 'on' : ''}" data-go="${act}" role="switch" aria-checked="${yes}"><i></i><span>${title}<small>${text}</small></span></button>`;
+    settings.innerHTML = `<h2>Settings</h2>
+      <label class="line"><span>Volume</span><input id="volume" type="range" min="0" max="1" step="0.05" value="${s.volume}" style="--at:${s.volume * 100}%"><output>${Math.round(s.volume * 100)} %</output></label>
+      ${flip('mute', 'Sound', s.muted ? 'off' : 'on', !s.muted)}
+      <div class="line"><span>Graphics</span><span class="seg">${GRAPHICS.map(([k, t]) => btn(`graphics ${k}`, t, s.graphics === k ? 'on' : 'steel', `aria-pressed="${s.graphics === k}"`)).join('')}</span></div>
+      <p class="note" id="measured"></p>
+      ${flip('slow', 'Slow motion', s.slow ? 'when a house lets go' : 'never by itself', s.slow)}
+      <div class="wipe">${ask ? `<p><b>Tear up all contracts, plans and stars?</b> This cannot be undone.</p><span class="row">${btn('wipe', 'Tear them up', 'red')}${btn('keep', 'Keep them', 'steel')}</span>` : btn('ask', 'Reset progress…', 'steel')}</div>
+      <footer>${btn('start', 'Close', 'big')}</footer>`;
+    measured();
+    if (on) $(`[data-go="${on}"]`, settings)?.focus();
+  }
+  const TEXT = { auto: 'Auto looks at your screen and lowers itself when it gets slow.', high: 'High: sharp picture, soft shadows, light glow, full dust.', light: 'Light: fewer pixels, simple shadows, less dust. For phones and older computers.' };
+  function measured() {
+    const el = $('#measured', settings), ms = live ? city.stats.frameMs : 0;
+    if (el) el.textContent = `${TEXT[state.settings.graphics]}${ms ? ` Now: ${Math.round(1000 / ms)} pictures a second.` : ''}`;
+  }
+
+  // ---------------- into a job, and back
+  /** build the game behind the city. That stops the picture for a moment, so the city holds its breath until it is done */
+  async function prepare(id, now = false) {
+    if (host.has(id)) return;
+    const mine = city;
+    mine.hold(true, now);
+    await wait(now ? 480 : 700); // the first picture has to be on the screen, or the motion has to come to rest
+    if (!busy && (now || (scene === 'house' && at === id))) await host.load(id).ready;
+    mine.hold(false);
+  }
+  async function take(levelId, jobId) {
+    if (busy || !state.isUnlocked(level(levelId))) return;
+    busy = true;
+    clearTimeout(loadSoon);
+    const far = scene !== 'house' || at !== levelId, game = host.load(levelId);
+    root.classList.add('leaving');
+    sounds.play(scene === 'house' ? 'stamp' : 'slab');
+    if (!live) { drop(city); city = null; } // Play never waits for the city
+    else { scene = 'going'; city.setFree(0, 0); city.fly({ house: levelId }, far ? 1.5 : 0.7); }
+    const flight = live && !reduced ? Promise.race([wait(far ? 1550 : 720), new Promise((ok) => { skip = ok; })]) : null;
+    await flight;
+    skip = null;
+    const note = setTimeout(() => { $('#wait', root).hidden = false; }, 150);
+    await game.ready;
+    clearTimeout(note);
+    $('#wait', root).hidden = true;
+    host.enter(levelId, jobId, live ? city.local(levelId) : null);
+    if (live) {
+      city.pause(true); // its last picture fades over the first one of the game
+      hold.classList.add('fading');
+      root.classList.add('through'); // the hands are already in the game
+      scene = 'off';
+      await wait(reduced ? 0 : 560);
+      drop(city);
+      city = null;
+    }
+    live = false;
+    hold.classList.remove('fading');
+    root.classList.remove('leaving', 'through', 'opening');
+    show('off');
+    busy = false;
+  }
+  /** from the job back to the board; next: another job to go to at once */
+  async function back(next = null) {
+    if (busy || scene !== 'off') return;
+    busy = true; came = !next;
+    const here = state.level.id;
+    root.hidden = false;
+    root.dataset.scene = 'coming';
+    document.body.classList.add('menu');
+    sounds.play('sheet');
+    openCity({ house: here });
+    const ok = await city.ready.catch(() => false);
+    if (ok) {
+      const seconds = reduced ? 0 : 0.6;
+      host.leave(city.local(here), seconds);
+      await wait(seconds * 1000);
+      await city.gone;
+      await wait(reduced ? 0 : 380); // faded in
+    }
+    host.sleep();
+    busy = false;
+    if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); await wait(reduced ? 0 : 900); await take(next.level, next.job); return; }
+    show('board');
+    focusFirst();
+  }
+  /** the page opens here */
+  function start() {
+    document.body.classList.add('menu');
+    openCity('start');
+    show('start');
+    root.classList.add('opening');
+    // the job behind the Play button gets ready while the player looks at the city
+    city.gone.then((ok) => { if (ok && scene === 'start' && !busy) prepare(state.level.id, true); else if (!ok && !busy) host.load(state.level.id); });
+  }
+
+  // ---------------- what the buttons do
+  const step = (by) => { const i = levels.findIndex((l) => l.id === at); show('house', levels[(i + by + levels.length) % levels.length].id); };
+  const does = {
+    play: () => take(state.level.id, state.job.id),
+    take: () => take(at, job.id),
+    start: () => { came = false; show('start'); focusFirst(); },
+    board: () => { show('board'); focusFirst(); },
+    settings: () => { show('settings'); focusFirst(); },
+    house: (id) => { show('house', id); focusFirst(); },
+    prev: () => { step(-1); refocus('prev'); },
+    next: () => { step(1); refocus('next'); },
+    job: (id) => { job = level(at).jobs.find((j) => j.id === id); drawSheet(false); $('.page', sheet).classList.add('turned'); refocus(`job ${id}`); },
+    mute: () => { state.set('muted', !state.settings.muted); setSound(); drawSettings(); },
+    slow: () => { state.set('slow', !state.settings.slow); drawSettings(); },
+    graphics: (v) => {
+      if (v === state.settings.graphics) return;
+      state.set('graphics', v);
+      host.graphics();
+      drawSettings();
+      if (!live || !city.setQuality(v)) openCity('start');
+    },
+    ask: () => { ask = true; drawSettings(); refocus('keep'); },
+    keep: () => { ask = false; drawSettings(); refocus('ask'); },
+    wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
+  };
+  const NOISE = { play: null, take: null, board: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-go]');
+    if (!b || busy) return;
+    const [name, ...rest] = b.dataset.go.split(' ');
+    if (NOISE[name] !== null) sounds.play(NOISE[name] ?? 'steel');
+    does[name](rest.join(' '));
+  });
+  root.addEventListener('input', (e) => {
+    if (e.target.id !== 'volume') return;
+    const v = Number(e.target.value);
+    state.set('volume', v);
+    if (v && state.settings.muted) { state.set('muted', false); }
+    setSound();
+    e.target.style.setProperty('--at', `${v * 100}%`);
+    e.target.nextElementSibling.textContent = `${Math.round(v * 100)} %`;
+    const sw = $('[data-go="mute"]', settings);
+    sw.classList.toggle('on', !state.settings.muted); sw.setAttribute('aria-checked', !state.settings.muted); $('small', sw).textContent = state.settings.muted ? 'off' : 'on';
+    sounds.play('brass');
+  });
+
+  // ---------------- hands on the city: point, click, swipe
+  let down = null;
+  const light = (id) => {
+    if (!live) return;
+    if (id && id !== root.dataset.hot) sounds.play('hover');
+    root.dataset.hot = id ?? '';
+    city.hover(id);
+    hold.classList.toggle('hand', !!id);
+    for (const t of tags.children) t.classList.toggle('hot', t.dataset.house === id);
+  };
+  const reachable = () => scene === 'start' || scene === 'board' || scene === 'house';
+  hold.addEventListener('pointermove', (e) => {
+    if (!live) return;
+    city.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+    if (down) { if (Math.abs(e.clientX - down.x) > 8) city.turn((down.last - e.clientX) * 0.0012); down.last = e.clientX; } else if (reachable() && e.pointerType !== 'touch') { const id = city.pick(e.clientX, e.clientY); light(scene === 'house' && id === at ? null : id); }
+  });
+  hold.addEventListener('pointerleave', () => light(null));
+  hold.addEventListener('pointerdown', (e) => { if (skip) { skip(); return; } down = { x: e.clientX, y: e.clientY, last: e.clientX }; });
+  addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const dx = e.clientX - down.x, dy = e.clientY - down.y;
+    down = null;
+    if (!live || busy || !reachable()) return;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) { // a swipe goes to the next building, like turning a page
+      if (scene === 'house') step(dx < 0 ? 1 : -1);
+      else if (scene === 'board') show('house', dx < 0 ? levels[0].id : levels.at(-1).id);
+      return;
+    }
+    if (Math.hypot(dx, dy) > 12) return;
+    const id = city.pick(e.clientX, e.clientY);
+    if (id && !(scene === 'house' && id === at)) does.house(id);
+  });
+  tags.addEventListener('pointerover', (e) => light(e.target.closest('.tag')?.dataset.house ?? null));
+  tags.addEventListener('pointerout', () => light(null));
+  root.addEventListener('focusin', (e) => { if (e.target.matches('.tag:focus-visible')) light(e.target.dataset.house); });
+  root.addEventListener('pointerover', (e) => { const b = e.target.closest('.btn,.tab'); if (b && !b.contains(e.relatedTarget) && e.pointerType === 'mouse') sounds.play('hover'); });
+
+  // ---------------- keys
+  const inScene = () => [...({ start: $('#mainkeys', root), board: tags, house: sheet, settings }[scene] ?? root).querySelectorAll('button,input')].filter((b) => b.getClientRects().length);
+  const refocus = (go) => $(`[data-go="${go}"]`, root)?.focus({ focusVisible: root.classList.contains('keys') });
+  function focusFirst() {
+    const list = inScene(), want = scene === 'house' ? list.at(-1) : scene === 'board' ? list.find((t) => t.dataset.house === state.level.id) : list[0];
+    want?.focus({ preventScroll: true, focusVisible: root.classList.contains('keys') });
+  }
+  addEventListener('pointerdown', () => root.classList.remove('keys'), true);
+  addEventListener('keydown', (e) => {
+    if (scene === 'off') return;
+    root.classList.add('keys');
+    if (skip) { skip(); e.preventDefault(); return; }
+    if (busy) { e.preventDefault(); return; }
+    const list = inScene(), i = list.indexOf(document.activeElement), move = (by) => { e.preventDefault(); list[i < 0 ? 0 : (i + by + list.length) % list.length]?.focus(); sounds.play('hover'); };
+    const slider = document.activeElement?.type === 'range';
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      const to = { board: 'start', house: 'board', settings: ask ? 'keep' : 'start' }[scene];
+      if (to) { sounds.play('paper'); does[to](); }
+    } else if (e.code === 'ArrowDown') move(1);
+    else if (e.code === 'ArrowUp') move(-1);
+    else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !slider) {
+      const by = e.code === 'ArrowRight' ? 1 : -1;
+      if (scene === 'house') { e.preventDefault(); step(by); focusFirst(); } else move(by);
+    }
+  });
+
+  addEventListener('resize', () => { if (scene !== 'off') setTimeout(free, 60); });
+  let ticks = 0;
+  (function tick() {
+    requestAnimationFrame(tick);
+    if (scene === 'board') placeTags();
+    if (scene === 'settings' && ++ticks % 40 === 0) measured();
+  }());
+
+  return { start, back, get scene() { return scene; }, get city() { return city; }, get busy() { return busy; } };
+}

@@ -23,7 +23,8 @@ try {
   const cdp = touch ? await context.newCDPSession(page) : null;
   const t0 = Date.now();
   await page.goto(pathToFileURL(`${root}../release/drop-it-pro.html`).href);
-  await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await page.locator('#play').click(); // the page opens on the start screen
+  await page.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
   console.log('loaded after', ((Date.now() - t0) / 1000).toFixed(1), 's');
   const wait = (ms) => page.waitForTimeout(ms);
   const shot = async (name) => { await wait(350); await page.screenshot({ path: `${dir}/${String(++n).padStart(2, '0')}-${name}.png` }); };
@@ -219,7 +220,8 @@ try {
     await wait(1000);
     if (!touch) { await page.mouse.dblclick(...await page.evaluate(() => window.game.toScreen([-6, 3.4, 4]))); await wait(1500); await shot('room'); }
     await page.reload();
-    await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+    await page.locator('#play').click(); // the page opens on the start screen
+  await page.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
     await shot('reloaded');
   }
   // the floor ladder of a tall house: 24 floors, drawn by hand as no such building exists yet

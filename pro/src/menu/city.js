@@ -86,7 +86,7 @@ async function build(levels, locked, grade, renderer, alive) {
     M.lot.color.set('#e9e2d6');
     const scene = new THREE.Scene(), sky = dawnSky(), k = { grade, M, scene, sky, houses: {}, tick: [] };
     scene.add(sky);
-    scene.fog = new THREE.FogExp2(HAZE, 0.0009);
+    scene.fog = new THREE.FogExp2(HAZE, 0.0006);
     scene.add(buildTown(M, new Set(Object.values(PLOTS).map(([i, j]) => `${i},${j}`)), q.detail));
     await breath();
     for (const lv of levels) {
@@ -132,14 +132,14 @@ async function build(levels, locked, grade, renderer, alive) {
 /** options: { levels, locked(level), quality: 'auto'|'high'|'light', reduced } */
 export function createCity(canvas, { levels, locked, quality = 'auto', reduced = false }) {
   const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
-  const grade = quality === 'auto' ? (coarse ? 'light' : 'high') : quality;
+  const gradeOf = (q) => (q === 'auto' ? (coarse ? 'light' : 'high') : q), grade = gradeOf(quality);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
-  let k = null, env = null, over = false, width = 0, height = 0, clock = 20, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
+  let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
   let free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
 
   // ---------------- where the camera stands: a point it looks at, two angles, a distance
@@ -148,10 +148,11 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
   function pose(to) {
     const tall = shape() < 1;
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
-    const h = to.house && k?.houses[to.house];
-    if (!h) return tall ? { target: [46, 58, -30], yaw: -0.30, pitch: 0.17, dist: fit(88, 95, 0.9, 0.9) } : { target: [46, 62, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.86) };
+    const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
+    if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };
+    if (!h) return tall ? { target: [50, 72, -30], yaw: -0.30, pitch: 0.17, dist: fit(68, 95, 0.9, 0.9) } : { target: [46, 71, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.8) };
     const top = h.size.roofTop > h.size.h + 20 ? h.size.roofTop - 8 : h.size.h + 5, small = innerWidth <= 820 || innerHeight <= 520;
-    const fx = small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
+    const fx = low ? 0.4 : small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
     return { target: [h.x, top * 0.49, h.z], yaw: -0.52, pitch: h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
   }
   let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0;
@@ -162,7 +163,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
     const e = move < 0.5 ? 4 * move ** 3 : 1 - (-2 * move + 2) ** 3 / 2;
     turn += (turnTo - turn) * Math.min(1, dt * 5);
     now = !from || move >= 1 ? to : { target: to.target.map((v, i) => mix(from.target[i], v, e)), yaw: mix(from.yaw, to.yaw, e), pitch: mix(from.pitch, to.pitch, e), dist: Math.exp(mix(Math.log(from.dist), Math.log(to.dist), e)) };
-    const drift = reduced || still ? 0 : 1;
+    const drift = reduced ? 0 : 1;
     const yaw = now.yaw + turn + drift * (Math.sin(clock * 0.07) * 0.045 + lookX * 0.03), pitch = now.pitch + drift * (Math.sin(clock * 0.05 + 1) * 0.008 - lookY * 0.012);
     camera.position.set(now.target[0] + Math.sin(yaw) * Math.cos(pitch) * now.dist, Math.max(2.2, now.target[1] + Math.sin(pitch) * now.dist), now.target[2] + Math.cos(yaw) * Math.cos(pitch) * now.dist);
     camera.lookAt(...now.target);
@@ -194,7 +195,8 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
   }
   function draw(dt) {
     resize();
-    clock += dt;
+    pace += ((still ? 0 : 1) - pace) * Math.min(1, dt * 3);
+    clock += dt * pace;
     for (const h of Object.values(k.houses)) {
       const lift = h.lift + ((hover === h.id ? 1 : 0) - h.lift) * Math.min(1, dt * 11);
       if (Math.abs(lift - h.lift) > 0.002) { h.lift = lift; h.place.position.y = 0.16 + lift * Math.min(2.4, 1 + h.size.h * 0.012); shadow = true; }
@@ -274,7 +276,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
     above(id) {
       const h = k?.houses[id];
       if (!h) return null;
-      const v = hitAt.set(h.x, (h.size.h > 60 ? h.size.h * 0.86 : h.size.h + 3) + h.lift, h.z).project(camera);
+      const v = hitAt.set(h.x, h.size.h + (h.size.h > 100 ? 18 : 4) + h.lift, h.z).project(camera);
       return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
     },
     look(x, y) { lookX = x; lookY = y; },
@@ -286,7 +288,14 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
       const p = pose({ house: id }), cp = Math.cos(p.pitch), y = p.target[1];
       return { target: [0, y, 0], position: [Math.sin(p.yaw) * cp * p.dist, y + Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * cp * p.dist] };
     },
-    hold(on) { still = on; },
+    /** time runs out softly and comes back softly: while something else is built, nobody sees that the picture stands still */
+    hold(on, now = false) { still = on; if (now) pace = on ? 0 : 1; },
+    /** false: this needs another city (other textures and shadows) */
+    setQuality(q) {
+      if (gradeOf(q) !== grade) return false;
+      quality = q; stats.scale = 1; width = 0; slow = [];
+      return true;
+    },
     pause(on) { renderer.setAnimationLoop(on || !k || over ? null : frame); last = 0; slow = []; },
     /** everything back to the graphics card */
     dispose() {

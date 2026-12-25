@@ -20,7 +20,7 @@ test('a save from before the menu keeps its stars and gets settings', () => {
   assert.equal(s.stars('harbour:footprint'), 2);
   assert.equal(s.fresh, false);
   assert.equal(s.level.id, 'brick');
-  assert.deepEqual(s.settings, { volume: 0.8, muted: true, graphics: 'auto', slow: true });
+  assert.deepEqual(s.settings, { volume: 1, muted: true, graphics: 'auto', slow: true });
 });
 
 test('the best result: more stars first, then more pay', () => {

@@ -76,7 +76,8 @@ try {
   };
 
   await page.goto(url);
-  await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await page.locator('#play').click(); // the page opens on the start screen
+  await page.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
 
   // 1. Open every step in random order (including inspect before any run)
   for (const s of ['protect', 'fire', 'prepare', 'look', 'charges', 'job', 'charges', 'protect', 'look']) {
@@ -121,7 +122,8 @@ try {
   // 6. Reload in the middle — plan must survive
   const beforeReload = await page.evaluate(() => window.game.state.plan.charges.length);
   await page.reload();
-  await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await page.locator('#play').click(); // the page opens on the start screen
+  await page.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
   const afterReload = await page.evaluate(() => window.game.state.plan.charges.length);
   note('reload keeps plan', beforeReload === afterReload && afterReload === 3, `${beforeReload} -> ${afterReload}`);
 
@@ -175,7 +177,8 @@ try {
   const berrs = [];
   bpage.on('pageerror', (e) => berrs.push(e.message));
   await bpage.goto(url);
-  await bpage.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await bpage.locator('#play').click(); // the page opens on the start screen
+  await bpage.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
   await bpage.locator('[data-act="step charges"]').click();
   await bpage.waitForTimeout(200);
   await bpage.locator('[data-act="step prepare"]').click();
@@ -195,7 +198,8 @@ try {
   });
   const hpage = await hintCtx.newPage();
   await hpage.goto(url);
-  await hpage.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
+  await hpage.locator('#play').click(); // the page opens on the start screen
+  await hpage.waitForFunction(() => window.game && window.menu.scene === 'off', null, { timeout: 60000 });
   await hpage.locator('[data-act="step charges"]').click();
   await hpage.waitForTimeout(250);
   const hint1 = await hpage.locator('#hint').textContent();
