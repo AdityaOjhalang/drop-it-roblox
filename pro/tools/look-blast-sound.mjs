@@ -17,6 +17,10 @@ const CASES = {
   'heavy landing': [['impact', { at: 0.05, dist: 45, strength: 1.2, isTower: true }]],
   'whole fall': [...row(12, 0.1, { power: 1.3 }), ['groan', { at: 1.3, dist: 40 }], ['crack', { at: 1.5, dist: 40, strength: 1 }], ['fallRoar', { at: 1.7, dist: 45, isTower: true }], ...Array.from({ length: 20 }, (_, i) => ['impact', { at: 2.6 + i * 0.07, dist: 45, strength: 0.4 + (i % 4) * 0.25, isTower: true }])],
 };
+CASES['quiet, fall, trickle, birds'] = [['town', { level: 1 }], ['birds', { at: 0.1 }], ['slow', { k: 1, at: 1.4 }], ...CASES['whole fall'], ['slow', { k: 0, at: 2.4 }], ['trickle', { at: 4.2, dist: 45 }], ['birds', { at: 4.5, seconds: 2 }]];
+CASES['town and birds alone'] = [['town', { level: 1 }], ['birds', { at: 0.1 }], ['birds', { at: 3 }]];
+CASES['rumble of slow motion alone'] = [['slow', { k: 1, at: 0.1 }]];
+CASES['trickle alone'] = [['trickle', { at: 0.1, dist: 45 }]];
 const browser = await chromium.launch({ channel: 'chrome' });
 let bad = 0;
 try {
@@ -26,7 +30,7 @@ try {
   for (const [name, list] of Object.entries(CASES)) {
     const r = await page.evaluate(async ({ list, wav }) => {
       const RATE = 48000, ctx = new OfflineAudioContext(2, RATE * 7, RATE), engine = window.make(ctx);
-      for (const [what, o] of list) engine[what](o);
+      for (const [what, o] of list) if (what === 'town') engine.town(o.level, 0.3, 0); else if (what === 'slow') engine.slow(o.k, o.at); else engine[what](o);
       const buf = await ctx.startRendering(), a = buf.getChannelData(0), b = buf.getChannelData(1), step = RATE * 0.05;
       let peak = 0, full = 0; const power = [];
       for (let i = 0; i < a.length; i += step) {
@@ -37,7 +41,7 @@ try {
       const db = (p) => 10 * Math.log10(p + 1e-12), loud = power.filter((p) => db(p) > -50);
       return { peak, full, most: db(Math.max(...power)), mean: db(loud.reduce((s, p) => s + p, 0) / loud.length), long: loud.length * 0.05, first: power.findIndex((p) => db(p) > -50) * 0.05, wav: wav ? [...a].map((v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767)) : null };
     }, { list, wav: !!out });
-    const ok = r.peak < 0.99 && r.full === 0;
+    const ok = r.peak < 0.891 && r.full === 0;
     if (!ok) bad++;
     console.log(`${ok ? 'ok  ' : 'CLIP'} ${name.padEnd(26)} peak ${(20 * Math.log10(r.peak)).toFixed(1)} dBFS  loudest 50 ms ${r.most.toFixed(1)} dB  mean ${r.mean.toFixed(1)} dB  heard ${r.long.toFixed(2)} s, from ${r.first.toFixed(2)} s`);
     if (out) {

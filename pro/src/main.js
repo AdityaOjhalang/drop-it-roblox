@@ -25,6 +25,7 @@ import { step as note } from './feel/voices.js';
 import { plan as direct, poseAt, tickAt } from './film/director.js';
 import { readGround, warmShaders } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
+import { stage } from './look/sound.js';
 import { lensOf } from './look/cameras.js';
 
 const $ = (s) => document.querySelector(s);
@@ -701,7 +702,8 @@ const actions = {
     ui.take = ((ui.take ?? 0) + 1) % 3; // from another side; the third time it is the first film again
     ui.showLast = false; ui.loads = false; ui.cause = -1; ui.speed = 1; ui.showing = true;
     view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage);
-    ui.tick = 0; ui.playing = true;
+    ui.tick = 0; ui.playing = true; ui.settled = false;
+    stage.now?.town(0, 0.3);
     rollFilm(makeFilm(ui.run, { take: ui.take }));
     render();
   },
@@ -846,6 +848,7 @@ async function allClear() {
   ui.count = { t0: performance.now(), seconds: short ? 3 : 5, again: shots[state.key] > 0 };
   $('#count').innerHTML = `<i></i><small>ALL CLEAR</small><b></b>${ui.count.again ? `<button class="btn" id="skip">${isTouch() ? 'Tap to skip' : 'Skip · Space'}</button>` : ''}`;
   sound.siren(short ? 2.6 : 4.4);
+  stage.now?.town(1, 2); // the street is empty: one hears the town
   clearMarks();
   setFloor(null);
   if (ui.run) {
@@ -884,6 +887,7 @@ async function triggerEarlyFall() {
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0; ui.take = 0;
+  ui.settled = false;
   if (wantsFilm() && !reduced) rollFilm(makeFilm(run, filmOf()));
   sound.thump();
   render();
@@ -913,6 +917,7 @@ function fire() {
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
   if (ui.reel.film) rollFilm(ui.reel.film); else film = null;
   ui.reel = null;
+  stage.now?.town(0, 0.4); ui.settled = false; // and now not even that
   sounds.work('bottom'); sounds.work('heart', { at: 0.17 });
   navigator.vibrate?.(35);
   render();
@@ -954,6 +959,7 @@ function inspect() {
   }
   state.clearSurcharge();
   saveStory();
+  if (!ui.settled) { ui.settled = true; stage.now?.slow(0); stage.now?.town(1, 3); }
   const filmed = film; // its last picture is the first of the result
   film = null;
   ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = ui.tick < run.ticks; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
@@ -970,6 +976,7 @@ function inspect() {
 function leaveFall() {
   ui.phase = 'idle'; ui.playing = false; ui.showLast = false; ui.showWhy = false; ui.showing = false; film = null;
   view.setRun(null);
+  stage.now?.town(0, 1);
   ground.loads(null);
   $('#lastframe').hidden = true;
   $('#whichTag').hidden = true;
@@ -1005,7 +1012,7 @@ function rollFilm(next, tick = 0) {
   view.jump({ film: { at: () => poseAt(film ?? next, filmT), taken: cutFilm } }, 0);
 }
 /** the player looks for himself: the fall goes on, the director goes home */
-function cutFilm() { film = null; ui.showing = false; render(); }
+function cutFilm() { film = null; ui.showing = false; stage.now?.slow(0); render(); }
 /** one press: the result */
 function skipFilm() {
   if (ui.showing) { jumpTo(ui.run.ticks); filmT = film.seconds; endShow(); return true; }
@@ -1015,6 +1022,7 @@ function skipFilm() {
 }
 /** "Watch again" is over: the sheet comes back, the camera already stands there */
 function endShow() {
+  if (!ui.settled) { ui.settled = true; stage.now?.slow(0); stage.now?.town(1, 3); }
   const { pos, at } = film.place.rest;
   film = null; ui.showing = false; ui.playing = ui.tick < ui.run.ticks;
   view.jump({ position: pos, target: at }, 0.01);
@@ -1585,10 +1593,22 @@ function roll(dt) {
   rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.3 : 1)) - rate) * (1 - Math.exp(-dt * 7));
   if (film) { filmT += dt * rate; ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
   if (!ui.showLast) events(from, ui.tick);
+  if (ui.phase === 'playing' || ui.showing) {
+    const now = (ui.tick - from) / Math.max(1e-4, dt * 60); // the speed of time
+    stage.now?.slow(ui.tick > 1 && ui.tick < end && now < 0.8 ? 1 - now : 0);
+    if (!ui.settled && (film ? filmT > film.seconds - 2.6 : ui.tick >= end)) settle();
+  }
   view.setPose(Math.min(end, ui.tick));
   if (ui.showing) { if (filmT >= film.seconds) endShow(); }
   else if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
   else if (film ? filmT >= film.seconds : ui.tick >= end + 60) inspect();
+}
+/** it lies: the last small pieces run down, and the town dares to breathe again */
+function settle() {
+  ui.settled = true;
+  stage.now?.slow(0);
+  if (ui.run.events.some((e) => e.type === 'release')) stage.now?.trickle({ dist: view.camera.position.length() });
+  stage.now?.town(1, 5);
 }
 /** the picture moves aside for what lies on the screen */
 function aside(dt, deskH) {
@@ -1757,7 +1777,7 @@ const api = {
   },
   /** towards the place where the city takes over */
   leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
-  sleep() { asleep = true; dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
+  sleep() { asleep = true; stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
     off.abort();

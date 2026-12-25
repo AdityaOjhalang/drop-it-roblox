@@ -4,7 +4,7 @@
 // Layers: distance delay (340 m/s), deep crack & chest boom, drum-roll clarity for rapid salvos,
 // surrounding house echoes, glass rain, structural groaning, fall roar, belly-thump landing. Never clips.
 
-const SPEED_OF_SOUND = 340; // m/s
+const SPEED_OF_SOUND = 343; // m/s, as in real.js (this file stays without imports, so that a tool can load it alone)
 
 function makeRng(seed = 1337) {
   let s = seed >>> 0;
@@ -18,8 +18,8 @@ function makeSoftClipCurve(samples = 1024) {
   const curve = new Float32Array(samples);
   for (let i = 0; i < samples; i++) {
     const x = (i / (samples - 1)) * 2 - 1;
-    // Smooth saturator bounded strictly inside [-0.88, +0.88] (~ -1.1 dBFS) so master never clips
-    curve[i] = Math.tanh(x * 1.35) * 0.88;
+    // Smooth saturator bounded strictly inside [-0.86, +0.86] (~ -1.3 dBFS) so master never clips
+    curve[i] = Math.tanh(x * 1.35) * 0.86;
   }
   return curve;
 }
@@ -138,8 +138,52 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   const recentBlasts = [];
   let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastImpact = -9;
 
+  // The town around: a far hum and birds. It holds its breath before the first charge and comes back when the dust sinks
+  const town = ctx.createGain(), deep = ctx.createGain();
+  town.gain.value = deep.gain.value = 0;
+  town.connect(master); deep.connect(master);
+  let humming = false;
+  function hum() {
+    if (humming) return;
+    humming = true;
+    for (const [buf, type, freq, gain, to] of [[brown, 'lowpass', 260, 0.035, town], [pink, 'bandpass', 820, 0.009, town], [brown, 'lowpass', 64, 0.3, deep]]) {
+      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = buf; src.loop = true; f.type = type; f.frequency.value = freq; g.gain.value = gain;
+      src.connect(f).connect(g).connect(to);
+      src.start(0, rand(1.4));
+    }
+  }
+
   const api = {
     output: limiter,
+
+    /** how loud the town is, 0 to 1, and how long it takes to get there */
+    town(level, seconds = 1, at = ctx.currentTime) { hum(); town.gain.cancelScheduledValues(at); town.gain.setTargetAtTime(level, at, seconds / 3); },
+    /** some birds within the next seconds */
+    birds({ at = ctx.currentTime, seconds = 4 } = {}) {
+      for (let n = 1 + Math.floor(rand(3)); n > 0; n--) {
+        const t = at + rand(seconds), f = rand(5200, 3000), calls = 2 + Math.floor(rand(4)), len = rand(0.09, 0.05), far = rand(0.03, 0.01), up = rand() > 0.5 ? 1.22 : 0.8, pan = rand(0.8, -0.8);
+        for (let i = 0; i < calls; i++) {
+          const o = ctx.createOscillator(), g = ctx.createGain(), s = t + i * (len + rand(0.07, 0.04));
+          o.frequency.setValueAtTime(f, s); o.frequency.exponentialRampToValueAtTime(f * up, s + len);
+          g.gain.setValueAtTime(0.0001, s); g.gain.linearRampToValueAtTime(far, s + len * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, s + len);
+          o.connect(g);
+          if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(town); } else g.connect(town);
+          o.start(s); o.stop(s + len + 0.02);
+        }
+      }
+    },
+    /** slow motion: only a low rumble, 0 to 1 */
+    slow(k, at = ctx.currentTime) { hum(); deep.gain.setTargetAtTime(k * 0.8, at, 0.09); },
+    /** the last small pieces run down the pile */
+    trickle({ dist = 40, amount = 1, seconds = 3.5, at = ctx.currentTime } = {}) {
+      const t0 = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1, 40 / Math.max(14, dist));
+      for (let i = 0, n = Math.round(26 * amount); i < n; i++) {
+        const t = t0 + seconds * rand() ** 1.7, big = rand() ** 3, f = 2600 - big * 1900 + rand(500), gain = (0.12 + big * 0.3) * near, pan = rand(0.6, -0.6);
+        noiseBurst({ buf: white, type: 'bandpass', freq: f, to: f * 0.7, q: 3.5, gain, at: t, attack: 0.001, decay: 0.02 + big * 0.05, pan });
+        if (big > 0.3) pitchTone({ type: 'triangle', freq: 190 + rand(120), to: 80, gain: gain * 0.6, at: t, attack: 0.001, decay: 0.05, pan });
+      }
+    },
 
     /**
      * One demolition charge blast:
@@ -311,6 +355,9 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   return api;
 }
 
+/** the sound of the view that is on the screen now: what the film needs (town, slow, trickle) goes this way */
+export const stage = { now: null };
+
 /** Live Web Audio wrapper used by createView(); creates AudioContext lazily so it automatically inherits menu/sounds.js tapAudio() volume & mute. */
 export function createSound(enabled = true) {
   let ctx = null, engine = null, tap = null, silent = !enabled;
@@ -328,11 +375,15 @@ export function createSound(enabled = true) {
     return true;
   }
 
+  let loud = 0, birds = 0; // the town, and when its birds sing next
   const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
 
-  return {
+  return stage.now = {
+    town(level, seconds) { if ((!level && !ctx) || !start()) return; loud = level; engine.town(level, seconds); clearInterval(birds); if (level) birds = setInterval(() => { if (loud && ctx.state === 'running' && !document.hidden) engine.birds({ seconds: 3 }); }, 3200); },
+    slow(k) { if (ctx && !silent) engine.slow(k); },
+    trickle(opts) { if (start()) engine.trickle(opts); },
     blast(opts) { if (start()) return engine.blast(opts); },
     glassRain(opts) { if (start()) engine.glassRain(opts); },
     groan(opts) { if (start()) engine.groan(opts); },
@@ -350,6 +401,6 @@ export function createSound(enabled = true) {
     },
     warm() { try { start(); } catch { /* autoplay blocked until gesture */ } },
     mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend?.().catch(() => {}); else ctx?.resume?.().catch(() => {}); },
-    dispose() { removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
+    dispose() { clearInterval(birds); if (stage.now === this) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
   };
 }
