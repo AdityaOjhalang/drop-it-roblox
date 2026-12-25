@@ -130,10 +130,10 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fSky, clamp(0.08 + ffres * 0.46, 0.0, 0.52) * gGlass);
   }
   ${haze > 0 ? `{
-    // Soft blue-sky atmospheric depth haze for distant skyline towers
+    // Crisp clear-day blue atmospheric haze: far towers shift gently paler & bluer while keeping sunlit/shadowed contrast
     float dH = length(cameraPosition - vFWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 135.0) * ${haze.toFixed(5)})) * mix(1.0, 0.62, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.72);
-    vec3 skyHaze = mix(vec3(0.56, 0.71, 0.90), vec3(0.42, 0.60, 0.84), clamp(vFWPos.y / 160.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 145.0) * ${haze.toFixed(5)})) * mix(1.0, 0.58, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.56);
+    vec3 skyHaze = mix(vec3(0.44, 0.61, 0.84), vec3(0.28, 0.48, 0.78), clamp(vFWPos.y / 150.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }` : ''}
 #include <dithering_fragment>`);
@@ -164,8 +164,8 @@ export function createRoofMaterial(key = 'world-roof', haze = 0) {
       .replace('#include <dithering_fragment>', haze > 0 ? /* glsl */`
   {
     float dH = length(cameraPosition - vRWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 135.0) * ${haze.toFixed(5)})) * mix(1.0, 0.62, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.72);
-    vec3 skyHaze = mix(vec3(0.56, 0.71, 0.90), vec3(0.42, 0.60, 0.84), clamp(vRWPos.y / 160.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 145.0) * ${haze.toFixed(5)})) * mix(1.0, 0.58, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.56);
+    vec3 skyHaze = mix(vec3(0.44, 0.61, 0.84), vec3(0.28, 0.48, 0.78), clamp(vRWPos.y / 150.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }
 #include <dithering_fragment>` : '#include <dithering_fragment>');
