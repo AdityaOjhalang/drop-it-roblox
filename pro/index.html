@@ -108,7 +108,7 @@ input[type=range]{width:150px;height:32px;accent-color:var(--brass-d)}
 .switch.on i{background:#4d7a35}.switch.on i::after{left:22px}
 /* the job: at the left below the clipboard, the house stays free */
 @media (min-width:901px) and (min-height:700px){
-  #tray.job{left:16px;transform:none;width:440px;min-width:0;max-height:calc(100vh - 414px)}
+  #tray.job{left:16px;transform:none;width:440px;min-width:0;max-height:calc(100vh - var(--clip-h,384px) - 42px)}
   #tray.job .cards{gap:8px}
   #tray.job .card{padding:8px 9px}
   #tray.job .card b{font-size:14px}

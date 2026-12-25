@@ -1045,6 +1045,7 @@ function render() {
   const h = { peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer];
   root.style.setProperty('--drawer', `${h}px`);
   root.style.setProperty('--desk-h', `${$('#desk').offsetHeight}px`);
+  root.style.setProperty('--clip-h', `${$('#clip').offsetHeight}px`);
   root.style.setProperty('--side', `${Math.round(Math.min(360, innerWidth * 0.44))}px`);
   if (ui.phase === 'idle' && step !== 'inspect') {
     syncLoads();
