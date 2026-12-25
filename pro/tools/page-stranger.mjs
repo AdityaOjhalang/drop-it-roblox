@@ -102,7 +102,7 @@ try {
   note('3 charges: plain summary & try-this', three.summary.length > 10 && !three.hasPct && three.tryThis.length > 5 && !three.causesOpen, `"${three.summary}" | Try: "${three.tryThis}"`);
   note('3 charges: no dead end (change/emergency/ball)', three.hasChange && three.hasJobs && (three.down || (three.hasEmergency && three.hasBall)));
 
-  // 4. Test emergency charges button keeps plan and charges extra
+  // 4. Test emergency charges button keeps plan and charges extra, and Change one thing carries tip to right step
   if (!three.down && three.hasEmergency) {
     await act('emergency');
     note('emergency charges returns to charges', await page.evaluate(() => window.game.ui.step === 'charges' && window.game.state.plan.charges.length === 3));
@@ -136,6 +136,9 @@ try {
   await stroke([-15, 6.3], [15, 6.3]);
   const oneFloor = await fireAndInspect('02-one-upper-floor');
   note('one upper floor: plain summary & try-this', oneFloor.summary.length > 10 && !oneFloor.hasPct && oneFloor.tryThis.length > 5, `"${oneFloor.summary}" | Try: "${oneFloor.tryThis}"`);
+  await act('change');
+  const carried = await page.evaluate(() => ({ step: window.game.ui.step, hint: document.querySelector('#hint')?.textContent ?? '', hidden: document.querySelector('#hint')?.hidden }));
+  note('change one thing repeats tip via Marta', !carried.hidden && carried.hint.includes(oneFloor.tryThis.slice(0, 20)), `step=${carried.step} hint="${carried.hint}"`);
 
   // 8. Weaken everything until needle says danger / falls
   await act('step job');
@@ -197,10 +200,30 @@ try {
   await hpage.waitForTimeout(250);
   const hint1 = await hpage.locator('#hint').textContent();
   await hpage.screenshot({ path: `${dir}/04-own-hint-core.png` });
+  const overlap1280 = await hpage.evaluate(() => {
+    const h = document.querySelector('#hint').getBoundingClientRect();
+    const m = document.querySelector('#money').getBoundingClientRect();
+    return h.right > m.left - 2 && h.left < m.right + 2 && h.bottom > m.top && h.top < m.bottom;
+  });
+  note('1280px: Marta note does not cover money panel', !overlap1280);
   await hpage.locator('[data-act="step prepare"]').click();
   await hpage.waitForTimeout(200);
+  const legendTxt = await hpage.locator('#legend').textContent();
+  note('load view shows 4-colour word legend', /rests/.test(legendTxt ?? '') && /works hard/.test(legendTxt ?? '') && /danger/.test(legendTxt ?? ''), legendTxt);
   for (const id of ['K1-0', 'K2-0']) {
     await hpage.locator(`[data-act="preview ${id}:weaken"]`).click();
+    await hpage.waitForTimeout(120);
+    if (id === 'K1-0') {
+      const ptrAtDoit = await hpage.evaluate(() => {
+        const p = document.querySelector('#pointer').getBoundingClientRect();
+        const d = document.querySelector('[data-act="doit"]').getBoundingClientRect();
+        const b = document.querySelector('[data-act="preview K1-0:weaken"]').getBoundingClientRect();
+        const distDo = Math.hypot(p.left - (d.left + d.width / 2), p.top - (d.top + d.height / 2));
+        const distPrev = Math.hypot(p.left - (b.left + b.width / 2), p.top - (b.top + b.height / 2));
+        return distDo < distPrev;
+      });
+      note('prepare preview arrow points to Do it', ptrAtDoit);
+    }
     await hpage.locator('[data-act="doit"]').click();
     await hpage.waitForTimeout(120);
   }

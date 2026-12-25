@@ -51,7 +51,7 @@ export function createGround(view, building) {
     g.visible = false;
     return g;
   }
-  const zone = patch('#ffd23f', 0.13, 0.35, 'front'), bet = patch('#ff5a36', 0.2, 0.3, 'corner');
+  const zone = patch('#ffd23f', 0.13, 0.35, 'front'), bet = patch('#ff5a36', 0.2, 0.3, 'corner'), house = patch('#cce6ff', 0.08, 0.25, 'back');
 
   // ---------------- loads that follow the pieces
   const carriers = building.members.map((m, i) => ({ m, i })).filter(({ m }) => m.kind === 'column' || m.kind === 'core' || m.kind === 'wall');
@@ -79,6 +79,7 @@ export function createGround(view, building) {
   return {
     zone: (r, text) => zone.set(r, text),
     bet: (r, text) => bet.set(r, text, true),
+    house: (r, text) => house.set(r, text),
     /** run null: hide. tick may be fractional. lit: member ids that shine white */
     loads(run, tick, lit) {
       glow.visible = calm.visible = !!run;

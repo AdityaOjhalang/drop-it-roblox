@@ -15,7 +15,7 @@ export const LEVELS = [
   {
     id: 'harbour',
     name: 'Harbour House',
-    blurb: 'Six floors of concrete frame, a stiff core off centre, a bakery next door.',
+    blurb: 'Six floors of concrete frame, a stiff core (the thick walls around the stairs) off centre, a bakery next door.',
     building: harbour,
     floors: ['ground floor', '1st floor', '2nd floor', '3rd floor', '4th floor', '5th floor'],
     // who suffers from broken windows, and what lies in front of the building (+z)
@@ -42,7 +42,7 @@ export const LEVELS = [
           stroke: 'One stroke: start in the middle, drag outwards.',
           learned: 'Same charges, other order, other fall. Now it is your turn.',
           own: 'Try about 16 charges on the ground floor.',
-          weaken: 'Weaken the core first to make it cheaper.',
+          weaken: 'Weaken the core (the thick walls around the stairs) first to make it cheaper.',
         },
       },
       {

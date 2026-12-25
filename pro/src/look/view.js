@@ -73,7 +73,7 @@ export function createView(canvas, building, options = {}) {
   }
 
   function chunkMaterial(c) {
-    if (betGhost) return ghost[c.st === 'slab' ? 'slab' : 'skin'];
+    if (betGhost) return ghost.skin;
     if (!xray) return M[c.mat];
     if (c.st === 'column' || c.st === 'core') return M[c.mat];
     return ghost[c.st === 'slab' ? 'slab' : c.st === 'beam' ? 'beam' : 'skin'];
@@ -154,6 +154,14 @@ export function createView(canvas, building, options = {}) {
     }
     createSky(renderer, scene);
     H = harbourHouse(building);
+    const ghostBox = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(H.size.w + 0.6, H.size.h, H.size.d + 0.6)),
+      new THREE.LineBasicMaterial({ color: '#d8f0ff', transparent: true, opacity: 0.7, depthWrite: false }),
+    );
+    ghostBox.position.set(0, H.size.h / 2, 0);
+    ghostBox.visible = false;
+    ghost.outline = ghostBox;
+    house.add(ghostBox);
     fitSun(H.size.h);
     cameras.fit(H.size);
     // the air is as clear over the longer way to a tall building
@@ -301,6 +309,7 @@ export function createView(canvas, building, options = {}) {
       betGhost = !!on;
       for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && c.st !== 'column' && c.st !== 'core'); }
       for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
+      if (ghost.outline) ghost.outline.visible = betGhost;
       dirtyShadow = true;
     },
     /** schedule visible neighbour window breakage and wall impact scars for the active run */

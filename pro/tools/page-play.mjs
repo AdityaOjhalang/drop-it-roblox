@@ -69,6 +69,8 @@ try {
     await page.waitForFunction(() => window.game.ui.phase === 'count', null, { timeout: 8000 });
     await shot(`${name}-countdown`);
     await page.waitForFunction(() => window.game.ui.phase === 'plunger', null, { timeout: 30000 });
+    const boxText = await page.locator('#box').textContent();
+    if (touch && /Space/i.test(boxText ?? '')) errors.push(`plunger box mentions Space on touch: "${boxText}"`);
     await shot(`${name}-plunger`);
     if (touch) {
       const b = await page.locator('#handle').boundingBox();
@@ -80,6 +82,8 @@ try {
     await wait(1800); await shot(`${name}-fall2`);
     await page.waitForFunction(() => window.game.ui.phase === 'done', null, { timeout: 60000 });
     await wait(1800);
+    const loadsOn = await page.evaluate(() => window.game.ui.loads);
+    if (loadsOn) errors.push(`${name}: loads should be off by default after fall`);
     await shot(`${name}-inspection`);
     console.log(name, JSON.stringify(await info()));
   }
@@ -107,7 +111,17 @@ try {
   await tap(...hot);
   await shot('column-chosen');
   await act('step charges');
+  const ticksKept = await page.evaluate(() => ({
+    job: document.querySelector('[data-act="step job"]')?.classList.contains('done'),
+    look: document.querySelector('[data-act="step look"]')?.classList.contains('done'),
+  }));
+  if (!ticksKept.job || !ticksKept.look) errors.push(`ticks disappeared: ${JSON.stringify(ticksKept)}`);
+  const planBeforeBrush = await page.locator('#plan').boundingBox();
   await act('brush');
+  const planAfterBrush = await page.locator('#plan').boundingBox();
+  if (!touch && planBeforeBrush && planAfterBrush && Math.abs(planAfterBrush.y - planBeforeBrush.y) > 2) {
+    errors.push(`plan jumped by ${Math.round(planAfterBrush.y - planBeforeBrush.y)} px on brush`);
+  }
   await shot('brush');
   await stroke([0, 0], [7, 0], [14, 1]);
   await shot('painted');
@@ -156,7 +170,8 @@ try {
     await act('toggle water');
     await street();
     await act('bet');
-    await wait(1200);
+    await wait(900);
+    await shot('bet-drawing');
     const c1 = await page.evaluate(() => window.game.toScreen([-17, 0, -8])), c2 = await page.evaluate(() => window.game.toScreen([17, 0, 9]));
     await dragPts([c1, c2]);
     await wait(900);
@@ -189,6 +204,8 @@ try {
     await act('step fire');
     await act('clear');
     await fire('job2');
+    const job2HasLast = await page.evaluate(() => !!window.game.ui.last);
+    if (job2HasLast) errors.push('job2 first firing still shows last time from job1');
     if (!touch) {
       await page.keyboard.press('Digit3'); await wait(1100); await shot('drone');
       await page.keyboard.press('Digit4'); await wait(1100); await shot('inside-after');
