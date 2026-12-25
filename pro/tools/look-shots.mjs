@@ -15,7 +15,8 @@ try {
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text().slice(0, 600)); });
-  await page.goto(`${pathToFileURL('release/look.html').href}${phone ? '?q=phone' : '?q=pc'}`);
+  const extra = process.env.QUERY ? `&${process.env.QUERY}` : '';
+  await page.goto(`${pathToFileURL('release/look.html').href}${phone ? '?q=phone' : '?q=pc'}${extra}`);
   await page.waitForFunction(() => window.__look, null, { timeout: 90000 });
   await page.evaluate(() => { document.body.classList.add('shot'); window.__look.view.pause(true); });
   for (const [name, scene] of Object.entries(SCENES[set]).filter(([n]) => !process.env.ONLY || process.env.ONLY.split(",").includes(n))) {

@@ -201,6 +201,90 @@ export async function loadMaterials(renderer) {
   M.broken.normalScale.set(1.8, 1.8);
   M.brickCore = pbr('brick', 1.1, { color: '#c49680', sat: 0.75, blotch: 0.4, normal: 2.2, env: 0.45, rough: 0.95 });
   M.pileBrick = pbr('brick', 1.1, { color: '#ab8f7e', sat: 0.48, blotch: 0.45, normal: 2.0, env: 0.38, rough: 0.96 });
+
+  // styles for apartment blocks & office towers (data-driven materials)
+  const wallPaperTex = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#ddd7c5'; g.fillRect(0, 0, 256, 256);
+    for (let x = 0; x < 256; x += 32) {
+      g.fillStyle = 'rgba(138,150,132,0.22)'; g.fillRect(x, 0, 14, 256);
+      g.fillStyle = 'rgba(165,146,118,0.18)'; g.fillRect(x + 15, 0, 3, 256);
+    }
+    const rr = seeded(61);
+    for (let y = 16; y < 256; y += 32) for (let x = 8; x < 256; x += 32) {
+      g.fillStyle = 'rgba(122,135,118,0.24)';
+      g.beginPath(); g.ellipse(x + (y % 64 ? 16 : 0), y, 4, 7, 0, 0, 7); g.fill();
+    }
+    for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(90,78,60,${rr(0.08)})`; g.fillRect(rr(256), rr(256), rr(18, 4), rr(28, 6)); }
+  });
+  wallPaperTex.repeat.set(0.65, 0.65);
+  M.wallpaper = weather(new THREE.MeshStandardMaterial({ map: wallPaperTex, normalMap: sets.plaster.normalMap, roughness: 0.88, vertexColors: true, envMapIntensity: 0.55 }), { blotch: 0.2, chip: '0.45, 0.42, 0.36', chipAt: 0.78 });
+
+  const tileTex = canvasTexture(256, 256, (g) => {
+    const rr = seeded(73);
+    g.fillStyle = '#8b8780'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const alt = (x + y) % 2 === 0;
+      const base = alt ? [224, 219, 206] : [188, 196, 194];
+      const d = (rr(16, -8)) | 0;
+      g.fillStyle = `rgb(${base[0] + d},${base[1] + d},${base[2] + d})`;
+      g.fillRect(x * 64 + 3, y * 64 + 3, 58, 58);
+    }
+  });
+  tileTex.repeat.set(0.85, 0.85);
+  M.tile = weather(new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.38, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75 }), { blotch: 0.22 });
+
+  const parquetTex = canvasTexture(256, 256, (g) => {
+    const rr = seeded(88);
+    g.fillStyle = '#9c7852'; g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 4; x++) {
+      const l = rr(28, -22) | 0;
+      g.fillStyle = `rgb(${164 + l},${124 + l},${82 + l})`;
+      g.fillRect(x * 64 + (y % 2) * 32 - 32 + 1, y * 32 + 1, 62, 30);
+    }
+  });
+  parquetTex.repeat.set(0.55, 0.55);
+  M.parquet = weather(new THREE.MeshStandardMaterial({ map: parquetTex, normalMap: sets.wood.normalMap, roughness: 0.62, vertexColors: true, envMapIntensity: 0.55 }), { blotch: 0.25 });
+
+  const panelTex = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#cfd5da'; g.fillRect(0, 0, 256, 256);
+    const rr = seeded(95);
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) {
+      const d = rr(16, -12) | 0;
+      g.fillStyle = `rgb(${204 + d},${210 + d},${214 + d})`;
+      g.fillRect(x * 128 + 3, y * 128 + 3, 122, 122);
+    }
+    g.fillStyle = 'rgba(55,64,72,0.52)';
+    g.fillRect(0, 0, 256, 4); g.fillRect(0, 128, 256, 3);
+    g.fillRect(0, 0, 3, 256); g.fillRect(128, 0, 3, 256);
+  });
+  panelTex.repeat.set(0.4, 0.4);
+  M.panel = weather(new THREE.MeshStandardMaterial({ map: panelTex, normalMap: sets.concrete.normalMap, roughness: 0.42, metalness: 0.28, vertexColors: true, envMapIntensity: 1.05 }), { blotch: 0.14, streak: 0.14, grime: 0.12 });
+  M.panel.normalScale.set(0.35, 0.35);
+
+  const louvreTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#3e454c'; g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 12) {
+      g.fillStyle = '#79828a'; g.fillRect(0, y, 128, 5);
+      g.fillStyle = '#22272c'; g.fillRect(0, y + 6, 128, 5);
+    }
+  });
+  louvreTex.repeat.set(1.2, 1.2);
+  M.louvre = new THREE.MeshStandardMaterial({ map: louvreTex, roughness: 0.55, metalness: 0.55, vertexColors: true, envMapIntensity: 0.85 });
+
+  const officeFloorTex = canvasTexture(256, 256, (g) => {
+    g.fillStyle = '#c4c7ca'; g.fillRect(0, 0, 256, 256);
+    const rr = seeded(104);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const d = rr(12, -10) | 0;
+      g.fillStyle = `rgb(${194 + d},${197 + d},${200 + d})`;
+      g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62);
+    }
+  });
+  officeFloorTex.repeat.set(0.5, 0.5);
+  M.officeFloor = weather(new THREE.MeshStandardMaterial({ map: officeFloorTex, roughness: 0.72, vertexColors: true, envMapIntensity: 0.55 }), { blotch: 0.18 });
+
+  M.alu = plain('#3a4249', 0.36, 0.68, { envMapIntensity: 1.1 });
+  M.towerGlass = new THREE.MeshStandardMaterial({ color: '#4d8299', roughness: 0.04, metalness: 0.88, transparent: true, opacity: 0.7, vertexColors: true, depthWrite: false, envMapIntensity: 2.35 });
   M.textures = sets;
   return M;
 }

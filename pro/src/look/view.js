@@ -27,7 +27,7 @@ export function createView(canvas, building, options = {}) {
   renderer.info.autoReset = false;
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 900);
+  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
   const sun = new THREE.DirectionalLight('#fff3e2', 4.4);
     sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
@@ -97,6 +97,8 @@ export function createView(canvas, building, options = {}) {
   const rebuildAll = (test = () => true) => { for (const c of chunks) if (test(c)) rebuild(c); dirtyShadow = true; };
 
   function labelMesh(f) {
+    const list = H.labels.filter((l) => l.f === f);
+    if (!list.length) return null;
     // every grid mark is painted once into one picture
     const names = [...new Set(H.labels.map((l) => l.name))];
     const c = document.createElement('canvas');
@@ -114,7 +116,6 @@ export function createView(canvas, building, options = {}) {
     const map = new THREE.CanvasTexture(c);
     map.colorSpace = THREE.SRGBColorSpace;
     const mat = bodies.patch(new THREE.MeshStandardMaterial({ map, transparent: true, alphaTest: 0.2, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -3 }));
-    const list = H.labels.filter((l) => l.f === f);
     const geo = new THREE.BufferGeometry(), pos = [], nor = [], uv = [], body = [], idx = [];
     const rows = c.height / 128;
     list.forEach((l, i) => {
@@ -165,7 +166,7 @@ export function createView(canvas, building, options = {}) {
     }
     chunks = [...map.values()];
     rebuildAll();
-    floors.forEach((g, f) => g.add((g.userData.labels = labelMesh(f))));
+    floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
     site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35 });
     scene.add(site);
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });

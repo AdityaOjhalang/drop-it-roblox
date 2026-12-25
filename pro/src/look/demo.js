@@ -1,14 +1,22 @@
 // look.html: the view alone, with the load model's building and a ready plan, to look at and to photograph.
 import { createView } from './view.js';
-import { standIn } from './standin.js';
+import { standIn, BRICK_HOUSE_TABLE, officeTowerTable } from './standin.js';
 import * as sim from '../sim/index.js';
 import { plans } from '../../tools/load-plans.mjs';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector('canvas');
-// ?floors=24 shows a tall stand-in
 const floorsAsked = Number(params.get('floors'));
-const view = createView(canvas, floorsAsked ? standIn(sim.getBuilding(), floorsAsked) : sim.getBuilding(), { quality: params.get('q') ?? 'auto', onPick: (id) => choose(id) });
+const buildingAsked = params.get('building');
+function pickBuilding() {
+  if (buildingAsked === 'brick-house') {
+    const t = floorsAsked ? { ...BRICK_HOUSE_TABLE, grid: { ...BRICK_HOUSE_TABLE.grid, storeys: floorsAsked } } : BRICK_HOUSE_TABLE;
+    return sim.addBuilding(t);
+  }
+  if (buildingAsked === 'office-tower') return sim.addBuilding(officeTowerTable(floorsAsked || 24));
+  return floorsAsked ? standIn(sim.getBuilding(), floorsAsked) : sim.getBuilding();
+}
+const view = createView(canvas, pickBuilding(), { quality: params.get('q') ?? 'auto', onPick: (id) => choose(id) });
 let chosen = null, xray = false, floor = null, slow = false;
 
 function choose(id) {

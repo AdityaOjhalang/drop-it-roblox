@@ -515,12 +515,13 @@ export function createBodies(building) {
     attach(o) {
       ({ scene, H, materials: M, fx, floors } = o);
       for (const w of H.windows) glazed.add(w.b);
-      buildSlabRubble();
+      if (N < 320) buildSlabRubble();
     },
     setRun(value) {
       if (value !== run) clearBroken();
       run = value;
       reset();
+      if (run && !slabMeshes.length && M) buildSlabRubble();
       if (run?.done && floors) prebuild();
     },
     moving: () => moving,

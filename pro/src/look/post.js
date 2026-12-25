@@ -27,7 +27,7 @@ export function createPost(renderer) {
     varying vec2 vUv; uniform vec2 texel; uniform float radius; ${POS}
     void main(){
       vec3 p = viewPos(vUv);
-      if (p.z < -220.0) { gl_FragColor = vec4(1.0); return; }
+      if (p.z < -360.0) { gl_FragColor = vec4(1.0); return; }
       vec3 dx1 = viewPos(vUv + vec2(texel.x, 0)) - p, dx2 = p - viewPos(vUv - vec2(texel.x, 0));
       vec3 dy1 = viewPos(vUv + vec2(0, texel.y)) - p, dy2 = p - viewPos(vUv - vec2(0, texel.y));
       vec3 n = normalize(cross(abs(dx1.z) < abs(dx2.z) ? dx1 : dx2, abs(dy1.z) < abs(dy2.z) ? dy1 : dy2));

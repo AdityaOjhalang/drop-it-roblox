@@ -24,6 +24,20 @@ SCENES.pile = {
   'blast-check': fired(0.12, `v.setCamera([26, 8, 36], [0, 6, 4])`, '', 'wedge'),
 };
 
+SCENES.brick = {
+  'release:still-brick-house': scene(`v.setCamera([44, 18, 66], [0, 18.5, 0])`),
+  'brick-house-cut': scene(`v.setCut(5); v.setCamera([16, 30, 24], [0, 14.5, 0])`),
+};
+
+SCENES.tower = {
+  'release:still-tower': scene(`v.setCamera([68, 22, 138], [0, 44, 0])`),
+  'office-tower-cut': scene(`v.setCut(10); v.setCamera([16, 48, 22], [0, 33, 0])`),
+};
+
+SCENES.sky50 = {
+  'office-tower-50': scene(`v.setCamera([118, 30, 265], [0, 88, 0])`),
+};
+
 Object.assign(SCENES, {
   views: {
     'outside': scene(HOME),
