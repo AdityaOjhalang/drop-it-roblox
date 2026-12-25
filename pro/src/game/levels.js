@@ -41,8 +41,8 @@ export const LEVELS = [
           order: 'My nephew’s charges are still there, all at 0.0. Only change the order.',
           stroke: 'One stroke: start in the middle, drag outwards.',
           learned: 'Same charges, other order, other fall. Now it is your turn.',
-          own: 'Your turn, and cheaper: a weakened core wall needs only one charge. Start in the middle',
-          weaken: 'Weaken both core walls first. Then one charge each is enough.',
+          own: 'Try about 16 charges on the ground floor.',
+          weaken: 'Weaken the core first to make it cheaper.',
         },
       },
       {

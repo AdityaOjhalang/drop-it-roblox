@@ -841,8 +841,8 @@ function hint() {
     return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
-  if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
-  if (plan().prep.filter((p) => p.action === 'weaken').length < 2) return { text: say_.weaken, at: at('[data-act^="preview K1"]') ?? at('[data-act="step prepare"]') };
+  if (plan().prep.filter((p) => p.action === 'weaken').length < 2) return { text: say_.weaken, at: at('[data-act^="preview K1"]') ?? at('[data-act^="preview K2"]') ?? at('[data-act="step prepare"]') };
+  if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own.replace(/\.$/, '')} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
   if (!plan().stroke) return { text: 'Paint the order: middle first.', at: at('[data-act="brush"]') ?? at('[data-act="step charges"]') };
   if (!protect().street) return { text: 'Close the street.', at: at('[data-act="toggle street"]') ?? at('[data-act="step protect"]') };
   return { text: 'Ready. Fire it.', at: at('[data-act="clear"]') ?? at('[data-act="step fire"]') };
