@@ -1,0 +1,314 @@
+// The harbour city: the contract board as a place. All four buildings stand here, in the low sun of the morning.
+// It has its own canvas and renderer, so closing the menu gives everything back to the graphics card.
+import * as THREE from 'three';
+import { loadMaterials } from '../look/materials.js';
+import { harbourHouse } from '../look/harbour.js';
+import { box, merge } from '../look/geo.js';
+import { createPost } from '../look/post.js';
+import { HASH, HAZE, LOW_SUN, dawnSky, skyLight } from './dawn.js';
+import { blockAt, buildTown } from './town.js';
+import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
+
+const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1] };
+const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
+export const GRADES = {
+  high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
+  light: { ratio: 1, shadow: 2048, ao: 0, bloom: false, mirror: false, detail: 0.5 },
+};
+/** The weathering of src/look compiles one program for every surface. Here one program does all of them, with its numbers
+ *  as uniforms: the first picture comes seconds earlier. */
+const PATINA = /* glsl */`
+  { float wall = 1.0 - abs(vWN.y); vec2 q = wall > 0.5 ? vec2(vWP.x + vWP.z, vWP.y) : vWP.xz;
+    float big = fbm(q * 0.23 + 3.1), small = vn(q * 1.7);
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uW.w);
+    diffuseColor.rgb *= 1.0 + (big - 0.5) * uW.x * 2.0 + (small - 0.5) * uW.x;
+    float st = vn(vec2(q.x * 5.0, q.y * 0.22)) * vn(vec2(q.x * 1.3 + 7.0, q.y * 0.6));
+    diffuseColor.rgb *= 1.0 - wall * uW.y * smoothstep(0.18, 0.7, st);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), (1.0 - smoothstep(0.0, 1.6 + small * 1.4, vWP.y)) * wall * uW.z); }`;
+function onePatina(M) {
+  for (const m of Object.values(M)) {
+    if (!m?.isMeshStandardMaterial) continue;
+    const key = /^w([\d.]+)-([\d.]+)-([\d.]+)-.*-([\d.]+)$/.exec(m.customProgramCacheKey());
+    if (!key) continue;
+    const uW = { value: new THREE.Vector4(...key.slice(1).map(Number)) };
+    m.onBeforeCompile = (s) => {
+      s.uniforms.uW = uW;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
+        .replace('#include <fog_vertex>', '#include <fog_vertex>\n vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uW; varying vec3 vWP; varying vec3 vWN; ${HASH}`).replace('#include <color_fragment>', `#include <color_fragment>${PATINA}`);
+    };
+    m.customProgramCacheKey = () => 'menu-patina';
+  }
+}
+const breath = () => new Promise((ok) => setTimeout(ok, 0));
+
+/** only what one sees from outside, and dark rooms with a few lamps behind the glass */
+function shell(building, M) {
+  const H = harbourHouse(building), { w, d, h } = H.size, x = w / 2 - 0.55, z = d / 2 - 0.55, by = new Map();
+  const reach = (p) => (p.k === 'box' ? [Math.abs(p.c[0]) + p.s[0] / 2, p.c[1] + p.s[1] / 2, Math.abs(p.c[2]) + p.s[2] / 2]
+    : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0]), Math.abs(p.b[0])), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
+  for (const p of H.parts) {
+    const o = reach(p);
+    if (!o || p.d || (!p.roof && o[0] < x && o[2] < z && o[1] < h - 0.1)) continue;
+    (by.get(p.m) ?? by.set(p.m, []).get(p.m)).push(p);
+  }
+  const g = new THREE.Group();
+  for (const [name, list] of by) {
+    const mesh = new THREE.Mesh(merge(list, undefined, true), M[name]);
+    mesh.castShadow = !/glass/i.test(name);
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  }
+  const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
+  for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(-ix, y + 0.05, -iz, ix, y + storey - 0.3, iz, 'x', { skip: [2, 3] }));
+  const dark = new THREE.MeshStandardMaterial({ color: '#4b4640', roughness: 0.95, envMapIntensity: 0.25 });
+  dark.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; float hh(vec3 p){ return fract(sin(dot(p, vec3(12.98, 78.23, 37.7))) * 43758.5); }')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n { float k = hh(floor(vO / vec3(3.1, 3.2, 3.1))); totalEmissiveRadiance += vec3(1.0, 0.60, 0.26) * step(0.9, k) * 0.55; diffuseColor.rgb *= 0.5 + k * 0.8; }');
+  };
+  dark.customProgramCacheKey = () => 'menu-rooms';
+  g.add(new THREE.Mesh(merge(rooms), dark));
+  return { group: g, size: H.size };
+}
+
+let kit = null; // the finished model stays in memory (not on the graphics card), so coming back to the city is quick
+
+/** builds in parts, with a pause between them, and stops when `alive` says no: Play never waits for the city */
+async function build(levels, locked, grade, renderer, alive) {
+  const q = GRADES[grade];
+  if (kit?.grade !== grade) kit = null;
+  if (!kit) {
+    const M = await loadMaterials(renderer);
+    if (!alive()) return null;
+    onePatina(M);
+    M.lamp.emissiveIntensity = 0.7;
+    M.lot.color.set('#e9e2d6');
+    const scene = new THREE.Scene(), sky = dawnSky(), k = { grade, M, scene, sky, houses: {}, tick: [] };
+    scene.add(sky);
+    scene.fog = new THREE.FogExp2(HAZE, 0.0009);
+    scene.add(buildTown(M, new Set(Object.values(PLOTS).map(([i, j]) => `${i},${j}`)), q.detail));
+    await breath();
+    for (const lv of levels) {
+      if (!alive()) return null;
+      const spot = PLOTS[lv.id];
+      if (!spot) continue;
+      const { group, size } = shell(lv.building(), M), [x, z] = blockAt(...spot), place = new THREE.Group();
+      place.position.set(x, 0.16, z);
+      place.add(group);
+      scene.add(place);
+      const hit = new THREE.Box3(new THREE.Vector3(x - size.w / 2 - 2.4, 0, z - size.d / 2 - 2.4), new THREE.Vector3(x + size.w / 2 + 2.4, size.roofTop, z + size.d / 2 + 2.4));
+      k.houses[lv.id] = { id: lv.id, level: lv, place, size, x, z, hit, lift: 0, scaffold: null, closed: false };
+      await breath();
+    }
+    if (!alive()) return null;
+    const [cx, cz] = blockAt(0, 1), { glass, pencil } = k.houses;
+    const crane = createCrane(M, cx - 19, cz - 6, 58, 46);
+    const lamps = [{ at: crane.userData.lamp, follow: crane.userData.turn }];
+    for (const h of [glass, pencil]) if (h) lamps.push({ at: [h.x, h.size.roofTop + 0.6, h.z] });
+    const water = createWater(q.mirror), few = q.detail < 1;
+    for (const o of [water, crane, createGulls(few ? 7 : 15), createTraffic(few ? 6 : 12), createBoat(M), createLamps(lamps), createDust(few ? 160 : 420)]) { scene.add(o); k.tick.push(o); }
+    const sun = new THREE.DirectionalLight('#ffcb92', 7.6), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
+    sun.castShadow = true;
+    sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.14; sun.shadow.radius = 1.8;
+    scene.add(sun, sun.target, new THREE.HemisphereLight('#b9cdf2', '#a08a76', 0.3), key, key.target);
+    // the picture of the shadows covers the four plots, their long shadows and the streets round them
+    const centre = new THREE.Vector3(58, 30, -40);
+    sun.target.position.copy(centre);
+    sun.position.copy(LOW_SUN).multiplyScalar(420).add(centre);
+    Object.assign(sun.shadow.camera, { left: -215, right: 215, bottom: -110, top: 150, near: 60, far: 900 });
+    sun.shadow.camera.updateProjectionMatrix();
+    kit = Object.assign(k, { sun, key, water });
+  }
+  // scaffolding comes and goes with the stars
+  for (const h of Object.values(kit.houses)) {
+    h.closed = locked(h.level);
+    if (h.closed && !h.scaffold) h.place.add((h.scaffold = createScaffold(kit.M, h.size)));
+    if (h.scaffold) h.scaffold.visible = h.closed;
+  }
+  return kit;
+}
+
+/** options: { levels, locked(level), quality: 'auto'|'high'|'light', reduced } */
+export function createCity(canvas, { levels, locked, quality = 'auto', reduced = false }) {
+  const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
+  const grade = quality === 'auto' ? (coarse ? 'light' : 'high') : quality;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.info.autoReset = false;
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
+  let k = null, env = null, over = false, width = 0, height = 0, clock = 20, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
+  let free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
+
+  // ---------------- where the camera stands: a point it looks at, two angles, a distance
+  const shape = () => (width || innerWidth) / Math.max(1, height || innerHeight);
+  const fit = (w, h, fx, fy) => Math.max(h / (TAN * fy), w / (TAN * shape() * fx));
+  function pose(to) {
+    const tall = shape() < 1;
+    if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
+    const h = to.house && k?.houses[to.house];
+    if (!h) return tall ? { target: [46, 58, -30], yaw: -0.30, pitch: 0.17, dist: fit(88, 95, 0.9, 0.9) } : { target: [46, 62, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.86) };
+    const top = h.size.roofTop > h.size.h + 20 ? h.size.roofTop - 8 : h.size.h + 5, small = innerWidth <= 820 || innerHeight <= 520;
+    const fx = small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
+    return { target: [h.x, top * 0.49, h.z], yaw: -0.52, pitch: h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
+  }
+  let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0;
+  const mix = (a, b, t) => a + (b - a) * t;
+  function place(dt) {
+    const to = pose(goal);
+    if (move < 1) move = Math.min(1, move + dt / seconds);
+    const e = move < 0.5 ? 4 * move ** 3 : 1 - (-2 * move + 2) ** 3 / 2;
+    turn += (turnTo - turn) * Math.min(1, dt * 5);
+    now = !from || move >= 1 ? to : { target: to.target.map((v, i) => mix(from.target[i], v, e)), yaw: mix(from.yaw, to.yaw, e), pitch: mix(from.pitch, to.pitch, e), dist: Math.exp(mix(Math.log(from.dist), Math.log(to.dist), e)) };
+    const drift = reduced || still ? 0 : 1;
+    const yaw = now.yaw + turn + drift * (Math.sin(clock * 0.07) * 0.045 + lookX * 0.03), pitch = now.pitch + drift * (Math.sin(clock * 0.05 + 1) * 0.008 - lookY * 0.012);
+    camera.position.set(now.target[0] + Math.sin(yaw) * Math.cos(pitch) * now.dist, Math.max(2.2, now.target[1] + Math.sin(pitch) * now.dist), now.target[2] + Math.cos(yaw) * Math.cos(pitch) * now.dist);
+    camera.lookAt(...now.target);
+  }
+
+  function resize() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h || (w === width && h === height)) return;
+    width = w; height = h;
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, GRADES[grade].ratio) * stats.scale);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    post.resize();
+    k.water.getRenderTarget?.().setSize(Math.round(w * 0.6), Math.round(h * 0.6));
+    offset = { ...free };
+  }
+
+  function frame(time) {
+    const dt = Math.min(0.05, last ? (time - last) / 1000 : 0.016);
+    if (last && time - last < 250) slow.push(time - last);
+    last = time;
+    if (slow.length >= 60) {
+      stats.frameMs = slow.reduce((a, b) => a + b, 0) / slow.length;
+      slow = [];
+      if (quality === 'auto' && stats.frameMs > 19 && stats.scale > 0.6) { stats.scale -= 0.15; width = 0; } // too slow: fewer pixels
+    }
+    draw(dt);
+  }
+  function draw(dt) {
+    resize();
+    clock += dt;
+    for (const h of Object.values(k.houses)) {
+      const lift = h.lift + ((hover === h.id ? 1 : 0) - h.lift) * Math.min(1, dt * 11);
+      if (Math.abs(lift - h.lift) > 0.002) { h.lift = lift; h.place.position.y = 0.16 + lift * Math.min(2.4, 1 + h.size.h * 0.012); shadow = true; }
+      h.scaffold?.userData.tick(clock);
+    }
+    if (hover) lastLit = hover;
+    const lit = k.houses[lastLit];
+    if (lit) {
+      const a = lit.size.h * 0.8 + 40, b = lit.size.h * 1.3 + 60;
+      k.key.intensity = lit.lift * 2.6;
+      k.key.position.set(lit.x - a, lit.size.h * 0.75 + 12, lit.z + b);
+      k.key.target.position.set(lit.x, lit.size.h * 0.5, lit.z);
+      k.key.angle = Math.atan((lit.size.h * 0.62 + 8) / Math.hypot(a, b));
+    }
+    place(dt);
+    offset.x += (free.x - offset.x) * Math.min(1, dt * 4.5);
+    offset.y += (free.y - offset.y) * Math.min(1, dt * 4.5);
+    camera.setViewOffset(width, height, -offset.x, offset.y, width, height);
+    camera.updateMatrixWorld();
+    k.sky.material.uniforms.time.value = clock;
+    for (const o of k.tick) o.userData.tick(clock, camera);
+    if (shadow) { renderer.shadowMap.needsUpdate = true; shadow = false; }
+    post.final.exposure.value = 0.80;
+    post.final.time.value = clock % 10;
+    renderer.info.reset();
+    post.render(k.scene, camera, null);
+    stats.calls = renderer.info.render.calls;
+    stats.triangles = renderer.info.render.triangles;
+  }
+
+  const ready = (async () => {
+    k = await build(levels, locked, grade, renderer, () => !over);
+    if (!k || over) return false;
+    const q = GRADES[grade];
+    env = skyLight(renderer, k.sky);
+    k.scene.environment = env.texture;
+    k.scene.environmentIntensity = 0.62;
+    k.sun.shadow.mapSize.setScalar(q.shadow);
+    post.setQuality({ aoOn: q.ao > 0, samples: q.ao || 14, bloomOn: q.bloom });
+    post.final.bloom.value = 0.05;
+    resize();
+    place(0);
+    // compiled for the picture it will be drawn into; without this every program would be made twice
+    const like = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+    renderer.setRenderTarget(like);
+    await renderer.compileAsync(k.scene, camera);
+    if (over) return false;
+    renderer.setRenderTarget(null);
+    like.dispose();
+    draw(0.016);
+    renderer.setAnimationLoop(frame);
+    return true;
+  })();
+
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), hitAt = new THREE.Vector3();
+  return {
+    ready, stats, renderer, camera,
+    get houses() { return k?.houses ?? {}; },
+    /** 'start', 'board' or { house: id } */
+    fly(to, time = 1.5) { from = now; goal = to; turnTo = 0; move = from && !reduced ? 0 : 1; seconds = time; },
+    get flying() { return move < 1; },
+    /** lift and light one building; null: none */
+    hover(id) { hover = id; },
+    pick(x, y) {
+      if (!k) return null;
+      const r = canvas.getBoundingClientRect();
+      ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      let best = null, near = Infinity;
+      for (const h of Object.values(k.houses)) {
+        const p = ray.ray.intersectBox(h.hit, hitAt), d = p ? p.distanceTo(camera.position) : Infinity;
+        if (d < near) { near = d; best = h.id; }
+      }
+      return best;
+    },
+    /** the point where the name tag of a building hangs, in CSS pixels */
+    above(id) {
+      const h = k?.houses[id];
+      if (!h) return null;
+      const v = hitAt.set(h.x, (h.size.h > 60 ? h.size.h * 0.86 : h.size.h + 3) + h.lift, h.z).project(camera);
+      return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
+    },
+    look(x, y) { lookX = x; lookY = y; },
+    turn(by) { turnTo = Math.max(-0.5, Math.min(0.5, turnTo + by)); },
+    /** the picture's middle moves by this much, away from the paper that covers a part of it */
+    setFree(x, y) { free = { x, y }; },
+    /** where the camera stands in front of a building, as the building sees it: the game takes over at exactly this place */
+    local(id) {
+      const p = pose({ house: id }), cp = Math.cos(p.pitch), y = p.target[1];
+      return { target: [0, y, 0], position: [Math.sin(p.yaw) * cp * p.dist, y + Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * cp * p.dist] };
+    },
+    hold(on) { still = on; },
+    pause(on) { renderer.setAnimationLoop(on || !k || over ? null : frame); last = 0; slow = []; },
+    /** everything back to the graphics card */
+    dispose() {
+      over = true;
+      renderer.setAnimationLoop(null);
+      const seen = new Set(), drop = (o) => { if (o?.dispose && !seen.has(o)) { seen.add(o); o.dispose(); } };
+      k?.scene.traverse((o) => {
+        drop(o.geometry);
+        for (const m of [].concat(o.material ?? [])) { for (const v of Object.values(m)) if (v?.isTexture) drop(v); drop(m); }
+        if (o.isInstancedMesh) o.dispose();
+        o.getRenderTarget?.().dispose();
+      });
+      if (k) {
+        k.sun.shadow.map?.dispose();
+        k.sun.shadow.map = null;
+        k.scene.environment = null;
+        for (const h of Object.values(k.houses)) { h.lift = 0; h.place.position.y = 0.16; }
+      }
+      env?.dispose();
+      stats.left = { ...renderer.info.memory };
+      renderer.dispose();
+      renderer.forceContextLoss();
+    },
+  };
+}
