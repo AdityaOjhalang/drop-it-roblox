@@ -24,3 +24,5 @@ Ground PBR & foliage alpha cutouts from ambientCG (https://ambientcg.com), licen
 | leaf_conifer.webp | LeafSet019 (conifer needle sprays) | https://ambientcg.com/a/LeafSet019 |
 
 `blast_*.webp` (9 files): made by our own code, `tools/look-blast-sim.mjs` and `tools/look-blast-pack.mjs`. No outside material.
+
+Dust cloud (`src/look/dust/`): own code, its noise is made while the page runs. Photos of real demolitions were only looked at; none is in the page, in Git or in `release/`.
