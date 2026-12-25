@@ -47,6 +47,7 @@ export function createSound(enabled) {
       ctx.resume();
       return tap.stream.getAudioTracks()[0];
     },
+    warm() { try { start(); } catch {} },
     mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend(); else ctx?.resume(); },
     dispose() { removeEventListener('pointerdown', unlock); removeEventListener('keydown', unlock); ctx?.close(); },
   };

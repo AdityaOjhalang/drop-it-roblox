@@ -330,7 +330,7 @@ export function createBodies(building) {
     data.set([brokeVal, dustVal, 0, 0], o1 + 12);
   };
   function reset() {
-    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos, 0, 0, b.pos, [0, 0, 0, 1], isSlab[i] ? 0 : 1));
+    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos, 0, 0, b.pos, [0, 0, 0, 1], 0));
     tex.needsUpdate = true;
     applied = 0; evented = 0; moving = false;
     changed.clear();
@@ -342,7 +342,6 @@ export function createBodies(building) {
     broke.fill(0);
     dust.fill(0);
     list.forEach((b, i) => last.set(b.pos, i * 3));
-    for (const i of [...shown.keys()]) show(i, []);
   }
 
   function patch(material) {
@@ -461,61 +460,51 @@ export function createBodies(building) {
     }
   }
 
-  // non-slab broken states (columns, cores, walls, partitions), built ahead of time on setRun
-  const built = new Map();
-  const shown = new Map();
-  function build(i, c) {
-    if (isSlab[i]) return [];
-    const key = `${i}|${c.parts ? JSON.stringify(c.parts) : ''}|${c.faces.join('')}`;
-    let made = built.get(key);
-    if (made) return made;
-    const body = list[i], out = { face: [], bars: [], row: i + N }, groups = new Map();
-    const add = (name, part) => (groups.get(name) ?? groups.set(name, []).get(name)).push(part);
-    for (const part of c.parts ?? body.parts) {
-      if (c.parts) {
-        const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
-        add(body.material === 'brick' ? 'pileBrick' : 'broken', box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, 'broken', { bd: out.row }));
-      }
-      for (const face of c.faces) broken(body, part, face, out);
+  // non-slab broken states (columns, cores, walls, partitions): merged once per run into <= 3 meshes (zero mid-fall hitch)
+  let nonSlabMeshes = [];
+  const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
+  const worn = (i, s) => next(s, { brokenFaces: wear[i] });
+  function clearBroken() {
+    for (const m of nonSlabMeshes) { m.parent?.remove(m); m.geometry.dispose(); }
+    nonSlabMeshes = [];
+  }
+  function prebuild() {
+    clearBroken();
+    const state = new Map();
+    for (const c of run.changes) {
+      if (isSlab[c.body]) continue;
+      state.set(c.body, next(state.get(c.body), c));
     }
-    for (const part of out.face) add(body.material === 'brick' ? 'brickCore' : 'broken', part);
-    for (const part of out.bars) add('rust', part);
-    made = [...groups].map(([name, parts]) => {
+    const end = run.pose(run.ticks);
+    const groups = new Map();
+    const add = (name, part) => (groups.get(name) ?? groups.set(name, []).get(name)).push(part);
+    const disposables = [];
+    list.forEach((body, i) => {
+      if (isSlab[i]) return;
+      const moved = wear[i].length && (body.pos[1] - end[i * 7 + 1] > 0.45 || 2 * (end[i * 7 + 3] ** 2 + end[i * 7 + 5] ** 2) > 0.012);
+      const s = state.get(i);
+      if (!s && !moved) return;
+      const finalState = moved ? worn(i, s) : s;
+      const out = { face: [], bars: [], row: i + N };
+      for (const part of finalState.parts ?? body.parts) {
+        if (finalState.parts) {
+          const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
+          add(body.material === 'brick' ? 'pileBrick' : 'broken', box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, 'broken', { bd: out.row }));
+        }
+        for (const face of finalState.faces) broken(body, part, face, out);
+      }
+      for (const part of out.face) { add(body.material === 'brick' ? 'brickCore' : 'broken', part); disposables.push(part.geo); }
+      for (const part of out.bars) { add('rust', part); disposables.push(part.geo); }
+    });
+    for (const [name, parts] of groups) {
       const mesh = new THREE.Mesh(merge(parts), M[name]);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.customDepthMaterial = api.depth;
       mesh.frustumCulled = false;
-      mesh.visible = false;
-      floors[body.storey].add(mesh);
-      return mesh;
-    });
-    for (const part of [...out.face, ...out.bars]) part.geo.dispose();
-    built.set(key, made);
-    return made;
-  }
-  const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
-  const worn = (i, s) => next(s, { brokenFaces: wear[i] });
-  function show(i, meshes) {
-    for (const m of shown.get(i) ?? []) m.visible = false;
-    for (const m of meshes) m.visible = true;
-    shown.set(i, meshes);
-  }
-  function clearBroken() {
-    for (const meshes of built.values()) for (const m of meshes) { m.parent.remove(m); m.geometry.dispose(); }
-    built.clear();
-    shown.clear();
-  }
-  function prebuild() {
-    const state = new Map();
-    for (const c of run.changes) {
-      if (isSlab[c.body]) continue;
-      const s = next(state.get(c.body), c);
-      state.set(c.body, s);
-      build(c.body, s);
-      build(c.body, worn(c.body, s));
+      scene.add(mesh);
+      nonSlabMeshes.push(mesh);
     }
-    const end = run.pose(run.ticks);
-    list.forEach((b, i) => { if (!isSlab[i] && wear[i].length && b.pos[1] - end[i * 7 + 1] > 0.45) build(i, worn(i, state.get(i))); });
+    for (const g of disposables) g.dispose();
   }
 
   const quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTmp = new THREE.Quaternion(), v = new THREE.Vector3();
@@ -545,7 +534,6 @@ export function createBodies(building) {
         const old = changed.get(c.body);
         const state = next(old, c);
         changed.set(c.body, state);
-        if (!isSlab[c.body]) show(c.body, build(c.body, torn[c.body] ? worn(c.body, state) : state));
       }
       while (evented < run.events.length && run.events[evented].tick <= tick) {
         const e = run.events[evented++];
@@ -573,10 +561,7 @@ export function createBodies(building) {
           shattered[i] = 1;
           shatterAt[i] = tick;
         }
-        if (!isSlab[i] && hurt && !torn[i] && wear[i].length) {
-          torn[i] = 1;
-          show(i, build(i, worn(i, changed.get(i))));
-        }
+        if (!isSlab[i] && hurt && !torn[i] && wear[i].length) torn[i] = 1;
         if (since[i] >= 0) {
           const want = Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
           if (want > broke[i]) {
@@ -593,7 +578,7 @@ export function createBodies(building) {
         if (targetDust > dust[i]) dust[i] = targetDust;
 
         let visible = changed.get(i)?.parts ? 0 : 1;
-        let bVisible = isSlab[i] ? 0 : 1;
+        let bVisible = isSlab[i] ? 0 : (changed.has(i) || torn[i] ? 1 : 0);
         let bPos = pos;
         let bQuat = [quat.x, quat.y, quat.z, quat.w];
         if (isSlab[i] && shattered[i]) {

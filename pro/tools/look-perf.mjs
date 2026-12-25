@@ -13,17 +13,17 @@ try {
     const result = await page.evaluate(async (floors) => {
       const L = window.__look, v = L.view, gl = v.renderer.getContext(), px = new Uint8Array(4);
       v.pause(true);
-      const time = (n, step) => {
+      const time = (n, step, skip = 5) => {
         const times = [];
-        for (let i = 0; i < n + 5; i++) {
+        for (let i = 0; i < n + skip; i++) {
           const t0 = performance.now();
           step?.(i);
           v.render(1 / 60);
           gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-          if (i >= 5) times.push(performance.now() - t0);
+          if (i >= skip) times.push(performance.now() - t0);
         }
         times.sort((a, b) => a - b);
-        return { avg: +(times.reduce((a, b) => a + b) / times.length).toFixed(1), worst95: +times[(times.length * 0.95) | 0].toFixed(1), draws: v.stats.calls, ktris: Math.round(v.stats.triangles / 1000) };
+        return { avg: +(times.reduce((a, b) => a + b) / times.length).toFixed(1), worst95: +times[(times.length * 0.95) | 0].toFixed(1), max: +times.at(-1).toFixed(1), draws: v.stats.calls, ktris: Math.round(v.stats.triangles / 1000) };
       };
       v.jump('home', 0.001);
       const out = { gpu: gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL).slice(0, 80), standing: time(90) };
@@ -41,7 +41,7 @@ try {
       v.setRun(r);
       v.setCamera([30, 14, 40], [0, 4, 2]);
       let tick = r.fireTick - 20;
-      out.falling = time(200, () => v.setPose((tick += 1)));
+      out.falling = time(240, () => v.setPose((tick += 1)), 0);
       out.thickDust = time(60);
       return out;
     }, floors ?? 0);

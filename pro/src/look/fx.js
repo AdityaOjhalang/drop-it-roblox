@@ -401,6 +401,33 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         for (let i = 0; i < 90 * amount; i++) paper.take({ x: x + rand(12, -12), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(3, -3), vy: rand(3, 0), vz: rand(3, -3), g: 0.9 });
       }
     },
+    /** force WebGL to compile shaders and upload all particle/flash/dust GPU buffers before the first blast */
+    warm(renderOnce) {
+      const m0 = new THREE.Matrix4().makeTranslation(0, -200, 0).scale(new THREE.Vector3(0.001, 0.001, 0.001));
+      const c0 = new THREE.Color(1, 1, 1);
+      for (const set of [...rocks, ...loose, glass, paper, sparks]) {
+        set.mesh.setMatrixAt(0, m0);
+        set.mesh.setColorAt(0, c0);
+        set.mesh.count = 1;
+        set.mesh.instanceMatrix.needsUpdate = true;
+        set.mesh.instanceColor.needsUpdate = true;
+      }
+      iPos.setXYZ(0, 0, -200, 0);
+      iData.setXYZW(0, 0.01, 0.0, 0, 0);
+      iColor.setXYZ(0, 1, 1, 1);
+      quad.instanceCount = 1;
+      for (const a of [iPos, iData, iColor]) a.needsUpdate = true;
+      flashes[0].sprite.position.set(0, -200, 0);
+      flashes[0].sprite.scale.setScalar(0.001);
+      flashes[0].sprite.visible = true;
+      flashes[0].ring.position.set(0, -200, 0);
+      flashes[0].ring.scale.setScalar(0.001);
+      flashes[0].ring.visible = true;
+      lamps[0].position.set(0, -200, 0);
+      lamps[0].intensity = 0.001;
+      renderOnce();
+      this.reset();
+    },
     reset() {
       for (const o of dust) o.live = false;
       for (const set of [...rocks, ...loose, glass, paper, sparks]) { for (const o of set.items) o.live = false; set.mesh.count = 0; }

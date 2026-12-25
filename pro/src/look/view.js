@@ -172,9 +172,11 @@ export function createView(canvas, building, options = {}) {
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
     bodies.attach({ scene, H, materials: M, fx, floors });
     applyQuality();
-    // every shader is made now, not in the middle of the first collapse
+    fit();
+    // every shader and GPU buffer (including broken slabs, dust, flashes, rubble pools) is warmed up before the first collapse
     await renderer.compileAsync(scene, camera);
     await renderer.compileAsync(overlay, camera);
+    fx.warm(() => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); });
     renderer.setAnimationLoop(loop);
     return api;
   })();
@@ -329,6 +331,13 @@ export function createView(canvas, building, options = {}) {
       fx.reset();
       for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
       dirtyShadow = true;
+      if (next) {
+        sound.warm();
+        fit();
+        // upload the prebuilt broken non-slab meshes and warm particles before playback starts
+        renderer.shadowMap.needsUpdate = true;
+        post.render(scene, camera, overlay);
+      }
     },
     /** show the run at this tick (may be fractional). Events passed on the way fire their effects */
     setPose(t) {
