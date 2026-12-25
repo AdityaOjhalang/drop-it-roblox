@@ -1,0 +1,147 @@
+// Everything one holds in the hand, done with a real mouse or finger: charges, brush, saw, screen, plunger, result, buttons.
+// Prints the time from the input to the first change one sees and to the first sound, and takes the pictures.
+//   node tools/turn.mjs node tools/page-feel.mjs [pc|phone] [--page file.html] [--only place,order,work,plunger,result,buttons]
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url)), mode = process.argv[2] ?? 'pc';
+const [width, height] = { pc: [1600, 900], phone: [390, 796] }[mode], touch = mode === 'phone';
+const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
+const file = pathToFileURL(arg('--page') ? resolve(arg('--page')) : `${root}../release/drop-it-pro.html`).href, only = arg('--only')?.split(',');
+const dir = `${root}out/page`;
+mkdirSync(dir, { recursive: true });
+
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+const errors = [], note = (name, ok, more = '') => { console.log(ok ? 'ok  ' : 'BAD ', name, more); if (!ok) errors.push(`${name} ${more}`); };
+let page, cdp, shots = 0;
+
+/** in the page: `probe(look)` waits for the next press and says when the picture and when the sound changed, in ms */
+const watch = () => {
+  const heard = [];
+  window.sounded = () => heard.length;
+  const start = AudioScheduledSourceNode.prototype.start;
+  for (const c of [AudioBufferSourceNode, OscillatorNode]) { const own = c.prototype.start; c.prototype.start = function (at, ...rest) { if (!this.loop || this.buffer?.duration < 1.5) heard.push(performance.now() + Math.max(0, (at ?? 0) - this.context.currentTime) * 1000); return (own ?? start).call(this, at, ...rest); }; }
+  window.probe = (look, types = ['pointerdown']) => new Promise((ok) => {
+    const read = new Function(`return (${look})`), first = JSON.stringify(read());
+    let t = 0;
+    const down = (e) => {
+      for (const n of types) removeEventListener(n, down, true);
+      t = e.timeStamp;
+      const tick = () => { const now = performance.now(), seen = JSON.stringify(read()) !== first; if (seen || now - t > 1500) setTimeout(() => ok({ seen: seen ? Math.round(now - t) : null, heard: heard.some((v) => v >= t) ? Math.round(Math.min(...heard.filter((v) => v >= t)) - t) : null }), 60); else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    };
+    for (const n of types) addEventListener(n, down, true);
+  });
+};
+async function open(query = '', save = null, options = {}) {
+  await page?.context().close();
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, ...options });
+  await context.addInitScript(watch);
+  if (save) await context.addInitScript((s) => { for (const [k, v] of Object.entries(s)) if (!localStorage.getItem(k)) localStorage.setItem(k, JSON.stringify(v)); }, save);
+  page = await context.newPage();
+  if (touch) cdp = await context.newCDPSession(page);
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
+  page.on('pageerror', (e) => errors.push(`page: ${e.stack.slice(0, 500)}`));
+  await page.goto(file + query);
+  await until(() => window.game && !document.querySelector('#loading') && window.menu.scene === 'off');
+  await wait(700);
+}
+const wait = (ms) => page.waitForTimeout(ms);
+const until = (fn, a = null, timeout = 60000) => page.waitForFunction(fn, a, { timeout });
+const shot = async (name) => { shots++; await page.screenshot({ path: `${dir}/feel-${mode}-${name}.jpg`, type: 'jpeg', quality: 88 }); };
+
+// ---------------- hands
+const send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+const down = (x, y) => (touch ? send('touchStart', x, y) : page.mouse.move(x, y).then(() => page.mouse.down()));
+const move = (x, y) => (touch ? send('touchMove', x, y) : page.mouse.move(x, y));
+const up = () => (touch ? send('touchEnd') : page.mouse.up());
+async function glide([x0, y0], [x1, y1], steps = 12, ms = 14) { for (let i = 1; i <= steps; i++) { await move(x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await wait(ms); } }
+async function middle(selector) {
+  const el = page.locator(selector).filter({ visible: true }).first();
+  await el.waitFor({ state: 'visible', timeout: 8000 });
+  await el.scrollIntoViewIfNeeded();
+  await wait(60);
+  const b = await el.boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+}
+async function press(selector, hold = 40) { const [x, y] = await middle(selector); await down(x, y); await wait(hold); await up(); await wait(60); }
+const act = (a) => press(`[data-act="${a}"]`);
+const times = [];
+/** the press, and how fast the page answers: both under 100 ms */
+async function measured(name, look, doing, types) {
+  const answer = page.evaluate(([l, t]) => window.probe(l, t), [look, types]);
+  await wait(30);
+  await doing();
+  const r = await answer;
+  times.push([name, r]);
+  note(`${name}: seen and heard within 100 ms`, r.seen !== null && r.seen <= 100 && r.heard !== null && r.heard <= 100, `${r.seen} ms, ${r.heard} ms`);
+}
+const plan = async (id) => { await page.locator('#plan').scrollIntoViewIfNeeded(); return page.evaluate((i) => window.game.planView.toPage(i), id); };
+const house = (id) => page.evaluate((i) => { const m = window.game.view.building, o = m.members.get(i), b = m.bodies[o.body].pos; return window.game.toScreen([b[0], m.levels[o.floor] + 1.1, b[2]]); }, id);
+const charges = () => page.evaluate(() => [...new Set(window.game.state.plan.charges.map((c) => c.id))].sort());
+const pace = (ms) => page.evaluate((ms) => new Promise((ok) => { const t = []; const f = (now) => { t.push(now); if (now - t[0] < ms) requestAnimationFrame(f); else { const d = t.slice(1).map((v, i) => v - t[i]); ok({ fps: Math.round((1000 * d.length) / (now - t[0])), longest: Math.round(Math.max(...d)) }); } }; requestAnimationFrame(f); }), ms);
+const N = 'window.game.state.plan.charges.length';
+
+const parts = {
+  // ------------------------------------------------------------ 1: the charge in the hand
+  async place() {
+    await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: {} } });
+    await act('step charges');
+    await wait(1100);
+    await page.evaluate(() => { const g = window.game; g.state.plan.charges = []; g.state.save(); });
+    await wait(300);
+    const a = await plan('B3-0');
+    if (!touch) { await move(a[0] + 2, a[1] + 1); await wait(250); note('the part under the mouse lights up', await page.evaluate(() => window.game.hand.aim) === 'B3-0'); await shot('place-hover'); }
+    await measured('a charge on the plan', N, async () => { await down(...a); await wait(60); if (touch) await shot('place-finger'); await up(); });
+    note('one click, one charge', (await charges()).join() === 'B3-0', (await charges()).join());
+    await measured('and off again', N, async () => { await down(...a); await wait(40); await up(); });
+    note('a second click takes it off', !(await charges()).length);
+    // along a row
+    await down(...await plan('A4-0'));
+    await glide(await plan('A4-0'), await plan('F4-0'), 14);
+    await shot('place-row');
+    await up();
+    note('a drag along the row charges the row', (await charges()).join() === 'A4-0,B4-0,C4-0,D4-0,E4-0,F4-0', (await charges()).join());
+    await wait(700);
+    await page.evaluate(() => document.querySelector('[data-act="undo"]:not(:disabled)').click());
+    note('one undo takes the whole row back', !(await charges()).length);
+    // on the building itself
+    const h = await house('C3-0');
+    if (!touch) { await move(...h); await wait(250); await shot('place-house-hover'); }
+    await measured('a charge on the building', N, async () => { await down(...h); await wait(50); await up(); }, touch ? ['pointerup'] : undefined);
+    note('it sits on the part under the pointer', (await charges()).join() === 'C3-0', (await charges()).join());
+    const want = touch ? ['B2-0', 'C2-0', 'C1-0'] : ['A2-0', 'B2-0', 'C2-0'], row = []; // on the phone A2 lies beside the screen
+    for (const id of want) row.push(await house(id));
+    await down(...row[0]); await glide(row[0], row[1]); await glide(row[1], row[2]); await wait(30); await shot('place-house-row'); await up();
+    const done = await charges();
+    note('a drag over the building charges the row', want.every((id) => done.includes(id)), `${done}`);
+    await wait(800); await shot('place-house-done');
+    // beside the parts the camera still turns
+    const before = await page.evaluate(() => window.game.view.camera.position.toArray()), n = (await charges()).length;
+    const free = touch ? [40, 250] : [420, 360]; await down(...free); await glide(free, [free[0] + 60, free[1] + 8]); await up(); await wait(100);
+    const after = await page.evaluate(() => window.game.view.camera.position.toArray());
+    note('a drag beside the parts turns the camera', Math.hypot(...after.map((v, i) => v - before[i])) > 1 && (await charges()).length === n);
+    // the box from the free paper
+    const [p0, p1] = [await plan('A1-0'), await plan('F4-0')];
+    await down(p0[0] - (touch ? 14 : 18), p0[1] - (touch ? 14 : 18)); await glide([p0[0] - 14, p0[1] - 14], [p1[0] + 12, p1[1] + 12], 16); await shot('place-box'); await up();
+    note('a box takes the whole floor', (await charges()).length >= 20, `${(await charges()).length}`);
+    await wait(900); await shot('place-all');
+    const p = await pace(1500);
+    note('at least 60 pictures per second with every part charged', p.fps >= 60, `${p.fps}, longest pause ${p.longest} ms`);
+  },
+};
+
+try {
+  for (const [name, fn] of Object.entries(parts)) if (!only || only.includes(name)) { console.log(`--- ${name}`); await fn(); }
+} catch (e) {
+  errors.push(`stopped: ${e.stack.slice(0, 700)}`);
+  await page?.screenshot({ path: `${dir}/feel-${mode}-zz-stopped.jpg`, type: 'jpeg' }).catch(() => {});
+} finally {
+  await browser.close();
+}
+console.log('\nfrom the press to the first change, and to the first sound (ms):');
+for (const [name, r] of times) console.log(`  ${name.padEnd(34)} ${String(r.seen).padStart(5)} ${String(r.heard).padStart(5)}`);
+console.log(errors.length ? `ERRORS:\n${[...new Set(errors)].join('\n')}` : 'no errors', `\n${shots} pictures: ${dir}/feel-${mode}-*.jpg`);
+if (errors.length) process.exitCode = 1;

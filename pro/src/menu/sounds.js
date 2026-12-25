@@ -1,5 +1,8 @@
 // The sounds of paper, steel and switches, made here from noise and a few tones. One voice: a new sound ends the old one.
+// The sounds of the work (src/feel/voices.js) may ring together: a row of charges is a row of notes.
 // It also holds the volume of the whole page: every AudioContext made after `tapAudio` plays through one gain of ours.
+
+import { WORK } from '../feel/voices.js';
 
 const buses = new Set();
 let level = 1;
@@ -44,6 +47,7 @@ const VOICES = {
 
 export function createSounds() {
   let ctx = null, noise = null, voice = null, since = -1;
+  const ends = []; // of the sounds of the work that still ring
   function start() {
     if (!ctx && window.AudioContext) {
       ctx = new window.AudioContext();
@@ -66,30 +70,47 @@ export function createSounds() {
       const out = ctx.createGain();
       out.gain.value = 0.55;
       out.connect(ctx.destination);
-      voice = { out, end: t };
-      for (const p of VOICES[name]) {
-        const at = t + (p.at ?? 0), end = at + p.len + (p.soft ?? 0.002), g = ctx.createGain(), src = p.n ? ctx.createBufferSource() : ctx.createOscillator();
-        const [a, b] = p.n ?? p.t;
-        let pitch = src.frequency, to = g;
-        if (p.n) {
-          const f = ctx.createBiquadFilter();
-          f.type = 'bandpass'; f.Q.value = p.q;
-          src.buffer = noise; src.loop = true;
-          f.connect(g);
-          pitch = f.frequency; to = f;
-        }
-        const turn = 0.96 + Math.random() * 0.08; // no two sheets sound the same
-        pitch.setValueAtTime(a * turn, at);
-        pitch.exponentialRampToValueAtTime(b * turn, end);
-        g.gain.setValueAtTime(0.0001, at);
-        g.gain.exponentialRampToValueAtTime(p.gain, at + (p.soft ?? 0.002));
-        g.gain.exponentialRampToValueAtTime(0.0001, end);
-        src.connect(to);
-        g.connect(out);
-        src.start(at, p.n ? Math.random() : undefined);
-        src.stop(end + 0.02);
-        voice.end = Math.max(voice.end, end);
-      }
+      voice = { out, end: sing(VOICES[name], out, t) };
+    },
+    /** a sound of the work. pitch: a factor; at: seconds from now; at most 14 ring at once */
+    work(name, { pitch = 1, gain = 1, at = 0 } = {}) {
+      if (!ctx || level === 0 || ctx.state === 'closed') return;
+      const t = ctx.currentTime;
+      while (ends.length && ends[0] <= t) ends.shift();
+      if (ends.length >= 14) return;
+      const out = ctx.createGain();
+      out.gain.value = 0.6 * gain;
+      out.connect(ctx.destination);
+      ends.push(sing(WORK[name], out, t + at, pitch));
+      ends.sort((a, b) => a - b);
     },
   };
+  function sing(parts, out, t, pitched) {
+    let last = t;
+    for (const p of parts) {
+      const at = t + (p.at ?? 0), end = at + p.len + (p.soft ?? 0.002), g = ctx.createGain(), src = p.n ? ctx.createBufferSource() : ctx.createOscillator();
+      if (p.w) src.type = p.w;
+      const [a, b] = p.n ?? p.t;
+      let pitch = src.frequency, to = g;
+      if (p.n) {
+        const f = ctx.createBiquadFilter();
+        f.type = 'bandpass'; f.Q.value = p.q;
+        src.buffer = noise; src.loop = true;
+        f.connect(g);
+        pitch = f.frequency; to = f;
+      }
+      const turn = p.n || !pitched ? 0.96 + Math.random() * 0.08 : pitched; // no two sheets sound the same; a note stays in tune
+      pitch.setValueAtTime(a * turn, at);
+      pitch.exponentialRampToValueAtTime(b * turn, end);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(p.gain, at + (p.soft ?? 0.002));
+      g.gain.exponentialRampToValueAtTime(0.0001, end);
+      src.connect(to);
+      g.connect(out);
+      src.start(at, p.n ? Math.random() : undefined);
+      src.stop(end + 0.02);
+      last = Math.max(last, end);
+    }
+    return last;
+  }
 }

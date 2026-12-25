@@ -1,0 +1,265 @@
+// The charges as toys on the building: fat canisters under tape, a cable from one to the next, a small lamp that blinks.
+// Invented toys: tape, cable and lamp are decoration. It knows nothing of the rules; the game says what is where.
+import * as THREE from 'three';
+import { boxesOf, textSprite } from '../look/marks.js';
+
+export const COLORS = { cut: '#d63420', push: '#2566d8' };
+const SNAP = 0.1, TAPE = 0.055, LAMP = 0.36, OFF = 0.3, MAX = 1200; // seconds, and canisters at once
+
+/** a canister, standing, its middle at 0: the painted body, and its brass, black and steel */
+function toy() {
+  const v = (r, y) => new THREE.Vector2(r, y);
+  const body = new THREE.LatheGeometry([v(0, -0.36), v(0.15, -0.36), v(0.19, -0.32), v(0.19, 0.32), v(0.15, 0.36), v(0, 0.36)], 18);
+  const list = [], add = (geo, y, hex) => { geo.translate(0, y, 0); const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); list.push(geo.toNonIndexed()); };
+  for (const y of [-0.2, 0.2]) add(new THREE.CylinderGeometry(0.2, 0.2, 0.075, 18, 1, true), y, '#14120f');
+  add(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 18, 1, true), 0, '#f3ead2');
+  add(new THREE.CylinderGeometry(0.1, 0.13, 0.09, 14), 0.4, '#dba53a');
+  add(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 10), 0.46, '#2a2a2a');
+  const trim = new THREE.BufferGeometry();
+  for (const k of ['position', 'normal', 'color']) trim.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list.flatMap((g) => [...g.attributes[k].array])), 3));
+  return { body, trim };
+}
+/** where the canisters stand on a member: on the four sides of a column, twice on both faces of a wall */
+function spots({ c, s }) {
+  const y = c[1] - s[1] / 2 + 0.92, r = 0.2, long = Math.max(s[0], s[2]) > 2.5;
+  const at = (dx, dz) => ({ x: c[0] + dx * (s[0] / 2 + r), z: c[2] + dz * (s[2] / 2 + r), y, dx, dz });
+  if (!long) return [at(0, 1), at(1, 0), at(0, -1), at(-1, 0)];
+  const alongX = s[0] > s[2], q = (alongX ? s[0] : s[2]) * 0.22;
+  return [-q, q].flatMap((o) => [1, -1].map((d) => { const p = alongX ? at(0, d) : at(d, 0); if (alongX) p.x += o; else p.z += o; return p; }));
+}
+const smooth = (k) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3 - 2 * t); };
+
+export function createRigs(view) {
+  const H = view.building, root = new THREE.Group(), { body, trim } = toy();
+  view.scene.add(root);
+  const tint = { cut: new THREE.Color(COLORS.cut), push: new THREE.Color(COLORS.push) };
+  const inst = (geo, mat, n = MAX) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.setColorAt(0, tint.cut); root.add(m); return m; };
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const cans = inst(body, new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.05 }));
+  const trims = inst(trim, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 }));
+  const lamps = inst(new THREE.SphereGeometry(0.075, 12, 9), new THREE.MeshBasicMaterial({ toneMapped: false }));
+  const tapes = inst(box, new THREE.MeshStandardMaterial({ color: '#2a2621', roughness: 0.55 }));
+  const glows = inst(box, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 300);
+  const rings = inst(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 300);
+  glows.renderOrder = rings.renderOrder = 8;
+  const all = [cans, trims, lamps, tapes, glows, rings];
+
+  // ---------------- the preview in the hand: a see-through canister set, and the light on the part under the pointer
+  const ghost = new THREE.Group(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.55, roughness: 0.3, depthWrite: false }), glassTrim = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.55, vertexColors: true, depthWrite: false });
+  const ghosts = [0, 1, 2, 3].map(() => { const g = new THREE.Group(); g.add(new THREE.Mesh(body, glass), new THREE.Mesh(trim, glassTrim)); g.children.forEach((o) => { o.renderOrder = 9; }); ghost.add(g); return g; });
+  const light = new THREE.Group(), sheen = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending }), wire = new THREE.LineBasicMaterial({ transparent: true, depthTest: false, toneMapped: false });
+  const edges = new THREE.EdgesGeometry(box), lit = [0, 1, 2].map(() => { const m = new THREE.Mesh(box, sheen), l = new THREE.LineSegments(edges, wire); m.renderOrder = 7; l.renderOrder = 15; light.add(m, l); return [m, l]; });
+  const disc = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+  disc.renderOrder = 8;
+  light.add(disc);
+  root.add(ghost, light);
+  ghost.visible = light.visible = false;
+  let aimed = '', beat = 0;
+
+  // ---------------- the cable: one mesh for all links; the shader lets it grow and sends the light through it
+  const wireMat = new THREE.ShaderMaterial({
+    uniforms: { now: { value: 0 }, pulse: { value: -1 } },
+    vertexShader: 'attribute float aS, aBorn, aT0, aT1; varying float vS, vBorn, vT; varying vec3 vN; void main(){ vS = aS; vBorn = aBorn; vT = mix(aT0, aT1, aS); vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`uniform float now, pulse; varying float vS, vBorn, vT; varying vec3 vN;
+      void main(){
+        if (vS > (now - vBorn) / 0.22) discard;
+        float sun = 0.35 + 0.75 * max(dot(normalize(vN), vec3(0.3, 0.68, 0.67)), 0.0), late = pulse - vT;
+        vec3 c = vec3(1.0, 0.42, 0.03) * sun;
+        if (pulse >= 0.0) c += vec3(5.0, 3.2, 1.0) * (exp(-late * late * 160.0) + (late > 0.0 ? 0.28 * exp(-late * 3.5) : 0.0));
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const cable = new THREE.Mesh(new THREE.BufferGeometry(), wireMat);
+  cable.frustumCulled = false;
+  root.add(cable);
+
+  const rigs = new Map(), gone = [], born = new Map(); // born: when a link was laid
+  let links = [], key = '', cut = null, now = 0, pulse = null, laid = false, tags = new Map();
+  const tagOf = (text, type) => {
+    const k = `${text}|${type}`;
+    if (!tags.has(k)) { const s = textSprite(text, { bg: COLORS[type], size: 0.55 }); tags.set(k, s.material); }
+    return tags.get(k);
+  };
+  const seen = (f) => cut === null || f <= cut, tagged = (f) => cut === null || f === cut;
+
+  function make(id, { type, delay }, from) {
+    const m = H.members.get(id), b = boxesOf(H, id)[0], tag = new THREE.Sprite(tagOf(`${delay.toFixed(1)} s`, type));
+    tag.renderOrder = 20;
+    root.add(tag);
+    const rig = { id, floor: m.floor, type, delay, b, at: spots(b), from, tag, pos: b.c, y0: H.levels[m.floor] };
+    tag.position.set(b.c[0], rig.at[0].y + 1.02, b.c[2]);
+    return rig;
+  }
+
+  /** every charge hangs on the nearest one that goes off before it or together with it: a tidy net, and the light runs outwards */
+  function lay(order) {
+    const list = [...rigs.values()], before = links;
+    const time = (r) => order?.get(r.id) ?? r.delay;
+    links = [];
+    const floors = new Map();
+    for (const r of list) (floors.get(r.floor) ?? floors.set(r.floor, []).get(r.floor)).push(r);
+    for (const group of floors.values()) {
+      const rest = [...group].sort((a, b) => time(a) - time(b)), done = [rest.shift()];
+      while (rest.length) {
+        const t = time(rest[0]);
+        let a = null, b = null, d = Infinity;
+        for (const r of rest) {
+          if (time(r) > t) break;
+          for (const o of done) { const k = Math.hypot(o.pos[0] - r.pos[0], o.pos[2] - r.pos[2]); if (k < d - 0.01) { d = k; a = o; b = r; } }
+        }
+        links.push({ a, b, key: `${a.id}>${b.id}` });
+        done.push(b); rest.splice(rest.indexOf(b), 1);
+      }
+    }
+    const had = new Set(before.map((l) => l.key));
+    for (const k of born.keys()) if (!links.some((l) => l.key === k)) born.delete(k);
+    for (const l of links) if (!had.has(l.key) || !born.has(l.key)) born.set(l.key, laid ? Math.max(now, l.b.from + 0.16) : -9);
+    draw(time);
+  }
+  const P = new THREE.Vector3();
+  function draw(time) {
+    const pos = [], nor = [], s = [], bo = [], t0 = [], t1 = [], idx = [];
+    for (const l of links) {
+      if (!seen(l.a.floor)) continue;
+      const near = (r, o) => r.at.reduce((p, q) => (Math.hypot(q.x - o.pos[0], q.z - o.pos[2]) < Math.hypot(p.x - o.pos[0], p.z - o.pos[2]) ? q : p));
+      const p = near(l.a, l.b), q = near(l.b, l.a), y = l.a.y0 + 0.07, up = (o, k) => new THREE.Vector3(o.x + o.dx * k, 0, o.z + o.dz * k);
+      const u = up(p, 0.2), w = up(q, 0.2), bend = (((l.key.length * 7 + l.key.charCodeAt(0) * 3) % 5) - 2) * 0.09;
+      const line = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(p.x, p.y - 0.3, p.z), u.clone().setY(p.y - 0.5), up(p, 0.3).setY(y + 0.02),
+        u.clone().lerp(w, 0.33).setY(y).add(P.set((w.z - u.z) * bend, 0, (u.x - w.x) * bend)), u.clone().lerp(w, 0.68).setY(y).add(P.set((w.z - u.z) * -bend * 0.6, 0, (u.x - w.x) * -bend * 0.6)),
+        up(q, 0.3).setY(y + 0.02), w.clone().setY(q.y - 0.5), new THREE.Vector3(q.x, q.y - 0.3, q.z)], false, 'catmullrom', 0.35);
+      const g = new THREE.TubeGeometry(line, 30, 0.05, 5), first = pos.length / 3, a = g.attributes, n = a.position.count, start = born.get(l.key), ta = time(l.a), tb = time(l.b);
+      for (let i = 0; i < n; i++) { s.push(a.uv.getX(i)); bo.push(start); t0.push(ta); t1.push(tb); }
+      for (const v of a.position.array) pos.push(v);
+      for (const v of a.normal.array) nor.push(v);
+      for (const v of g.index.array) idx.push(v + first);
+      g.dispose();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    for (const [name, list] of [['aS', s], ['aBorn', bo], ['aT0', t0], ['aT1', t1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, 1));
+    g.setIndex(idx);
+    cable.geometry.dispose();
+    cable.geometry = g;
+    cable.visible = idx.length > 0;
+  }
+
+  const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), C = new THREE.Color();
+  const put = (mesh, x, y, z, sx, sy, sz, color) => { const i = mesh.count; if (i >= mesh.instanceMatrix.count) return; mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz))); if (color) mesh.setColorAt(i, color); mesh.count = i + 1; };
+
+  function drawRig(r, clock) {
+    const age = clock - r.from;
+    if (age < 0) return;
+    const p = pulse ? pulse.at - (pulse.times.get(r.id) ?? r.delay) : -1, glow = p >= 0 ? Math.exp(-p * 4.5) : 0;
+    r.at.forEach((o, i) => {
+      const a = age - i * 0.022, k = Math.max(0, Math.min(1, a / SNAP)), far = (1 - k * k) * 0.8; // it flies in, faster and faster
+      const hit = a > SNAP && a < 0.6 ? Math.exp(-(a - SNAP) * 13) * Math.cos((a - SNAP) * 38) * 0.3 : 0; // and gives a little
+      Q.setFromEuler(E.set(o.dz * far * 0.7, 0, -o.dx * far * 0.7));
+      const x = o.x + o.dx * far, y = o.y + far * 0.35, z = o.z + o.dz * far, w = 1 + hit * 0.7, h = 1 - hit * 0.6;
+      C.copy(tint[r.type]).multiplyScalar(1 + glow * 3);
+      put(cans, x, y, z, w, h, w, C);
+      put(trims, x, y, z, w, h, w);
+      if (age > LAMP) {
+        const fresh = Math.exp(-(age - LAMP) * 5), on = (clock * 1.4 - r.delay) % 1 < 0.45 ? 1 : 0, l = pulse ? glow * 9 : on * 2.4 + fresh * 6;
+        put(lamps, x, y + 0.52, z, 1 + fresh * 0.6, 1 + fresh * 0.6, 1 + fresh * 0.6, C.setRGB(0.32 + l * 1.5, 0.12 + l * 0.95, 0.03 + l * 0.25));
+      }
+    });
+    // the tape goes round: one side after the other
+    Q.identity();
+    const { c, s } = r.b, y = r.at[0].y, tx = s[0] + 0.06, tz = s[2] + 0.06;
+    [[1, 0, 1], [0, -1, 1], [-1, 0, -1], [0, 1, -1]].forEach(([ax, az, dir], i) => { // front, right, back, left
+      const k = smooth((age - SNAP - i * TAPE) / TAPE), len = ax ? tx : tz;
+      if (k <= 0) return;
+      const shift = (dir * (ax || -az) > 0 ? -1 : 1) * (1 - k) * len * 0.5;
+      if (ax) put(tapes, c[0] + shift, y, c[2] + (i ? -1 : 1) * tz / 2, len * k, 0.17, 0.03);
+      else put(tapes, c[0] + (i === 1 ? 1 : -1) * tx / 2, y, c[2] - shift, 0.03, 0.17, len * k);
+    });
+    if (glow > 0.02) {
+      const tall = cut === r.floor ? 1.6 : s[1];
+      put(glows, c[0], c[1] - s[1] / 2 + tall / 2, c[2], s[0] + 0.14, tall, s[2] + 0.14, C.setRGB(2.6, 1.5, 0.45).multiplyScalar(glow));
+      const g = p * 5.5;
+      if (p < 0.6) put(rings, c[0], r.y0 + 0.09, c[2], s[0] / 2 + 0.3 + g, 1, s[2] / 2 + 0.3 + g, C.setRGB(2.8, 1.7, 0.5).multiplyScalar(1 - p / 0.6));
+    }
+  }
+
+  return {
+    get links() { return links; },
+    boxes: (id) => boxesOf(H, id),
+    /** what hangs where: Map id -> {type, delay}; null: nothing. New ones snap on and old ones come off when the last picture had charges too */
+    sync(want, floor, alive) {
+      if (cut !== floor) { cut = floor; for (const r of rigs.values()) r.tag.visible = tagged(r.floor); key = ''; }
+      const next = want ? [...want].map(([id, c]) => `${id}${c.type[0]}${c.delay}`).join() : '-';
+      if (next === key) return;
+      const fresh = laid && alive;
+      key = next;
+      for (const [id, r] of rigs) {
+        const c = want?.get(id);
+        if (c && c.type === r.type) { if (c.delay !== r.delay) { r.delay = c.delay; r.tag.material = tagOf(`${c.delay.toFixed(1)} s`, r.type); } continue; }
+        rigs.delete(id);
+        root.remove(r.tag);
+        if (fresh && want && !c && seen(r.floor)) gone.push({ ...r, off: now });
+      }
+      let n = 0;
+      if (want) for (const [id, c] of want) if (!rigs.has(id)) { const r = make(id, c, fresh ? now + Math.min(0.5, n++ * 0.035) : -9); r.tag.visible = tagged(r.floor); rigs.set(id, r); }
+      laid = !!want;
+      if (!want) { gone.length = 0; born.clear(); }
+      lay();
+    },
+    /** the light runs: at = seconds since the first one, times = Map id -> seconds. null: off */
+    pulse(at, times) {
+      if (at === null) { if (pulse?.own) { pulse = null; lay(); } pulse = null; return; }
+      const own = times && pulse?.times !== times; // another order while the brush is drawing: the cable follows it
+      if (own) lay(times);
+      pulse = { at, times: times ?? new Map(), own: !!times };
+    },
+    /** the part under the pointer. type: a see-through charge sits there too; color of the light */
+    aim(id, { type = null, color = '#ffd23f' } = {}) {
+      const k = id ? `${id}|${type}|${color}|${cut}` : '';
+      if (k === aimed) return;
+      aimed = k; beat = now;
+      light.visible = !!id;
+      ghost.visible = !!(id && type);
+      if (!id) return;
+      const list = boxesOf(H, id), m = H.members.get(id), b = list[0];
+      sheen.color.set(color); wire.color.set(color); disc.material.color.set(color);
+      lit.forEach(([mesh, line], i) => {
+        const o = list[i];
+        mesh.visible = line.visible = !!o;
+        if (!o) return;
+        const tall = cut === m.floor ? 1.58 : o.s[1];
+        for (const x of [mesh, line]) { x.position.set(o.c[0], o.c[1] - o.s[1] / 2 + tall / 2, o.c[2]); x.scale.set(o.s[0] + 0.12, tall, o.s[2] + 0.12); }
+      });
+      const long = Math.max(b.s[0], b.s[2]) > 2.5;
+      disc.visible = !long;
+      disc.position.set(b.c[0], H.levels[m.floor] + 0.08, b.c[2]);
+      if (type) { glass.color.set(COLORS[type]); spots(b).forEach((o, i) => ghosts[i].position.set(o.x, o.y, o.z)); }
+    },
+    update(clock) {
+      now = clock;
+      for (const m of all) m.count = 0;
+      wireMat.uniforms.now.value = clock;
+      wireMat.uniforms.pulse.value = pulse ? pulse.at : -1;
+      for (const r of rigs.values()) if (seen(r.floor)) { drawRig(r, clock); const k = smooth((clock - r.from - 0.05) / 0.12) || 0.001; r.tag.scale.set(1.1 * k, 0.55 * k, 1); }
+      // what comes off: it jumps from the column, turns over and is gone
+      for (let i = gone.length - 1; i >= 0; i--) {
+        const r = gone[i], a = (clock - r.off) / OFF;
+        if (a >= 1) { gone.splice(i, 1); continue; }
+        for (const o of r.at) {
+          Q.setFromEuler(E.set(o.dz * a * 2.6, a * 2, -o.dx * a * 2.6));
+          const k = 1 - a * a, x = o.x + o.dx * a * 1.5, y = o.y + a * 2.2 - a * a * 1.5, z = o.z + o.dz * a * 1.5;
+          put(cans, x, y, z, k, k, k, tint[r.type]); put(trims, x, y, z, k, k, k);
+        }
+        Q.identity();
+      }
+      for (const m of all) { m.visible = m.count > 0; if (m.count) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+      if (light.visible) {
+        const t = clock - beat, k = 1 - Math.exp(-t * 26), breathe = 0.5 + 0.5 * Math.sin(t * 5);
+        sheen.opacity = k * (0.26 + breathe * 0.12); wire.opacity = k;
+        disc.scale.setScalar((0.75 + 0.25 * k) * 1.05 + breathe * 0.05); disc.material.opacity = k * 0.85;
+        glass.opacity = glassTrim.opacity = k * (0.62 + breathe * 0.18);
+        for (const g of ghosts) g.scale.setScalar(0.7 + 0.3 * k);
+      }
+    },
+    dispose() { view.scene.remove(root); for (const m of tags.values()) { m.map.dispose(); m.dispose(); } },
+  };
+}

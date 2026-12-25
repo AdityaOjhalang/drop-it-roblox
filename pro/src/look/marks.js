@@ -36,31 +36,47 @@ export function textSprite(text, { bg = '#14181b', fg = '#ffffff', size = 0.6 } 
   return sprite;
 }
 
+/** the boxes of a member, from the load model's body */
+export function boxesOf(H, id) {
+  const m = H.members.get(id);
+  if (!m) return [];
+  const body = H.bodies[m.body];
+  if (m.kind === 'stair') {
+    const cx = (H.core.x[0] + H.core.x[1]) / 2, cz = (H.core.z[0] + H.core.z[1]) / 2;
+    const y0 = H.levels[m.floor], h = H.levels[m.floor + 1] - y0;
+    return [{ c: [cx - 0.4, y0 + h / 2, cz - 0.3], s: [Math.min(2.8, H.core.x[1] - H.core.x[0] - 0.8), h, Math.min(3.4, H.core.z[1] - H.core.z[0] - 0.6)] }];
+  }
+  if (m.kind === 'wall') {
+    const alongZ = body.size[2] > body.size[0];
+    const ox = alongZ && Math.abs(body.pos[0] - H.xs[0]) < 0.25 ? -0.07 : alongZ && Math.abs(body.pos[0] - H.xs.at(-1)) < 0.25 ? 0.07 : 0;
+    return [{ c: [body.pos[0] + ox, body.pos[1], body.pos[2]], s: [alongZ ? Math.max(0.42, body.size[0] + 0.06) : body.size[0], body.size[1], alongZ ? body.size[2] : Math.max(0.42, body.size[2] + 0.06)] }];
+  }
+  return body.parts.map((p) => ({ c: [body.pos[0] + p.pos[0], body.pos[1] + p.pos[1], body.pos[2] + p.pos[2]], s: p.size }));
+}
+
 export function createMarks({ scene, H, removed, onRemovedChange }) {
   const root = new THREE.Group(), useRoot = new THREE.Group(), caps = new THREE.Group();
   scene.add(root, useRoot, caps);
   const marks = new Map();
   const unit = new THREE.BoxGeometry(1, 1, 1), edges = new THREE.EdgesGeometry(unit);
   const bands = BANDS.map((b) => ({ ...b, map: bandTexture(b) }));
-  let xray = false, cut = null, use = null;
-
-  /** the boxes of a member, from the load model's body */
-  function boxes(id) {
-    const m = H.members.get(id);
-    if (!m) return [];
-    const body = H.bodies[m.body];
-    if (m.kind === 'stair') {
-      const cx = (H.core.x[0] + H.core.x[1]) / 2, cz = (H.core.z[0] + H.core.z[1]) / 2;
-      const y0 = H.levels[m.floor], h = H.levels[m.floor + 1] - y0;
-      return [{ c: [cx - 0.4, y0 + h / 2, cz - 0.3], s: [Math.min(2.8, H.core.x[1] - H.core.x[0] - 0.8), h, Math.min(3.4, H.core.z[1] - H.core.z[0] - 0.6)] }];
-    }
-    if (m.kind === 'wall') {
-      const alongZ = body.size[2] > body.size[0];
-      const ox = alongZ && Math.abs(body.pos[0] - H.xs[0]) < 0.25 ? -0.07 : alongZ && Math.abs(body.pos[0] - H.xs.at(-1)) < 0.25 ? 0.07 : 0;
-      return [{ c: [body.pos[0] + ox, body.pos[1], body.pos[2]], s: [alongZ ? Math.max(0.42, body.size[0] + 0.06) : body.size[0], body.size[1], alongZ ? body.size[2] : Math.max(0.42, body.size[2] + 0.06)] }];
-    }
-    return body.parts.map((p) => ({ c: [body.pos[0] + p.pos[0], body.pos[1] + p.pos[1], body.pos[2] + p.pos[2]], s: p.size }));
+  let xray = false, cut = null, use = null, clock = 0;
+  /** the cloth of a part being wrapped: the roll runs round it, then the straps close */
+  function wrap(g) {
+    const { from, sides, straps, roll } = g.userData.roll, k = ((clock - from) / 0.42) * sides.length;
+    sides.forEach(({ m, x, z, ux, uz, len }, i) => {
+      const t = Math.max(0, Math.min(1, k - i));
+      m.visible = t > 0;
+      if (ux) m.scale.x = len * t || 0.001; else m.scale.z = len * t || 0.001;
+      m.position.x = x + (ux * len * t) / 2; m.position.z = z + (uz * len * t) / 2;
+      if (k >= i && k < i + 1) { roll.position.x = x + ux * len * t; roll.position.z = z + uz * len * t; roll.scale.x = roll.scale.z = 1.15 - (0.75 * k) / sides.length; }
+    });
+    roll.visible = k >= 0 && k < sides.length;
+    straps.forEach((s, i) => { s.visible = k > sides.length + i * 0.5; });
+    if (k > sides.length + 2) g.userData.roll = null;
   }
+
+  const boxes = (id) => boxesOf(H, id);
   const shell = (b, grow, mat, into) => {
     const mesh = new THREE.Mesh(unit, mat);
     mesh.position.set(...b.c);
@@ -101,25 +117,41 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
       tag.position.set(b.c[0], y + 1.0, b.c[2]);
       g.add(tag);
     },
-    weakened(g, list) {
+    /** fresh: seconds to wait; the cut is made now and still glows */
+    weakened(g, list, { fresh } = {}) {
+      if (fresh !== undefined) g.userData.hot = clock + fresh;
       for (const b of list) {
         const y = b.c[1] - b.s[1] / 2 + 1.0;
         // a broken-out groove all round, bars showing
-        shell({ c: [b.c[0], y, b.c[2]], s: [b.s[0], 0.34, b.s[2]] }, 0.015, std('#2b2521', 0.95), g);
+        shell({ c: [b.c[0], y, b.c[2]], s: [b.s[0], 0.34, b.s[2]] }, 0.09, std('#2b2521', 0.95), g);
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2, rod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.4, 6), std('#a5552f', 0.5, { metalness: 0.5 }));
-          rod.position.set(b.c[0] + Math.sign(Math.round(Math.cos(a) * 2)) * (b.s[0] / 2 + 0.02) * (Math.abs(Math.cos(a)) > 0.3 ? 1 : 0), y, b.c[2] + Math.sign(Math.round(Math.sin(a) * 2)) * (b.s[2] / 2 + 0.02) * (Math.abs(Math.sin(a)) > 0.3 ? 1 : 0));
+          rod.position.set(b.c[0] + Math.sign(Math.round(Math.cos(a) * 2)) * (b.s[0] / 2 + 0.05) * (Math.abs(Math.cos(a)) > 0.3 ? 1 : 0), y, b.c[2] + Math.sign(Math.round(Math.sin(a) * 2)) * (b.s[2] / 2 + 0.05) * (Math.abs(Math.sin(a)) > 0.3 ? 1 : 0));
           g.add(rod);
         }
-        for (const dy of [-0.21, 0.21]) shell({ c: [b.c[0], y + dy, b.c[2]], s: [b.s[0], 0.07, b.s[2]] }, 0.03, flat('#ff8c1a'), g);
+        for (const dy of [-0.21, 0.21]) shell({ c: [b.c[0], y + dy, b.c[2]], s: [b.s[0], 0.07, b.s[2]] }, 0.11, flat('#ff8c1a'), g).userData.edge = true;
       }
     },
-    wrapped(g, list) {
+    /** cloth on four sides, held by three straps. fresh: seconds to wait, then the roll goes round the part */
+    wrapped(g, list, { fresh } = {}) {
+      const cloth = std('#cdbd97', 0.95, { side: THREE.DoubleSide }), strap = std('#33302b', 0.6), sides = [], straps = [];
       for (const b of list) {
-        const y = b.c[1] - b.s[1] / 2 + 1.15;
-        shell({ c: [b.c[0], y, b.c[2]], s: [b.s[0], 1.5, b.s[2]] }, 0.34, std('#b9ab8a', 0.95), g);
-        for (const dy of [-0.55, 0, 0.55]) shell({ c: [b.c[0], y + dy, b.c[2]], s: [b.s[0], 0.07, b.s[2]] }, 0.37, std('#3a3a36', 0.6), g);
+        const y = b.c[1] - b.s[1] / 2 + 1.15, w = b.s[0] / 2 + 0.17, d = b.s[2] / 2 + 0.17;
+        // front, right, back, left: from where, which way, how long
+        [[-w, d, 1, 0, 2 * w], [w, d, 0, -1, 2 * d], [w, -d, -1, 0, 2 * w], [-w, -d, 0, 1, 2 * d]].forEach(([x, z, ux, uz, len]) => {
+          const m = new THREE.Mesh(unit, cloth);
+          m.position.set(b.c[0] + x + (ux * len) / 2, y, b.c[2] + z + (uz * len) / 2);
+          m.scale.set(ux ? len : 0.05, 1.5, uz ? len : 0.05);
+          g.add(m);
+          sides.push({ m, x: b.c[0] + x, z: b.c[2] + z, ux, uz, len });
+        });
+        for (const dy of [-0.55, 0, 0.55]) straps.push(shell({ c: [b.c[0], y + dy, b.c[2]], s: [b.s[0], 0.07, b.s[2]] }, 0.41, strap, g));
       }
+      if (fresh === undefined) return;
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 1.52, 14), cloth);
+      roll.position.y = sides[0].m.position.y;
+      g.add(roll);
+      g.userData.roll = { from: clock + fresh, sides, straps, roll };
     },
     removed(g, list) { for (const b of list) outline(b, 0, '#ff8c1a', g, false); },
   };
@@ -197,8 +229,17 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
       root.add(group);
       marks.set(id, { group, floor });
     },
-    update(clock) {
-      for (const m of marks.values()) m.group.traverse((o) => { if (o.userData.blink !== undefined) o.visible = (clock * 1.4 - o.userData.blink) % 1 < 0.6; });
+    update(time) {
+      clock = time;
+      for (const { group } of marks.values()) {
+        if (group.userData.roll) wrap(group);
+        const hot = group.userData.hot === undefined ? 0 : Math.max(0, 1 - (clock - group.userData.hot) / 1.1);
+        group.traverse((o) => {
+          if (o.userData.blink !== undefined) o.visible = (clock * 1.4 - o.userData.blink) % 1 < 0.6;
+          if (o.userData.edge && group.userData.hot !== undefined) o.material.color.set('#ff8c1a').multiplyScalar(1 + 5 * hot * hot);
+        });
+        if (!hot) delete group.userData.hot;
+      }
     },
   };
 }

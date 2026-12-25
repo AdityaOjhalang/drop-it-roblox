@@ -287,6 +287,21 @@ body:not(.menu) #clip{animation:fromleft .28s cubic-bezier(.2,1.1,.3,1)}
 @keyframes fromleft{from{translate:-280px 0}}
 #cityBtn{align-self:flex-start;min-height:48px;padding:6px 16px}
 body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
+/* ---------------- the hand and what it holds (src/feel) */
+#planink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;border-radius:3px}
+#hand{position:fixed;left:0;top:0;width:0;height:0;z-index:7;pointer-events:none;opacity:0;transition:opacity .09s}
+#hand.on{opacity:1}
+#hand i{position:absolute;left:-22px;top:-4px;width:44px;height:62px;transform-origin:50% 0;filter:drop-shadow(0 7px 5px rgba(0,0,0,.45))}
+#hand svg{display:block;width:100%;height:100%}
+#hand .led{animation:led .7s steps(1) infinite}
+@keyframes led{50%{fill:#7a5a10}}
+#hand b{position:absolute;left:28px;top:18px;padding:3px 9px 4px;background:#fbf4e0;border-left:4px solid var(--marker);box-shadow:0 0 0 1px rgba(45,32,12,.6),0 5px 10px rgba(0,0,0,.4);font:700 14px var(--type);white-space:nowrap}
+#hand canvas{display:none;position:absolute;left:-58px;top:-58px;width:116px;height:116px;border-radius:50%;border:4px solid var(--brass);box-shadow:0 0 0 1px #4a3512,0 10px 20px rgba(0,0,0,.5)}
+#hand.finger i{top:-34px}
+#hand.finger b{left:0;top:32px;transform:translateX(-50%)}
+#hand.loupe canvas{display:block}
+#hand.loupe i{left:34px;top:-66px;width:34px;height:48px}
+#hand.loupe b{top:50px}
 /* ---------------- the start screen and the city */
 #menu{position:fixed;inset:0;z-index:8;overflow:hidden;color:var(--ink);background:linear-gradient(#3f7fd0,#9cc6f0 48%,#c6dff5 62%,#8c7b70 64%,#5c5a5e)}
 #menu[data-scene=coming],#menu.leaving{background:none}
