@@ -149,7 +149,7 @@ export function createRun(plan) {
   function smash(m, how) {
     if (smashed[members[m].body]) return;
     load.gone[m] = 1;
-    if (how !== 'crushed') count(m);
+    if (how !== 'crushed') count(m, how === 'blast');
     const i = members[m].body, b = bodies[i];
     log.push({ type: how, tick, member: m, use: load.use[m], drop: load.sink[b.storey * NODES + b.nodes[0]] });
     wake(i);
@@ -267,9 +267,9 @@ export function createRun(plan) {
   const swing = { x: 0, z: 0 }; // how one-sided the order was, in building widths
   const gap = Array.from({ length: S }, () => []);
   /** Which share of the supports of a storey went within a quarter second? Only what the plan and the load rules did counts. */
-  function count(m) {
+  function count(m, fired) { // with belts a charge counts also in a part that is already on its way down: it is the cut of its section
     const d = members[m], s = d.storey;
-    if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released) return;
+    if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released && !(BUILDING.belts && fired)) return;
     lost[s].push(tick);
     pull(d);
     together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / supports);
