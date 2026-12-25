@@ -25,7 +25,7 @@ SCENES.pile = {
 };
 
 SCENES.brick = {
-  'release:still-brick-house': scene(`v.setCamera([44, 14, 66], [0, 18.5, 0])`),
+  'release:still-brick-house': scene(`v.setCamera([38, 13, 62], [0, 17, 0])`),
   'brick-house-cut': scene(`v.setCut(5); v.setCamera([16, 30, 24], [0, 14.5, 0])`),
   'brick-house-foot': scene(`v.jump('foot', 0.001)`),
 };

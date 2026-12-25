@@ -1,107 +1,158 @@
-// Records a real fall in the browser: street camera through the blasts and first floor impacts, then the same fall
-// again from the drone through to the settled pile. ffmpeg makes the H.264 .mp4 (<= 20 MB).
-//   node tools/turn.mjs node tools/look-clip.mjs [plan]     -> ../release/first-fall.mp4, stills of it in out/look
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, statSync, writeFileSync } from 'node:fs';
+// Records deterministic 10 s, 1920x1080, 60 fps H.264 .mp4 clips from the browser canvas (CPU libx264, low priority).
+//   node tools/turn.mjs node tools/look-clip.mjs [harbour-house|brick-house|both]
+// Outputs: ../release/fall-harbour-house.mp4, ../release/fall-brick-house.mp4 + 0.5 s inspection frames in out/look/.
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, statSync } from 'node:fs';
+import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const FFMPEG = (process.env.FFMPEG ?? 'ffmpeg');
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 mkdirSync('out/look', { recursive: true });
-const plan = process.argv[2] ?? 'fold';
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-try {
+
+const FPS = 60;
+const FRAMES = 600; // exact 10.00 s at 60 fps
+
+const CONFIGS = {
+  'harbour-house': {
+    query: '?q=pc',
+    out: '../release/fall-harbour-house.mp4',
+    frameDir: 'out/look/frames-harbour',
+    leadSec: 1.0,
+    planExpr: 'L.sim.examples.foldWell',
+    // single smooth crane-up + push-in: clear of trees/lamps/dust, whole house -> blasts -> fold -> clear pile
+    camera(t) {
+      const k = Math.max(0, Math.min(1, (t - 2.4) / 7.2));
+      const e = k * k * (3 - 2 * k);
+      return {
+        pos: [29 - 3 * e, 10.5 + 4.2 * e, 43 - 7 * e],
+        target: [-1 + 1 * e, 8.2 - 5.4 * e, 1.5],
+      };
+    },
+  },
+  'brick-house': {
+    query: '?q=pc&building=brick-house&goal=footprint',
+    out: '../release/fall-brick-house.mp4',
+    frameDir: 'out/look/frames-brick',
+    leadSec: 0.7,
+    clearDt: 1 / 28,
+    planExpr: "L.sim.levelExamples['brick-house'].footprint.good",
+    // low street camera in front of street lamps (z=47) & trees (z=49): monumental 12f look-up -> blasts -> floor-by-floor fall & rolling street dust -> rising cleanly above dust to brick pile
+    camera(t) {
+      const k = Math.max(0, Math.min(1, (t - 2.8) / 6.6));
+      const e = k * k * (3 - 2 * k);
+      return {
+        pos: [27.5 - 1.5 * e, 2.7 + 9.8 * e, 46.2 - 4.2 * e],
+        target: [0.5 - 0.5 * e, 19.6 - 15.8 * e, 0],
+      };
+    },
+  },
+};
+
+const arg = process.argv[2] ?? 'both';
+const targets = arg === 'both' ? ['harbour-house', 'brick-house'] : [arg];
+
+async function recordOne(browser, id) {
+  const cfg = CONFIGS[id];
+  if (!cfg) throw new Error(`Unknown clip target: ${id}`);
+  mkdirSync(cfg.frameDir, { recursive: true });
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  page.on('pageerror', (e) => console.log(e.stack));
-  await page.goto(`${pathToFileURL('release/look.html').href}?q=pc`);
-  await page.waitForFunction(() => window.__look, null, { timeout: 90000 });
-  const made = await page.evaluate(async (plan) => {
-    document.body.classList.add('shot');
-    const L = window.__look, v = L.view;
-    const run = await L.run(L.demoPlan(plan));
-    const wait = (s) => new Promise((ok) => setTimeout(ok, s * 1000));
-    const waitTick = (goal) => new Promise((ok) => {
-      const check = () => (v.tick >= goal ? ok() : requestAnimationFrame(check));
-      requestAnimationFrame(check);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+
+  const ff = spawn(FFMPEG, [
+    '-v', 'error', '-y',
+    '-f', 'image2pipe', '-vcodec', 'mjpeg', '-framerate', String(FPS), '-i', '-',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '22', '-threads', '4',
+    '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
+    cfg.out,
+  ], { stdio: ['pipe', 'inherit', 'inherit'] });
+  try { os.setPriority(ff.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* ignore */ }
+
+  let ffErr = null;
+  ff.on('error', (e) => { ffErr = e; });
+  const writeFrame = (buf) => new Promise((ok, bad) => {
+    if (ffErr) return bad(ffErr);
+    if (ff.stdin.write(buf)) ok();
+    else ff.stdin.once('drain', ok);
+  });
+
+  try {
+    await page.goto(`${pathToFileURL('release/look.html').href}${cfg.query}`);
+    await page.waitForFunction(() => window.__look, null, { timeout: 90000 });
+    const meta = await page.evaluate(async (planExpr) => {
+      document.body.classList.add('shot');
+      const L = window.__look, v = L.view;
+      v.pause(true);
+      const plan = eval(planExpr);
+      const run = await L.run(plan);
+      v.setRun(run);
+      window.__clipRun = run;
+      return { fireTick: run.fireTick, ticks: run.ticks, how: run.result.how, stars: run.result.stars };
+    }, cfg.planExpr);
+
+    const leadFrames = Math.round(cfg.leadSec * FPS);
+
+    // Warm camera & shadows on frame 0 pose
+    const c0 = cfg.camera(0);
+    await page.evaluate(({ pos, target, startTick }) => {
+      const v = window.__look.view;
+      v.setCamera(pos, target);
+      v.setPose(startTick);
+      for (let i = 0; i < 6; i++) v.render(1 / 60);
+    }, { pos: c0.pos, target: c0.target, startTick: Math.max(0, meta.fireTick - 15) });
+
+    const tStart = performance.now();
+    for (let fi = 0; fi < FRAMES; fi++) {
+      const sec = fi / FPS;
+      const cam = cfg.camera(sec);
+      const simTick = fi < leadFrames
+        ? Math.max(0, meta.fireTick - 15)
+        : Math.min(meta.ticks, meta.fireTick + (fi - leadFrames));
+      // accelerate dust clearing gently after the pile settles so the final pile is crystal clear by 9–10 s
+      const dt = fi > leadFrames + (meta.ticks - meta.fireTick) ? (cfg.clearDt ?? 1 / 42) : 1 / 60;
+      const b64 = await page.evaluate(({ pos, target, simTick, dt }) => {
+        const v = window.__look.view;
+        v.setCamera(pos, target);
+        v.setPose(simTick);
+        v.render(dt);
+        const url = v.renderer.domElement.toDataURL('image/jpeg', 0.95);
+        return url.slice(url.indexOf(',') + 1);
+      }, { pos: cam.pos, target: cam.target, simTick, dt });
+      await writeFrame(Buffer.from(b64, 'base64'));
+      if (fi % 120 === 0) process.stdout.write(`  ${id} ${fi}/${FRAMES}\n`);
+    }
+
+    ff.stdin.end();
+    await new Promise((ok, bad) => {
+      ff.on('exit', (code) => (code === 0 ? ok() : bad(new Error(`ffmpeg exited ${code}`))));
     });
 
-    let on = true, droneAt = 0;
-    const drive = (now) => {
-      if (droneAt) {
-        const k = Math.min(1, (now - droneAt) / 11500);
-        const e = k * k * (3 - 2 * k);
-        v.setCamera([37 - 10 * e, 17 - 4 * e, 49 - 14 * e], [0, 5.5 - 3.2 * e, 3 - 1 * e]);
-      }
-      if (on) requestAnimationFrame(drive);
-    };
+    // extract a frame every 0.5 s (20 frames: 0.0, 0.5, ..., 9.5) for visual inspection
+    for (let k = 0; k < 20; k++) {
+      const ts = (k * 0.5).toFixed(2);
+      const outPng = `${cfg.frameDir}/f-${String(k).padStart(2, '0')}.png`;
+      execFileSync(FFMPEG, ['-v', 'error', '-y', '-ss', ts, '-i', cfg.out, '-frames:v', '1', '-vf', 'scale=960:-1', outPng]);
+    }
 
-    // Pass 1: street camera, close and low, staying until the first floors have hit the ground
-    v.jump('street');
-    v.setPose(run.fireTick - 15);
-    await wait(1.0);
-    const stream = v.renderer.domElement.captureStream(60), sound = v.soundTrack();
-    if (sound) stream.addTrack(sound);
-    const chunks = [], recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 14e6 });
-    recorder.ondataavailable = (e) => chunks.push(e.data);
-    recorder.start(500);
-
-    // Measure GPU/frame times during playback (skipping the single cut frame between Pass 1 and Pass 2)
-    const times = [];
-    let last = 0, measure = true;
-    const watch = (now) => {
-      if (measure && last) times.push(now - last);
-      last = now;
-      if (on) requestAnimationFrame(watch);
-    };
-    requestAnimationFrame(watch);
-    requestAnimationFrame(drive);
-
-    v.setTime(0.45);
-    v.play(true);
-    // first floors hit ground ~1.7s (102 ticks) after fireTick; hold through ~2.45s (147 ticks) so impacts land clearly
-    await waitTick(Math.min(run.ticks, run.fireTick + 148));
-
-    // Pass 2: replay the exact same fall from the drone through to the clear settled pile
-    measure = false;
-    v.play(false);
-    v.setRun(run);
-    v.setCamera([37, 17, 49], [0, 5.5, 3]);
-    v.setPose(run.fireTick - 18);
-    await wait(0.35);
-    last = 0;
-    measure = true;
-    droneAt = performance.now();
-    v.setTime(1);
-    v.play(true);
-    await wait(12.2);
-
-    on = false;
-    recorder.stop();
-    await new Promise((ok) => (recorder.onstop = ok));
-    const url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob(chunks, { type: 'video/webm' })); });
-    times.sort((a, b) => a - b);
-    const avg = times.reduce((a, b) => a + b, 0) / times.length;
-    return {
-      data: url.slice(url.indexOf(',') + 1),
-      how: run.result.how,
-      frames: times.length,
-      fps: +(1000 / avg).toFixed(1),
-      p95: +times[(times.length * 0.95) | 0].toFixed(1),
-      p99: +times[(times.length * 0.99) | 0].toFixed(1),
-      worst: +times.at(-1).toFixed(1),
-      over25: times.filter((t) => t > 25).length,
-    };
-  }, plan);
-  writeFileSync('out/look/fall.webm', Buffer.from(made.data, 'base64'));
-  delete made.data;
-  execFileSync(FFMPEG, ['-v', 'error', '-y', '-i', 'out/look/fall.webm', '-r', '60', '-c:v', 'libx264', '-preset', 'medium', '-crf', '23', '-maxrate', '7.5M', '-bufsize', '15M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '../release/first-fall.mp4']);
-  const mb = +(statSync('../release/first-fall.mp4').size / 1048576).toFixed(2);
-  console.log(`../release/first-fall.mp4 ${mb} MB`, made);
-  // extract frames across both passes (street blasts, street impacts, drone blasts, drone collapse, drone dust, drone clear pile)
-  for (const [i, t] of [0.5, 2.2, 4.5, 6.2, 8.0, 10.0, 13.0, 16.5].entries()) {
-    execFileSync(FFMPEG, ['-v', 'error', '-y', '-ss', String(t), '-i', '../release/first-fall.mp4', '-frames:v', '1', '-vf', 'scale=960:-1', `out/look/clip-${i}.png`]);
+    const mb = +(statSync(cfg.out).size / 1048576).toFixed(2);
+    const elapsed = +((performance.now() - tStart) / 1000).toFixed(1);
+    console.log(`${cfg.out}  ${mb} MB  ${FRAMES}f @ ${FPS}fps  (${elapsed}s encode) `, meta);
+    if (errors.length) {
+      console.error('CONSOLE/PAGE ERRORS:', errors);
+      process.exitCode = 1;
+    }
+    await page.evaluate(() => window.__clipRun?.dispose?.());
+  } finally {
+    await page.close();
   }
+}
+
+const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist'] });
+try {
+  for (const id of targets) await recordOne(browser, id);
 } finally {
   await browser.close();
 }

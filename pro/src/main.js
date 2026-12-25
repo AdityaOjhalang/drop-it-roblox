@@ -35,7 +35,7 @@ addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('keydown', () => sound.unlock(), true);
 
 const canvas = $('#view');
-const view = createView(canvas, building, { onPick: (id) => pick(id) });
+const view = createView(canvas, building, { onPick: (id) => pick(id), goal: state.job.goal });
 const ground = createGround(view, building);
 const lastFrame = createLastFrame($('#lastcanvas'), building);
 const loaded = sim.loadSim();
@@ -347,6 +347,7 @@ const actions = {
     const [lv, id] = v.split(' ');
     const prevKey = state.key;
     if (!state.setJob(lv, id)) return;
+    view.setGoal(state.job.goal);
     leaveFall();
     runsByJob.set(prevKey, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
     if (lv !== level.id) {
