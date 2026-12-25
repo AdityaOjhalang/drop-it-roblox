@@ -83,6 +83,7 @@ try {
   console.log('     in the first job after', since(), 's');
   await press('[data-act="try"]');
   await until(() => window.game.ui.phase === 'plunger');
+  await wait(400); // the plunger rises into its place
   if (touch) {
     const cdp = await page.context().newCDPSession(page), b = await page.locator('#handle').boundingBox(), send = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: b.x + b.width / 2, y }] });
     await send('touchStart', b.y + 20);

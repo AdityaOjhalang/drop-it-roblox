@@ -1431,7 +1431,7 @@ function hint() {
     return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act="doit"]') : null };
   }
   if (!teaching()) return null;
-  if (ui.phase === 'plunger') return { text: 'Hold the plunger down.', at: null };
+  if (ui.phase === 'plunger') return { text: isTouch() ? 'Drag the plunger all the way down.' : 'Hold the plunger down.', at: null };
   const step = ui.step, say_ = hints();
   const looking = step === 'job' || step === 'look'; // the hints about looking belong to these steps only
   if (tutor === 0) {
