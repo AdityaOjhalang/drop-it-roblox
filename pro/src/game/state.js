@@ -6,19 +6,38 @@ export const newProtect = () => ({ wrap: false, screen: false, water: false, str
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 /** storage: localStorage, or anything like it. May be null or throw. */
-export function createState(storage) {
+export function createState(storage, opts = {}) {
   let data = null;
   try { data = JSON.parse(storage.getItem(KEY)); } catch { /* blocked or broken */ }
   if (!data?.plans) data = { level: null, job: null, plans: {}, protect: {}, stars: {}, surcharge: {} };
   if (!data.surcharge) data.surcharge = {};
+  const openAll = !!opts.openAll;
+  const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
+  if (opts.level && unlocked(findLevel(opts.level))) {
+    const picked = findLevel(opts.level);
+    if (data.level !== picked.id) { data.level = picked.id; data.job = opts.job ?? picked.jobs[0].id; }
+  } else if (data.level && !unlocked(findLevel(data.level))) {
+    data.level = null; data.job = null;
+  }
   const undo = [];
   const api = {
     get level() { return findLevel(data.level); },
     get job() { return api.level.jobs.find((j) => j.id === data.job) ?? api.level.jobs[0]; },
-    setJob(level, id) { data.level = level; data.job = id; undo.length = 0; api.save(); },
+    isUnlocked: (lv) => unlocked(lv),
+    setJob(level, id) {
+      const target = findLevel(level);
+      if (!unlocked(target)) return false;
+      data.level = target.id;
+      data.job = id ?? target.jobs[0].id;
+      undo.length = 0;
+      api.save();
+      return true;
+    },
     start() {
       const { job, level } = api;
-      return job.taught ? job.taught.plan() : emptyPlan(job.goal, level.building().grid.storeys);
+      if (job.taught) return job.taught.plan();
+      if (job.start) return job.start();
+      return emptyPlan(job.goal, level.building().grid.storeys);
     },
     get key() { return `${api.level.id}:${api.job.id}`; },
     get plan() { return (data.plans[api.key] ??= api.start()); },

@@ -1,20 +1,45 @@
 // What the inspection reads out. The simulation's own result is used as far as it has one; anything it does not
 // give is measured here from the final poses and the log, so it only says what really happened.
-import { money, windowCauses } from './rules.js';
+import { activeNeighbours, money, windowCauses } from './rules.js';
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
-const LAID = {
-  'z+': 'The front went first, so it lay down into the car park.',
-  'z-': 'The back went first, so it lay down to the back.',
-  'x+': 'The right side went first, so it lay down to the right.',
-  'x-': 'The left side went first, so it lay down to the left.',
+const SIDE_END = { 'z+': 'front', 'z-': 'back', 'x+': 'right end', 'x-': 'left end' };
+const OPPOSITE = { 'z+': 'z-', 'z-': 'z+', 'x+': 'x-', 'x-': 'x+' };
+const sideLabel = (building, side) => building?.sides?.[side] ?? SIDE[side] ?? 'that way';
+const sideDest = (building, side) => {
+  const s = building?.sides?.[side];
+  if (!s) return SIDE[side] ?? 'that way';
+  const parts = s.split(', ');
+  return parts.length > 1 ? parts[parts.length - 1] : s;
 };
-const LEANED = {
-  'z+': 'It leaned over into the car park while it fell.',
-  'z-': 'It leaned over to the back while it fell.',
-  'x+': 'It leaned over to the right while it fell.',
-  'x-': 'It leaned over to the left while it fell.',
+const laidText = (building, side) => {
+  const where = sideDest(building, side);
+  if (side === 'z+') return `The front went first, so it lay down ${where}.`;
+  if (side === 'z-') return `The back went first, so it lay down ${where}.`;
+  if (side === 'x+') return `The right side went first, so it lay down ${where}.`;
+  if (side === 'x-') return `The left side went first, so it lay down ${where}.`;
+  return 'One side went first, so it lay down that way.';
 };
+const leanedText = (building, side) => {
+  const where = sideDest(building, side);
+  return SIDE[side] ? `It leaned over ${where} while it fell.` : 'It leaned over while it fell.';
+};
+const hasColumns = (building) => !!building?.members?.some((m) => m.kind === 'column');
+const supportWord = (building, plural = true) => (hasColumns(building) ? (plural ? 'columns' : 'column') : (plural ? 'walls' : 'wall'));
+
+/** Which side the job's goal zone extends furthest towards, or null for a centred footprint zone. */
+export function laySideOf(building, goal) {
+  const zone = building?.zones?.[goal];
+  if (!zone || !building?.grid) return null;
+  const { x: xs, z: zs } = building.grid;
+  const reaches = [
+    ['x+', zone.x1 - xs.at(-1)],
+    ['x-', xs[0] - zone.x0],
+    ['z+', zone.z1 - zs.at(-1)],
+    ['z-', zs[0] - zone.z0],
+  ].sort((a, b) => b[1] - a[1]);
+  return reaches[0][1] > 8 ? reaches[0][0] : null;
+}
 
 /** True only when the earliest structural charges in `plan` (with final delays) actually lie on `side`. */
 export function firstChargesOnSide(building, plan, side) {
@@ -82,9 +107,7 @@ export function summarizeFall(building, res = {}, m = {}, plan = null) {
     fallback = 'Paint an order from the middle outwards.';
   } else if (how === 'laid') {
     const matched = firstChargesOnSide(building, plan, res.side);
-    summary = matched
-      ? (LAID[res.side] ?? 'One side went first, so it lay down that way.')
-      : (LEANED[res.side] ?? 'It leaned over while it fell.');
+    summary = matched ? laidText(building, res.side) : leanedText(building, res.side);
     fallback = (m.inZonePct ?? 0) < 70
       ? 'Start the order in the middle to fold it inwards.'
       : 'Start the order on the side you want it to fall towards.';
@@ -130,12 +153,12 @@ function pieceName(body, floors) {
 }
 
 /** Finds which piece hit each neighbour, when, and where (for both text results and wall damage visuals). */
-export function findNeighbourHits(building, run, floors) {
+export function findNeighbourHits(building, run, floors, goal) {
   const res = run.result ?? {};
   const out = [];
   const start = Math.max(0, run.fireTick ?? 0);
   const end = run.ticks ?? 0;
-  for (const n of building.neighbours ?? []) {
+  for (const n of activeNeighbours(building, goal)) {
     const simEntry = res.neighbours?.find((x) => x.id === n.id);
     const simHit = simEntry?.hit ?? null;
     if (simHit !== null && simHit <= 0.01) continue;
@@ -204,12 +227,14 @@ export function measure(building, run, goal, floors) {
     top = Math.max(top, y + b.size[1] / 2);
     dx += (x - b.pos[0]) * b.mass; dz += (z - b.pos[2]) * b.mass;
   });
-  const neighbourHits = findNeighbourHits(building, run, floors);
+  const neighbourHits = findNeighbourHits(building, run, floors, goal);
   const res = run.result ?? {};
+  const tall = building.grid.storeys * building.grid.height;
+  const heightLeftPct = res.heightLeftPct ?? (tall ? Math.min(100, (top / tall) * 100) : 0);
   return {
     inZonePct: res.inZonePct ?? (inside / all) * 100,
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
-    top, dx: dx / slabs, dz: dz / slabs,
+    top, heightLeftPct, dx: dx / slabs, dz: dz / slabs,
     neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > 0.1).length : neighbourHits.filter((n) => n.hit > 0.1).length,
     neighbourHits, early: !!res.early,
   };
@@ -262,6 +287,14 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   };
   const isChargedEnough = (id) => (countById.get(id) ?? 0) >= needOf(id);
 
+  const colsMode = hasColumns(building);
+  const noun = supportWord(building, true);
+  const laySide = laySideOf(building, job.goal);
+  const hingeSide = laySide ? OPPOSITE[laySide] : null;
+  const partitionCharges = charges.filter((c) => memberMap.get(c.id)?.kind === 'partition');
+  const floorWalls = building.members.filter((o) => o.kind === 'wall' && o.storey === 0 && prepMap.get(o.id) !== 'remove');
+  const chargedFloorWalls = floorWalls.filter((o) => (countById.get(o.id) ?? 0) > 0);
+
   // Structural charges and main charged floor
   const structCharges = charges.filter((c) => {
     const kind = memberMap.get(c.id)?.kind;
@@ -289,13 +322,21 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   const radiusOf = (c) => { const p = memberMap.get(c.id).pos; return Math.hypot(p[0] - cx, p[2] - cz); };
   const middleWentFirst = !allAtOnce && spread >= 0.2 && firstGroup.length > 0 && lastGroup.length > 0
     && avg(firstGroup.map(radiusOf)) + 1.5 < avg(lastGroup.map(radiusOf));
-  const frontWentFirst = !allAtOnce && spread >= 0.2 && firstGroup.length > 0 && lastGroup.length > 0
-    && avg(firstGroup.map((c) => memberMap.get(c.id).pos[2])) > avg(lastGroup.map((c) => memberMap.get(c.id).pos[2])) + 1.5;
+  const sideWentFirst = (side) => {
+    if (!side || allAtOnce || spread < 0.2 || !firstGroup.length) return false;
+    const axis = side[0] === 'x' ? 0 : 2;
+    const sign = side[1] === '+' ? 1 : -1;
+    const centre = axis === 0 ? cx : cz;
+    const half = Math.max(1, (axis === 0 ? xs.at(-1) - xs[0] : zs.at(-1) - zs[0]) / 2);
+    return (avg(firstGroup.map((c) => memberMap.get(c.id).pos[axis])) - centre) * sign > half * 0.25;
+  };
+  const leadWentFirst = sideWentFirst(laySide);
 
   const coreMain = building.members.filter((o) => o.kind === 'core' && o.storey === mainFloor && prepMap.get(o.id) !== 'remove');
   const coreUndercharged = coreMain.filter((o) => !isChargedEnough(o.id));
   const coreUnweakenedMain = coreMain.filter((o) => prepMap.get(o.id) !== 'weaken');
   const coreUnweakenedDouble = building.members.filter((o) => o.kind === 'core' && prepMap.get(o.id) !== 'weaken' && (countById.get(o.id) ?? 0) >= 2);
+  const coreUnweakenedAny = building.members.filter((o) => o.kind === 'core' && prepMap.get(o.id) !== 'weaken');
 
   // ---------------- Star 1: goal
   if (!s.goal) {
@@ -303,14 +344,29 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       return { text: 'Weaken less.', step: 'prepare', kind: 'early' };
     }
     if (!s.down) {
+      if (!colsMode && partitionCharges.length > 0 && chargedFloorWalls.length < 4) {
+        return {
+          text: laySide
+            ? `Not every wall carries. Switch on the load view, leave the long dividing walls alone, and charge the cross walls on the ground floor (leave the ${SIDE_END[hingeSide]} wall as the hinge).`
+            : 'Not every wall carries. Switch on the load view, leave the long dividing walls alone, and charge the cross walls on the ground floor.',
+          step: 'charges',
+          kind: 'charge_carrying_walls',
+        };
+      }
       if (structCharges.length === 0) {
-        return { text: 'Switch on the load view and charge the supports that carry weight on the ground floor.', step: 'charges', kind: 'charge_supports' };
+        return { text: `Switch on the load view and charge the ${colsMode ? 'supports' : 'carrying cross walls'} that carry weight on the ground floor.`, step: 'charges', kind: 'charge_supports' };
       }
       if (groundCharges.length < 4 && upperCharges.length > 0) {
-        return { text: 'Charge the supports on the ground floor so the whole building comes down.', step: 'charges', kind: 'charge_ground' };
+        return { text: `Charge the ${colsMode ? 'supports' : 'cross walls'} on the ground floor so the whole building comes down.`, step: 'charges', kind: 'charge_ground' };
       }
       if ((m.fallenPct ?? 0) < 25) {
-        return { text: 'Too few supports gave way. Charge more supports next to each other on the ground floor.', step: 'charges', kind: 'more_charges' };
+        return {
+          text: !colsMode && laySide
+            ? `Too few walls gave way. Charge the cross walls on the ground floor from the ${SIDE_END[laySide]} across, leaving the ${SIDE_END[hingeSide]} wall as the hinge.`
+            : `Too few ${colsMode ? 'supports' : 'walls'} gave way. Charge more ${colsMode ? 'supports' : 'cross walls'} next to each other on the ground floor.`,
+          step: 'charges',
+          kind: 'more_charges',
+        };
       }
       if (hasCore(res.standing, building) && coreUndercharged.length) {
         if (coreUnweakenedMain.length) {
@@ -318,11 +374,27 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         }
         return { text: 'The core still stood. Charge both core walls on the ground floor.', step: 'charges', kind: 'charge_core' };
       }
-      return { text: 'One part still had supports. Charge the supports that still stood on the ground floor.', step: 'charges', kind: 'charge_standing' };
+      return { text: `One part still had ${colsMode ? 'supports' : 'walls'}. Charge the ${colsMode ? 'supports' : 'cross walls'} that still stood on the ground floor.`, step: 'charges', kind: 'charge_standing' };
+    }
+
+    // Building is down, but too much stayed up in one piece (core not weakened on every floor)
+    if (s.pileOk === false && m.inZonePct >= job.need) {
+      if (coreUnweakenedAny.length > 0) {
+        return {
+          text: 'Too much stayed up in one piece. Weaken the core on every floor so it breaks down flat.',
+          step: 'prepare',
+          kind: 'weaken_core_all_floors',
+        };
+      }
+      return {
+        text: 'Too much stayed up in one piece. Add charges on an upper floor too.',
+        step: 'charges',
+        kind: 'charge_upper',
+      };
     }
 
     // Building is down, but inZonePct < job.need
-    if (job.goal === 'footprint') {
+    if (!laySide) {
       if (allAtOnce || !middleWentFirst) {
         return { text: 'Paint an order from the middle outwards so it folds into its own footprint.', step: 'order', kind: 'order_middle' };
       }
@@ -332,7 +404,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       const outerMissing = ['x-', 'x+', 'z-', 'z+'].flatMap((side) => edgeSupports(building, mainFloor, side))
         .filter((o, i, arr) => arr.findIndex((x) => x.id === o.id) === i && prepMap.get(o.id) !== 'remove' && !isChargedEnough(o.id));
       if (outerMissing.length > 0) {
-        return { text: 'Charge the outer columns too, last, so the walls pull inwards into the zone.', step: 'charges', kind: 'charge_outer', meta: { missing: outerMissing.map((o) => o.id) } };
+        return { text: `Charge the outer ${noun} too, last, so the walls pull inwards into the zone.`, step: 'charges', kind: 'charge_outer', meta: { missing: outerMissing.map((o) => o.id) } };
       }
       if (spread < 1.5) {
         return { text: 'Paint a slower order from the middle outwards, so the middle has time to pull the sides in.', step: 'order', kind: 'order_slower' };
@@ -343,30 +415,64 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       return { text: 'Paint a slower order from the middle outwards, so the sides pull in tighter.', step: 'order', kind: 'order_slower' };
     }
 
-    // Car park goal (zone is at +z front)
-    const frontMissing = edgeSupports(building, 0, 'z+').filter((o) => prepMap.get(o.id) !== 'remove' && !isChargedEnough(o.id));
-    const backCharged = edgeSupports(building, 0, 'z-').filter((o) => (countById.get(o.id) ?? 0) > 0);
-    if (frontMissing.length > 0) {
-      return { text: 'Charge the whole front row on the ground floor so the front drops first.', step: 'charges', kind: 'charge_front', meta: { missing: frontMissing.map((o) => o.id) } };
+    // Directional lay goal (derived from zone, e.g. carpark z+ or Brick House away x+)
+    const dest = sideDest(building, laySide);
+    const leadMissing = edgeSupports(building, 0, laySide).filter((o) => prepMap.get(o.id) !== 'remove' && !isChargedEnough(o.id));
+    const hingeCharged = edgeSupports(building, 0, hingeSide).filter((o) => (countById.get(o.id) ?? 0) > 0);
+    if (leadMissing.length > 0) {
+      return {
+        text: laySide === 'z+'
+          ? 'Charge the whole front row on the ground floor so the front drops first.'
+          : `Charge the ${SIDE_END[laySide]} wall on the ground floor so that side drops first.`,
+        step: 'charges',
+        kind: 'charge_front',
+        meta: { side: laySide, missing: leadMissing.map((o) => o.id) },
+      };
     }
-    if (allAtOnce || !frontWentFirst) {
-      return { text: 'Paint an order along a stroke from the front (car park) towards the back.', step: 'order', kind: 'order_front' };
+    if (allAtOnce || !leadWentFirst) {
+      return {
+        text: laySide === 'z+'
+          ? `Paint an order along a stroke from the front (${dest.replace(/^into the /, '')}) towards the back.`
+          : `Paint an order along a stroke from the ${SIDE_END[laySide]} towards the ${SIDE_END[hingeSide]}.`,
+        step: 'order',
+        kind: 'order_front',
+        meta: { side: laySide },
+      };
     }
     if (coreUndercharged.length > 0) {
       return coreUnweakenedMain.length
-        ? { text: 'Weaken and charge both core walls so the building can tip into the car park.', step: 'prepare', kind: 'weaken_and_charge_core' }
-        : { text: 'Charge both core walls so the building can tip into the car park.', step: 'charges', kind: 'charge_core' };
+        ? { text: `Weaken and charge both core walls so the building can tip ${dest}.`, step: 'prepare', kind: 'weaken_and_charge_core' }
+        : { text: `Charge both core walls so the building can tip ${dest}.`, step: 'charges', kind: 'charge_core' };
     }
-    if (backCharged.length >= 2) {
-      return { text: 'Leave the back row uncharged so it holds as a hinge and tips the building into the car park.', step: 'charges', kind: 'drop_back_row', meta: { remove: backCharged.map((o) => o.id) } };
+    if (hingeCharged.length >= 2) {
+      return {
+        text: laySide === 'z+'
+          ? `Leave the back row uncharged so it holds as a hinge and tips the building ${dest}.`
+          : `Leave the ${SIDE_END[hingeSide]} wall uncharged so it holds as a hinge and tips the building ${dest}.`,
+        step: 'charges',
+        kind: 'drop_back_row',
+        meta: { side: hingeSide, remove: hingeCharged.map((o) => o.id) },
+      };
     }
     if (spread < 1.2) {
-      return { text: 'Paint a slower order from front to back so the front drops well before the rest.', step: 'order', kind: 'order_slower' };
+      return {
+        text: laySide === 'z+'
+          ? 'Paint a slower order from front to back so the front drops well before the rest.'
+          : `Paint a slower order from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]} so that side drops well before the rest.`,
+        step: 'order',
+        kind: 'order_slower',
+        meta: { side: laySide },
+      };
     }
     if (upperCharges.length === 0) {
-      return { text: 'Add charges on the front row of the 1st floor too, so more of the building tips into the car park.', step: 'charges', kind: 'wedge_front' };
+      return {
+        text: `Add charges on the ${SIDE_END[laySide]} of the 1st floor too, so more of the building tips ${dest}.`,
+        step: 'charges',
+        kind: 'wedge_front',
+        meta: { side: laySide },
+      };
     }
-    return { text: 'Paint a slower order from front to back so the building leans further into the car park.', step: 'order', kind: 'order_slower' };
+    return { text: `Paint a slower order from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]} so the building leans further ${dest}.`, step: 'order', kind: 'order_slower', meta: { side: laySide } };
   }
 
   // ---------------- Star 2: clean street
@@ -374,7 +480,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     const bigHits = (m.neighbourHits ?? []).filter((nh) => nh.hit > 0.1);
     if (bigHits.length > 0) {
       const nh = bigHits[0];
-      const nBox = building.neighbours.find((x) => x.id === nh.id);
+      const nBox = activeNeighbours(building, job.goal).find((x) => x.id === nh.id);
       const side = nBox ? neighbourSide(building, nBox) : 'x-';
       const line = edgeSupports(building, mainFloor, side).filter((o) => prepMap.get(o.id) !== 'remove');
       const uncharged = line.filter((o) => !isChargedEnough(o.id));
@@ -387,7 +493,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       }
       if (uncharged.length > 0) {
         return {
-          text: `The columns next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
+          text: `The ${noun} next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
           step: 'charges',
           kind: 'neighbour_columns',
           meta: { neighbour: nh.id, side, missing: uncharged.map((o) => o.id) },
@@ -411,10 +517,10 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     if (s.windows > 0) {
       const wc = windowCauses(charges, protect ?? {});
       if (wc.bits > 0 && wc.bang > 0) {
-        return { text: 'Flying bits and the bang broke windows. Wrap the columns and close it off with a screen, or fire fewer at the same moment.', step: 'protect', kind: 'windows_both' };
+        return { text: `Flying bits and the bang broke windows. Wrap the ${noun} and close it off with a screen, or fire fewer at the same moment.`, step: 'protect', kind: 'windows_both' };
       }
       if (wc.bits > 0) {
-        return { text: 'Flying bits broke windows. Wrap the columns.', step: 'protect', kind: 'windows_wrap' };
+        return { text: `Flying bits broke windows. Wrap the ${noun}.`, step: 'protect', kind: 'windows_wrap' };
       }
       return { text: 'The bang broke windows. Close it off with a screen, or fire fewer at the same moment.', step: 'protect', kind: 'windows_screen' };
     }
@@ -424,27 +530,43 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   if (!s.wish) {
     if (job.wishMaxCharges != null && (plan?.charges?.length ?? 0) > job.wishMaxCharges) {
       const have = plan.charges.length, want = job.wishMaxCharges, extra = have - want;
-      const backCharged = job.goal === 'carpark' ? edgeSupports(building, 0, 'z-').filter((o) => (countById.get(o.id) ?? 0) > 0) : [];
+      const hingeCharged = laySide ? edgeSupports(building, 0, hingeSide).filter((o) => (countById.get(o.id) ?? 0) > 0) : [];
       if (coreUnweakenedDouble.length > 0) {
         const save = coreUnweakenedDouble.length;
         const rest = Math.max(0, extra - save);
+        const hingeHint = hingeCharged.length > 0 && rest > 0
+          ? ` and leave out ${rest === hingeCharged.length ? `the ${SIDE_END[hingeSide]} wall as the hinge` : `${rest} that fire last`}`
+          : rest ? ` and leave out ${rest} that fire last` : '';
         return {
-          text: `You used ${have} charges, the client wants ${want}. Weaken the core to save ${save}${rest ? ` and leave out ${rest} that fire last` : ''}.`,
+          text: `You used ${have} charges, the client wants ${want}. Weaken the core to save ${save}${hingeHint}.`,
           step: 'prepare',
           kind: 'wish_weaken_core',
-          meta: { cores: coreUnweakenedDouble.map((o) => o.id), extra },
+          meta: { cores: coreUnweakenedDouble.map((o) => o.id), extra, hinge: hingeCharged.map((o) => o.id) },
         };
       }
-      if (backCharged.length > 0) {
-        const backIds = backCharged.slice(0, extra).map((o) => o.id);
-        const rest = Math.max(0, extra - backIds.length);
+      if (hingeCharged.length > 0) {
+        const hingeIds = hingeCharged.slice(0, extra).map((o) => o.id);
+        const rest = Math.max(0, extra - hingeIds.length);
+        const edgeName = laySide === 'z+' ? 'back row' : `${SIDE_END[hingeSide]} wall`;
+        const restText = !colsMode && upperCharges.length > 0
+          ? `${rest} that fire last`
+          : `${rest} outer ${supportWord(building, rest > 1)}`;
         return {
           text: rest > 0
-            ? `You used ${have} charges, the client wants ${want}. Leave out the back row (${backIds.length}) and ${rest} outer column${rest > 1 ? 's' : ''} so the back acts as a hinge.`
-            : `You used ${have} charges, the client wants ${want}. Leave out ${extra} on the back row so it acts as a hinge.`,
+            ? `You used ${have} charges, the client wants ${want}. Leave out the ${edgeName} (${hingeIds.length}) and ${restText} so the ${laySide === 'z+' ? 'back' : SIDE_END[hingeSide]} acts as a hinge.`
+            : `You used ${have} charges, the client wants ${want}. Leave out ${extra} on the ${edgeName} so it acts as a hinge.`,
           step: 'charges',
           kind: 'wish_drop_back',
-          meta: { remove: backIds, extra },
+          meta: { remove: hingeIds, extra },
+        };
+      }
+      if (!colsMode && partitionCharges.length > 0) {
+        const dropIds = partitionCharges.slice(0, extra).map((c) => c.id);
+        return {
+          text: `You used ${have} charges, the client wants ${want}. Leave out ${dropIds.length} long dividing wall${dropIds.length > 1 ? 's' : ''} — they carry nothing.`,
+          step: 'charges',
+          kind: 'wish_drop_partitions',
+          meta: { remove: dropIds, extra },
         };
       }
       return {
@@ -515,7 +637,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
     const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped' } : res;
     const { summary, tryThis: fallbackTip } = summarizeFall(building, effective, m, plan);
     const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices }) : null;
-    const title = together && m.fallenPct >= 75 ? 'It all let go at once and came down in one lump.' : res.title;
+    const title = res.title;
     return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes: res.causes };
   }
   const member = new Map(building.members.map((x) => [x.id, x]));

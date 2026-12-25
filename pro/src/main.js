@@ -9,8 +9,8 @@ import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
 import { LEVELS } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
-import { brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
-import { findNeighbourHits, measure, report } from './game/report.js';
+import { activeNeighbours, brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
+import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,9 +20,13 @@ const isTouch = () => phone() || matchMedia('(pointer: coarse)').matches;
 
 let storage = null;
 try { storage = window.localStorage; } catch { /* blocked */ }
-const state = createState(storage);
+const params = new URLSearchParams(location.search);
+const state = createState(storage, { level: params.get('level') || undefined, openAll: params.get('open') === '1' });
 // one level per visit: choosing another one on the board loads the page again
 const level = state.level, prices = level.prices, building = level.building();
+const HAS_COLS = building.members.some((m) => m.kind === 'column');
+const NOUN = HAS_COLS ? 'column' : 'wall';
+const NOUNS = HAS_COLS ? 'columns' : 'walls';
 const H = building.grid.height, FLOORS = building.grid.storeys, FLOOR = level.floors;
 const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0], TALL = H * FLOORS;
 const member = new Map(building.members.map((m) => [m.id, m]));
@@ -39,7 +43,7 @@ const loaded = sim.loadSim();
 // ---------------- what the screen is doing (not saved)
 const ui = {
   step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
-  type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.1, stroke: null, box: null,
+  type: 'cut', scope: 'one', mode: 'place', waveMode: state.job.waveMode ?? (laySideOf(building, state.job.goal) ? 'along' : 'start'), per: 0.1, stroke: null, box: null,
   phase: 'idle', run: null, runDamage: null, last: null, lastDamage: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
   result: null, cause: -1, showWhy: false, loads: false, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '', carryTip: null,
 };
@@ -154,13 +158,31 @@ function camera(name, seconds = 0.9) {
     view.jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
   if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
-  if (name === 'bakery') {
-    if (portrait) view.jump({ position: [-3.5, 9.5, 31.5], target: [-28.5, 2.8, 2.2] }, seconds);
-    else view.jump({ position: [-14.5, 5.2, 17.5], target: [-27.8, 3.0, 2.5] }, seconds);
+  if (name === 'bakery' || name === 'neighbour') {
+    const nb = activeNeighbours(building, state.job.goal)[0];
+    if (nb) {
+      const cx = (nb.x0 + nb.x1) / 2, cz = (nb.z0 + nb.z1) / 2, side = cx < 0 ? 1 : -1;
+      if (portrait) view.jump({ position: [cx + side * 24, Math.max(9, nb.height * 1.4), cz + 28], target: [cx, nb.height * 0.45, cz] }, seconds);
+      else view.jump({ position: [cx + side * 14, Math.max(5.2, nb.height * 0.85), cz + 15], target: [cx, nb.height * 0.45, cz] }, seconds);
+    } else {
+      camera('home', seconds);
+    }
   }
-  if (name === 'carpark-result') {
-    if (portrait) view.jump({ position: [56 * size, TALL * 2.0, 82 * size], target: [0, 3.0, 11] }, seconds);
-    else view.jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
+  if (name === 'lay-result' || name === 'carpark-result') {
+    const ls = laySideOf(building, state.job.goal);
+    if (ls === 'x+') {
+      if (portrait) view.jump({ position: [30 * size, TALL * 1.45, 76 * size], target: [14, 4, 0] }, seconds);
+      else view.jump({ position: [24 * size, TALL * 1.05, 58 * size], target: [12, 5, 0] }, seconds);
+    } else if (ls === 'x-') {
+      if (portrait) view.jump({ position: [-30 * size, TALL * 1.45, 76 * size], target: [-14, 4, 0] }, seconds);
+      else view.jump({ position: [-24 * size, TALL * 1.05, 58 * size], target: [-12, 5, 0] }, seconds);
+    } else if (ls === 'z-') {
+      if (portrait) view.jump({ position: [56 * size, TALL * 1.6, -70 * size], target: [0, 4, -12] }, seconds);
+      else view.jump({ position: [44 * size, TALL * 1.2, -52 * size], target: [0, 4, -12] }, seconds);
+    } else {
+      if (portrait) view.jump({ position: [56 * size, TALL * 2.0, 82 * size], target: [0, 3.0, 11] }, seconds);
+      else view.jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
+    }
   }
 }
 function flyToRoom(x, y) {
@@ -323,14 +345,21 @@ const actions = {
   job: (v) => {
     if (ui.phase === 'count' || ui.phase === 'rewind') return;
     const [lv, id] = v.split(' ');
+    if (!state.setJob(lv, id)) return;
     leaveFall();
     runsByJob.set(state.key, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
-    state.setJob(lv, id);
-    if (lv !== level.id) { location.reload(); return; }
+    if (lv !== level.id) {
+      const nextUrl = new URL(location.href);
+      if (params.get('open') === '1') { nextUrl.searchParams.set('level', lv); nextUrl.searchParams.set('open', '1'); }
+      else nextUrl.searchParams.delete('level');
+      location.assign(nextUrl.toString());
+      return;
+    }
     const saved = runsByJob.get(state.key);
     ui.run = saved?.run ?? null; ui.runDamage = saved?.runDamage ?? null;
     ui.last = saved?.last ?? null; ui.lastDamage = saved?.lastDamage ?? null;
-    ui.result = null; ui.carryTip = null; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.waveMode = state.job.goal === 'carpark' ? 'along' : 'start'; ui.xray = false;
+    ui.result = null; ui.carryTip = null; ui.step = 'job'; ui.selected = null; ui.mode = 'place';
+    ui.waveMode = state.job.waveMode ?? (laySideOf(building, state.job.goal) ? 'along' : 'start'); ui.xray = false;
     visited().add('job');
     setFloor(null); camera('home');
   },
@@ -353,6 +382,31 @@ const actions = {
   doit: () => setPrep(ui.preview.id, ui.preview.action),
   cancel: () => { ui.preview = null; render(); },
   putback: (v) => setPrep(v, null),
+  coreall: () => {
+    const coreIds = building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken')).map((m) => m.id);
+    if (!coreIds.length) return;
+    const allWeak = coreIds.every((id) => prepOf(id) === 'weaken');
+    edit(() => {
+      if (allWeak) {
+        const coreSet = new Set(coreIds);
+        plan().prep = plan().prep.filter((p) => !coreSet.has(p.id));
+      } else {
+        for (const id of coreIds) {
+          plan().prep = plan().prep.filter((p) => p.id !== id);
+          plan().prep.push({ id, action: 'weaken' });
+          while (countOf(id) > need(id)) plan().charges.splice(plan().charges.findIndex((o) => o.id === id), 1);
+        }
+      }
+    });
+    ui.preview = null;
+    if (!allWeak && sim.checkPlan(fired()).warning === 'falls') {
+      triggerEarlyFall();
+      return;
+    }
+    sound.crack(0.6);
+    setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
+    render();
+  },
   type: (v) => { ui.type = v; ui.mode = 'place'; render(); },
   brush: () => { ui.mode = 'brush'; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
   wavemode: (v) => { ui.waveMode = v; const s = plan().stroke; if (s) paintStroke(s.pts); else render(); },
@@ -525,7 +579,7 @@ async function triggerEarlyFall() {
     await new Promise((r) => setTimeout(r, 0));
   }
   ui.run = run;
-  ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR) };
+  ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal) };
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
@@ -540,7 +594,7 @@ function fire() {
   ui.runDamage = {
     windows: brokenWindows(ui.fired.charges, protect()),
     blastTick: firstBlast,
-    hits: findNeighbourHits(building, ui.run, FLOOR),
+    hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
@@ -589,8 +643,8 @@ function inspect() {
   saveStory();
   ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
-  if (demo) camera('bakery', 1.2);
-  else if (job.goal === 'carpark') camera('carpark-result', 1.2);
+  if (demo) camera('neighbour', 1.2);
+  else if (laySideOf(building, job.goal)) camera('lay-result', 1.2);
   else camera(ui.last ? 'home' : 'street', 1.2);
   if (s.stars) for (let i = 0; i < s.stars; i++) setTimeout(() => sound.ding(i), 500 + i * 350);
   render();
@@ -663,7 +717,8 @@ function memberInfo(id) {
   if (m.kind === 'stair') return `<div class="info"><b>${m.name}</b><br>It stiffens the core (the thick walls around the stairs). Cut out, the core walls carry less.</div>`;
   if (prepOf(id) === 'remove') return `<div class="info"><b>${m.name}</b><br>Taken out.</div>`;
   const above = FLOORS - m.storey;
-  const holds = m.kind === 'partition' ? 'It only divides rooms. It holds almost nothing.'
+  const holds = m.kind === 'partition'
+    ? (m.charges ? 'It only divides rooms. It holds almost nothing — a charge here is wasted.' : 'It only divides rooms. It holds almost nothing.')
     : `It holds its share of the ${above === 1 ? 'roof' : `${above} floors above`}: about ${Math.round((use * m.strength) / 5) * 5} t of the ${Math.round(m.strength)} t it can carry.`;
   return `<div class="info"><b>${m.name}</b> · load <b>${Math.round(use * 100)} %</b>, ${loadWords(use)}<br>${holds}</div>`;
 }
@@ -672,35 +727,59 @@ function trayJob() {
   const job = state.job;
   if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Try it on the model: the street is already closed.</p>
     <div class="row">${btn('try', 'Try the nephew\'s plan', 'red big')}</div>`;
+  const intro = job.intro ? `<p class="quote"><b>${level.mentor}:</b> “${job.intro}”</p>` : '';
+  const startNote = job.startNote && !shots[state.key] ? `<div class="info">${job.startNote}</div>` : '';
+  const hintBox = job.hintNotes?.length
+    ? `<details class="hints-box"><summary>Hints (${job.hintNotes.length})</summary><ol>${job.hintNotes.map((t) => `<li>${t}</li>`).join('')}</ol></details>`
+    : '';
+  const board = LEVELS.map((l) => {
+    const open = state.isUnlocked(l);
+    const totalStars = l.jobs.reduce((sum, j) => sum + state.stars(`${l.id}:${j.id}`), 0);
+    const maxStars = l.jobs.length * 3;
+    const flCount = l.floors.length;
+    const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div><span class="note">${l.blurb}</span>`;
+    if (!open) {
+      return `<div class="sheet level-card locked">${head}<p class="lock-note">${l.unlock?.text ?? 'Locked.'}</p></div>`;
+    }
+    return `<div class="sheet level-card">${head}<div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`;
+  }).join('');
   return `<h2>${job.client} · ${job.place}</h2>
     <p><b>Goal:</b> ${job.brief}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
-    <h2 class="board">Contract board</h2>${LEVELS.map((l) => `<div class="sheet"><b>${l.name}</b><span class="note">${l.blurb}</span><div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`).join('')}`;
+    ${intro}${startNote}${hintBox}
+    <h2 class="board">Contract board</h2>${board}`;
 }
 function trayLook() {
   const sel = ui.selected;
   const touch = isTouch();
   return `<h2>Look inside: what holds it up?</h2>
     <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
-    ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? 'Take floors off with the floor ladder. Tap a column. Double tap a floor to step into the room.' : 'Take floors off with the floor strip above the drawer. Tap a column. Double tap a floor to step into the room.') : 'Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.'}</p>`}`;
+    ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? `Take floors off with the floor ladder. Tap a ${NOUN}. Double tap a floor to step into the room.` : `Take floors off with the floor strip above the drawer. Tap a ${NOUN}. Double tap a floor to step into the room.`) : `Take floors off with the floor list at the right. Click a ${NOUN}. Double click a floor to step into the room.`}</p>`}`;
 }
 function prepButtons() {
   const f = planFloor(), out = [];
   const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(building.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
   const sel = member.get(ui.selected);
+  const coreAll = building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken'));
+  if (FLOORS > 6 && coreAll.length > 2) {
+    const allWeak = coreAll.every((m) => prepOf(m.id) === 'weaken');
+    const cost = coreAll.filter((m) => prepOf(m.id) !== 'weaken').length * (building.prices.weaken.core ?? 0);
+    out.push(btn('coreall', allWeak ? 'Undo: core on every floor' : `Weaken core on every floor · ${money(cost)}`, allWeak ? 'on' : ''));
+  }
   let core = 0;
   for (const m of building.members) {
     if (m.storey !== f) continue;
+    const shortName = HAS_COLS ? (m.kind === 'wall' ? 'gable wall' : 'partition') : m.name.split(',')[0];
     if (m.kind === 'stair') out.push(opt(m.id, 'remove', 'Cut the stairs'));
-    if (m.kind === 'wall') out.push(opt(m.id, 'remove', 'Take out gable wall'));
-    if (m.kind === 'partition') out.push(opt(m.id, 'remove', 'Take out partition'));
+    if (m.kind === 'wall' && (HAS_COLS || sel?.id === m.id)) out.push(opt(m.id, 'remove', `Take out ${shortName}`));
+    if (m.kind === 'partition' && (HAS_COLS || sel?.id === m.id)) out.push(opt(m.id, 'remove', `Take out ${shortName}`));
     if (m.kind === 'core') out.push(opt(m.id, 'weaken', `Weaken core wall ${++core}`));
   }
   if (sel?.kind === 'column') out.push(opt(sel.id, 'weaken', `Weaken ${sel.id.split('-')[0]}`));
-  if (sel?.kind === 'wall' && sel.storey === f && !prepOf(sel.id)) out.push(opt(sel.id, 'weaken', 'Weaken gable wall'));
+  if (sel?.kind === 'wall' && sel.storey === f && !prepOf(sel.id)) out.push(opt(sel.id, 'weaken', `Weaken ${HAS_COLS ? 'gable wall' : sel.name.split(',')[0]}`));
   return out.join('');
 }
 function trayPrepare() {
-  let foot = '<p class="note">Loads move at once. Click any part to preview. The core (the thick walls around the stairs) carries the most.</p>';
+  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : 'wall or core'} to preview. The core (the thick walls around the stairs) carries the most.</p>`;
   if (ui.preview) {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -717,7 +796,7 @@ function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
   let body;
-  if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
+  if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
     <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
     <div class="row">${btn('wavemode start', 'In rings', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'In rows', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
@@ -730,7 +809,7 @@ function trayCharges() {
 function trayProtect() {
   const wraps = new Set(plan().charges.map((c) => c.id)).size;
   return `<h2>Protect the street</h2><div class="row">
-    ${sw('wrap', `Wrap columns · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
+    ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
     ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${level.neighbour}`)}
     ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
     <div class="row">${btn('toggle street', protect().street ? 'Street closed ✓' : 'Close the street', protect().street ? 'on' : 'red')}
@@ -755,7 +834,9 @@ function trayInspect() {
     ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
     : '';
   const whyBtn = r.causes?.length ? btn('why', ui.showWhy ? 'Hide why' : 'Show me why', ui.showWhy ? 'on steel small' : 'steel small') : '';
-  if (r.demo) return `<p class="verdict">${r.summary}</p><div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
+  const headline = r.title || r.summary;
+  const subSummary = r.summary && r.title && r.summary.toLowerCase() !== r.title.toLowerCase() ? `<p class="note">${r.summary}</p>` : '';
+  if (r.demo) return `<p class="verdict">${headline}</p>${subSummary}<div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
     <div class="row">${btn('replay', 'Watch again', 'steel')}${btn('rewind', 'Wind it back', 'red big')}</div>
     ${whyBtn ? `<div class="row">${whyBtn}</div>${whyList}` : ''}`;
   const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big')}</div>` : '';
@@ -769,15 +850,22 @@ function trayInspect() {
     else for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
+  const goalDetail = r.early
+    ? 'it came down by itself, before you fired'
+    : !r.down
+      ? 'it still stands'
+      : r.pileOk === false && r.inZonePct >= state.job.need
+        ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
+        : `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed`;
   const starNote = `<ul class="starlist">
-    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${r.early ? 'it came down by itself, before you fired' : r.down ? `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed` : 'it still stands'}</li>
+    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${goalDetail}</li>
     <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, neighbours clear' : cleanReasons.join('; ')}</li>
     <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}${!r.goal && r.wishRaw ? ' (counts only when the goal is met)' : ''}</li>
   </ul>`;
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${after && !teaching() ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
-  return `<p class="verdict">${r.summary}</p>
+  return `<p class="verdict">${headline}</p>${subSummary}
     ${tipBlock}
     ${teach}
     <div class="row">${btn('change', 'Change one thing', 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
@@ -925,7 +1013,7 @@ const bandOf = (u) => BAND.findIndex(([t]) => u * 100 <= t);
 const BAND_NAME = ['teal', 'yellow', 'orange', 'red'];
 function hottestBand(f) {
   const use = liveUse().use;
-  const cols = building.members.filter((o) => o.kind === 'column' && o.storey === f);
+  const cols = building.members.filter((o) => (HAS_COLS ? o.kind === 'column' : o.kind === 'wall' || o.kind === 'core') && o.storey === f);
   if (!cols.length) return [];
   const top = Math.max(...cols.map((c) => bandOf(use[c.id])));
   return cols.filter((c) => bandOf(use[c.id]) === top);
@@ -936,7 +1024,7 @@ function hottest() {
 }
 function isHottest(id) {
   const m = member.get(id);
-  if (!m || m.kind !== 'column') return false;
+  if (!m || !(HAS_COLS ? m.kind === 'column' : m.kind === 'wall' || m.kind === 'core')) return false;
   return hottestBand(m.storey).some((c) => c.id === id);
 }
 // place the pointer beside or above its target so it never lies over text or a button label

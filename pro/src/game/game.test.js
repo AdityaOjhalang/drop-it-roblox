@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, examples, getBuilding, loadSim, checkPlan } from '../sim/index.js';
-import { LEVELS, fromSim } from './levels.js';
+import { createRun, examples, getBuilding, levelExamples, loadSim, checkPlan } from '../sim/index.js';
+import { LEVELS, findLevel, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
-import { brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
-import { firstChargesOnSide, findNeighbourHits, measure, planTip, report, summarizeFall } from './report.js';
+import { activeNeighbours, brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
+import { firstChargesOnSide, findNeighbourHits, laySideOf, measure, planTip, report, summarizeFall } from './report.js';
 import { createState, newProtect } from './state.js';
 import { delayOf, paint, wave } from './wave.js';
 
@@ -264,4 +264,114 @@ test('score: no stars and no money for a fall during the preparation, and none f
   assert.equal(early.stars, 0);
   assert.ok(early.pay <= 0);
   assert.equal(stands.pay, 0);
+});
+
+// ---------------- Level 2: Brick House
+test('level 2: unlock requires harbour:footprint goal star, or openAll flag', () => {
+  const box = new Map(), store = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  const s = createState(store);
+  const brickLv = findLevel('brick');
+  assert.equal(brickLv.id, 'brick');
+  assert.equal(s.isUnlocked(brickLv), false);
+  assert.equal(s.setJob('brick', 'footprint'), false);
+  assert.equal(s.level.id, 'harbour');
+
+  // openAll unlocks Brick House directly (?level=brick&open=1)
+  const opened = createState(store, { level: 'brick', openAll: true });
+  assert.equal(opened.isUnlocked(brickLv), true);
+  assert.equal(opened.level.id, 'brick');
+  assert.equal(opened.job.id, 'footprint');
+
+  // Winning harbour:footprint goal star unlocks Brick House without openAll
+  s.won('harbour:footprint', 1);
+  assert.equal(s.isUnlocked(brickLv), true);
+  assert.equal(s.setJob('brick', 'away'), true);
+  assert.equal(s.level.id, 'brick');
+  assert.equal(s.job.id, 'away');
+});
+
+test('level 2: neighbours filter by goals and laySideOf derives x+ for away', () => {
+  const brickB = getBuilding('brick-house');
+  assert.equal(activeNeighbours(brickB, 'footprint').length, 2);
+  assert.deepEqual(activeNeighbours(brickB, 'away').map((n) => n.id), ['school']);
+  assert.equal(laySideOf(B, 'footprint'), null);
+  assert.equal(laySideOf(B, 'carpark'), 'z+');
+  assert.equal(laySideOf(brickB, 'footprint'), null);
+  assert.equal(laySideOf(brickB, 'away'), 'x+');
+});
+
+test('level 2: footprint bad start plan stands, good plan gets 3 stars, core unweakened fails pile check', async () => {
+  const brickLv = findLevel('brick'), brickB = brickLv.building(), bPrices = brickLv.prices;
+  const bJobs = Object.fromEntries(brickLv.jobs.map((j) => [j.id, j]));
+  const protect = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
+
+  // Bad start plan (long dividing walls + weakened core) stands
+  const badPlan = bJobs.footprint.start();
+  const badFired = simPlan(badPlan, brickB);
+  const badRun = await run(badFired);
+  const badM = measure(brickB, badRun, 'footprint', brickLv.floors);
+  const badS = score(bJobs.footprint, badPlan, badFired.charges, protect, { ...badM, betPct: 0, price: checkPlan(badFired).price }, bPrices);
+  const badRep = report(brickB, badRun, badFired, badM, brickLv.floors, { job: bJobs.footprint, plan: badPlan, protect, score: badS, prices: bPrices });
+  badRun.dispose();
+  assert.equal(badS.stars, 0);
+  assert.equal(badRep.title, 'It still stands.');
+  assert.match(badRep.tryThis, /load view|cross walls/i);
+  assert.doesNotMatch(badRep.tryThis, /column/i);
+
+  // Good plan (floors 0 & 3, middle first, core weakened on every floor) gets 3 stars
+  const goodPlan = fromSim(levelExamples['brick-house'].footprint.good, brickB.grid.storeys);
+  const goodFired = simPlan(goodPlan, brickB);
+  const goodChk = checkPlan(goodFired);
+  assert.ok(goodChk.price + protectPrice(goodPlan, protect, bPrices) <= bJobs.footprint.budget, `over budget: ${goodChk.price}`);
+  const goodRun = await run(goodFired);
+  const goodM = measure(brickB, goodRun, 'footprint', brickLv.floors);
+  const goodS = score(bJobs.footprint, goodPlan, goodFired.charges, protect, { ...goodM, betPct: 0, price: goodChk.price }, bPrices);
+  goodRun.dispose();
+  assert.equal(goodS.stars, 3, JSON.stringify({ goodM, goodS }));
+
+  // Ground floor middle-first without weakening core on all floors fails pile check -> tip asks to weaken core on every floor
+  const posB = (id) => brickB.members.find((m) => m.id === id).pos;
+  const cross0 = brickB.members.filter((m) => m.storey === 0 && (m.kind === 'wall' || m.kind === 'core'));
+  const raw = cross0.flatMap((m) => m.charges === 2 ? [{ id: m.id, type: 'cut', base: 0 }, { id: m.id, type: 'cut', base: 0 }] : [{ id: m.id, type: 'cut', base: 0 }]);
+  const roughPlan = { goal: 'footprint', prep: [], charges: paint(raw, posB, [[0, 0], [12.5, 0]], 'start', 0.1), floorExtra: Array(brickB.grid.storeys).fill(0) };
+  const roughFired = simPlan(roughPlan, brickB);
+  const roughRun = await run(roughFired);
+  const roughM = measure(brickB, roughRun, 'footprint', brickLv.floors);
+  const roughS = score(bJobs.footprint, roughPlan, roughFired.charges, protect, { ...roughM, betPct: 0, price: checkPlan(roughFired).price }, bPrices);
+  const roughRep = report(brickB, roughRun, roughFired, roughM, brickLv.floors, { job: bJobs.footprint, plan: roughPlan, protect, score: roughS, prices: bPrices });
+  roughRun.dispose();
+  assert.equal(roughS.pileOk, false);
+  assert.equal(roughS.goal, false);
+  assert.match(roughRep.tryThis, /core on every floor/i);
+});
+
+test('level 2: away good plan lays to the right (x+) for 3 stars, bad plan tips right-end order', async () => {
+  const brickLv = findLevel('brick'), brickB = brickLv.building(), bPrices = brickLv.prices;
+  const bJobs = Object.fromEntries(brickLv.jobs.map((j) => [j.id, j]));
+  const protect = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
+
+  // Good plan: right end first, wall by wall, left end wall stays as hinge, 10 charges -> 3 stars
+  const goodPlan = fromSim(levelExamples['brick-house'].away.good, brickB.grid.storeys);
+  const goodFired = simPlan(goodPlan, brickB);
+  const goodChk = checkPlan(goodFired);
+  assert.ok(goodChk.price + protectPrice(goodPlan, protect, bPrices) <= bJobs.away.budget);
+  const goodRun = await run(goodFired);
+  const goodM = measure(brickB, goodRun, 'away', brickLv.floors);
+  const goodS = score(bJobs.away, goodPlan, goodFired.charges, protect, { ...goodM, betPct: 0, price: goodChk.price }, bPrices);
+  const goodRep = report(brickB, goodRun, goodFired, goodM, brickLv.floors, { job: bJobs.away, plan: goodPlan, protect, score: goodS, prices: bPrices });
+  goodRun.dispose();
+  assert.equal(goodS.stars, 3, JSON.stringify({ goodM, goodS }));
+  assert.equal(goodRep.title, 'It lay down to the right.');
+
+  // Bad plan (middle first from job a) -> tip recommends starting from right end
+  const badPlan = fromSim(levelExamples['brick-house'].away.bad, brickB.grid.storeys);
+  const badFired = simPlan(badPlan, brickB);
+  const badRun = await run(badFired);
+  const badM = measure(brickB, badRun, 'away', brickLv.floors);
+  const badS = score(bJobs.away, badPlan, badFired.charges, protect, { ...badM, betPct: 0, price: checkPlan(badFired).price }, bPrices);
+  const badRep = report(brickB, badRun, badFired, badM, brickLv.floors, { job: bJobs.away, plan: badPlan, protect, score: badS, prices: bPrices });
+  badRun.dispose();
+  assert.ok(badS.stars < 3);
+  assert.match(badRep.tryThis, /right end/i);
+  assert.doesNotMatch(badRep.tryThis, /car park|column/i);
 });

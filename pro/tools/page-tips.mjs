@@ -1,8 +1,8 @@
 // Verifies that every "Try this" tip is true for the player's plan and earns the next star (or improves the measured number)
 // when applied. Tests >= 10 distinct plans across both Harbour House jobs.
 //   node tools/turn.mjs node tools/page-tips.mjs
-import { checkPlan, createRun, examples, getBuilding, loadSim } from '../src/sim/index.js';
-import { LEVELS, fromSim } from '../src/game/levels.js';
+import { checkPlan, createRun, examples, getBuilding, levelExamples, loadSim } from '../src/sim/index.js';
+import { LEVELS, findLevel, fromSim } from '../src/game/levels.js';
 import { paint, snapDelay } from '../src/game/wave.js';
 import { brokenWindows, protectPrice, score, simPlan } from '../src/game/rules.js';
 import { measure, report } from '../src/game/report.js';
@@ -407,3 +407,230 @@ for (const tc of [
 
 console.log(`\nSUMMARY: ${improved}/${cases.length} improved, ${forbiddenHits} forbidden tips`);
 if (improved < 8 || forbiddenHits > 0) process.exitCode = 1;
+
+// ---------------- Level 2: Brick House tip checks (>= 6 cases + bad-start -> 3 stars in <= 4 steps)
+const brickLv = findLevel('brick');
+const BB = brickLv.building();
+const bPrices = brickLv.prices;
+const bFloors = brickLv.floors;
+const bJobs = Object.fromEntries(brickLv.jobs.map((j) => [j.id, j]));
+const bMap = new Map(BB.members.map((m) => [m.id, m]));
+const bPos = (id) => bMap.get(id).pos;
+const bWalls0 = () => BB.members.filter((m) => m.storey === 0 && m.kind === 'wall');
+const bCore0 = () => BB.members.filter((m) => m.storey === 0 && m.kind === 'core');
+const bCoreAll = () => BB.members.filter((m) => m.kind === 'core');
+
+function bRunEval(job, plan, protect) {
+  const fired = simPlan(plan, BB);
+  const chk = checkPlan(fired);
+  if (!chk.ok) throw new Error(`Invalid brick plan: ${chk.errors.join('; ')}`);
+  const r = createRun(fired);
+  while (!r.done) r.advance(200);
+  const m = measure(BB, r, job.goal, bFloors);
+  const s = score(job, plan, fired.charges, protect, { ...m, betPct: 0, betPays: false, price: chk.price, surcharge: 0 }, bPrices);
+  const rep = report(BB, r, fired, m, bFloors, { job, plan, protect, score: s, prices: bPrices });
+  r.dispose();
+  const maxHit = Math.max(0, ...(m.neighbourHits ?? []).map((h) => h.hit));
+  return { fired, chk, m, s, rep, maxHit };
+}
+
+function bApplyTip(job, plan, protect, tip) {
+  const p = clone(plan);
+  const pr = clone(protect);
+  const { kind, meta } = tip;
+  const repaint = (pts, mode, per) => {
+    p.charges = paint(p.charges, bPos, pts, mode, per);
+    p.stroke = { pts, mode, per };
+  };
+
+  if (kind === 'charge_carrying_walls') {
+    p.charges = p.charges.filter((c) => bMap.get(c.id).kind !== 'partition');
+    const have = new Set(p.charges.map((c) => c.id));
+    const list = job.goal === 'away' ? bWalls0().filter((w) => w.id[1] !== 'A') : bWalls0();
+    for (const w of list) if (!have.has(w.id)) p.charges.push({ id: w.id, type: 'cut', base: 0 });
+    for (const c of bCore0()) if (!have.has(c.id)) p.charges.push({ id: c.id, type: 'cut', base: 0 });
+    if (job.goal === 'away') repaint([[12.5, 0], [-12.5, 0]], 'along', 0.12);
+    else repaint([[0, 0], [12.5, 0]], 'start', 0.12);
+  } else if (kind === 'weaken_core_all_floors') {
+    for (const c of bCoreAll()) {
+      if (!p.prep.some((x) => x.id === c.id)) p.prep.push({ id: c.id, action: 'weaken' });
+      while (p.charges.filter((x) => x.id === c.id).length > 1) p.charges.splice(p.charges.findIndex((x) => x.id === c.id), 1);
+    }
+  } else if (kind === 'more_charges' || kind === 'charge_supports' || kind === 'charge_standing' || kind === 'charge_ground') {
+    const have = new Set(p.charges.map((c) => c.id));
+    const list = job.goal === 'away' ? bWalls0().filter((w) => w.id[1] !== 'A') : bWalls0();
+    for (const m of [...list, ...bCore0()]) if (!have.has(m.id)) p.charges.push({ id: m.id, type: 'cut', base: 0 });
+    if (job.goal === 'away') repaint([[12.5, 0], [-12.5, 0]], 'along', 0.12);
+    else repaint([[0, 0], [12.5, 0]], 'start', 0.12);
+  } else if (kind === 'order_middle') {
+    repaint([[0, 0], [12.5, 0]], 'start', 0.12);
+  } else if (kind === 'order_front') {
+    repaint([[12.5, 0], [-12.5, 0]], 'along', 0.12);
+  } else if (kind === 'order_slower' || kind === 'neighbour_slower') {
+    if (p.stroke) repaint(p.stroke.pts, p.stroke.mode, Math.max(0.1, p.stroke.per * 1.5));
+    else for (const c of p.charges) c.base = snapDelay(c.base * 1.5);
+  } else if (kind === 'weaken_and_charge_core' || kind === 'charge_core') {
+    for (const c of bCore0()) {
+      if (!p.prep.some((x) => x.id === c.id)) p.prep.push({ id: c.id, action: 'weaken' });
+      if (!p.charges.some((x) => x.id === c.id)) p.charges.push({ id: c.id, type: 'cut', base: 0 });
+      while (p.charges.filter((x) => x.id === c.id).length > 1) p.charges.splice(p.charges.findIndex((x) => x.id === c.id), 1);
+    }
+    if (p.stroke) repaint(p.stroke.pts, p.stroke.mode, p.stroke.per);
+  } else if (kind === 'drop_back_row') {
+    const rm = new Set(meta?.remove ?? []);
+    p.charges = p.charges.filter((c) => !rm.has(c.id));
+  } else if (kind === 'charge_front') {
+    for (const id of meta?.missing ?? []) p.charges.push({ id, type: 'cut', base: 0 });
+    if (p.stroke) repaint(p.stroke.pts, p.stroke.mode, p.stroke.per);
+  } else if (kind === 'windows_wrap') {
+    pr.wrap = true;
+  } else if (kind === 'windows_screen') {
+    pr.screen = true;
+  } else if (kind === 'windows_both') {
+    pr.wrap = true;
+    pr.screen = true;
+  } else if (kind === 'wish_weaken_core') {
+    for (const id of meta?.cores ?? ['K1-0', 'K2-0']) {
+      if (!p.prep.some((x) => x.id === id)) p.prep.push({ id, action: 'weaken' });
+      while (p.charges.filter((c) => c.id === id).length > 1) p.charges.splice(p.charges.findIndex((c) => c.id === id), 1);
+    }
+    const hinge = new Set(meta?.hinge ?? []);
+    if (hinge.size && p.charges.length > job.wishMaxCharges) {
+      p.charges = p.charges.filter((c) => !hinge.has(c.id));
+    }
+  } else if (kind === 'wish_drop_back') {
+    const rm = new Set(meta?.remove ?? []);
+    p.charges = p.charges.filter((c) => !rm.has(c.id));
+  } else if (kind === 'wish_drop_partitions') {
+    const rm = new Set(meta?.remove ?? []);
+    p.charges = p.charges.filter((c) => !rm.has(c.id));
+  } else if (kind === 'wish_drop_charges') {
+    const extra = meta?.extra ?? 1;
+    const removable = p.charges
+      .map((c, idx) => ({ c, idx, m: bMap.get(c.id) }))
+      .filter((x) => x.m.kind !== 'core')
+      .sort((a, b) => (b.c.base - a.c.base) || (b.m.storey - a.m.storey));
+    const dropIdx = new Set(removable.slice(0, extra).map((x) => x.idx));
+    p.charges = p.charges.filter((_, i) => !dropIdx.has(i));
+  } else {
+    throw new Error(`Unhandled brick tip kind: ${kind}`);
+  }
+  return { plan: p, protect: pr };
+}
+
+console.log('\nBRICK HOUSE TIP CHECKS:');
+const bProtectAll = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
+const bCases = [
+  {
+    name: 'B1. Brick footprint: bad start plan (long dividing walls + core)',
+    job: bJobs.footprint,
+    make: () => ({ plan: bJobs.footprint.start(), protect: bProtectAll }),
+    forbid: /column|car park/i,
+  },
+  {
+    name: 'B2. Brick footprint: cross walls middle-first, core not weakened on all floors',
+    job: bJobs.footprint,
+    make: () => {
+      const raw = [...bWalls0().map((w) => ({ id: w.id, type: 'cut', base: 0 })), ...bCore0().flatMap((c) => [{ id: c.id, type: 'cut', base: 0 }, { id: c.id, type: 'cut', base: 0 }])];
+      const stroke = { pts: [[0, 0], [12.5, 0]], mode: 'start', per: 0.1 };
+      return { plan: { goal: 'footprint', prep: [], charges: paint(raw, bPos, stroke.pts, stroke.mode, stroke.per), floorExtra: Array(12).fill(0), stroke }, protect: bProtectAll };
+    },
+    forbid: /column|middle outwards/i,
+  },
+  {
+    name: 'B3. Brick footprint: good plan, no wrap -> flying bits break windows',
+    job: bJobs.footprint,
+    make: () => ({ plan: fromSim(levelExamples['brick-house'].footprint.good, 12), protect: { ...newProtect(), wrap: false, screen: true, water: true, street: true } }),
+    forbid: /column|screen/i,
+  },
+  {
+    name: 'B4. Brick away: bad start plan (middle first from job a)',
+    job: bJobs.away,
+    make: () => ({ plan: fromSim(levelExamples['brick-house'].away.bad, 12), protect: bProtectAll }),
+    forbid: /column|car park|middle outwards/i,
+  },
+  {
+    name: 'B5. Brick away: right end first ALREADY, core unweakened and 1 charge short',
+    job: bJobs.away,
+    make: () => {
+      const raw = [...bWalls0().map((w) => ({ id: w.id, type: 'cut', base: 0 })), ...bCore0().map((c) => ({ id: c.id, type: 'cut', base: 0 }))];
+      const stroke = { pts: [[12.5, 0], [-12.5, 0]], mode: 'along', per: 0.08 };
+      return { plan: { goal: 'away', prep: [], charges: paint(raw, bPos, stroke.pts, stroke.mode, stroke.per), floorExtra: Array(12).fill(0), stroke }, protect: bProtectAll };
+    },
+    forbid: /column|car park|along a stroke from the right end/i,
+  },
+  {
+    name: 'B6. Brick away: 14 charges (unweakened core x2 + left end hinge wall)',
+    job: bJobs.away,
+    make: () => {
+      const raw = [...bWalls0().map((w) => ({ id: w.id, type: 'cut', base: 0 })), ...bCore0().flatMap((c) => [{ id: c.id, type: 'cut', base: 0 }, { id: c.id, type: 'cut', base: 0 }])];
+      const stroke = { pts: [[12.5, 0], [-12.5, 0]], mode: 'along', per: 0.08 };
+      return { plan: { goal: 'away', prep: [], charges: paint(raw, bPos, stroke.pts, stroke.mode, stroke.per), floorExtra: Array(12).fill(0), stroke }, protect: bProtectAll };
+    },
+    forbid: /column|car park/i,
+  },
+  {
+    name: 'B7. Brick away: too few charges (only right end wall WF1/WF2)',
+    job: bJobs.away,
+    make: () => ({ plan: { goal: 'away', prep: [], charges: [{ id: 'WF1-0', type: 'cut', base: 0 }, { id: 'WF2-0', type: 'cut', base: 0.3 }], floorExtra: Array(12).fill(0) }, protect: bProtectAll }),
+    forbid: /column|car park/i,
+  },
+];
+
+let bPassed = 0, bForbidden = 0;
+for (const tc of bCases) {
+  const { plan, protect } = tc.make();
+  const before = bRunEval(tc.job, plan, protect);
+  const tip = before.rep.tip;
+  if (!tip || !tip.text) {
+    console.log(`FAIL ${tc.name}: expected tip, got ${before.s.stars}★`);
+    process.exitCode = 1;
+    continue;
+  }
+  if (tc.forbid && tc.forbid.test(tip.text)) {
+    bForbidden++;
+    console.log(`FORBIDDEN ${tc.name}: tip="${tip.text}"`);
+  }
+  const next = bApplyTip(tc.job, plan, protect, tip);
+  const after = bRunEval(tc.job, next.plan, next.protect);
+  const ok = after.s.stars > before.s.stars
+    || (!before.s.goal && (after.m.fallenPct > before.m.fallenPct + 5 || after.m.inZonePct > before.m.inZonePct + 2 || (before.s.pileOk === false && after.s.pileOk === true)))
+    || (!before.s.clean && after.s.windows < before.s.windows)
+    || (!before.s.wish && next.plan.charges.length < plan.charges.length && after.s.goal && after.s.clean);
+  if (ok) bPassed++;
+  else process.exitCode = 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${tc.name}`);
+  console.log(`     before: ${before.s.stars}★ goal=${before.s.goal}(${before.m.inZonePct.toFixed(0)}%,h=${before.m.heightLeftPct.toFixed(0)}%) clean=${before.s.clean}(win=${before.s.windows}) wish=${before.s.wish}(n=${plan.charges.length})`);
+  console.log(`     tip   : [${tip.kind} -> ${tip.step}] "${tip.text}"`);
+  console.log(`     after : ${after.s.stars}★ goal=${after.s.goal}(${after.m.inZonePct.toFixed(0)}%,h=${after.m.heightLeftPct.toFixed(0)}%) clean=${after.s.clean}(win=${after.s.windows}) wish=${after.s.wish}(n=${next.plan.charges.length})`);
+}
+
+console.log('\nBRICK HOUSE BAD-START -> 3 STARS IN <= 4 STEPS:');
+for (const [label, job, startPlan] of [
+  ['Brick footprint bad start', bJobs.footprint, bJobs.footprint.start()],
+  ['Brick away bad start', bJobs.away, fromSim(levelExamples['brick-house'].away.bad, 12)],
+]) {
+  let plan = clone(startPlan), protect = clone(bProtectAll);
+  let cur = bRunEval(job, plan, protect);
+  let steps = 0;
+  console.log(`  start ${label}: ${cur.s.stars}★ n=${plan.charges.length} title="${cur.rep.title}"`);
+  while (cur.s.stars < 3 && steps < 4) {
+    const tip = cur.rep.tip;
+    if (!tip || !tip.text) break;
+    console.log(`    step ${steps + 1} [${tip.kind}]: "${tip.text}"`);
+    const next = bApplyTip(job, plan, protect, tip);
+    plan = next.plan; protect = next.protect;
+    cur = bRunEval(job, plan, protect);
+    steps++;
+    console.log(`    after step ${steps}: ${cur.s.stars}★ goal=${cur.s.goal}(${cur.m.inZonePct.toFixed(0)}%,h=${cur.m.heightLeftPct.toFixed(0)}%) clean=${cur.s.clean} wish=${cur.s.wish}(n=${plan.charges.length})`);
+  }
+  if (cur.s.stars !== 3) {
+    console.error(`  FAIL ${label}: ended at ${cur.s.stars}★ after ${steps} steps!`);
+    process.exitCode = 1;
+  } else {
+    console.log(`  PASS ${label}: reached 3★ in ${steps} step(s)`);
+  }
+}
+
+console.log(`\nBRICK SUMMARY: ${bPassed}/${bCases.length} improved, ${bForbidden} forbidden tips`);
+if (bForbidden > 0) process.exitCode = 1;

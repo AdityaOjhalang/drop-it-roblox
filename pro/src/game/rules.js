@@ -6,6 +6,9 @@
 // Your bet pays only on the first firing of a job and only when the goal is met.
 import { delayOf } from './wave.js';
 
+/** Neighbours that exist in this job's goal (a neighbour without `goals` is always there). */
+export const activeNeighbours = (building, goal) => (building.neighbours ?? []).filter((n) => !n.goals || !goal || n.goals.includes(goal));
+
 /** The plan as the simulation wants it: final delays. */
 export function simPlan(plan, building) {
   const storey = new Map(building.members.map((m) => [m.id, m.storey]));
@@ -85,7 +88,8 @@ export function score(job, plan, fired, protect, m, prices) {
   const windows = brokenWindows(fired, protect);
   const dust = protect.water ? 0 : Math.round((prices.dust * m.fallenPct) / 100 / 100) * 100;
   const down = m.fallenPct >= 75;
-  const goal = down && !m.early && m.inZonePct >= job.need; // fell during the preparation: the contract is lost
+  const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
+  const goal = down && !m.early && m.inZonePct >= job.need && pileOk; // fell during the preparation: the contract is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;
   const spent = m.price + protectPrice(plan, protect, prices) + (m.surcharge ?? 0);
   const wishRaw = !!job.wishMet({ spent, charges: plan.charges.length });
@@ -96,7 +100,7 @@ export function score(job, plan, fired, protect, m, prices) {
     ['Unused budget goes back', goal ? 0 : -Math.max(0, job.budget - spent)], ['Broken windows', -windows * prices.window], ['Dust cleaning', -dust], ['Damage next door', -m.neighbours * prices.damage],
   ].filter((l, i) => i === 0 || l[1] !== 0);
   return {
-    goal, clean, wish, wishRaw, down, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
+    goal, clean, wish, wishRaw, down, pileOk, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
     stars: (goal ? 1 : 0) + (goal && clean ? 1 : 0) + (wish ? 1 : 0),
     lines, pay: lines.reduce((s, l) => s + l[1], 0),
   };

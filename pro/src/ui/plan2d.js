@@ -5,7 +5,12 @@ export function createPlan(canvas, building, front) {
   const g = canvas.getContext('2d');
   const { x: xs, z: zs } = building.grid;
   const left = xs[0], right = xs[xs.length - 1], back = zs[0], fore = zs[zs.length - 1];
-  const X0 = left - 1.6, X1 = right + 1.6, Z0 = back - 1.7, Z1 = fore + 2.3; // metres shown
+  const bal = building.bodies.find((b) => b.balcony)?.balcony ?? null;
+  const padX0 = bal?.side === 'x-' ? bal.depth + 0.8 : 1.6;
+  const padX1 = bal?.side === 'x+' ? bal.depth + 0.8 : 1.6;
+  const padZ0 = bal?.side === 'z-' ? bal.depth + 1.0 : 1.7;
+  const padZ1 = bal?.side === 'z+' ? bal.depth + 1.6 : 2.3;
+  const X0 = left - padX0, X1 = right + padX1, Z0 = back - padZ0, Z1 = fore + padZ1; // metres shown
   // the stair lies between the core walls
   const cores = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
   const stairAt = (m) => (cores.length ? [cores[0].pos[0], cores.reduce((s, c) => s + c.pos[2], 0) / cores.length] : [m.pos[0], m.pos[2]]);
@@ -36,7 +41,12 @@ export function createPlan(canvas, building, front) {
       const [mx, mz] = spot(m);
       let k = Math.hypot(x - mx, z - mz);
       if (m.kind === 'core') k = Math.hypot(Math.max(0, Math.abs(x - mx) - sizeOf(m)[0] / 2), z - mz); // a long wall
-      if (m.kind === 'wall' || m.kind === 'partition') k = Math.hypot(x - mx, Math.max(0, Math.abs(z - mz) - sizeOf(m)[2] / 2));
+      if (m.kind === 'wall' || m.kind === 'partition') {
+        const [sx, , sz] = sizeOf(m);
+        k = sx > sz
+          ? Math.hypot(Math.max(0, Math.abs(x - mx) - sx / 2), z - mz)
+          : Math.hypot(x - mx, Math.max(0, Math.abs(z - mz) - sz / 2));
+      }
       if (k < d) { d = k; best = m.id; }
     }
     return best;
@@ -61,10 +71,39 @@ export function createPlan(canvas, building, front) {
     xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), pz(back - 1.2)); });
     zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); g.fillText(numbers[j], px(left - 1.2), pz(z)); });
     g.setLineDash([]);
-    g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + 1.6));
+    g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
     g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
     g.strokeRect(px(left - 0.4), pz(back - 0.4), (right - left + 0.8) * scale, (fore - back + 0.8) * scale);
 
+    // balconies and heavy floor bays (water tanks, laundry) for the current floor
+    for (const b of building.bodies) {
+      if (b.kind !== 'slab' || b.storey !== s.floor) continue;
+      if (b.balcony && b.parts?.length > 1) {
+        const bp = b.parts[1], bx = b.pos[0] + bp.pos[0], bz = b.pos[2] + bp.pos[2];
+        g.fillStyle = 'rgba(180,215,245,0.16)';
+        g.strokeStyle = 'rgba(205,230,255,0.55)';
+        g.lineWidth = 1;
+        g.fillRect(px(bx - bp.size[0] / 2), pz(bz - bp.size[2] / 2), bp.size[0] * scale, bp.size[2] * scale);
+        g.strokeRect(px(bx - bp.size[0] / 2), pz(bz - bp.size[2] / 2), bp.size[0] * scale, bp.size[2] * scale);
+      }
+      if (b.heavy) {
+        const [hx, , hz] = b.pos, [hsx, , hsz] = b.size;
+        g.fillStyle = 'rgba(255,210,120,0.18)';
+        g.strokeStyle = 'rgba(255,210,120,0.65)';
+        g.lineWidth = 1;
+        g.setLineDash([3, 3]);
+        g.fillRect(px(hx - hsx / 2), pz(hz - hsz / 2), hsx * scale, hsz * scale);
+        g.strokeRect(px(hx - hsx / 2), pz(hz - hsz / 2), hsx * scale, hsz * scale);
+        g.setLineDash([]);
+        g.fillStyle = 'rgba(255,224,150,0.85)';
+        g.font = `${Math.max(9, scale * 0.52)}px "Courier New", monospace`;
+        g.fillText('heavy', px(hx), pz(hz));
+        g.font = `${Math.max(10, scale * 0.75)}px "Courier New", monospace`;
+      }
+    }
+
+    const wallThick = Math.max(6, 0.34 * scale);
+    const hasCols = building.members.some((m) => m.kind === 'column');
     for (const m of building.members) {
       if (m.storey !== s.floor) continue;
       const gone = s.removed.has(m.id), weak = s.weakened.has(m.id), [mx, mz] = spot(m);
@@ -79,7 +118,14 @@ export function createPlan(canvas, building, front) {
         g.strokeStyle = tone ?? '#e8f1ff'; g.lineWidth = Math.max(3, 0.3 * scale);
         for (const x of [mx - half + 0.15, mx + half - 0.15]) line(px(x), pz(mz), px(x), pz(mz + leg));
       }
-      if (m.kind === 'wall' || m.kind === 'partition') rect = [px(mx) - (m.kind === 'wall' ? 4 : 2), pz(mz - sizeOf(m)[2] / 2), m.kind === 'wall' ? 8 : 4, sizeOf(m)[2] * scale];
+      if (m.kind === 'wall' || m.kind === 'partition') {
+        const [sx, , sz] = sizeOf(m), alongX = sx > sz;
+        // On wall-bearing buildings, cross walls and long dividing walls look the same until the load view shows it.
+        const t = hasCols ? (m.kind === 'wall' ? 8 : 4) : wallThick;
+        rect = alongX
+          ? [px(mx - sx / 2), pz(mz) - t / 2, sx * scale, t]
+          : [px(mx) - t / 2, pz(mz - sz / 2), t, sz * scale];
+      }
       if (m.kind === 'stair') {
         const box = [px(mx - 2), pz(mz - 0.75), 4 * scale, 1.5 * scale];
         if (gone) { g.strokeStyle = '#ff9a3c'; g.setLineDash([3, 3]); g.strokeRect(...box); g.setLineDash([]); }
@@ -90,7 +136,8 @@ export function createPlan(canvas, building, front) {
         g.lineWidth = 1.5;
         if (gone) { g.strokeStyle = '#ff9a3c'; g.setLineDash([3, 3]); g.strokeRect(...rect); g.setLineDash([]); }
         else {
-          g.fillStyle = tone ?? (m.kind === 'partition' ? 'rgba(232,241,255,0.45)' : '#e8f1ff');
+          const faintPart = hasCols && m.kind === 'partition';
+          g.fillStyle = tone ?? (faintPart ? 'rgba(232,241,255,0.45)' : '#e8f1ff');
           g.fillRect(...rect);
           if (weak) { g.strokeStyle = '#ff9a3c'; g.lineWidth = 3; g.strokeRect(rect[0] - 2, rect[1] - 2, rect[2] + 4, rect[3] + 4); }
         }
