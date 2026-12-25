@@ -1,16 +1,19 @@
 // Every number of the model that is a matter of taste.
 export const LOAD = {
   reach: 2.3, // a gap hands its load to supports at most this many bays away
-  weaken: 0.6, // strength left after weakening
+  weaken: 0.5, // strength left after weakening
   stairHelp: 0.25, // extra strength of the core walls while the stair is in
   crush: 0.35, // seconds until a member at 200 % fails. At 120 % it takes five times as long
   quickest: 0.15, // but never faster than this
   hinge: 4, // the last row left in a storey bends like a hinge and holds this much longer
   fallApart: 1.6, // floors further apart than this (m) no longer hand load to each other
   most: 6, // a landing floor presses at most with this many times its weight
-  landing: 0.95, // m/s: a column at 100 % breaks when the floor on it is stopped from this speed. At 50 % it takes twice that
+  landing: 0.8, // m/s: a column at 100 % breaks when the floor on it is stopped from this speed. At 50 % it takes twice that
   keep: 0.6, // share of its speed a falling part keeps when it crushes a column
-  coreTough: 6, // a core wall that was not weakened stands this much more landing
+  least: 0.2, // a landing counts as if every column carried at least this share: also the light ones under the roof break
+  rolling: 0.2, // share of a landing that a building feels which rolls over because one side went first
+  oneSided: 3, // how one-sided the order must be for that, in building widths added up over all supports
+  coreWhole: 0.17, // an untouched core wall that carries less than this (high up) does not break when it lands
   together: 0.6, // 'all at once': more than this share of a storey's supports within a quarter second
   shake: 0.12, // strength the columns next door lose by a 'push'
 };
@@ -27,5 +30,6 @@ export const PHYS = {
   friction: 0.7,
   lump: 0.25, // share of a smashed column that stays as a lump
   burst: 5, // m/s: how fast the ends are thrown outwards if a whole storey goes at once
+  pull: 1.2, // m/s at the roof for one support that goes a whole building width away from the ones before it
   push: 2.2, // m/s, on the floors above a 'push'
 };

@@ -24,7 +24,7 @@ export function createLoad(building) {
     strength, flow, wear,
   };
   const index = new Map(members.map((m, i) => [m.id, i]));
-  const stair = members.map((m) => (m.kind === 'core' ? index.get(`S-${m.storey}`) : -1));
+  const stair = members.map((m) => (m.kind === 'core' ? index.get(m.stair) : -1));
   const own = Array.from({ length: S * N }, () => []), floor = Array.from({ length: S }, () => []);
   members.forEach((m, i) => { for (const n of m.nodes) own[m.storey * N + n].push(i); if (m.nodes.length) floor[m.storey].push(i); });
   const near = (a, b) => { // squared distance in bays

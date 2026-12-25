@@ -1,9 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import { POSE_STRIDE, TICK_HZ } from '../contract.js';
-import { BUILDING, NODES } from './building.js';
+import { getBuilding } from './building.js';
 import { explain } from './explain.js';
 import { G } from './load.js';
-import { checkPlan, memberIndex, prepared } from './plan.js';
+import { checkPlan, prepared } from './plan.js';
 import { LOAD, PHYS } from './tune.js';
 
 // Everything stands still (fixed bodies) until the load rules say that something is loose. Then all pieces above that
@@ -12,7 +12,6 @@ import { LOAD, PHYS } from './tune.js';
 // and which columns lean too much.
 
 const DT = 1 / TICK_HZ, LEAD = 30; // half a second of standing before delay 0
-const MAX_TICKS = 17 * TICK_HZ;
 const { abs, imul, max, min, sqrt, floor } = Math;
 const ANG = [RAPIER.JointAxis.AngX, RAPIER.JointAxis.AngY, RAPIER.JointAxis.AngZ];
 const halfCos = { 40: 0.93969262, 45: 0.92387953, 50: 0.90630779, 60: 0.8660254, 70: 0.81915204, 80: 0.76604444, 90: 0.70710678 };
@@ -36,9 +35,11 @@ export function createRun(plan) {
   if (!ready) throw new Error('call loadSim() first');
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
-  const { members, bodies, grid } = BUILDING;
+  const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
   const B = bodies.length, M = members.length, S = grid.storeys, H = grid.height, stride = B * POSE_STRIDE;
-  const load = prepared(plan.prep);
+  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (14 + floor(S / 2)) * TICK_HZ;
+  const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
+  const load = prepared(plan);
 
   // the order of the entries in the plan must not matter
   const charges = (plan.charges ?? []).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
@@ -86,17 +87,17 @@ export function createRun(plan) {
     joints.push(j); jointsOf[a].push(j); jointsOf[b].push(j);
     return j;
   }
-  const nodeAt = (l) => { const n = l % NODES, s = (l - n) / NODES; return [grid.x[(n - n % 4) / 4], (s + 1) * H, grid.z[n % 4]]; };
+  const nodeAt = (l) => { const n = l % NODES, s = (l - n) / NODES; return [grid.x[(n - n % NZ) / NZ], (s + 1) * H, grid.z[n % NZ]]; };
   const nodeBodies = Array.from({ length: S * NODES }, () => []); // pieces that meet at the top of a storey
   bodies.forEach((b, i) => {
     if (absent[i]) return;
-    if (b.kind === 'column' || b.kind === 'core') for (const n of b.nodes) {
+    if (b.holds) for (const n of b.nodes) {
       nodeBodies[b.storey * NODES + n].push(i);
       if (b.storey) nodeBodies[(b.storey - 1) * NODES + n].push(i);
     }
     if (b.kind === 'slab') for (const n of b.nodes) nodeBodies[b.storey * NODES + n].push(i);
   });
-  const rank = (i) => ({ core: 0, column: 1, slab: 2 })[bodies[i].kind];
+  const rank = (i) => ({ core: 0, column: 1, wall: 1, slab: 2 })[bodies[i].kind];
   /** Tie all pieces at a node to one of them. Called again when that one is smashed: floors and the columns above hold on to each other. */
   function tieNode(l, without = -1) {
     const s = (l - l % NODES) / NODES, list = nodeBodies[l].filter((i) => i !== without && !smashed[i] && (without < 0 || !cutOff.has(i * 1000 + l)));
@@ -112,11 +113,11 @@ export function createRun(plan) {
   for (let l = 0; l < S * NODES; l++) tieNode(l);
   bodies.forEach((b, i) => { // feet, walls and the two halves of the core
     if (absent[i]) return;
-    if (b.kind === 'wall' || b.kind === 'partition') {
+    if (!b.holds && b.kind !== 'slab') {
       const under = bodies.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && o.nodes.includes(b.nodes[0]) && o.nodes.includes(b.nodes[1]));
       if (under >= 0) tie(under, i, [b.pos[0], b.storey * H, b.pos[2]], 150, b.storey - 1, -1);
     }
-    if (b.id.startsWith('K1-')) for (const x of [3, 9]) tie(i, bodies.findIndex((o) => o.id === `K2-${b.storey}`), [x, (b.storey + 1) * H, 0], PHYS.bendCore, b.storey, -1);
+    if (b.mate !== undefined) for (const n of b.nodes) tie(b.mate, i, [nodeAt(n)[0], (b.storey + 1) * H, (b.pos[2] + bodies[b.mate].pos[2]) / 2], PHYS.bendCore, b.storey, -1);
   });
 
   const at = { x: 0, y: 0, z: 0 }, at2 = { x: 0, y: 0, z: 0 };
@@ -153,7 +154,7 @@ export function createRun(plan) {
     wake(i);
     smashed[i] = 1;
     for (const j of jointsOf[i]) drop(j);
-    if (b.kind === 'column' || b.kind === 'core') for (const n of b.nodes) {
+    if (b.holds) for (const n of b.nodes) {
       tieNode(b.storey * NODES + n, i);
       if (b.storey) tieNode((b.storey - 1) * NODES + n, i);
     }
@@ -178,8 +179,8 @@ export function createRun(plan) {
     // the push shakes the neighbours and shoves the floors above away from itself
     const x = m.pos[0], z = m.pos[2];
     members.forEach((o, k) => {
-      const d = (o.pos[0] - x) * (o.pos[0] - x) + (o.pos[2] - z) * (o.pos[2] - z);
-      if (o.storey === m.storey && k !== c.m && d < 50) load.weak[k] *= 1 - LOAD.shake;
+      const dx = (o.pos[0] - x) / bay[0], dz = (o.pos[2] - z) / bay[1], d = dx * dx + dz * dz; // in bays
+      if (o.storey === m.storey && k !== c.m && d < 2.2) load.weak[k] *= 1 - LOAD.shake;
     });
     pushes.push({ x, z, storey: m.storey, until: tick + 60, done: new Uint8Array(B) });
   }
@@ -188,7 +189,7 @@ export function createRun(plan) {
     for (const p of pushes) if (tick <= p.until) bodies.forEach((b, i) => {
       if (!moving[i] || p.done[i] || b.kind !== 'slab' || b.storey < p.storey || b.storey > p.storey + 1) return;
       const dx = b.pos[0] - p.x, dz = b.pos[2] - p.z, d = sqrt(dx * dx + dz * dz);
-      if (d > 7) return;
+      if (d > 0.9 * (bay[0] + bay[1]) || d < 0.1) return;
       p.done[i] = 1;
       const v = PHYS.push * b.mass / d;
       rigid[i].applyImpulse({ x: dx * v, y: 0, z: dz * v }, true);
@@ -205,31 +206,50 @@ export function createRun(plan) {
     const speed = PHYS.burst * (together[k] - LOAD.together) / (1 - LOAD.together);
     log.push({ type: 'burst', tick, storey: k, share: together[k] });
     emit('burst', -1, 1, null, k, [0, (k + 1) * H, 0]);
-    const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[0]) > 11;
+    const long = wide[0] >= wide[1] ? 0 : 1;
+    const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[long * 2]) > wide[long] / 2 - bay[long] * 0.7;
     for (const j of joints) if (j.alive && j.node >= 0 && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
-    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k) { const f = speed * (0.4 + b.storey / S); thrown.push([i, (end(i) ? 1 : 0.2) * (b.pos[0] < 0 ? -f : f), b.pos[2] / 6.3 * f * 0.4]); } });
+    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k) { const f = speed * (0.4 + b.storey / 6); const along = (end(i) ? 1 : 0.2) * (b.pos[long * 2] < 0 ? -f : f), across = b.pos[2 - long * 2] / wide[1 - long] * f * 0.8; thrown.push(long ? [i, across, along] : [i, along, across]); } });
   }
   const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
+  const supports = members.filter((m) => m.storey === 0 && m.kind !== 'partition' && m.kind !== 'stair').length;
   const lost = Array.from({ length: S }, () => []);
+  /** Rule "pull": every support that goes lets the floors above swing towards the side that went before it. High floors swing more. */
+  function pull(d) {
+    const c = gap[d.storey];
+    if (c.n && released <= d.storey) {
+      const x = (c.x / c.n - d.pos[0]) / wide[0], z = (c.z / c.n - d.pos[2]) / wide[1];
+      bodies.forEach((b, i) => { if (moving[i] && b.storey > d.storey) { const f = PHYS.pull * (b.storey - d.storey) / S; thrown.push([i, x * f, z * f]); } });
+      swing.x += x; swing.z += z;
+    }
+    c.n++; c.x += d.pos[0]; c.z += d.pos[2];
+  }
+  const swing = { x: 0, z: 0 }; // how one-sided the order was, in building widths
+  const gap = Array.from({ length: S }, () => ({ n: 0, x: 0, z: 0 }));
   /** Which share of the supports of a storey went within a quarter second? Only what the plan and the load rules did counts. */
   function count(m) {
     const d = members[m], s = d.storey;
     if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released) return;
     lost[s].push(tick);
-    together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / 23);
+    pull(d);
+    together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / supports);
   }
   const was = new Float64Array(B);
   /** A floor was stopped hard: that wears the columns below it, the more they carry the more. */
   function land() {
     const broken = [];
+    // a building that lost one side first and leans rolls over that edge instead of being squeezed: at 11 degrees only a small part of the hit counts
+    const oneSided = min(1, max(0, sqrt(swing.x * swing.x + swing.z * swing.z) - 1) / LOAD.oneSided);
     for (let m = 0; m < M; m++) {
       const d = members[m];
       if (load.gone[m] || d.kind === 'stair' || d.kind === 'partition') continue;
       let stop = 0, n = 0;
       for (const l of d.nodes) for (const i of nodeBodies[d.storey * NODES + l]) if (bodies[i].kind === 'slab' && moving[i]) { stop += max(0, vel[i * 3 + 1] - old[i * 3 + 1] - 0.4); n++; }
       if (!n) continue;
-      const tough = d.kind === 'core' && load.weak[m] === 1 ? LOAD.coreTough : 1;
-      load.harm[m] += stop / n * max(0.12, rest[m]) / LOAD.landing / tough;
+      // an untouched core that carries little (high up) stays whole, unless its storey landed flat
+      if (d.kind === 'core' && load.weak[m] === 1 && rest[m] < LOAD.coreWhole && !flat.some(Boolean)) continue;
+      const p = P(d.body), lying = 2 * (poses[p + 3] * poses[p + 3] + poses[p + 5] * poses[p + 5]); // 1 - cosine of the lean
+      load.harm[m] += stop / n * max(LOAD.least, rest[m]) / LOAD.landing * max(LOAD.rolling, 1 - oneSided * lying / 0.02);
       if (load.harm[m] >= 1) broken.push(m);
     }
     const again = new Set();
@@ -338,6 +358,9 @@ export function createRun(plan) {
 
   read();
   loads();
+  // over 100 % already after the preparation: it had days to crack, so it gives way at once
+  const early = members.some((_, m) => load.use[m] > 1);
+  for (let m = 0; m < M; m++) if (load.use[m] > 1) load.harm[m] = 1;
   const rest = Float64Array.from(load.use); // what every member carried before the first charge
   uses.set(load.use, 0);
   let calm = 0, next = 0;
@@ -360,7 +383,7 @@ export function createRun(plan) {
 
   function finish() {
     emit('settled', -1, 0);
-    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, LEAD, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
+    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, early, LEAD, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
     done = true;
     dispose();
   }
@@ -375,7 +398,7 @@ export function createRun(plan) {
     fireTick: LEAD,
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, log, knocks,
+    events, changes, log, knocks, swing,
     get result() { return result; },
     get hash() { return (hash >>> 0).toString(16).padStart(8, '0'); },
     dispose,

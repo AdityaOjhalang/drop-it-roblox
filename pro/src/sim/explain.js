@@ -1,16 +1,16 @@
 // Turns the facts of a run into a result and a chain of causes in game words. It only says what the log shows.
-import { NODES } from './building.js';
+import { floorName } from './building.js';
 import { G } from './load.js';
 const { abs, max, min, sqrt, round } = Math;
-const FLOOR = ['ground floor', '1st floor', '2nd floor', '3rd floor', '4th floor', '5th floor'];
 const SIDE = { 'z+': 'to the front, into the car park', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
 const SHOCK_FULL = 5; // times its own weight on the ground, over a quarter second, counts as shock 100
 
 const TURN = { 'x+': 'to the right', 'x-': 'to the left', 'z+': 'to the front', 'z-': 'to the back' };
 
-export function explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, mass, hits, LEAD }) {
-  const { bodies, members, grid } = BUILDING, H = grid.height;
-  const goal = plan.goal ?? 'footprint', zone = BUILDING.zones[goal];
+export function explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, mass, hits, early, LEAD }) {
+  const { bodies, members, grid } = BUILDING, H = grid.height, S = grid.storeys, NZ = grid.z.length, NODES = grid.x.length * NZ;
+  const half = [grid.x.at(-1), grid.z.at(-1)], long = half[0] >= half[1] ? 0 : 1, high = S * H; // the building stands around x = z = 0
+  const goal = plan.goal ?? 'footprint', zone = BUILDING.zones[goal], G0 = BUILDING.goals[goal];
   const at = (i, t = tick) => t * stride + i * 7;
   const sec = (t) => (t / 60).toFixed(1);
 
@@ -51,7 +51,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   // did the middle go before the outside?
   const when = (list) => { let s = 0; for (const i of list) { let t = 0; while (t < tick && bodies[i].pos[1] - poses[at(i, t) + 1] < 1) t++; s += t; } return s / list.length; };
   const roof = bodies.map((b, i) => i).filter((i) => bodies[i].kind === 'slab' && bodies[i].storey === grid.storeys - 1);
-  const outer = (i) => abs(bodies[i].pos[0]) > 11;
+  const outer = (i) => abs(bodies[i].pos[long * 2]) > half[long] * 0.7;
   const lead = (when(roof.filter(outer)) - when(roof.filter((i) => !outer(i)))) / 60;
   const standing = members.filter((m, i) => !load.gone[i] && still[m.body]).map((m) => m.id);
   const coreStands = members.filter((m) => m.kind === 'core' && standing.includes(m.id));
@@ -59,7 +59,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   const far = sqrt(dx * dx + dz * dz);
   const side = far > 1 ? away : null;
   const burst = log.find((l) => l.type === 'burst');
-  const how = fallenPct < 10 ? 'stands' : fallenPct < 80 ? (coreStands.some((m) => m.storey > 0) ? 'turned' : 'partly') : far > 3.2 ? 'laid' : lead > 0.12 && !burst ? 'folded' : 'dropped';
+  const how = fallenPct < 10 ? 'stands' : fallenPct >= 80 && far < 0.17 * high && top > 0.8 * high ? 'partly' : fallenPct < 80 ? (coreStands.some((m) => m.storey > 0) ? 'turned' : 'partly') : far > 0.17 * high ? 'laid' : lead > 0.12 && !burst ? 'folded' : 'dropped';
 
   // --- words --------------------------------------------------------------------------------
   const causes = [];
@@ -68,19 +68,19 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
   const list = (ms) => { const n = [...new Set(ms.map(crossing))]; return n.length > 4 ? `${n.slice(0, 3).join(', ')} and ${n.length - 3} more` : n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n[0]; };
   const place = (pts) => { // where a group lies in the plan, as seen from the car park
     const x = pts.reduce((s, p) => s + p[0], 0) / pts.length, z = pts.reduce((s, p) => s + p[2], 0) / pts.length;
-    if (abs(x) < 4 && abs(z) < 2) return 'in the middle';
-    return abs(x) / 15 > abs(z) / 6.3 ? (x < 0 ? 'on the left' : 'on the right') : z > 0 ? 'at the front' : 'at the back';
+    if (abs(x) < half[0] * 0.27 && abs(z) < half[1] * 0.32) return 'in the middle';
+    return abs(x) / half[0] > abs(z) / half[1] ? (x < 0 ? 'on the left' : 'on the right') : z > 0 ? 'at the front' : 'at the back';
   };
   const what = (l) => members[l.member];
+  const supports = members.filter((m) => m.storey === 0 && ['column', 'core', 'wall'].includes(m.kind)).length;
   const release = log.filter((l) => l.type === 'release');
   const out = log.filter((l) => ['blast', 'fail', 'crushed', 'toppled'].includes(l.type) && what(l).kind !== 'partition' && what(l).kind !== 'stair');
-  const early = release.length > 0 && release[0].tick < LEAD;
 
-  if (early) {
+  if (early && release.length) {
     const over = log.filter((l) => l.type === 'over' && l.tick <= release[0].tick);
     say(release[0].tick, `The preparation took too much away. ${over.length ? `${what(over[0]).name} had to carry ${round(over[0].use * 100)} %.` : ''} The building moved before you fired.`, over.map((l) => what(l).id));
   }
-  for (const l of log.filter((e) => e.type === 'held')) if (!load.gone[l.member]) say(l.tick, `One charge was not enough for the ${crossing(what(l)).toLowerCase()} on the ${FLOOR[what(l).storey]}. Weaken it first, or use two.`, [what(l).id]);
+  for (const l of log.filter((e) => e.type === 'held')) if (!load.gone[l.member]) say(l.tick, `One charge was not enough for the ${crossing(what(l)).toLowerCase()} on the ${floorName(what(l).storey)}. Weaken it first, or use two.`, [what(l).id]);
 
   if (!release.length) {
     const blown = log.filter((l) => l.type === 'blast').map(what);
@@ -96,42 +96,42 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     const before = out.filter((l) => l.tick <= r.tick && what(l).storey === s);
     const over = log.filter((l) => l.type === 'over' && what(l).kind !== 'partition' && l.tick <= r.tick + 2 && what(l).storey === s).sort((a, b) => b.use - a.use);
     if (!early && before.length) {
-      const first = before.map(what), wo = first.length > 15 ? 'almost all supports' : place(first.map((m) => m.pos));
-      say(before[0].tick, `${list(first)} went first, ${wo}, on the ${FLOOR[s]}.${over.length ? ` Their load went to ${list(over.slice(0, 3).map(what))}: up to ${round(over[0].use * 100)} %. That was too much, so the building began to move.` : ' Nothing was left near them to take the load, so the floors above came down.'}`, [...first.map((m) => m.id), ...over.slice(0, 5).map((l) => what(l).id)]);
+      const first = before.map(what), wo = first.length > 0.65 * supports ? 'almost all supports' : place(first.map((m) => m.pos));
+      say(before[0].tick, `${list(first)} went first, ${wo}, on the ${floorName(s)}.${over.length ? ` Their load went to ${list(over.slice(0, 3).map(what))}: up to ${round(over[0].use * 100)} %. That was too much, so the building began to move.` : ' Nothing was left near them to take the load, so the floors above came down.'}`, [...first.map((m) => m.id), ...over.slice(0, 5).map((l) => what(l).id)]);
     }
     // 2. where it bent first
     const hinge = log.filter((l) => l.type === 'hinge' && l.joint.node >= 0).slice(0, 6);
     if (hinge.length) {
       const n = hinge[0].joint.node % NODES;
-      say(hinge[0].tick, `The floors bent first near ${grid.letters[(n - n % 4) / 4]}${grid.numbers[n % 4]}, where the sinking part hung on the part that still stood. It pulled that part along.`, members.filter((m) => m.nodes.includes(n) && m.storey === s).map((m) => m.id));
+      say(hinge[0].tick, `The floors bent first near ${grid.letters[(n - n % NZ) / NZ]}${grid.numbers[n % NZ]}, where the sinking part hung on the part that still stood. It pulled that part along.`, members.filter((m) => m.nodes.includes(n) && m.storey === s).map((m) => m.id));
     }
     // 3. which side lost its support last: that is what turns a building
     const floorOut = out.filter((l) => what(l).storey === s), left = members.filter((m, i) => m.storey === s && standing.includes(m.id) && ['column', 'core', 'wall'].includes(m.kind));
     if (left.length && how !== 'stands') {
       const cores = left.filter((m) => m.kind === 'core'), show = cores.length ? cores : left;
       const alone = show.length > 1 ? 'still stood' : 'still stood alone';
-      say(tick, how === 'turned' || how === 'partly' ? `${list(show)} on the ${FLOOR[s]} ${alone}. The part ${place(show.map((m) => m.pos))} stayed up on ${show.length > 1 ? 'them' : 'it'}, and the rest hangs on it or tore off.`
-        : `${list(show)} on the ${FLOOR[s]} ${alone} at the end, although everything above came down.`, show.map((m) => m.id));
+      say(tick, how === 'turned' || how === 'partly' ? `${list(show)} on the ${floorName(s)} ${alone}. The part ${place(show.map((m) => m.pos))} stayed up on ${show.length > 1 ? 'them' : 'it'}, and the rest hangs on it or tore off.`
+        : `${list(show)} on the ${floorName(s)} ${alone} at the end, although everything above came down.`, show.map((m) => m.id));
     }
     if (floorOut.length > 3 && fallenPct >= 80) {
       const k = max(1, Math.floor(floorOut.length / 4)), a = floorOut.slice(0, k).map(what), z = floorOut.slice(-k).map(what);
       const gap = (floorOut.at(-1).tick - floorOut[0].tick) / 60, late = floorOut.at(-1), lateM = what(late);
       const wa = place(a.map((m) => m.pos)), wz = place(z.map((m) => m.pos));
-      if (burst && burst.storey === s) say(floorOut[0].tick, `${round(min(1, burst.share) * 100)} % of the supports on the ${FLOOR[s]} went at the same moment. No part fell first, so nothing pulled the rest inwards.`, floorOut.map((l) => what(l).id));
-      else if (gap < 0.25) say(floorOut[0].tick, `All supports on the ${FLOOR[s]} went within ${gap.toFixed(1)} s. No part fell first, so nothing pulled the rest inwards.`, floorOut.map((l) => what(l).id));
+      if (burst && burst.storey === s) say(floorOut[0].tick, `${round(min(1, burst.share) * 100)} % of the supports on the ${floorName(s)} went at the same moment. No part fell first, so nothing pulled the rest inwards.`, floorOut.map((l) => what(l).id));
+      else if (gap < 0.25) say(floorOut[0].tick, `All supports on the ${floorName(s)} went within ${gap.toFixed(1)} s. No part fell first, so nothing pulled the rest inwards.`, floorOut.map((l) => what(l).id));
       else if (how === 'laid') say(late.tick, `${lateM.name} held longest: ${gap.toFixed(1)} s after the first one. The supports ${wa} were already gone, so the building turned over the last ones ${wz} and went ${SIDE[side]}.`, z.map((m) => m.id));
       else say(late.tick, `${lateM.name} went last, ${gap.toFixed(1)} s after the first one. ${lead > 0.12 ? 'By then the middle was already falling, so the outer walls were pulled inwards.' : 'The rest was already on its way down.'}`, z.map((m) => m.id));
     }
     // 4. the upper floors
     const crushed = log.filter((l) => l.type === 'crushed'), floors = new Set(crushed.map((l) => what(l).storey));
     if (crushed.length > 5) say(crushed[0].tick, `When the falling part landed, its columns broke floor by floor, on ${floors.size} ${floors.size > 1 ? 'floors' : 'floor'}.`, crushed.slice(0, 12).map((l) => what(l).id));
-    if (how !== 'stands' && how !== 'turned' && how !== 'laid' && top > 0.6 * grid.storeys * H) say(tick, `The upper floors stayed in one piece, ${top.toFixed(0)} m high. Charges on an upper floor would break them up.`);
+    if (how !== 'stands' && how !== 'turned' && how !== 'laid' && top > G0.block * high) say(tick, `The upper floors stayed in one piece, ${top.toFixed(0)} m high. Charges on an upper floor would break them up.`);
     if (blastShock > 20) say(mostTick, `${most} charges fired at the same moment. That shook the ground hard. Delays make it softer.`);
     else if (shock > 55) say(peakTick, `A lot of weight landed at the same moment, ${sec(peakTick - LEAD)} s after the start. That shook the ground hard. Longer delays make it softer.`);
     // 5. what the falling pieces did
-    for (const b of log.filter((l) => l.type === 'burst')) say(b.tick, `The ${FLOOR[b.storey]} landed flat, all at once. Both ends of the building tore off and were thrown outwards.`);
+    for (const b of log.filter((l) => l.type === 'burst')) say(b.tick, `The ${floorName(b.storey)} landed flat, all at once. Both ends of the building tore off and were thrown outwards.`);
     const whole = members.filter((m) => m.kind === 'core' && !smashed[m.body] && !still[m.body]);
-    if (whole.length >= 4 && fallenPct >= 80 && how !== 'laid') {
+    if (whole.length >= S * 0.66 && fallenPct >= 80 && how !== 'laid') {
       const p = at(whole[0].body), q = poses, up = 1 - 2 * (q[p + 3] * q[p + 3] + q[p + 5] * q[p + 5]);
       const lx = 2 * (q[p + 3] * q[p + 4] - q[p + 6] * q[p + 5]), lz = 2 * (q[p + 4] * q[p + 5] + q[p + 6] * q[p + 3]);
       const dir = TURN[abs(lx) > abs(lz) ? (lx > 0 ? 'x+' : 'x-') : lz > 0 ? 'z+' : 'z-'];
@@ -145,10 +145,10 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     if (wasted.length > 2) say(wasted[0].tick, `${wasted.length} charges went off after their support had already given way: ${list(wasted.map(what))}. You can save them.`, wasted.map((l) => what(l).id));
   }
   for (const n of hits) if (n.hit > 0.01) {
-    const b = bodies[n.first], name = b.kind === 'slab' ? `A floor from the ${b.storey + 1 < 6 ? FLOOR[b.storey + 1] : 'roof'} ${place([b.pos])}` : b.member ? `${b.kind === 'column' ? 'Column ' : ''}${members.find((m) => m.id === b.member).name},` : 'A piece';
+    const b = bodies[n.first], name = b.kind === 'slab' ? `A floor from the ${b.storey + 1 < S ? floorName(b.storey + 1) : 'roof'} ${place([b.pos])}` : b.member ? `${b.kind === 'column' ? 'Column ' : ''}${members.find((m) => m.id === b.member).name},` : 'A piece';
     const tore = log.filter((l) => l.type === 'tear' && l.tick <= n.tick && (l.joint.a === n.first || l.joint.b === n.first)).at(-1);
-    const thrown = log.some((l) => l.type === 'burst' && l.tick < n.tick) && abs(b.pos[0]) > 11;
-    const why = thrown ? ' It was thrown out when the storey landed all at once.' : tore ? ` It tore off its support at ${sec(tore.tick - LEAD)} s and slid outwards.` : smashed[n.first] ? ' It broke off when the floor above landed on it.' : far > 3.2 ? ' The whole building came this way.' : ' It hung on the outside of the falling part and swung out.';
+    const thrown = log.some((l) => l.type === 'burst' && l.tick < n.tick) && abs(b.pos[long * 2]) > half[long] * 0.7;
+    const why = thrown ? ' It was thrown out when the storey landed all at once.' : tore ? ` It tore off its support at ${sec(tore.tick - LEAD)} s and slid outwards.` : smashed[n.first] ? ' It broke off when the floor above landed on it.' : how === 'laid' ? ' The whole building came this way.' : ' It hung on the outside of the falling part and swung out.';
     say(n.tick, `${name} hit the ${n.name.toLowerCase()}${n.hit < 0.1 ? ', only lightly' : ''}.${why}`, b.member ? [b.member] : []);
   }
   if (far > 1 && fallenPct >= 80 && how !== 'laid' && inZonePct < 85) say(tick, `The rubble slid ${far.toFixed(0)} m ${SIDE[side]}.`);
@@ -156,21 +156,20 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
 
   const worst = max(0, ...hits.map((n) => n.hit));
   let stars = 0;
-  if (fallenPct >= 80 && worst < 0.3) {
+  if (fallenPct >= 80 && worst < 0.3 && top <= 0.8 * high) {
     stars = 1;
-    if (inZonePct >= (goal === 'carpark' ? 55 : 80) && worst < 0.1) stars = 2;
-    if (stars === 2 && inZonePct >= (goal === 'carpark' ? 70 : 90) && worst < 0.05 && shock < 55 && top < 0.6 * grid.storeys * H) stars = 3;
+    if (inZonePct >= G0.two && top <= G0.block * high && worst < 0.1) stars = 2;
+    if (stars === 2 && inZonePct >= G0.three && top <= G0.pile * high && worst < 0.05 && shock < G0.shock) stars = 3;
   }
-  const wantZone = goal === 'carpark' ? 55 : 80;
   const advice = fallenPct < 10 ? 'Take out more supports that stand next to each other.' : fallenPct < 80 ? (coreStands.length ? 'The core still holds a part up. Weaken it and charge it too.' : 'A part still has supports. Charge those as well.')
     : worst >= 0.1 ? 'Keep the rubble away from the neighbours: let the middle fall first, or lay the building the other way.'
-      : inZonePct < wantZone ? 'Too much rubble is outside the zone.' : stars === 3 ? ''
-        : shock >= 55 ? 'The knock on the ground was too hard. Fire fewer charges at the same moment.'
-          : top >= 0.6 * grid.storeys * H ? `A block ${top.toFixed(0)} m high is left. Weaken the core on the upper floors, or charge an upper floor as well.`
+      : inZonePct < G0.two ? 'Too much rubble is outside the zone.' : stars === 3 ? ''
+        : shock >= G0.shock ? 'The knock on the ground was too hard. Fire fewer charges at the same moment.'
+          : top > G0.pile * high ? `A block ${top.toFixed(0)} m high is left. Weaken the core on the upper floors, or charge an upper floor as well.`
             : worst >= 0.05 ? 'A neighbour got a scratch.' : 'Bring more of the rubble into the zone.';
   const title = {
-    stands: 'It still stands.', partly: 'Only a part came down.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
+    stands: 'It still stands.', partly: fallenPct < 80 ? 'Only a part came down.' : 'It dropped a floor and stands on.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
     dropped: burst ? 'It dropped at once and burst apart.' : 'It dropped straight down.', laid: `It lay down ${SIDE[side] ?? ''}.`,
   }[how];
-  return { how, title, side, inZonePct, fallenPct, heightLeftPct: top / (grid.storeys * H) * 100, neighbours: hits.map(({ id, name, hit }) => ({ id, name, hit })), shock, standing, early, price: check.price, stars, advice, causes, move: [dx, dz], middleLead: lead, blastShock };
+  return { how, title, side, inZonePct, fallenPct, heightLeftPct: top / (high) * 100, neighbours: hits.map(({ id, name, hit }) => ({ id, name, hit })), shock, standing, early, price: check.price, stars, advice, causes, move: [dx, dz], middleLead: lead, blastShock };
 }

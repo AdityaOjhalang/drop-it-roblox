@@ -15,7 +15,7 @@ export function fold({ up = 2, step = 0.5, lag = 0.3, out = 0.3, core = [0, 1, 2
     ...each((x, z, i) => ((z === 2 || z === 3) ? col(x, z, up, at(x, z, i) + lag) : null)), ...cores(up, lag, lag) ] };
 }
 /** Front row first, then row by row to the back. The back row is the hinge. */
-export function lay({ step = 0.6, back = false } = {}) {
+export function lay({ step = 0.8, back = false } = {}) {
   return { goal: 'carpark', prep: corePrep(0), charges: [
     ...each((x, z) => (z > 1 || back ? col(x, z, 0, (4 - z) * step) : null)), ...cores(0, 2 * step, step) ] };
 }

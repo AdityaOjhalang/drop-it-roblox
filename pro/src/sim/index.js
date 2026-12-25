@@ -1,5 +1,6 @@
-import { BUILDING } from './building.js';
 export { createRun, loadSim } from './run.js';
-export { checkPlan, liveUse, previewPrep, prices } from './plan.js';
+export { addBuilding, getBuilding } from './building.js';
+export { checkPlan, liveUse, previewPrep } from './plan.js';
+import { getBuilding } from './building.js';
 export { examples } from './examples.js';
-export const getBuilding = () => BUILDING;
+export const prices = getBuilding().prices;

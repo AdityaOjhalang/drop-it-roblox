@@ -30,11 +30,11 @@ row(3, 'Lay: front row first, row by row', vary(lay()), (r) => r.how === 'laid' 
 const lists = ['B4 C4 B3', 'B3 B2 C2', 'B2 B3 C2 C3', 'B4 C4 B3 C3', 'B1 C1 B2', 'C4 D4', 'C1 C2', 'A4 B4', 'E4 F4', 'F2 F3', 'C2 B1', 'C3 C4'].map((l) => few(l.split(' ')));
 row(4, 'Too few: 2 to 4 columns', lists, (r) => r.how === 'stands');
 row(5, 'Core forgotten', vary(noCore()), (r) => r.how === 'turned' && r.standing.some((id) => id[0] === 'K'));
-row(6, 'Plan 2, all at 0.0 s', vary(atOnce(fold())), (r) => r.how === 'dropped' && r.shock > 55 && r.inZonePct < 92);
-row(8, 'Rough beginner: ground floor, middle first', vary(rough()), (r) => r.stars >= 1 && r.stars <= 2);
+row(6, 'Plan 2, all at 0.0 s', vary(atOnce(fold())), (r) => r.how === 'dropped' && r.shock > 50 && r.inZonePct < 90);
+row(8, 'Rough beginner: ground floor, middle first', vary(rough()), (r) => r.stars >= 1 && r.stars <= 2 && r.heightLeftPct <= 60);
 row(9, 'The same with the core weakened on purpose', vary({ ...rough(), prep: [0, 1, 2, 3, 4, 5].flatMap(corePrep), charges: rough().charges.filter((c, i, a) => a.findIndex((d) => d.id === c.id) === i) }), (r) => r.stars === 3, 0.8);
 row(9, 'Plan 2 gets 3 stars', vary(fold()), (r) => r.stars === 3, 0.8);
-row(10, 'Example allAtOnce', vary(atOnce(rough())), (r) => r.stars === 0 && r.neighbours[0].hit > 0.1);
+row(10, 'Example allAtOnce', vary(atOnce(rough())), (r) => r.stars === 0 && r.neighbours[0].hit > 0.1 && r.heightLeftPct <= 45);
 row('-', 'Wedge: front rows cut on three floors', vary(wedge()), (r) => r.how === 'laid', 0);
 row('-', 'Lay, back row charged too', vary(lay({ step: 0.7, back: true })), (r) => r.how === 'laid', 0);
 row('-', 'Every second floor (0, 2, 4)', vary((() => { const a = fold(), b = fold({ up: 4 }); return { ...a, charges: [...a.charges, ...b.charges.filter((c) => c.id.endsWith('-4')).map((c) => ({ ...c, delay: Math.round(c.delay * 10 + 3) / 10 }))] }; })()), (r) => r.how === 'folded', 0);
