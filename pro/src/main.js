@@ -560,7 +560,7 @@ async function allClear() {
   ui.run = sim.createRun(ui.fired);
 }
 async function triggerEarlyFall() {
-  ui.phase = 'playing';
+  ui.phase = 'playing'; ui.step = 'fire';
   ui.carryTip = null;
   clearMarks();
   setFloor(null);
@@ -632,7 +632,8 @@ function inspect() {
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices });
-  const demo = teaching() && tutor === 0;
+  const demo = teaching() && tutor === 0 && s.down && !m.early && s.windows > 0; // anything else is the player's own try
+  if (teaching() && tutor === 0 && s.goal && !demo) tutor = 1;
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
@@ -1085,7 +1086,7 @@ function hint() {
   if (ui.phase === 'plunger') return { text: 'Hold the plunger down.', at: null };
   const step = ui.step, say_ = hints();
   if (tutor === 0) {
-    if (step === 'inspect') return { text: say_.street, at: at('[data-act="rewind"]') };
+    if (step === 'inspect') return ui.result.demo ? { text: say_.street, at: at('[data-act="rewind"]') } : { text: 'Read why. Then change one thing.', at: at('[data-act="change"]') };
     if (step === 'fire') return { text: 'Sound the siren.', at: at('[data-act="clear"]') };
     return { text: say_.try, at: step === 'job' ? at('[data-act="try"]') : at('[data-act="step job"]') };
   }
