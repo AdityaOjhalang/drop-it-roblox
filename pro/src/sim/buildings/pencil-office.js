@@ -14,10 +14,10 @@ export default {
   neighbours: [
     { id: 'left-row', name: 'Left row of houses', x0: -39, x1: -27, z0: 4, z1: 78, height: 10, tough: 4 },
     { id: 'right-row', name: 'Right row of houses', x0: 27, x1: 39, z0: 4, z1: 78, height: 10, tough: 4 },
-    { id: 'tram-depot', name: 'Tram depot', x0: -14, x1: 14, z0: 55, z1: 69, height: 7, tough: 2.5, goals: ['sections'] }, // built before the second job
+    { id: 'tram-depot', name: 'Tram depot', x0: -14, x1: 14, z0: 55, z1: 69, height: 7, tough: 8, goals: ['sections'] }, // built before the second job
   ],
   sides: { 'z+': 'to the front, along the strip' },
   zones: { strip: { x0: -14, x1: 14, z0: 0, z1: 78 }, sections: { x0: -14, x1: 14, z0: -14, z1: 36 } },
-  goals: { strip: { two: 70, three: 77, block: 0.5, pile: 0.35, shock: 90 }, sections: { two: 74, three: 86, block: 0.5, pile: 0.4, shock: 90 } },
+  goals: { strip: { two: 70, three: 77, block: 0.5, pile: 0.35, shock: 90 }, sections: { two: 76, three: 86, block: 0.5, pile: 0.4, shock: 90 } },
   prices: { remove: { stair: 600 }, weaken: { column: 250, core: 500 }, cut: 1000, push: 1300 },
 };
