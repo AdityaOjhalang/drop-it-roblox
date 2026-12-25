@@ -56,21 +56,27 @@ const CONFIGS = {
     frameDir: 'out/look/frames-pencil',
     leadSec: 0.15,
     planExpr: "L.sim.levelExamples['pencil-office'].strip.good",
-    // low down near the street beside the strip -> tower passes across the picture and lands along it -> slow rise to full-length inspection view
+    // low down near the street beside the strip -> tower passes across the picture and lands along it -> clean high-arc slow rise above rooftops to full-length inspection view
     camera(t) {
-      // Phase 1 (0..6.8 s): low street-side camera, subtle tilt down to follow the 24f tower crashing down the strip
+      // Phase 1 (0..6.9 s): low street-side camera in the open east strip street, tilting gently down as the 24f tower crashes along the strip
       const track = Math.max(0, Math.min(1, (t - 2.8) / 3.6));
       const te = track * track * (3 - 2 * track);
-      const lowPos = [23.5 + 2.5 * te, 4.6 + 1.8 * te, 112 - 2 * te];
+      const lowPos = [21.5 + 1.0 * te, 4.6 + 1.8 * te, 110 - 2 * te];
       const lowTgt = [-1.5 + 1.5 * te, 34 - 22 * te, 14 + 22 * te];
-      if (t <= 6.8) return { pos: lowPos, target: lowTgt };
-      // Phase 2 (6.8..9.6 s): smooth rise to the elevated inspection view showing the full length and end of the strip
-      const rise = Math.max(0, Math.min(1, (t - 6.8) / 2.7));
+      if (t <= 6.9) return { pos: lowPos, target: lowTgt };
+      // Phase 2 (6.9..9.6 s): rise vertically above the adjacent 4-6f rooftops first, then glide out to the full-length inspection view
+      const rise = Math.max(0, Math.min(1, (t - 6.9) / 2.6));
       const re = rise * rise * (3 - 2 * rise);
-      const hiPos = [88, 60, 92];
+      const upCurve = Math.pow(re, 0.45);
+      const outCurve = re * re;
+      const hiPos = [88, 62, 92];
       const hiTgt = [0, 3.5, 36];
       return {
-        pos: lowPos.map((v, i) => v + (hiPos[i] - v) * re),
+        pos: [
+          lowPos[0] + (hiPos[0] - lowPos[0]) * outCurve,
+          lowPos[1] + (hiPos[1] - lowPos[1]) * upCurve,
+          lowPos[2] + (hiPos[2] - lowPos[2]) * re,
+        ],
         target: lowTgt.map((v, i) => v + (hiTgt[i] - v) * re),
       };
     },
