@@ -222,7 +222,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     const first = (s) => log.find((l) => l.type === 'blast' && what(l).storey === s), a = first(tower.upper), b = first(tower.cut[0]);
     if (tower.sections > 1) say(a.tick, `It bent on the ${grid.names[tower.upper]} and went ${SIDE[side]}. The ${grid.names[tower.cut[0]]} ${b.tick - a.tick < 6 ? 'went at the same moment' : `followed ${((b.tick - a.tick) / 60).toFixed(1)} s later`}, so the tower folded in two sections and lies shorter than it stood.`, members.filter((m) => m.storey === tower.upper && m.kind !== 'stair').map((m) => m.id));
     else if (a) say(a.tick, `The hinge was on the ${grid.names[tower.upper]}. The ${(high - grid.levels[tower.upper]).toFixed(0)} m above it went over in one length, like a tree.`, members.filter((m) => m.storey === tower.upper && m.kind !== 'stair').map((m) => m.id));
-    say(tick, `The rubble reaches ${tower.reach.toFixed(0)} m ${TURN[side]}.${tooFar && inZonePct < G0.three ? ` The free ground ends at ${end.toFixed(0)} m.` : ''}`);
+    say(tick, `The rubble reaches ${tower.reach.toFixed(0)} m ${TURN[side]}.${tooFar && inZonePct < G0.three ? ` The landing zone ends at ${end.toFixed(0)} m.` : ''}`);
   }
   const noHinge = tower && members.every((m) => m.storey !== tower.cut[0] || !m.charges || log.some((l) => l.type === 'boom' && what(l) === m)); // every support of the lowest cut was charged
   // the zone lies to one side, but the building did not go there

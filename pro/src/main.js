@@ -535,7 +535,7 @@ const actions = {
       plan().stroke = null;
     });
     sound.click();
-    if (done.hinge.length) say(`Front row first. The ${rowName(done.side)} has no charge: it is the hinge.`);
+    if (done.hinge.length) say(`${firstRow(done.side)} first. The ${rowName(done.side)} has no charge: it is the hinge.`);
   },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
   toggle: (v) => { edit(() => { protect()[v] = !protect()[v]; }); sound.click(); if (v === 'street' && protect().street) sound.horn(0); },
@@ -856,7 +856,7 @@ function trayJob() {
     const maxStars = l.jobs.length * 3;
     const flCount = l.building().grid.floors;
     if (rank(l) === 2) {
-      return `<div class="sheet level-card one${open ? '' : ' locked'}"><button ${open ? `data-act="job ${l.id} ${l.jobs[0].id}"` : 'disabled'}><b>${l.name}</b><span class="level-meta">${open ? `${flCount} floors · ★ ${totalStars} / ${maxStars} · open` : 'locked'}</span></button></div>`;
+      return `<div class="sheet level-card one${open ? '' : ' locked'}"><button ${open ? `data-act="job ${l.id} ${l.jobs[0].id}"` : 'disabled'}><b>${l.name}</b><span class="level-meta">${open ? `${flCount} floors · ★ ${totalStars} / ${maxStars} · show jobs ›` : 'locked'}</span></button></div>`;
     }
     const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>${l === level ? '' : `<span class="note">${l.blurb}</span>`}`;
     if (!open) {
@@ -877,6 +877,7 @@ function trayLook() {
     ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? `Take floors off with the floor ladder. Tap a ${NOUN}. Double tap a floor to step into the room.` : `Take floors off with the floor strip above the drawer. Tap a ${NOUN}. Double tap a floor to step into the room.`) : `Take floors off with the floor list at the right. Click a ${NOUN}. Double click a floor to step into the room.`}</p>`}`;
 }
 /** the row that "Charge this floor" leaves free: the one away from the zone */
+const firstRow = (side) => ({ 'z+': 'Front row', 'z-': 'Back row', 'x+': 'Right end', 'x-': 'Left end' })[side];
 const rowName = (side) => ({ 'z+': 'back row', 'z-': 'front row', 'x+': 'row at the left end', 'x-': 'row at the right end' })[side];
 /** 'B2' for a column, 'Wall B front' for a wall */
 const shortName = (id) => (member.get(id).kind === 'column' ? id.split('-')[0] : member.get(id).name.split(',')[0]);
@@ -921,7 +922,7 @@ function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
   const side = laySideOf(building, state.job.goal);
-  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor”: ${side ? `front row first. The ${rowName(side)} stays free as a hinge.` : 'every support, middle first.'}</p>`;
+  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor”: ${side ? `${firstRow(side).toLowerCase()} first. The ${rowName(side)} stays free as a hinge.` : 'every support, middle first.'}</p>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
     <div class="row">${state.job.taught ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;

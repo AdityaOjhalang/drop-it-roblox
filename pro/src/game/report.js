@@ -474,7 +474,9 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       }
       if (uncharged.length > 0) {
         return {
-          text: `The ${noun} next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
+          text: uncharged.length < line.length
+            ? `${uncharged.map((o) => o.short ?? o.id.split('-')[0]).join(' and ')} next to the ${nh.name.toLowerCase()} had no charge and held on longest. Charge ${uncharged.length > 1 ? 'them' : 'it'} too, last.`
+            : `The ${noun} next to the ${nh.name.toLowerCase()} had no charge, so they fell against it. Charge them too, last.`,
           step: 'charges',
           kind: 'neighbour_columns',
           meta: { neighbour: nh.id, side, missing: uncharged.map((o) => o.id) },
