@@ -803,12 +803,33 @@ function buildSiteDamage(M, panes) {
   const ordered = [...panes].sort((a, b) => priority(a) - priority(b));
 
   const intactBackMat = new THREE.MeshBasicMaterial({ color: '#33444f' });
-  const holeMat = new THREE.MeshBasicMaterial({ color: '#07090c' });
-  const rimShardMat = new THREE.MeshStandardMaterial({ color: '#d7ecf4', roughness: 0.1, metalness: 0.45, side: THREE.DoubleSide, envMapIntensity: 1.1 });
+  // behind a broken pane: a dim room with a back wall, a shelf and a doorway, never plain black
+  const roomTex = canvasTexture(128, 128, (g) => {
+    const wall = g.createLinearGradient(0, 0, 0, 128);
+    wall.addColorStop(0, '#45474a'); wall.addColorStop(0.7, '#655d52'); wall.addColorStop(0.71, '#241f1b'); wall.addColorStop(1, '#6a5a4a');
+    g.fillStyle = wall; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#17181a'; g.fillRect(84, 34, 24, 56);
+    g.fillStyle = '#85725c'; g.fillRect(14, 44, 46, 4); g.fillRect(14, 64, 46, 4);
+    for (const [x, y, w, h, c] of [[17, 34, 7, 10, '#6b5a45'], [27, 37, 10, 7, '#55616a'], [44, 32, 6, 12, '#7a5545'], [20, 55, 12, 9, '#4f5b4c'], [40, 53, 8, 11, '#6a6152']]) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+    const dim = g.createRadialGradient(56, 70, 10, 64, 64, 92);
+    dim.addColorStop(0, 'rgba(8,10,14,0.1)'); dim.addColorStop(1, 'rgba(8,10,14,0.5)');
+    g.fillStyle = dim; g.fillRect(0, 0, 128, 128);
+  }, { repeat: false });
+  const holeMat = new THREE.MeshBasicMaterial({ map: roomTex });
+  const rimShardMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.2, side: THREE.DoubleSide, envMapIntensity: 0.5 });
+  // eight ways a pane breaks, in a square from -1 to 1: where it was hit, how wide it opened to each side, how many teeth
+  const HOLES = [[0, -0.1, 1, 1.05, 5], [-0.45, -0.45, 1.05, 0.95, 4], [0.15, 0.25, 0.7, 0.62, 4], [0.4, -0.2, 0.8, 1.4, 5], [-0.1, -0.6, 1.5, 0.9, 5], [0.45, 0.5, 1.3, 1.1, 4], [0, 0, 1.45, 1.4, 7], [-0.2, 0.15, 1.3, 0.62, 4]].map(([hx, hy, rx, ry, teeth]) => {
+    const pts = [], start = rnd(6.28);
+    for (let k = 0; k < teeth * 2; k++) {
+      const a = start + ((k + rnd(0.75, -0.75)) / (teeth * 2)) * Math.PI * 2, l = k % 2 ? rnd(0.92, 0.6) : rnd(1.15, 0.82);
+      pts.push([hx + Math.cos(a) * rx * l, hy + Math.sin(a) * ry * l].map((v) => Math.max(-0.97, Math.min(0.97, v))));
+    }
+    return pts;
+  });
   const groundShardMat = new THREE.MeshStandardMaterial({ color: '#c4dfe8', roughness: 0.14, metalness: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.0 });
   const unitQuad = new THREE.PlaneGeometry(1, 1);
 
-  const paneEntries = ordered.map((p) => {
+  const paneEntries = ordered.map((p, nth) => {
     const isZ = p.face === 'z';
     const intact = new THREE.Group();
     const back = new THREE.Mesh(unitQuad, intactBackMat);
@@ -825,27 +846,32 @@ function buildSiteDamage(M, panes) {
     const broken = new THREE.Group();
     broken.visible = false;
     // dark hollow opening recessed cleanly inside the white mullions
-    const hole = new THREE.Mesh(unitQuad, holeMat);
-    hole.position.set(p.cx + (isZ ? 0 : 0.004), p.cy, p.cz + (isZ ? 0.004 : 0));
-    hole.scale.set(p.pw + 0.02, p.ph + 0.02, 1);
-    if (!isZ) hole.rotation.y = Math.PI / 2;
-    broken.add(hole);
+    const room = new THREE.Mesh(unitQuad, holeMat);
+    room.position.set(p.cx + (isZ ? 0 : 0.004), p.cy, p.cz + (isZ ? 0.004 : 0));
+    room.scale.set(p.pw + 0.02, p.ph + 0.02, 1);
+    if (!isZ) room.rotation.y = Math.PI / 2;
+    broken.add(room);
 
-    // jagged glass teeth sticking out of the frame edges
-    const verts = [];
-    const pushTri = (a, b, c) => {
-      const toW = (u, v, out) => (isZ ? [p.cx + u, p.cy + v, p.cz + out] : [p.cx + out, p.cy + v, p.cz - u]);
-      verts.push(...toW(a[0], a[1], 0.018), ...toW(b[0], b[1], 0.018), ...toW(c[0], c[1], 0.018));
-    };
-    const hw = p.pw / 2, hh = p.ph / 2;
-    // bottom edge teeth
-    pushTri([-hw, -hh], [-hw + p.pw * 0.36, -hh], [-hw + p.pw * 0.14, -hh + p.ph * 0.28]);
-    pushTri([hw - p.pw * 0.34, -hh], [hw, -hh], [hw - p.pw * 0.08, -hh + p.ph * 0.34]);
-    // top/side teeth
-    pushTri([-hw, hh], [-hw + p.pw * 0.32, hh], [-hw + p.pw * 0.08, hh - p.ph * 0.26]);
-    pushTri([hw, hh * 0.3], [hw, hh], [hw - p.pw * 0.26, hh - p.ph * 0.14]);
+    // what is left of the glass in the frame: another shape for each pane next to it, turned and mirrored
+    const verts = [], tints = [];
+    const toW = (u, v, out) => (isZ ? [p.cx + u * hw, p.cy + v * hh, p.cz + out] : [p.cx + out, p.cy + v * hh, p.cz - u * hw]);
+    const hw = p.pw / 2, hh = p.ph / 2, quarter = (nth * 3 + (nth >> 3)) % 4, mirror = nth % 3 === 1 ? -1 : 1;
+    const hole = HOLES[(nth * 5 + (nth >> 3)) % HOLES.length].map(([u, v]) => { u *= mirror; for (let k = 0; k < quarter; k++) [u, v] = [-v, u]; return [u, v]; });
+    const shape = new THREE.Shape([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => new THREE.Vector2(u, v)));
+    shape.holes.push(new THREE.Path(hole.map(([u, v]) => new THREE.Vector2(u, v))));
+    const flat = new THREE.ShapeGeometry(shape), at = flat.attributes.position;
+    for (const i of flat.index.array) { verts.push(...toW(at.getX(i), at.getY(i), 0.018)); tints.push(0.035, 0.066, 0.09); }
+    flat.dispose();
+    // the broken edge catches the light
+    hole.forEach(([u0, v0], k) => {
+      const [u1, v1] = hole[(k + 1) % hole.length], len = Math.hypot((u1 - u0) * hw, (v1 - v0) * hh) || 1;
+      const nu = (-(v1 - v0) * hh / len) * 0.007 / hw, nv = ((u1 - u0) * hw / len) * 0.007 / hh;
+      const q = [[u0 - nu, v0 - nv], [u1 - nu, v1 - nv], [u1 + nu, v1 + nv], [u0 + nu, v0 + nv]];
+      for (const i of [0, 1, 2, 0, 2, 3]) { verts.push(...toW(...q[i], 0.022)); tints.push(0.42, 0.52, 0.56); }
+    });
     const rimGeo = new THREE.BufferGeometry();
     rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    rimGeo.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3));
     rimGeo.computeVertexNormals();
     broken.add(new THREE.Mesh(rimGeo, rimShardMat));
 
