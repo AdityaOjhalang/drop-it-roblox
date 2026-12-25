@@ -52,7 +52,18 @@ for chunk = 0, 19 do
 	end
 end
 assert(w.flush() == nil, "nothing left")
+do -- more than 255 pieces, and numbers that are not finite
+	local many = table.create(300 * 7, 0)
+	local w2, r2 = Recording.writer(many), Recording.reader(many)
+	local poses = table.clone(many)
+	poses[1], poses[2], poses[3] = math.huge, -math.huge, 0 / 0
+	w2.picture(0.1, poses)
+	w2.event(0.1, "blast", 300)
+	local pictures, events = r2.read(w2.flush() :: buffer)
+	assert(events[1].body == 300, "body over 255")
+	assert(pictures[1].poses[1] == 10000 and pictures[1].poses[2] == -10000 and pictures[1].poses[3] == 0, "not finite")
+end
 assert(worst <= 0.0051, `position off by {worst} m`)
 assert(turn < 1e-3, `rotation off by {turn}`)
-assert(late <= 7 * (3 + 4 + 5 * 31), `pieces at rest cost {late} bytes`)
+assert(late <= 7 * (3 + 5 + 5 * 31), `pieces at rest cost {late} bytes`)
 print(string.format("recording ok: %d poses, off by at most %.1f mm, %d bytes for 10 s", count, worst * 1000, bytes))

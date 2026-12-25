@@ -1,11 +1,13 @@
 // node roblox/tools/hidden-game.mjs [players] [plans, e.g. 123] [late] [slow]   the whole game on a test server with real clients.
+// Tests of repairs: exposed (hidden house where everybody gets it: the sheet must see it), slowstart (building it takes 2.5 s),
+// boom (the first computation fails: nothing stays behind), race (player 2 plays slowly while player 1 presses Again).
 // Checks: same kind of fall as before, what every client shows = what the physics did, "Again" = the same, bad messages do nothing.
 import fs from 'node:fs';
 import path from 'node:path';
 import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
 const [players = '2', plans = '123', ...more] = process.argv.slice(2), late = more.includes('late'), slow = more.includes('slow'), at = (f) => ({ $path: path.join(ROBLOX, f) });
 const file = place('hidden-game', (t) => { t.ServerScriptService.Test = at('studio/hidden-game.server.luau'); t.StarterPlayer.StarterPlayerScripts.Test = at('studio/hidden-game.client.luau'); return t; });
-const r = await studio(file, { players: Number(players), minutes: 12, args: JSON.stringify({ players: Number(players), plans: [...plans].map(Number), rude: true, late, slow }) });
+const r = await studio(file, { players: Number(players), minutes: 12, args: JSON.stringify({ players: Number(players), plans: [...plans].map(Number), rude: true, late, slow, exposed: more.includes('exposed'), slowstart: more.includes('slowstart'), boom: more.includes('boom'), race: more.includes('race') }) });
 fs.writeFileSync(path.join(RAW, 'hidden-game.json'), JSON.stringify(r));
 const own = r.trouble.filter((l) => /DropIt|Error/.test(l) && !/CoreGui|Stack Begin|Stack End/.test(l)); if (own.length) console.log(own.slice(0, 15).join('\n'));
 const xyz = (s) => s.split(' ').map((p) => p.split(',').map(Number)), WANT = { 1: 'folded', 2: 'laid', 3: 'turned' };
@@ -26,8 +28,14 @@ for (const x of r.results.filter((x) => x.kind === 'true')) {
     if (s.cut.length) console.log('   text does not fit:', s.cut.slice(0, 5).join(' | '));
   }
 }
+for (const l of r.lines.filter((l) => l.startsWith('check '))) console.log(ok(l.endsWith('yes')), l);
+for (const x of r.results.filter((x) => x.kind === 'race')) console.log(ok(x.during === 0 && x.sheet && x.replays === 1), `${x.player}: frames with sheet or buttons over a fall ${x.during}, sheet at the end ${x.sheet}, Again during its fall ${x.replays} time(s)`);
+for (const l of r.results.filter((x) => x.kind === 'late' && x.player === 'Player3')) console.log(ok(l.fired === 0), `the late player saw ${l.fired} old flashes`);
 for (const l of r.results.filter((x) => x.kind === 'late')) { const a = xyz(l.look), e = truth.pictures.at(-1).x; const d = Math.max(...a.map((v, b) => (truth.absent[b] ? 0 : Math.hypot(...v.map((c, w) => c - e[b][w]))))); console.log(ok(d <= 2), `after the late player came, ${l.player} shows the same rubble: off by ${d.toFixed(1)} cm`); }
-console.log(ok(r.lines.some((l) => /rude messages:\s*0$/.test(l))), 'bad messages start nothing');
+if (!more.includes('race')) console.log(ok(r.lines.some((l) => /rude messages:\s*0$/.test(l))), 'bad messages start nothing');
+for (const l of r.results.filter((x) => x.kind === 'layout')) { const cut = l.list.filter((e) => e[10] === false && e[6]).map((e) => e[6]); if (cut.length) console.log(`   ${l.name} ${l.w} x ${l.h}, text does not fit:`, [...new Set(cut)].slice(0, 8).join(' | ')); }
+if (more.includes('exposed')) { const line = r.results.find((x) => x.kind === 'seen')?.copy.join('\n').match(/Hidden parts that got here: .*/)?.[0] ?? 'no sheet'; console.log(ok(/: [1-9]\d* BAD/.test(line)), 'the sheet sees exposed parts:', line); }
+if (more.includes('slowstart')) for (const x of r.results.filter((x) => x.kind === 'seen' && x.round === 'fire')) console.log(ok(x.wait <= 10), `slow start: the fall began ${x.wait.toFixed(1)} s after the button`);
 for (const s of r.results.filter((x) => x.kind === 'seen').slice(0, 1)) console.log(s.copy.join('\n'));
 console.log(ok(!r.error), r.error ?? 'Studio ended well', `| ${bad} bad`);
 process.exit(bad ? 1 : 0);

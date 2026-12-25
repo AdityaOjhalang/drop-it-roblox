@@ -27,6 +27,31 @@ Fall.run = function(plan, o)
 			task.wait()
 		end
 	end)
+	if args.exposed then -- the variant "far away without the server camera and with a player there"
+		o.parent = workspace
+		local root = Players:GetPlayers()[1].Character.HumanoidRootPart
+		root.Anchored = true
+		root.CFrame = CFrame.new(o.origin + Vector3.new(0, 60, 80))
+	end
+	if args.slowstart then -- a cold server: 2.5 s before the hidden house stands
+		local t = os.clock()
+		while os.clock() - t < 2.5 do end
+	end
+	if args.boom and mine.plan == 1 then
+		o.onShot = function() error("boom (test)") end
+		local ok = pcall(run, plan, o)
+		print("DROPIT check a failed run throws:", if not ok then "yes" else "no")
+		print("DROPIT check nothing hidden stays:", if not o.parent:FindFirstChild("HiddenRun") then "yes" else "no")
+		o.onShot = function(t, poses)
+			local s = {}
+			for i, cf in poses do
+				local p = cf * Vector3.new(1, 1, 1)
+				s[i] = string.format("%d,%d,%d", math.round(p.X * 100), math.round(p.Y * 100), math.round(p.Z * 100))
+			end
+			table.insert(mine.pictures, { t = t, p = table.concat(s, " ") })
+			shot(t, poses)
+		end
+	end
 	local r = run(plan, o)
 	if slow then task.cancel(slow) end
 	mine.how, mine.absent, mine.fall, mine.compute, mine.freeze, mine.freezes = r.result.how, r.absent, r.fallTime, r.computeTime, r.longestFrame, r.freezes
@@ -55,6 +80,17 @@ local function round(player, what, number)
 	while done < #Players:GetPlayers() and os.clock() - t < 80 do task.wait(0.2) end
 	if done < #Players:GetPlayers() then print("DROPIT only", done, "clients finished") end
 	task.wait(1)
+end
+do
+	local starter, hum = game:GetService("StarterPlayer"), list[1].Character:FindFirstChildOfClass("Humanoid")
+	print("DROPIT check jump height as in Roblox:", if not starter.CharacterUseJumpPower and not hum.UseJumpPower and math.abs(hum.JumpHeight - 7.2) < 0.01 then "yes" else "no")
+end
+if args.race then
+	net:FireAllClients("race", list[1].Name)
+	local t = os.clock()
+	while done < #list and os.clock() - t < 120 do task.wait(0.2) end
+	Test:EndTest("done")
+	return
 end
 for _, k in args.plans do
 	round(list[1], "fire", k)

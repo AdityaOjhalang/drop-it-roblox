@@ -16,7 +16,9 @@ local CM, TURN = 100, 2000 -- steps per metre, steps per 1 of a quaternion
 local KINDS = { "blast", "smash", "hit" }
 
 local function quantize(poses: { number }, k: number): number
-	return math.round(poses[k] * (if (k - 1) % 7 < 3 then CM else TURN))
+	local v = poses[k] * (if (k - 1) % 7 < 3 then CM else TURN)
+	-- a number that is not finite would never end below, so: 10 km at most, and "not a number" is 0
+	return if v ~= v then 0 else math.round(math.clamp(v, -1e6, 1e6))
 end
 
 local function start(rest: { number }): ({ number }, { number })
@@ -37,7 +39,7 @@ local function writer(rest: { number }): Writer
 		if #pictures == 0 and #events == 0 then
 			return nil
 		end
-		local b = buffer.create(3 + #events * 4 + #pictures * (2 + pieces // 8 + 1 + pieces * 7 * 4))
+		local b = buffer.create(3 + #events * 5 + #pictures * (2 + pieces // 8 + 1 + pieces * 7 * 4))
 		local at = 0
 		local function u8(v: number)
 			buffer.writeu8(b, at, v)
@@ -52,7 +54,7 @@ local function writer(rest: { number }): Writer
 		for _, e in events do
 			u16(math.round(e.t * 1000))
 			u8(table.find(KINDS, e.kind) :: number)
-			u8(e.body)
+			u16(e.body)
 		end
 		for _, p in pictures do
 			u16(math.round(p.t * 1000))
@@ -126,7 +128,7 @@ local function reader(rest: { number }): Reader
 			local events: { Event } = {}
 			local n, m = u8(), u16()
 			for _ = 1, m do
-				local t, kind, body = u16() / 1000, KINDS[u8()], u8()
+				local t, kind, body = u16() / 1000, KINDS[u8()], u16()
 				table.insert(events, { t = t, kind = kind, body = body })
 			end
 			for _ = 1, n do

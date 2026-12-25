@@ -71,9 +71,40 @@ local function gui()
 	return { copy = out, cut = bad }
 end
 if first then task.delay(3, parts, "start") end
+-- Player "who" presses Fire and, as soon as the server allows it, Again. The other one needs 2.5 times as long for a fall.
+local function race(who)
+	local film, own = Playback.current, me.PlayerGui.DropIt:GetChildren() -- side, count, sheet, open
+	local side, sheet = own[1], own[3]
+	if me.Name ~= who then
+		local step = film.step
+		film.step = function(dt, _) step(dt * 0.4, 0) end
+	end
+	local during, replays, results, was, readies = 0, 0, 0, false, 0
+	local tell = RepS.DropItNet.Tell.OnClientEvent:Connect(function(what)
+		if what == "start" and film.playing then replays += 1 end
+		if what == "result" then results += 1 end
+		if what == "ready" then
+			readies += 1
+			if me.Name == who and results == 1 and readies == 1 then task.delay(1, function() ask:FireServer("again") end) end
+		end
+	end)
+	local watch = RS.RenderStepped:Connect(function()
+		if film.playing and (sheet.Visible or side.Visible) then during += 1 end
+	end)
+	if me.Name == who then ask:FireServer("fire", 1) end
+	local t = os.clock()
+	while (results < 2 or film.playing) and os.clock() - t < 90 do task.wait(0.2) end
+	task.wait(1.5)
+	tell:Disconnect()
+	watch:Disconnect()
+	send({ kind = "race", player = me.Name, during = during, sheet = sheet.Visible, replays = if me.Name == who then 1 else replays })
+	net:FireServer("done")
+end
 net.OnClientEvent:Connect(function(what, who, how, number)
-	if what == "look" then
-		send({ kind = "late", player = me.Name, look = look(), clock = Playback.current.clock })
+	if what == "race" then
+		race(who)
+	elseif what == "look" then
+		send({ kind = "late", player = me.Name, look = look(), clock = Playback.current.clock, fired = Playback.current.fired })
 	elseif what == "rude" then
 		if who ~= me.Name then return end
 		for _, bad in { { "fire", "1" }, { "fire", 0 }, { "fire", 4 }, { "fire", 1.5 }, { "fire", 0 / 0 }, { "fire", {} }, { "fire" }, { "again", 5 }, { 5 }, {}, { string.rep("x", 100000) }, { "fire", 1, 2 }, { "hello" }, { "stars", 3 }, { "result", 1, {} } } do
