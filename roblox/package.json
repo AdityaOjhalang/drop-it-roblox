@@ -1,0 +1,3 @@
+{ "name": "drop-it-roblox", "private": true, "type": "module",
+  "scripts": { "test": "node --permission --allow-fs-read=.. tools/luau.mjs test/smoke.luau" },
+  "devDependencies": { "luau-web": "1.5.1" } }
