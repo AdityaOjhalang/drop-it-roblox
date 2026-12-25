@@ -1,0 +1,48 @@
+// What the film tools share: the page in Chrome, one open job after the other, and the plans they play.
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { examples, levelPlans } from '../src/sim/index.js';
+
+export const root = fileURLToPath(new URL('..', import.meta.url));
+export const OUT = `${root}out/film`;
+mkdirSync(OUT, { recursive: true });
+const few = { goal: 'footprint', prep: [], charges: ['B4', 'C4', 'B3'].map((c, k) => ({ id: `${c}-0`, type: 'cut', delay: k * 0.3 })) };
+const of = (b, goal) => { const p = levelPlans[b][goal]; return { good: p.good[0][1], bad: p.obvious[0][1], few: p.few[0][1] }; };
+/** [name, level, job, plans]: good, bad (it falls, but wrong, or stays up) and few (it stays up) */
+export const JOBS = [
+  ['harbour-fold', 'harbour', 'footprint', { good: { goal: 'footprint', ...examples.foldWell }, bad: { goal: 'footprint', ...examples.allAtOnce }, few }],
+  ['harbour-lay', 'harbour', 'carpark', { good: examples.carpark, bad: { ...examples.foldWell, goal: 'carpark' }, few: { ...few, goal: 'carpark' } }],
+  ['brick-fold', 'brick', 'footprint', of('brick-house', 'footprint')],
+  ['brick-lay', 'brick', 'away', of('brick-house', 'away')],
+  ['pencil-strip', 'pencil', 'strip', of('pencil-office', 'strip')],
+  ['pencil-sections', 'pencil', 'sections', of('pencil-office', 'sections')],
+  ['glass-square', 'glass', 'square', of('glass-tower', 'sections-down')],
+  ['glass-park', 'glass', 'park', of('glass-tower', 'gap')],
+];
+export const SIZES = { pc: [1600, 900], hd: [1920, 1080], tall: [390, 796], wide: [844, 390] };
+export const arg = (name, otherwise = null) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? otherwise : process.argv[i + 1]; };
+export const has = (name) => process.argv.includes(`--${name}`);
+
+/** opens the page and runs fn(page, job) for the jobs whose name begins with one of --only a,b */
+export async function withJobs({ size = 'pc', extra = [] }, fn) {
+  const file = pathToFileURL(resolve(arg('page', `${root}../release/drop-it-pro.html`))).href, only = arg('only')?.split(',');
+  const [width, height] = SIZES[size], touch = size === 'tall' || size === 'wide', errors = [];
+  const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', ...extra] });
+  try {
+    for (const job of JOBS.filter(([name]) => !only || only.some((o) => name.startsWith(o)))) {
+      const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await context.newPage();
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(`${job[0]}: ${m.text().slice(0, 300)}`); });
+      page.on('pageerror', (e) => errors.push(`${job[0]}: ${e.stack.slice(0, 500)}`));
+      await page.addInitScript(() => localStorage.setItem('dropit-pro-story', JSON.stringify({ tutor: 3, shots: {} })));
+      await page.goto(`${file}?open=1&level=${job[1]}`);
+      await page.waitForFunction(() => window.game && window.film && window.menu.scene === 'off', null, { timeout: 90000 });
+      await page.evaluate(([l, j]) => { const b = document.createElement('button'); b.dataset.act = `job ${l} ${j}`; document.body.append(b); b.click(); b.remove(); }, [job[1], job[2]]);
+      await page.waitForTimeout(400);
+      await fn(page, job);
+      await context.close();
+    }
+  } finally { await browser.close(); }
+  if (errors.length) { console.log(`ERRORS:\n${[...new Set(errors)].join('\n')}`); process.exitCode = 1; }
+}
