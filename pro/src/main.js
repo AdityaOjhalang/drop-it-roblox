@@ -3,6 +3,7 @@ import * as sim from './sim/index.js';
 import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createPlan } from './ui/plan2d.js';
+import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
 import { LEVELS } from './game/levels.js';
@@ -110,11 +111,19 @@ function paintStroke(points) {
 
 // ---------------- camera
 function camera(name, seconds = 0.9) {
-  const k = innerWidth / innerHeight < 1 ? 1.75 : 1;
+  const portrait = innerWidth / innerHeight < 1;
+  const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
   const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
-  if (name === 'home') at([30, 11, 37], [0, TALL * 0.42, 3]);
-  if (name === 'street') at([-6, -6.8, 52], [0, TALL * 0.47, 0]);
+  if (name === 'home') {
+    if (portrait) view.jump({ position: [48 * size, TALL * 1.15, 62 * size], target: [0, TALL * 0.44, 1] }, seconds);
+    else at([30, 11, 37], [0, TALL * 0.42, 3]);
+  }
+  if (name === 'street') {
+    // above the fence (z=33, h=2m) and clear of the street trees (z=49) and houses (z=66): ground floor stays fully open
+    if (portrait) view.jump({ position: [30 * size, TALL * 1.4, 62 * size], target: [0, TALL * 0.44, 0] }, seconds);
+    else view.jump({ position: [-4 * size, TALL * 0.74, 46.5 * size], target: [0, TALL * 0.46, 0] }, seconds);
+  }
   if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
   if (name === 'drone') at([0.1, 80, 17], [0, 0, 7]);
   if (name === 'inside') view.jump({ position: [xs[0] + 1, 1.7, 0.6], target: [xs[0] + WIDE * 0.7, 1.6, 0.4] }, seconds);
@@ -591,7 +600,7 @@ function trayInspect() {
   const r = ui.result;
   if (!r) return '';
   if (r.demo) return `<p class="verdict">${r.title}</p><p>${r.causes[0]?.text ?? ''}</p><div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
-    <div class="row">${btn('rewind', 'Wind it back', 'red big')}${btn('replay', 'Watch again', 'steel')}</div>`;
+    <div class="row">${btn('replay', 'Watch again', 'steel')}${btn('rewind', 'Wind it back', 'red big')}</div>`;
   const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', 'Now place your own, with fewer', 'red big')}</div>` : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
@@ -660,9 +669,12 @@ function render() {
   const scrub = $('#scrub');
   scrub.hidden = step !== 'inspect' || !ui.run;
   if (!scrub.hidden) scrub.innerHTML = `${btn('pause', ui.playing ? 'Pause' : 'Play', '', 'id="playbtn"')}<input id="time" type="range" min="0" max="${ui.run.ticks}" value="${Math.round(ui.tick)}" aria-label="time of the fall">${btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel')}${btn('loads', 'Loads', ui.loads ? 'on' : 'steel')}${ui.last ? btn('beside', 'Last fall', ui.beside ? 'on' : 'steel') : ''}`;
-  // drawer
+  // drawer: short steps shrink to their content; full/tall steps cap at --drawer
+  const sized = phone() && !sideways() && (ui.drawer === 'full' || step === 'prepare' || step === 'charges' || step === 'inspect');
+  $('#desk').classList.toggle('sized', sized && ui.phase === 'idle' && step === 'charges');
   const h = { peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer];
   root.style.setProperty('--drawer', `${h}px`);
+  root.style.setProperty('--desk-h', `${$('#desk').offsetHeight}px`);
   root.style.setProperty('--side', `${Math.round(Math.min(360, innerWidth * 0.44))}px`);
   if (ui.phase === 'idle' && step !== 'inspect') {
     syncLoads();
@@ -708,16 +720,66 @@ function timeline() {
 }
 
 // ---------------- the mentor: one hint, and a finger at the place
+const bandOf = (u) => BAND.findIndex(([t]) => u * 100 <= t);
+const BAND_NAME = ['teal', 'yellow', 'orange', 'red'];
+function hottestBand(f) {
+  const use = liveUse().use;
+  const cols = building.members.filter((o) => o.kind === 'column' && o.storey === f);
+  if (!cols.length) return [];
+  const top = Math.max(...cols.map((c) => bandOf(use[c.id])));
+  return cols.filter((c) => bandOf(use[c.id]) === top);
+}
+function hottest() {
+  const use = liveUse().use;
+  return hottestBand(planFloor()).sort((a, b) => use[b.id] - use[a.id])[0]?.id;
+}
+function isHottest(id) {
+  const m = member.get(id);
+  if (!m || m.kind !== 'column') return false;
+  return hottestBand(m.storey).some((c) => c.id === id);
+}
+// place the pointer beside or above its target so it never lies over text or a button label
+function rectsOverlap(a, b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
+function textRects(skipEl) {
+  const out = [];
+  const sel = '#tray h2,#tray p,#tray .info,#tray .verdict,#tray .causes button,#tray .btn,#tray table,#scrub .btn,#scrub input,#hint,#top,#floors button';
+  for (const el of document.querySelectorAll(sel)) {
+    if (el === skipEl || skipEl?.contains(el) || el.hidden || !el.getClientRects().length) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) out.push({ x0: r.left, y0: r.top, x1: r.right, y1: r.bottom });
+  }
+  return out;
+}
+function pickSpot(r, el, order) {
+  const W = innerWidth, Hh = innerHeight, pad = 6;
+  const cands = {
+    side: { x: r.right + 8, y: r.top + r.height / 2, cls: 'side', box: { x0: r.right + 8, y0: r.top + r.height / 2 - 16, x1: r.right + 56, y1: r.top + r.height / 2 + 16 } },
+    'side-l': { x: r.left - 8, y: r.top + r.height / 2, cls: 'side-l', box: { x0: r.left - 56, y0: r.top + r.height / 2 - 16, x1: r.left - 8, y1: r.top + r.height / 2 + 16 } },
+    down: { x: r.left + r.width / 2, y: r.top - 4, cls: '', box: { x0: r.left + r.width / 2 - 18, y0: r.top - 56, x1: r.left + r.width / 2 + 18, y1: r.top - 4 } },
+    up: { x: r.left + r.width / 2, y: r.bottom + 4, cls: 'up', box: { x0: r.left + r.width / 2 - 18, y0: r.bottom + 4, x1: r.left + r.width / 2 + 18, y1: r.bottom + 56 } },
+  };
+  const blocks = textRects(el);
+  const inside = (b) => b.x0 >= pad && b.x1 <= W - pad && b.y0 >= pad && b.y1 <= Hh - pad;
+  const overlapArea = (b) => blocks.reduce((sum, o) => sum + Math.max(0, Math.min(b.x1, o.x1) - Math.max(b.x0, o.x0)) * Math.max(0, Math.min(b.y1, o.y1) - Math.max(b.y0, o.y0)), 0);
+  for (const key of order) {
+    const c = cands[key];
+    if (inside(c.box) && !blocks.some((b) => rectsOverlap(c.box, b))) return [c.x, c.y, c.cls];
+  }
+  // fallback: least overlap among candidates that stay inside the viewport
+  const fitting = order.map((k) => cands[k]).filter((c) => inside(c.box)).sort((a, b) => overlapArea(a.box) - overlapArea(b.box));
+  if (fitting.length) return [fitting[0].x, fitting[0].y, fitting[0].cls];
+  const c = cands[order[0]];
+  return [Math.max(24, Math.min(W - 24, c.x)), Math.max(60, Math.min(Hh - 24, c.y)), c.cls];
+}
 const at = (selector) => () => {
   const e = document.querySelector(selector);
   if (!e || e.hidden || !e.getClientRects().length) return null;
   const r = e.getBoundingClientRect();
-  return e.closest('#steps') && !phone() ? [r.right - 14, r.top + r.height / 2, 'side'] : [r.left + r.width / 2, Math.max(60, r.top + 4)];
+  if (e.closest('#steps') && !phone()) return [r.right + 8, r.top + r.height / 2, 'side'];
+  if (e.closest('#floors')) return pickSpot(r, e, ['side-l', 'down', 'up']);
+  if (e.closest('#tray') || e.closest('#scrub')) return pickSpot(r, e, ['side', 'side-l', 'up', 'down']);
+  return pickSpot(r, e, ['down', 'side', 'side-l', 'up']);
 };
-function hottest() {
-  const f = planFloor(), use = liveUse().use;
-  return building.members.filter((o) => o.kind === 'column' && o.storey === f).sort((a, b) => use[b.id] - use[a.id])[0].id;
-}
 function hint() {
   if (ui.message && performance.now() < toast) return { text: ui.message };
   if (!teaching() || ui.phase === 'count' || ui.phase === 'playing' || ui.phase === 'rewind') return null;
@@ -737,7 +799,12 @@ function hint() {
     }
     if (!ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]') ?? at('#floors .tower') };
     if (!ui.sawXray) return { text: say_.loads, at: at('[data-act="xray"]') ?? at('[data-act="step look"]') };
-    if (!ui.sawColumn) return { text: say_.column, at: step === 'look' ? () => toScreen(member.get(hottest()).pos) : at('[data-act="step look"]') };
+    if (!ui.sawColumn) {
+      const col = hottest();
+      const topName = col ? BAND_NAME[bandOf(liveUse().use[col])] : 'hottest';
+      const txt = ui.selected && step === 'look' ? `That one is calmer. Click ${topName === 'orange' ? 'an orange' : `a ${topName}`} column.` : say_.column;
+      return { text: txt, at: step === 'look' && col ? () => { const p = toScreen(member.get(col).pos); return p ? [p[0], Math.max(100, p[1] - 8)] : null; } : at('[data-act="step look"]') };
+    }
     if (step !== 'charges') return { text: say_.order, at: at('[data-act="step charges"]') };
     if (ui.mode !== 'brush') return { text: 'Take the brush.', at: at('[data-act="brush"]') };
     return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
@@ -751,7 +818,7 @@ function hint() {
 }
 const hintEl = $('#hint'), pointerEl = $('#pointer');
 function showHint() {
-  ui.sawFloors ||= ui.floor !== null; ui.sawXray ||= structure(); ui.sawColumn ||= !!ui.selected;
+  ui.sawFloors ||= ui.floor !== null; ui.sawXray ||= structure(); ui.sawColumn ||= !!(ui.selected && isHottest(ui.selected));
   const h = hint();
   hintEl.hidden = !h;
   if (h && hintEl.textContent !== h.text) hintEl.textContent = h.text;
@@ -839,13 +906,16 @@ function frame(now) {
       wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
     });
   }
+  // keep --desk-h in sync with the actual drawer height (phone portrait)
+  const deskH = $('#desk').offsetHeight || 0;
+  if (phone() && !sideways()) document.documentElement.style.setProperty('--desk-h', `${deskH}px`);
   // the picture's middle sits in the free part of the screen
   const W = innerWidth, Hh = innerHeight;
   let dx = 0, dy = 0;
-  if (sideways()) dx = -Math.min(360, W * 0.44) / 2;
-  else if (phone()) dy = ($('#desk').offsetHeight || 0) / 2 - (ui.step === 'inspect' ? 70 : 20);
+  if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
+  else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
   else if (ui.step === 'inspect') dx = 215;
-  else if (ui.phase === 'idle') { dx = 40; dy = Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
+  else if (ui.phase === 'idle') { dx = 40; dy = ui.step === 'fire' ? Math.min(70, ($('#tray').offsetHeight || 0) / 2) : Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
   view.offset ??= { x: 0, y: 0 };
   view.offset.x += (dx - view.offset.x) * Math.min(1, dt * 5);
   view.offset.y += (dy - view.offset.y) * Math.min(1, dt * 5);
@@ -862,6 +932,7 @@ addEventListener('resize', () => { if (ready) { lastTray = ''; render(); } });
 view.ready.then(() => {
   $('#loading').remove();
   ready = true;
+  view.render(0); // ensure fit() sets canvas aspect before initial camera distance math
   camera('home', 0.01);
   render();
   requestAnimationFrame(frame);
