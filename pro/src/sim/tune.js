@@ -15,6 +15,7 @@ export const LOAD = {
   oneSided: 3, // how one-sided the order must be for that, in building widths added up over all supports
   coreWhole: 0.17, // an untouched core wall that carries less than this (high up) does not break when it lands
   together: 0.6, // 'all at once': more than this share of a storey's supports within a quarter second
+  brittle: 0.08, // m: a thin 'brittle' wall breaks when the floor over it sinks this much more at one end (or twice this at both)
   shake: 0.12, // strength the columns next door lose by a 'push'
 };
 export const PHYS = {

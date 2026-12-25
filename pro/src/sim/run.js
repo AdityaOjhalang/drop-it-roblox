@@ -36,10 +36,11 @@ export function createRun(plan) {
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
   const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
+  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, ...BUILDING.ties };
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, stride = B * POSE_STRIDE;
   const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (15 + floor(levels[S] / 8)) * TICK_HZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
-  const load = prepared(plan);
+  const load = prepared(plan), neighbours = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0]));
 
   // the order of the entries in the plan must not matter
   const charges = (plan.charges ?? []).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
@@ -56,7 +57,7 @@ export function createRun(plan) {
   world.numSolverIterations = PHYS.iterations;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   world.createCollider(RAPIER.ColliderDesc.cuboid(200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
-  for (const n of BUILDING.neighbours) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
+  for (const n of neighbours) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
 
   // --- pieces -------------------------------------------------------------------------------
   const moving = new Uint8Array(B), absent = new Uint8Array(B);
@@ -106,7 +107,7 @@ export function createRun(plan) {
     const [master] = list;
     for (const i of list.slice(1)) {
       const both = bodies[i].kind === 'core' && bodies[master].kind === 'core';
-      tie(master, i, nodeAt(l), both ? PHYS.bendCore : bodies[i].kind === 'column' ? PHYS.bendColumn : PHYS.bend, s, l);
+      tie(master, i, nodeAt(l), both ? ties.bendCore : bodies[i].kind === 'column' ? ties.bendColumn : ties.bend, s, l);
     }
   }
   const smashed = new Uint8Array(B), cutOff = new Set();
@@ -117,7 +118,7 @@ export function createRun(plan) {
       const under = bodies.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && o.nodes.includes(b.nodes[0]) && o.nodes.includes(b.nodes[1]));
       if (under >= 0) tie(under, i, [b.pos[0], levels[b.storey], b.pos[2]], 150, b.storey - 1, -1);
     }
-    if (b.mate !== undefined) for (const n of b.nodes) tie(b.mate, i, [nodeAt(n)[0], levels[b.storey + 1], (b.pos[2] + bodies[b.mate].pos[2]) / 2], PHYS.bendCore, b.storey, -1);
+    if (b.mate !== undefined) for (const n of b.nodes) tie(b.mate, i, [nodeAt(n)[0], levels[b.storey + 1], (b.pos[2] + bodies[b.mate].pos[2]) / 2], ties.bendCore, b.storey, -1);
   });
 
   const at = { x: 0, y: 0, z: 0 }, at2 = { x: 0, y: 0, z: 0 };
@@ -163,6 +164,17 @@ export function createRun(plan) {
     const volume = parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
     shells[i] = parts.map((p) => world.createCollider(box(p.pos, p.size).setDensity(b.mass / volume), rigid[i]));
     changes.push({ tick, body: i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
+  }
+
+  /** Rule "brittle": a thin wall that carries nothing breaks as soon as the supports at one of its ends are gone, or its room is skewed or squeezed. */
+  const brittle = members.map((m, i) => i).filter((i) => bodies[members[i].body].brittle);
+  const ends = brittle.map((m) => members[m].nodes.map((n) => members.map((o, i) => i).filter((i) => members[i].storey === members[m].storey && members[i].kind !== 'partition' && members[i].nodes.includes(n))));
+  function crumble() {
+    for (const [k, m] of brittle.entries()) {
+      if (load.gone[m]) continue;
+      const s = members[m].storey, [a, b] = members[m].nodes.map((n) => s * NODES + n), { sink } = load, under = (l) => (s ? sink[l - NODES] : 0);
+      if (ends[k].some((list) => list.length && list.every((i) => load.gone[i])) || abs(sink[a] - sink[b]) > LOAD.brittle || max(sink[a] - under(a), sink[b] - under(b)) > 2 * LOAD.brittle) smash(m, 'crushed');
+    }
   }
 
   const hurt = new Float64Array(M);
@@ -285,14 +297,17 @@ export function createRun(plan) {
       load.press[i] += ((G + stop / DT) / G - load.press[i]) * 0.25; // a mean over about 4 ticks
       load.press[i] = max(0, min(LOAD.most, load.press[i]));
       was[i] = min(vel[k + 1], was[i] + 0.5); // the fastest fall of the last moments
+      // rule "thud": a hard hit takes the bounce away for a third of a second, near the ground for good
+      if (ties.thud && stop > 2.5) { if (!slow[i]) { body.setLinearDamping(ties.thud); body.setAngularDamping(ties.thud); } slow[i] = tick + 20; }
+      else if (slow[i] && tick > slow[i] && t.y > 6) { slow[i] = 0; body.setLinearDamping(0); body.setAngularDamping(0.15); }
       if (stop > 2.5 && tick - (hitAt[i] ?? -99) > 12) { hitAt[i] = tick; emit('impact', i, stop / 12 * sqrt(bodies[i].mass / 27)); }
     }
     knocks.push(downward);
     for (let k = 0; k < stride; k++) hash = imul(hash ^ bits[tick * stride + k], 16777619);
     return energy < 90; // tonnes x (m/s)^2
   }
-  const hitAt = {}, knocks = [];
-  const hits = BUILDING.neighbours.map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
+  const slow = new Uint32Array(B), hitAt = {}, knocks = [];
+  const hits = neighbours.map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
   function touch(i, p, speed) {
     const [sx, sy, sz] = bodies[i].size;
     for (const n of hits) {
@@ -304,7 +319,7 @@ export function createRun(plan) {
         if (n.by.has(i)) break;
         n.by.add(i);
         if (!n.tick) { n.tick = tick; n.first = i; }
-        n.hit = min(1, n.hit + bodies[i].mass * sqrt(speed) / 1000);
+        n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000);
         break;
       }
     }
@@ -379,6 +394,7 @@ export function createRun(plan) {
     tick++;
     const quiet = read();
     lean();
+    crumble();
     land();
     tear();
     uses.set(load.use, tick * M);

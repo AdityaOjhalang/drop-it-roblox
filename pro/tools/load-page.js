@@ -16,12 +16,12 @@ window.film = async (plan, { every = 0.5, count = 12, w = 260, h = 200 } = {}, t
   const sun = new THREE.DirectionalLight(0xffffff, 2.4); sun.position.set(30 * zoom, 50 * zoom, 25 * zoom); sun.castShadow = true;
   Object.assign(sun.shadow.camera, { left: -45 * zoom, right: 45 * zoom, top: 45 * zoom, bottom: -45 * zoom, far: 900 }); sun.shadow.mapSize.set(2048, 2048); scene.add(sun);
   const slab = (x0, x1, z0, z1, c, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.05, z1 - z0), new THREE.MeshLambertMaterial({ color: c })); m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); m.receiveShadow = true; scene.add(m); };
-  slab(-400, 400, -400, 400, 0xb9c3b0, -0.05); slab(-15, 15, 7.6, 33, 0x8d949b, 0);
-  const f = B.zones.footprint; slab(f.x0, f.x1, f.z0, f.z1, 0xc9b98f, 0.02);
-  for (const n of B.neighbours) { const m = new THREE.Mesh(new THREE.BoxGeometry(n.x1 - n.x0, n.height, n.z1 - n.z0), new THREE.MeshLambertMaterial({ color: 0xa8745a })); m.position.set((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2); scene.add(m); }
+  slab(-400, 400, -400, 400, 0xb9c3b0, -0.05);
+  const f = B.zones[plan.goal ?? 'footprint']; slab(f.x0, f.x1, f.z0, f.z1, 0xc9b98f, 0.02);
+  for (const n of B.neighbours) { if (n.goals && !n.goals.includes(plan.goal)) continue; const m = new THREE.Mesh(new THREE.BoxGeometry(n.x1 - n.x0, n.height, n.z1 - n.z0), new THREE.MeshLambertMaterial({ color: 0xa8745a })); m.position.set((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2); scene.add(m); }
   const color = { slab: 0xd8d4ca, column: 0x5e7fa3, core: 0xc9553f, wall: 0xb07a4a, partition: 0xd9c27a };
   const groups = B.bodies.map((b) => { const g = new THREE.Group(); scene.add(g); return g; });
-  const fill = (i, parts) => { const b = B.bodies[i]; groups[i].clear(); for (const p of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(...p.size), new THREE.MeshLambertMaterial({ color: b.kind === 'slab' ? new THREE.Color(color.slab).multiplyScalar(0.72 + b.storey * 0.055) : color[b.kind] })); m.position.set(...p.pos); m.castShadow = m.receiveShadow = true; groups[i].add(m); } };
+  const fill = (i, parts) => { const b = B.bodies[i]; groups[i].clear(); for (const p of parts) { const m = new THREE.Mesh(new THREE.BoxGeometry(...p.size), new THREE.MeshLambertMaterial({ color: b.kind === 'slab' ? new THREE.Color(color.slab).multiplyScalar(0.72 + b.storey * 0.33 / B.grid.storeys) : color[b.kind] })); m.position.set(...p.pos); m.castShadow = m.receiveShadow = true; groups[i].add(m); } };
   B.bodies.forEach((b, i) => fill(i, b.parts));
   const cams = [[60, 14, 30, 5], [14, 14, 75, 0], [0, 80, 4.01, 4]].map(([x, y, z, tz]) => { const c = new THREE.PerspectiveCamera(33, w / h, 1, 300); c.far = 2000; c.updateProjectionMatrix(); c.position.set(x * zoom, y * zoom, z * zoom); c.lookAt(0, y === 80 ? 0 : 7 * zoom, tz * zoom); return c; });
   let ch = 0;

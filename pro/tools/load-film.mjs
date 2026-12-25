@@ -1,5 +1,6 @@
 // node tools/turn.mjs node tools/load-film.mjs fold lay ...   -> out/load/<name>.png : a sheet with side, front and top views
 import { mkdirSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { serve } from './serve.mjs';
@@ -11,6 +12,7 @@ for (const [n, per] of [[12, [1]], [24, [1, 1, 1, 1, 2]], [50, [1, 1, 2, 2, 3]]]
   const table = tall(n, per), b = addBuilding(table);
   tables[`fold${n}`] = tables[`lay${n}`] = table; plans[`fold${n}`] = tallFold(b); plans[`lay${n}`] = tallLay(b);
 }
+if (process.env.PLANS) Object.assign(plans, (await import(pathToFileURL(process.env.PLANS))).default); // more plans: PLANS=file.mjs, default export { name: plan }
 mkdirSync('out/load', { recursive: true });
 await build({ entryPoints: ['tools/load-page.js'], bundle: true, format: 'esm', outfile: 'out/load/page.js', logLevel: 'error' });
 const { writeFileSync } = await import('node:fs');
