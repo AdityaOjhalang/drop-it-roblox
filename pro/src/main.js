@@ -1114,11 +1114,12 @@ function floorsWidget(count) {
     return;
   }
   const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 250 : 340);
-  const tall = Math.max(110, Math.min(440, room));
+  // over the full drawer of a phone there is only room for the arrows
+  const short = phone() && !sideways() && room < 110, tall = Math.max(110, Math.min(440, room));
   // a number at every second floor, on a short ladder at every fourth
   const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4;
   $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
-    <div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${count <= 15 || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>
+    ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${count <= 15 || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
     <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
 }
 // drag on the ladder; the box stays while its inside is drawn again

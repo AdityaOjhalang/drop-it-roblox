@@ -160,15 +160,13 @@ try {
   const badRes = await fire('job-a-bad');
   if (badRes.inf.result?.title !== 'It still stands.') errors.push(`expected "It still stands.", got "${badRes.inf.result?.title}"`);
 
-  // Prepare: the core from the 6th floor up with one click, and the two core walls of the ground floor
+  // Prepare: the plan on the desk has the ground floor core weak already; from the 6th floor up it is one click
   await act('change');
   await act('step prepare');
   await shot('prepare-ground');
   await toFloor(6);
   await act('coreall');
   await toFloor(0);
-  await act('preview K1-0:weaken'); await act('doit');
-  await act('preview K2-0:weaken'); await act('doit');
   const prepCount = await page.evaluate(() => window.game.state.plan.prep.length);
   if (prepCount < 14) errors.push(`expected the core weakened on seven floors (>=14 prep), got ${prepCount}`);
   await shot('prepare-core-all');

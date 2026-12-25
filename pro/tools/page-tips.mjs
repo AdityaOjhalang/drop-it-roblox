@@ -451,8 +451,8 @@ function bApplyTip(job, plan, protect, tip) {
     for (const c of bCore0()) if (!have.has(c.id)) p.charges.push({ id: c.id, type: 'cut', base: 0 });
     if (job.goal === 'away') repaint([[12.5, 0], [-12.5, 0]], 'along', 0.12);
     else repaint([[0, 0], [12.5, 0]], 'start', 0.12);
-  } else if (kind === 'weaken_core_all_floors') {
-    for (const c of bCoreAll()) {
+  } else if (kind === 'weaken_core_all_floors' || kind === 'weaken_core_upper') {
+    for (const c of bCoreAll().filter((o) => tip.meta.cores.includes(o.id))) {
       if (!p.prep.some((x) => x.id === c.id)) p.prep.push({ id: c.id, action: 'weaken' });
       while (p.charges.filter((x) => x.id === c.id).length > 1) p.charges.splice(p.charges.findIndex((x) => x.id === c.id), 1);
     }
@@ -501,6 +501,12 @@ function bApplyTip(job, plan, protect, tip) {
   } else if (kind === 'wish_drop_back') {
     const rm = new Set(meta?.remove ?? []);
     p.charges = p.charges.filter((c) => !rm.has(c.id));
+  } else if (kind === 'wish_keep_core') {
+    p.prep = p.prep.filter((x) => !meta.cores.includes(x.id));
+  } else if (kind === 'wish_drop_screen') {
+    pr.screen = false;
+  } else if (kind === 'wish_drop_water') {
+    pr.water = false;
   } else if (kind === 'wish_drop_partitions') {
     const rm = new Set(meta?.remove ?? []);
     p.charges = p.charges.filter((c) => !rm.has(c.id));
