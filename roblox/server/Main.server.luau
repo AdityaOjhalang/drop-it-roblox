@@ -19,7 +19,7 @@ local SPEED = 2
 local FAR = Vector3.new(0, 0, 8000)
 local COUNTDOWN = 4 -- seconds, at least
 
-workspace.Gravity = Fall.G * Fall.K * SPEED * SPEED -- players feel this gravity too; how high they jump is set in studs
+workspace.Gravity = Fall.G * Fall.K * SPEED * SPEED -- players feel this too; default.project.json fixes their jump height
 PhysicsService:RegisterCollisionGroup("Hidden")
 PhysicsService:CollisionGroupSetCollidable("Hidden", "Default", false)
 local secret = Instance.new("Camera") -- a camera made by the server is not sent to clients, nor what is in it (HIDDEN.md)
@@ -101,6 +101,7 @@ local function fire(number, by)
 		end
 	end
 	local need = 0 -- how many seconds the computation was behind the fall at most
+	local built = nil -- seconds it took until the first picture: building the hidden house is not part of the speed
 	local run = Fall.run(plan, {
 		parent = secret, origin = FAR, speed = SPEED, group = "Hidden",
 		onEvent = writer.event,
@@ -113,9 +114,10 @@ local function fire(number, by)
 			-- When may the fall begin on the screens? The rest (at most 17 s) must be ready before anybody gets there.
 			local wall = os.clock() - clock
 			need = math.max(need, wall - t)
-			if not take.starts and wall > 1.5 then
-				local perSecond = wall / t
-				local wait = math.clamp(math.max(need, (perSecond - 1) * 12) + 1 - wall, COUNTDOWN, 40)
+			built = built or wall
+			if not take.starts and wall > 1.5 and t >= 0.5 then
+				local perSecond = (wall - built) / t
+				local wait = math.clamp(math.max(need, built + (perSecond - 1) * 12) + 1 - wall, COUNTDOWN, 40)
 				take.starts = workspace:GetServerTimeNow() + wait
 				tellAll("start", id, take.starts, number)
 			end
@@ -188,7 +190,7 @@ ask.OnServerEvent:Connect(function(player, what, number, ...)
 				tell:FireClient(player, "complete", last.id, #last.chunks)
 			end
 			if last.starts then
-				tell:FireClient(player, "start", last.id, last.starts, last.plan)
+				tell:FireClient(player, "start", last.id, last.starts, last.plan, true) -- true: came late
 			end
 		end
 		if state == "ready" then

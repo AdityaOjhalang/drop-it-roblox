@@ -51,6 +51,7 @@ function Playback.new(house, effects)
 		house.reset()
 		house.solid(false)
 		self.clock, self.waited, self.done, self.playing, self.moved = 0, 0, false, true, 0
+		self.fired = 0 -- charges shown
 		at, nextEvent, busy, lastDust = 0, 1, {}, 0
 	end
 
@@ -105,6 +106,7 @@ function Playback.new(house, effects)
 				x.part.CFrame = cf * x.offset
 			end
 		elseif e.kind == "blast" then
+			self.fired += 1
 			effects.blast(where)
 			effects.sound(where, 1.6, 0.9 + e.body % 5 * 0.05)
 		elseif e.kind == "hit" and now - lastDust > 0.08 then
@@ -112,6 +114,42 @@ function Playback.new(house, effects)
 			effects.dust(V(where.X, math.max(2, where.Y - 2), where.Z), 22, 5)
 			effects.sound(where, 0.7, 0.45)
 		end
+	end
+
+	-- straight to t, for somebody who came late: the rubble and the broken pieces, but none of the flashes and booms
+	function self.seek(t)
+		if not self.playing or #pictures < 2 then
+			return
+		end
+		t = math.min(t, pictures[#pictures].t)
+		local k = 1
+		while k < #pictures - 1 and pictures[k + 1].t <= t do
+			k += 1
+		end
+		while events[nextEvent] and events[nextEvent].t <= t - 0.15 do
+			local e = events[nextEvent]
+			if e.kind == "smash" then
+				house.crush(pieces[e.body])
+			end
+			nextEvent += 1
+		end
+		local p = pictures[k]
+		local parts, frames = {}, {}
+		for i = 1, B do
+			local piece = pieces[i]
+			if #piece.glass > 0 and not piece.open and (p.pos[i] - piece.rest.Position).Magnitude > 0.35 then
+				piece.open = true
+				house.shatter(piece)
+			end
+			local cf = p.turn[i] + p.pos[i] * K
+			for _, x in piece.list do
+				table.insert(parts, x.part)
+				table.insert(frames, cf * x.offset)
+			end
+		end
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+		self.clock, at, busy = t, 0, {}
+		enter(k) -- which pieces move on from here
 	end
 
 	-- one frame. dt: seconds since the last one. late: how far this device is behind the common clock
@@ -122,7 +160,7 @@ function Playback.new(house, effects)
 		local there = pictures[#pictures].t
 		local wish = dt * (if late > 0.05 then 1 + math.min(0.25, late) else 1) -- catch up gently
 		if not complete then -- slower and slower instead of running out of pictures
-			local allowed = dt * math.clamp((there - self.clock) / SAFE - 0.35, 0, 2)
+			local allowed = dt * math.clamp((there - self.clock) / SAFE, 0, 2)
 			if allowed < wish then
 				self.waited += math.max(0, dt - allowed)
 				wish = allowed

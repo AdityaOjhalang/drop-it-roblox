@@ -37,7 +37,7 @@ end
 	onShot     function(seconds, cframes in metres, moving) ten times per second of the fall
 	onEvent    function(seconds, "blast" | "smash" | "hit", body)
 ]]
-function Fall.run(plan, options)
+local function run(plan, options, made) -- made: what must be gone afterwards, also after an error
 	local began = os.clock()
 	local speed, batch, pullBy, soft = options.speed or 2, options.batch or 0.1, options.pull or 1, options.soft or 0.15
 	local origin = options.origin
@@ -68,6 +68,7 @@ function Fall.run(plan, options)
 
 	-- pieces ------------------------------------------------------------------------------
 	local hidden = Instance.new("Folder")
+	table.insert(made, hidden)
 	hidden.Name = "HiddenRun"
 	local log, tick, partCount = {}, 0, 0
 	local moving, absent, smashed = table.create(B, false), table.create(B, 0), table.create(B, 0)
@@ -705,6 +706,8 @@ function Fall.run(plan, options)
 		stepTime = os.clock() - stepBegan
 		simulated += dt
 	end)
+	table.insert(made, c1)
+	table.insert(made, c2)
 	RunService.Heartbeat:Wait()
 	simulated = 0
 	local started, last = os.clock(), os.clock()
@@ -812,6 +815,22 @@ function Fall.run(plan, options)
 		longestScript = longestScript, freezes = freezes, changes = changes, parts = partCount, pieces = B, joints = jointCount,
 		smashed = smashed, absent = absent,
 	}
+end
+
+function Fall.run(plan, options)
+	local made = {}
+	local ok, result = pcall(run, plan, options, made)
+	for _, x in made do -- a second time does no harm
+		if typeof(x) == "Instance" then
+			x:Destroy()
+		else
+			x:Disconnect()
+		end
+	end
+	if not ok then
+		error(result, 0)
+	end
+	return result
 end
 
 return Fall

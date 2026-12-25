@@ -26,6 +26,9 @@ end)
 
 local id, starts, waiting = nil, nil, false -- waiting: a fall is coming, the siren is on
 local measure = nil
+local seq = 0 -- counts the falls and replays that were announced: an old result must not pop up over a new one
+local free, late = false, false -- free: the server takes the next fire; late: this player came in during or after a fall
+local hiddenSeen = 0 -- the most parts of the hidden run that were ever here during this fall
 
 -- measuring -----------------------------------------------------------------------------------
 local function begin()
@@ -54,7 +57,7 @@ local function hiddenParts()
 	end
 	return n
 end
-local traffic, trafficTime = 0, 0
+local traffic, trafficTime, lookedAt = 0, 0, 0
 
 local function report(r)
 	local n, m = r.numbers, measure
@@ -62,7 +65,7 @@ local function report(r)
 	local average = m.frames / math.max(m.time, 1e-3)
 	local worst = if m.worst == math.huge then average else m.worst
 	local memory = Stats:GetTotalMemoryUsageMb()
-	local hidden = hiddenParts()
+	local hidden = math.max(hiddenSeen, hiddenParts())
 	local most, low, room = if phone then 30 else 50, if phone then 20 else 40, if phone then 1200 else 3000
 	local function f(v, d)
 		return string.format("%." .. d .. "f", v)
@@ -91,12 +94,13 @@ end
 -- messages from the server ----------------------------------------------------------------------
 local on = {}
 function on.prepare(newId, plan, by)
+	seq += 1
 	id, starts, waiting = newId, nil, true
+	free, late, hiddenSeen = false, false, 0
 	film.load()
 	house.reset()
 	house.solid(true)
 	screen.hideSheet()
-	screen.busy(true)
 	screen.recording(false)
 end
 function on.data(ofId, _, b)
@@ -110,35 +114,36 @@ function on.complete(ofId)
 		screen.recording(true)
 	end
 end
-function on.start(ofId, at)
+function on.start(ofId, at, _, cameLate)
 	if ofId == id then
-		starts, waiting = at, true
+		seq += 1
+		starts, waiting, free, late = at, true, false, cameLate == true
 		film.reset()
 		screen.hideSheet()
-		screen.busy(true)
 	end
 end
 function on.result(ofId, r)
 	if ofId == id then
+		local mine = seq
 		task.spawn(function()
-			while film.playing and id == ofId do -- a slow device may still be busy
+			while seq == mine and (waiting or film.playing) do -- a slow device may still be busy, or not even have begun
 				task.wait(0.1)
 			end
-			if id == ofId and measure then
+			if seq == mine and measure then
 				report(r)
 			end
 		end)
 	end
 end
 function on.ready()
-	screen.busy(false)
+	free = true
 end
 function on.failed()
+	seq += 1
 	waiting, starts = false, nil
 	film.reset()
 	screen.countdown(nil)
 	screen.recording(false)
-	screen.busy(false)
 end
 tell.OnClientEvent:Connect(function(what, ...)
 	if on[what] then
@@ -151,14 +156,20 @@ RunService.Heartbeat:Connect(function(dt)
 	site.siren(waiting, now)
 	effects.step(dt)
 	traffic, trafficTime = traffic * 0.99 + Stats.DataReceiveKbps * dt, trafficTime * 0.99 + dt
+	screen.busy(not free or waiting or film.playing) -- no buttons while this device still shows a fall
+	-- the server destroys the hidden run when it has computed, long before the sheet: so look during the fall
+	if id and (waiting or film.playing) and now - lookedAt > 0.25 then
+		lookedAt = now
+		hiddenSeen = math.max(hiddenSeen, hiddenParts())
+	end
 	if waiting then
 		local left = if starts then starts - now else math.huge
 		if left <= 0 and film.ready() then
 			waiting = false
 			screen.countdown(nil)
 			film.start()
-			if left < -3 then -- came in late: show it as it is now
-				film.clock = math.min(-left, film.length)
+			if late and left < -3 then -- came in late: show it as it is now. A slow device never skips the start
+				film.seek(-left)
 			end
 			begin()
 		elseif left < 60 then
