@@ -82,7 +82,7 @@ Rust crates compiled into Rapier's WebAssembly. Names and versions come from fil
 
 ## Not known or missing
 
-1. **Licence notices are missing from the built page.** `pro/build.mjs` uses `legalComments: 'none'` and adds no notice. MIT (three.js) and Apache-2.0 (Rapier) ask that the licence text go with copies. To fix before release: put both texts and the crate notices into the page (a comment or a "Licences" panel). Not changed here.
+1. Licence texts of three.js and Rapier are inside the built page since 25 December (`pro/build.mjs`, block `licences`). The notices of the Rust crates (below) are still missing.
 2. Licences of the Rust crates (above) and whether any has a NOTICE file; the Rust standard library is inside too.
 3. System font licences on the player's device (we ship none).
 4. Not covered here: the old pages `release/drop-it-live*.html`, the clips and pictures in `release/`, and the Roblox place (it uses Roblox's built-in sound `impact_explosion_03.mp3` and BuilderSans font, under Roblox's terms).
