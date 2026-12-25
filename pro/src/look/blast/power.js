@@ -128,10 +128,10 @@ export function createBlastContext(H) {
     const rand = seeded((seed % 99991) + 1);
 
     // Find 1-3 nearest facade openings on this storey so fire & dark smoke visibly jet out through windows/doors
-    const openings = findOpenings(ev.x, ev.y, ev.z, ev.storey ?? info?.storey ?? 0, ox, oz);
+    const openings = findOpenings(ev.x, ev.y, ev.z, ev.storey ?? info?.storey ?? 0, ox, oz, rand);
 
     // not every blast is the same picture: bright, sooty or full of dust; a light one has less fire
-    const kind = rand(), size = (isSky ? 15 : isTower ? 16 : isTall ? 12 : 10.5) * Math.pow(power, 0.85) * farBoost * rand(1.12, 0.9);
+    const kind = rand(), size = (isSky ? 15 : isTower ? 16 : isTall ? 12 : 10.5) * Math.pow(power, 0.85) * farBoost * rand(1.12, 0.9) * (1 + 0.3 * Math.max(0, Math.min(1, (salvo - 8) / 12))); // many at one moment rise as one wall of fire
     const fire = (kind < 0.5 ? 1.15 : kind < 0.78 ? 0.7 : 0.45) * Math.min(1.2, 0.45 + 0.6 * power);
     return {
       size, fire, reach: rand(), dusty: kind < 0.78 ? rand(1.05, 0.85) : rand(1.35, 1.15),
@@ -151,7 +151,7 @@ export function createBlastContext(H) {
     };
   }
 
-  function findOpenings(x, y, z, storey, ox, oz) {
+  function findOpenings(x, y, z, storey, ox, oz, rand) {
     const out = [];
     const list = windowsByStorey.get(storey) ?? [];
     if (list.length) {
@@ -164,7 +164,8 @@ export function createBlastContext(H) {
         if (d < (isSky ? 18 : 11.5)) {
           const nx = w.side === 'x+' ? 1 : w.side === 'x-' ? -1 : 0;
           const nz = w.side === 'z+' ? 1 : w.side === 'z-' ? -1 : 0;
-          scored.push({ x: wx, y: wy, z: wz, nx, nz, d, w: Math.abs(w.u1 - w.u0), h: Math.abs(w.y1 - w.y0) });
+          scored.push({ x: wx, y: wy, z: wz, nx, nz, d: d + rand(1.6), // a column stands between two windows: not always the same one
+            w: Math.abs(w.u1 - w.u0), h: Math.abs(w.y1 - w.y0) });
         }
       }
       scored.sort((a, b) => a.d - b.d);

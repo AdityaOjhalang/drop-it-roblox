@@ -50,7 +50,7 @@ export function createView(canvas, building, options = {}) {
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
-  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.90, photo = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.90, photo = false, shown = 0, leapt = false;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
   const frames = [];
@@ -271,7 +271,10 @@ export function createView(canvas, building, options = {}) {
       g.visible = !(away && g.position.y > 22);
     }
     marks.update(clock, floors);
-    fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
+    // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
+    const edt = run && tick < run.ticks && !leapt ? Math.min(sdt, Math.max(0, tick - shown) / 60) : sdt;
+    shown = tick;
+    fx.update(edt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
     exposure += ((inside ? 1.75 : 0.90) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
@@ -427,6 +430,7 @@ export function createView(canvas, building, options = {}) {
       const next = Math.max(0, Math.min(t, run.ticks));
       const rewound = next < tick;
       const jumped = next - tick > 30 || rewound;
+      if (next !== tick) leapt = jumped;
       if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
       bodies.pose(next, tick, (e, vy) => {
         const blast = jumped ? null : fx.event(e, vy);
