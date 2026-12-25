@@ -21,7 +21,7 @@ function Layout.rects(w, h)
 		about = { x = 8, y = 120, w = 282, h = 44 },
 		fire = { x = 298, y = 120, w = 130, h = 44 },
 		again = { x = 436, y = 120, w = 96, h = 44 },
-		count = { x = (w - 250) // 2, y = 14, w = 250, h = 104 },
+		count = { x = (w - 350) // 2, y = 14, w = 350, h = 104 },
 		numbers = { x = w - 8 - 96, y = 8, w = 96, h = 44 }, -- opens the sheet again
 		view = { x = w - 8 - 96, y = 58, w = 96, h = 44 }, -- the whole house, or walk around
 		sheet = sheet,

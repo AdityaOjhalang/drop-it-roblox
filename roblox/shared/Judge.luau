@@ -21,6 +21,8 @@ export type Fall = {
 	advice: string,
 }
 
+-- Every plan is fired with all protections, paid from the budget by the rules of the web. (Closing the street is free there.)
+local PROTECT: Rules.Protect = { wrap = true, screen = true, water = true }
 local HIT = 0.5 -- a softer touch is not a damage (web: 0.1). Harmless falls here come to 0.3, real hits to 1
 local LIMITS: { [string]: Limit } = {
 	["harbour footprint"] = { need = 80 },
@@ -42,7 +44,7 @@ local function judge(level: Jobs.Level, job: Jobs.Job, plan: Examples.SimPlan, b
 	for _, n in fall.neighbours do
 		hits += if n.hit > HIT then 1 else 0
 	end
-	local score = Rules.score(here, Jobs.fromSim(plan, building.grid.storeys), plan.charges, {}, {
+	local score = Rules.score(here, Jobs.fromSim(plan, building.grid.storeys), plan.charges, PROTECT, {
 		inZonePct = fall.inZonePct,
 		fallenPct = fall.fallenPct,
 		heightLeftPct = fall.heightLeftPct,
@@ -67,6 +69,7 @@ local function judge(level: Jobs.Level, job: Jobs.Job, plan: Examples.SimPlan, b
 	end
 	local street = if score.windows > 0 or hits > 0
 		then `Clean street: no. {score.windows} window{if score.windows == 1 then "" else "s"} broke{if hits > 0 then ", and rubble hit a neighbour" else ""}.`
+		elseif not score.goal then "Clean street: only counts with the goal."
 		else "Clean street: yes."
 	local wish = `Wish: {if score.wish then "yes" elseif score.wishRaw then "only counts with the goal" else "no"}. {job.wish}`
 	-- the advice comes from the web's explanation and knows only the web's limits
@@ -81,4 +84,4 @@ local function judge(level: Jobs.Level, job: Jobs.Job, plan: Examples.SimPlan, b
 	return { score = score, goal = goal, street = street, wish = wish, advice = advice }
 end
 
-return { LIMITS = LIMITS, judge = judge }
+return { LIMITS = LIMITS, PROTECT = PROTECT, judge = judge }

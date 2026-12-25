@@ -111,6 +111,18 @@ local function fold(opts: { up: number?, step: number?, lag: number?, out: numbe
 	}
 end
 
+-- Middle first on the ground floor only: cheaper, so that all protections fit into the budget
+local function foldGround(): SimPlan
+	local p = fold({ core = { 0, 2, 4, 5 } })
+	local charges: { ChargeStep } = {}
+	for _, c in p.charges do
+		if string.sub(c.id, -2) == "-0" then
+			table.insert(charges, c)
+		end
+	end
+	return { goal = p.goal, prep = p.prep, charges = charges }
+end
+
 local function lay(opts: { step: number?, back: boolean? }?): SimPlan
 	local step: number = if opts and opts.step ~= nil then opts.step else 0.8
 	local back: boolean = if opts and opts.back ~= nil then opts.back else false
@@ -270,6 +282,7 @@ local examples = {
 return {
 	corePrep = corePrep,
 	fold = fold,
+	foldGround = foldGround,
 	lay = lay,
 	wedge = wedge,
 	few = few,

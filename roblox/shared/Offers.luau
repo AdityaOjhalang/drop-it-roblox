@@ -21,9 +21,7 @@ local OFFERS: { Entry } = {
 		job = "footprint",
 		number = 1,
 		plans = {
-			{ name = "Middle first", about = "The middle goes first and pulls the sides in.", plan = function()
-				return Examples.fold({ core = { 0, 2, 4, 5 } }) -- weak on every floor costs more than the budget
-			end },
+			{ name = "Middle first", about = "The middle goes first and pulls the sides in.", plan = Examples.foldGround },
 			{ name = "Too few", about = "Three columns at the front. Is that enough?", plan = function()
 				return Examples.few()
 			end },

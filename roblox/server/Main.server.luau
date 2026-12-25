@@ -75,7 +75,7 @@ local function judge(number, plan, run)
 	})
 	return {
 		plan = number, how = r.how, title = r.title, advice = j.advice, cause = if r.causes[1] then r.causes[1].text else "",
-		inZone = r.inZonePct, fallen = r.fallenPct, stars = j.score.stars, pay = Rules.money(j.score.pay), goal = j.score.goal,
+		inZone = r.inZonePct, fallen = r.fallenPct, stars = j.score.stars, pay = Rules.money(j.score.pay), spent = Rules.money(j.score.spent), goal = j.score.goal,
 		lines = { j.goal, j.street, j.wish },
 	}
 end

@@ -1,8 +1,10 @@
 -- Every plan the players can choose is a plan the rules accept, for the right house and goal, and inside the budget. Two
 -- plans of Brick House are also in the comparison with the web version: they must be the same there.
 local Jobs = require("../shared/Jobs")
+local Judge = require("../shared/Judge")
 local Offers = require("../shared/Offers")
 local Plan = require("../shared/Plan")
+local Rules = require("../shared/Rules")
 local data = require("./plans")
 
 local function key(plan: any): string
@@ -34,13 +36,14 @@ for _, e in Offers do
 		assert(check.ok, table.concat(check.errors, " "))
 		assert(plan.goal == job.goal, `{o.name}: wrong goal`)
 		assert(check.warning ~= "falls", `{o.name}: falls too early`)
-		assert(check.price <= job.budget, `{o.name} costs {check.price}, the budget is {job.budget}`)
+		local price = check.price + Rules.protectPrice(Jobs.fromSim(plan, level.building().grid.storeys), Judge.PROTECT, level.prices)
+		assert(price <= job.budget, `{o.name} costs {price} with all protections, the budget is {job.budget}`)
 		count += 1
 		local label = web[key(plan)]
 		if label then
 			table.insert(same, label)
 		end
-		print(`{level.name}, job {e.number}, {o.name}: {check.price} of {job.budget}`)
+		print(`{level.name}, job {e.number}, {o.name}: {price} of {job.budget}, protections {price - check.price}`)
 	end
 end
 assert(table.find(same, "brick-long-walls") and table.find(same, "brick-away-good"), "Brick House plans differ from the web version")

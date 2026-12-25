@@ -146,7 +146,7 @@ function Screen.new(entries, act)
 	end)
 
 	-- countdown -----------------------------------------------------------------------------
-	local count = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.new(0, 250, 0, 104), BackgroundColor3 = INK, BackgroundTransparency = 0.08, Visible = false }, { round(10) })
+	local count = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14), Size = UDim2.new(0, L.count.w, 0, L.count.h), BackgroundColor3 = INK, BackgroundTransparency = 0.08, Visible = false }, { round(10) })
 	local stripe = make("Frame", count, { Size = UDim2.new(1, -20, 0, 5), Position = UDim2.new(0, 10, 0, 8), BackgroundColor3 = SIGN, BorderSizePixel = 0 })
 	local number = text(count, { Text = "", Font = BOLD, TextSize = 58, Size = UDim2.new(1, 0, 0, 62), Position = UDim2.new(0, 0, 0, 13), TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = SIGN })
 	local note = text(count, { Text = "", TextSize = 16, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0, 74), TextXAlignment = Enum.TextXAlignment.Center })

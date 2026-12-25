@@ -10,7 +10,8 @@ const { createRun, getBuilding, loadSim } = await from('src/sim/index.js'), { PH
 await loadSim();
 const noCoreBrick = { ...brick.rough({ step: 0.5 }) }; noCoreBrick.charges = noCoreBrick.charges.filter((c) => c.id[0] !== 'K');
 const middle = brick.fold({ on: [0], step: 0.7, core: [0, 6, 7, 8, 9, 10, 11] });
-const PLANS = { middle: fold({ core: [0, 2, 4, 5] }), side: lay({ step: 0.5 }), few: few(), 'brick-long': brick.longWalls(), 'brick-middle': middle, 'brick-nocore': noCoreBrick, 'brick-right': brick.brickExamples.away.good, 'brick-again': { ...middle, goal: 'away' } };
+const ground = fold({ core: [0, 2, 4, 5] }); ground.charges = ground.charges.filter((c) => c.id.endsWith('-0'));
+const PLANS = { middle: ground, side: lay({ step: 0.5 }), few: few(), 'brick-long': brick.longWalls(), 'brick-middle': middle, 'brick-nocore': noCoreBrick, 'brick-right': brick.brickExamples.away.good, 'brick-again': { ...middle, goal: 'away' } };
 const houses = {}, plans = {};
 for (const [name, plan] of Object.entries(PLANS)) {
   const B = getBuilding(plan.building), run = createRun(plan); while (!run.done) run.advance(500);

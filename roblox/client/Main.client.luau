@@ -19,8 +19,12 @@ local entries = {}
 for k, o in Offers do
 	local level = Jobs.findLevel(o.level)
 	local job = level.jobs[o.number]
+	local columns = false
+	for _, m in level.building().members do
+		columns = columns or m.kind == "column"
+	end
 	entries[k] = {
-		house = level.name, number = o.number, plans = o.plans, goal = job.goal, building = level.building,
+		house = level.name, number = o.number, plans = o.plans, goal = job.goal, budget = Rules.money(job.budget), safe = `{if columns then "Columns" else "Walls"} wrapped, screen up, street closed`, building = level.building,
 		line = `{job.title}. Budget {Rules.money(job.budget)}. Wish: {job.wish:sub(1, 1):lower()}{job.wish:sub(2)}`,
 	}
 end
@@ -110,7 +114,7 @@ local function report(r)
 		table.insert(copy, `{l[1]}: {l[2]} {if l[4] then "GOOD" else "BAD"} ({l[3]})`)
 	end
 	table.insert(copy, `Server was behind by at most {f(n.behind, 1)} s. All network traffic now: {f(traffic / math.max(trafficTime, 1e-3), 0)} KB/s. Screen {math.round(workspace.CurrentCamera.ViewportSize.X)} x {math.round(workspace.CurrentCamera.ViewportSize.Y)}`)
-	screen.showSheet(r.title, { `Stars: {r.stars} of 3. Money left: {r.pay}.`, r.lines[1], r.lines[2], r.lines[3], r.cause, r.advice, kind }, lines, table.concat(copy, "\n"))
+	screen.showSheet(r.title, { `Stars: {r.stars} of 3. {here.safe}: {r.spent} of {here.budget} spent. Money left: {r.pay}.`, r.lines[1], r.lines[2], r.lines[3], r.cause, r.advice, kind }, lines, table.concat(copy, "\n"))
 end
 
 -- The camera shows the whole house and the landing zone, also on a phone, unless the player wants to walk ------------
@@ -233,9 +237,9 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			begin()
 		elseif left < 60 then
-			screen.countdown(tostring(math.max(1, math.ceil(left))), "Keep clear. Siren is on.", now * 2 % 1 < 0.5)
+			screen.countdown(tostring(math.max(1, math.ceil(left))), here.safe .. ".", now * 2 % 1 < 0.5)
 		else
-			screen.countdown("Siren", "The street is being closed.", now * 2 % 1 < 0.5)
+			screen.countdown("Siren", here.safe .. ".", now * 2 % 1 < 0.5)
 		end
 	elseif film.playing then
 		sample(dt)

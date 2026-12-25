@@ -10,7 +10,7 @@ export const JOBS = {
   brick: Array.from({ length: 3 }, (_, k) => BRICK.map((plan) => ({ plan, name: `run ${k + 1}` }))).flat(),
   repeat: Array.from({ length: 5 }, (_, k) => all({ name: `run ${k + 1}` })).flat(),
 };
-const name = process.argv[2], jobs = process.argv[3] ? JSON.parse(process.argv[3]).flatMap((o) => (o.plan ? [o] : all({ name: JSON.stringify(o), ...o }))) : JOBS[name];
+const name = process.argv[2], jobs = process.argv[3] ? JSON.parse(fs.existsSync(process.argv[3]) ? fs.readFileSync(process.argv[3], 'utf8') : process.argv[3]).flatMap((o) => (o.plan ? [o] : all({ name: JSON.stringify(o), ...o }))) : JOBS[name];
 const file = place(`hidden-${name}`, (t) => { t.ServerScriptService.DropIt = { $className: 'Folder', Fall: { $path: path.join(ROBLOX, 'server/Fall.luau') } }; t.ServerScriptService.Test = { $path: path.join(ROBLOX, 'studio/hidden-fall.server.luau') }; t.StarterPlayer = { $className: 'StarterPlayer' }; return t; });
 const r = await studio(file, { args: JSON.stringify(jobs), minutes: 20 });
 if (r.trouble.length) console.log(r.trouble.slice(0, 12).join('\n'));
