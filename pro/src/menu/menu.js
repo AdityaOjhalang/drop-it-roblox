@@ -353,8 +353,8 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
     } else if (e.code === 'ArrowDown') move(1);
     else if (e.code === 'ArrowUp') move(-1);
     else if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !slider) {
-      const by = e.code === 'ArrowRight' ? 1 : -1;
-      if (scene === 'house') { e.preventDefault(); step(by); focusFirst(); } else move(by);
+      const by = e.code === 'ArrowRight' ? 1 : -1; const picks = document.activeElement?.dataset.go?.startsWith('graphics ') && GRAPHICS.findIndex(([k]) => k === state.settings.graphics) + by;
+      if (scene === 'house') { e.preventDefault(); step(by); focusFirst(); } else if (GRAPHICS[picks]) { e.preventDefault(); does.graphics(GRAPHICS[picks][0]); refocus(`graphics ${GRAPHICS[picks][0]}`); sounds.play('steel'); } else if (picks === false || picks === undefined) move(by);
     }
   });
 
