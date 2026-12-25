@@ -119,6 +119,16 @@ try {
     return { simDoneSec, simReadySec, inf };
   }
 
+  // up or down the ladder with its own arrows until the wanted storey is chosen
+  const toFloor = async (f) => {
+    for (let i = 0; i < 20; i++) {
+      const now = await page.evaluate(() => window.game.ui.floor);
+      if (now === f) return;
+      await act('floorstep ' + (now === null || now < f ? 1 : -1));
+    }
+    errors.push('the ladder did not reach storey ' + f);
+  };
+
   // First check: locked card without ?open=1
   const baseUrl = pathToFileURL(`${root}../release/drop-it-pro.html`).href;
   await page.goto(baseUrl);
@@ -150,13 +160,17 @@ try {
   const badRes = await fire('job-a-bad');
   if (badRes.inf.result?.title !== 'It still stands.') errors.push(`expected "It still stands.", got "${badRes.inf.result?.title}"`);
 
-  // Prepare: one click "Weaken core on every floor"
+  // Prepare: the core from the 6th floor up with one click, and the two core walls of the ground floor
   await act('change');
   await act('step prepare');
   await shot('prepare-ground');
+  await toFloor(6);
   await act('coreall');
+  await toFloor(0);
+  await act('preview K1-0:weaken'); await act('doit');
+  await act('preview K2-0:weaken'); await act('doit');
   const prepCount = await page.evaluate(() => window.game.state.plan.prep.length);
-  if (prepCount < 24) errors.push(`expected core weakened on all 12 floors (>=24 prep), got ${prepCount}`);
+  if (prepCount < 14) errors.push(`expected the core weakened on seven floors (>=14 prep), got ${prepCount}`);
   await shot('prepare-core-all');
 
   // Charges: clear floor, charge all 10 cross walls + both core walls via real plan clicks/taps
@@ -179,6 +193,10 @@ try {
   await act('step fire');
   const goodARes = await fire('job-a-good');
   if (goodARes.inf.result?.stars !== 3) errors.push(`expected 3 stars on Brick House footprint, got ${goodARes.inf.result?.stars}: ${JSON.stringify(goodARes.inf.result)}`);
+
+  // after three stars the big red button leads on
+  const red = await page.locator('button.red.big').filter({ visible: true }).first().textContent();
+  if (!/^Next: /.test(red)) errors.push(`the red button after three stars says "${red}"`);
 
   // Job b: away (lay to the right x+)
   await act('change');

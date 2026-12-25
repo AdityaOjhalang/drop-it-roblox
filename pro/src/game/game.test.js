@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, examples, getBuilding, levelExamples, loadSim, checkPlan } from '../sim/index.js';
 import { LEVELS, findLevel, fromSim } from './levels.js';
-import { chargeFloor } from './floor.js';
+import { everySupport, notch as cutNotch } from './floor.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { activeNeighbours, brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
@@ -293,7 +293,7 @@ test('level 2: neighbours filter by goals and laySideOf derives x+ for away', ()
   assert.equal(laySideOf(brickB, 'away'), 'x+');
 });
 
-test('level 2: footprint bad start plan stands, good plan gets 3 stars, core unweakened fails pile check', async () => {
+test('level 2: footprint bad start plan stands, two floors with the whole core are too dear, core unweakened fails pile check', async () => {
   const brickLv = findLevel('brick'), brickB = brickLv.building(), bPrices = brickLv.prices;
   const bJobs = Object.fromEntries(brickLv.jobs.map((j) => [j.id, j]));
   const protect = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
@@ -311,7 +311,7 @@ test('level 2: footprint bad start plan stands, good plan gets 3 stars, core unw
   assert.match(badRep.tryThis, /load view|cross walls/i);
   assert.doesNotMatch(badRep.tryThis, /column/i);
 
-  // Good plan (floors 0 & 3, middle first, core weakened on every floor) gets 3 stars
+  // Floors 0 & 3, middle first, core weakened on every floor
   const goodPlan = fromSim(levelExamples['brick-house'].footprint.good, brickB.grid.storeys);
   const goodFired = simPlan(goodPlan, brickB);
   const goodChk = checkPlan(goodFired);
@@ -320,9 +320,10 @@ test('level 2: footprint bad start plan stands, good plan gets 3 stars, core unw
   const goodM = measure(brickB, goodRun, 'footprint', brickLv.floors);
   const goodS = score(bJobs.footprint, goodPlan, goodFired.charges, protect, { ...goodM, betPct: 0, price: goodChk.price }, bPrices);
   goodRun.dispose();
-  assert.equal(goodS.stars, 3, JSON.stringify({ goodM, goodS }));
+  // two charged floors and the core on every floor: the job is met, but it costs more than the client wants
+  assert.ok(goodS.goal && goodS.clean && !goodS.wish, JSON.stringify({ goodM, goodS }));
 
-  // Ground floor middle-first without weakening core on all floors fails pile check -> tip asks to weaken core on every floor
+  // Ground floor middle-first without weakening the core above fails pile check -> tip asks for the core on the upper floors
   const posB = (id) => brickB.members.find((m) => m.id === id).pos;
   const cross0 = brickB.members.filter((m) => m.storey === 0 && (m.kind === 'wall' || m.kind === 'core'));
   const raw = cross0.flatMap((m) => m.charges === 2 ? [{ id: m.id, type: 'cut', base: 0 }, { id: m.id, type: 'cut', base: 0 }] : [{ id: m.id, type: 'cut', base: 0 }]);
@@ -335,7 +336,7 @@ test('level 2: footprint bad start plan stands, good plan gets 3 stars, core unw
   roughRun.dispose();
   assert.equal(roughS.pileOk, false);
   assert.equal(roughS.goal, false);
-  assert.match(roughRep.tryThis, /core on every floor/i);
+  assert.match(roughRep.tryThis, /core on the upper floors, from the 6th floor up/i);
 });
 
 test('level 2: away good plan lays to the right (x+) for 3 stars, bad plan tips right-end order', async () => {
@@ -369,22 +370,24 @@ test('level 2: away good plan lays to the right (x+) for 3 stars, bad plan tips 
   assert.doesNotMatch(badRep.tryThis, /car park|column/i);
 });
 
-test('charge this floor: good counts, front row first, far row free as the hinge', () => {
+test('charge this floor only places: every support, all at 0.0 s; the notch of the tips has an order and a hinge', () => {
   const pencil = getBuilding('pencil-office'), prep = [{ id: 'K1-0', action: 'weaken' }, { id: 'K2-0', action: 'weaken' }, { id: 'S-0', action: 'remove' }];
-  const notch = chargeFloor(pencil, 'strip', 0, prep, { step: 0.6 });
+  const notch = cutNotch(pencil, 'strip', 0, prep, { step: 0.6 });
   assert.equal(notch.side, 'z+');
   assert.equal(notch.charges.length, 10);
   assert.ok(notch.hinge.length === 4 && notch.hinge.every((id) => /^[A-D]1-0$/.test(id)));
   assert.equal(notch.charges.find((c) => c.id === 'A4-0').base, 0);
   assert.equal(notch.charges.find((c) => c.id === 'A2-0').base, 1.2);
   // an untouched core wall takes two
-  assert.equal(chargeFloor(pencil, 'strip', 6, []).charges.length, 12);
+  assert.equal(cutNotch(pencil, 'strip', 6, []).charges.length, 12);
+  const all = everySupport(pencil, 0, prep);
+  assert.ok(all.length === 14 && all.every((c) => c.base === 0));
   // walls that carry, not the dividing walls; to the right, the left end wall stays
   const brick = getBuilding('brick-house');
-  const away = chargeFloor(brick, 'away', 0, prep);
+  const away = cutNotch(brick, 'away', 0, prep);
   assert.ok(away.hinge.every((id) => id.startsWith('WA')) && away.charges.every((c) => !c.id.startsWith('WA') && brick.bodies[brick.members.find((m) => m.id === c.id).body].holds));
   // on its own ground there is no hinge
-  assert.equal(chargeFloor(brick, 'footprint', 0, []).hinge.length, 0);
+  assert.equal(cutNotch(brick, 'footprint', 0, []).hinge.length, 0);
 });
 
 test('level 3: from the plan on the desk the tips lead to three stars in at most four steps', async () => {
@@ -407,7 +410,7 @@ test('level 3: from the plan on the desk the tips lead to three stars in at most
       if (tip.kind === 'tower_floor' || tip.kind === 'tower_clear') {
         plan.charges = plan.charges.filter((c) => !tip.meta.clear?.includes(b.members.find((o) => o.id === c.id).storey));
         if (tip.meta.storey !== undefined) {
-          const f = tip.meta.storey, done = chargeFloor(b, job.goal, f, plan.prep, { step: job.rowStep });
+          const f = tip.meta.storey, done = cutNotch(b, job.goal, f, plan.prep, { step: job.rowStep });
           plan.charges = [...plan.charges.filter((c) => b.members.find((o) => o.id === c.id).storey !== f), ...done.charges];
         }
       } else if (tip.kind === 'tower_wait') plan.floorExtra[tip.meta.storey] = tip.meta.to;
@@ -420,4 +423,47 @@ test('level 3: from the plan on the desk the tips lead to three stars in at most
     console.log(job.id, said.join(' > '), '->', stars);
     assert.equal(stars, 3, `${job.id}: ${said.join(', ')}`);
   }
+});
+
+/** Runs a player's plan with every protection bought. */
+async function stars(lv, job, prep, charges) {
+  await loadSim();
+  const b = lv.building(), protect = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
+  const plan = { goal: job.goal, prep, charges, floorExtra: Array(b.grid.storeys).fill(0) };
+  const fired = simPlan(plan, b), run = createRun(fired);
+  while (!run.done) run.advance(400);
+  const m = measure(b, run, job.goal, lv.floors);
+  const s = score(job, plan, fired.charges, protect, { ...m, betPct: 0, betPays: false, price: checkPlan(fired).price, surcharge: 0 }, lv.prices);
+  const { tip } = report(b, run, fired, m, lv.floors, { job, plan, protect, score: s, prices: lv.prices });
+  run.dispose();
+  return { stars: s.stars, tip };
+}
+const weakCore = (b, from) => b.members.filter((m) => m.kind === 'core' && from(m.storey)).map((m) => ({ id: m.id, action: 'weaken' }));
+
+test('the dull plan, buttons only, wins no job: every support of the ground floor, with or without an order', async () => {
+  for (const lv of LEVELS) for (const job of lv.jobs) {
+    const b = lv.building(), posOf = (id) => b.members.find((m) => m.id === id).pos, side = laySideOf(b, job.goal);
+    const line = { 'z+': [[0, 7.5], [0, -7.5]], 'x+': [[12.5, 0], [-12.5, 0]] }[side] ?? [[0, 0], [12.5, 0]];
+    const got = [];
+    for (const [core, from] of [['no core', () => false], ['core below', (s) => s === 0], ['core all', () => true]]) {
+      const prep = weakCore(b, from), charges = everySupport(b, 0, prep);
+      const still = await stars(lv, job, prep, charges);
+      const painted = await stars(lv, job, prep, paint(charges, posOf, line, side ? 'along' : 'start', 0.1));
+      got.push(`${core} ${still.stars}/${painted.stars}`);
+      assert.ok(still.stars < 2, `${lv.id} ${job.id} ${core}: ${still.stars} stars at one moment`);
+      assert.ok(painted.stars < 3, `${lv.id} ${job.id} ${core}: ${painted.stars} stars with one stroke`);
+    }
+    console.log(lv.id, job.id, got.join(', '));
+  }
+});
+
+test('Brick House job 1: the core on the upper floors wins, and the tips lead there', async () => {
+  const lv = findLevel('brick'), job = lv.jobs[0], b = lv.building(), posOf = (id) => b.members.find((m) => m.id === id).pos;
+  const fire = (prep) => stars(lv, job, prep, paint(everySupport(b, 0, prep), posOf, [[0, 0], [12.5, 0]], 'start', 0.1));
+  const low = await fire(weakCore(b, (s) => s === 0));
+  assert.equal(low.tip.kind, 'weaken_core_upper');
+  assert.equal((await fire([...weakCore(b, (s) => s === 0), ...low.tip.meta.cores.map((id) => ({ id, action: 'weaken' }))])).stars, 3);
+  const all = await fire(weakCore(b, () => true));
+  assert.equal(all.tip.kind, 'wish_keep_core');
+  assert.equal((await fire(weakCore(b, () => true).filter((p) => !all.tip.meta.cores.includes(p.id)))).stars, 3);
 });

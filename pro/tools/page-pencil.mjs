@@ -108,6 +108,19 @@ try {
     }
     errors.push('the ladder did not reach storey ' + f);
   };
+  // the button only places; the back row comes off by hand, the order is one stroke
+  const notch = async () => {
+    if (await page.evaluate(() => window.game.ui.mode === 'brush')) await act('type cut');
+    await act('chargefloor');
+    const f = await page.evaluate(() => window.game.ui.floor);
+    const at = (id) => page.evaluate((mid) => window.game.planView.toPage(mid), id);
+    for (const id of ['A1', 'B1', 'C1', 'D1']) { await page.locator('#plan').scrollIntoViewIfNeeded(); await tap(...await at(`${id}-${f}`)); }
+    await act('brush');
+    await page.locator('#plan').scrollIntoViewIfNeeded();
+    const [a4, d4, a1, d1] = [await at(`A4-${f}`), await at(`D4-${f}`), await at(`A1-${f}`), await at(`D1-${f}`)];
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    await dragPts([mid(a4, d4), mid(a1, d1)]);
+  };
   const protectAll = async () => {
     await act('step protect');
     for (const key of ['wrap', 'screen', 'water', 'street']) if (!(await page.evaluate((k) => window.game.state.protect[k], key))) await act('toggle ' + key);
@@ -131,7 +144,7 @@ try {
   await toFloor(6);
   await act('clearfloor');
   await toFloor(0);
-  await act('chargefloor');
+  await notch();
   await shot('job-a-notch');
   await protectAll();
   const a = await fire('job-a-good');
@@ -142,10 +155,9 @@ try {
   await shot('job-b-start');
   await act('step charges');
   await toFloor(6);
-  await act('chargefloor');
+  await notch();
   await shot('job-b-upper');
   await toFloor(0);
-  await act('brush');
   await act('extra 1'); await act('extra 1');
   await shot('job-b-wait');
   await protectAll();

@@ -11,7 +11,7 @@ import { LEVELS } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
 import { activeNeighbours, brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
-import { chargeFloor } from './game/floor.js';
+import { everySupport } from './game/floor.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -492,7 +492,7 @@ const actions = {
   cancel: () => { ui.preview = null; render(); },
   putback: (v) => setPrep(v, null),
   coreall: () => {
-    const coreIds = building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken')).map((m) => m.id);
+    const coreIds = coreUp().map((m) => m.id);
     if (!coreIds.length) return;
     const allWeak = coreIds.every((id) => prepOf(id) === 'weaken');
     edit(() => {
@@ -532,13 +532,12 @@ const actions = {
   uncharge: () => edit(() => { plan().charges = plan().charges.filter((c) => c.id !== ui.selected); ui.selected = null; }),
   clearfloor: () => edit(() => { plan().charges = plan().charges.filter((c) => member.get(c.id).storey !== planFloor()); }),
   chargefloor: () => {
-    const f = planFloor(), done = chargeFloor(building, state.job.goal, f, plan().prep, { step: state.job.rowStep, type: ui.type });
+    const f = planFloor();
     edit(() => {
-      plan().charges = [...plan().charges.filter((c) => member.get(c.id).storey !== f), ...done.charges];
+      plan().charges = [...plan().charges.filter((c) => member.get(c.id).storey !== f), ...everySupport(building, f, plan().prep, ui.type)];
       plan().stroke = null;
     });
     sound.click();
-    if (done.hinge.length) say(`${firstRow(done.side)} first. The ${rowName(done.side)} has no charge: it is the hinge.`);
   },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
   toggle: (v) => { edit(() => { protect()[v] = !protect()[v]; }); sound.click(); if (v === 'street' && protect().street) sound.horn(0); },
@@ -879,20 +878,19 @@ function trayLook() {
     <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
     ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? `Take floors off with the floor ladder. Tap a ${NOUN}. Double tap a floor to step into the room.` : `Take floors off with the floor strip above the drawer. Tap a ${NOUN}. Double tap a floor to step into the room.`) : `Take floors off with the floor list at the right. Click a ${NOUN}. Double click a floor to step into the room.`}</p>`}`;
 }
-/** the row that "Charge this floor" leaves free: the one away from the zone */
-const firstRow = (side) => ({ 'z+': 'Front row', 'z-': 'Back row', 'x+': 'Right end', 'x-': 'Left end' })[side];
-const rowName = (side) => ({ 'z+': 'back row', 'z-': 'front row', 'x+': 'row at the left end', 'x-': 'row at the right end' })[side];
 /** 'B2' for a column, 'Wall B front' for a wall */
 const shortName = (id) => (member.get(id).kind === 'column' ? id.split('-')[0] : member.get(id).name.split(',')[0]);
+/** the core walls from the chosen floor up */
+const coreUp = () => building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken') && m.storey >= planFloor());
 function prepButtons() {
   const f = planFloor(), out = [];
   const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(building.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
   const sel = member.get(ui.selected);
-  const coreAll = building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken'));
+  const coreAll = coreUp(), where = f ? `from the ${FLOOR[f]} up` : 'on every floor';
   if (FLOORS > 6 && coreAll.length > 2) {
     const allWeak = coreAll.every((m) => prepOf(m.id) === 'weaken');
     const cost = coreAll.filter((m) => prepOf(m.id) !== 'weaken').length * (building.prices.weaken.core ?? 0);
-    out.push(btn('coreall', allWeak ? 'Undo: core on every floor' : `Weaken core on every floor · ${money(cost)}`, allWeak ? 'on' : ''));
+    out.push(btn('coreall', allWeak ? `Undo: core ${where}` : `Weaken core ${where} · ${money(cost)}`, allWeak ? 'on' : ''));
   }
   let core = 0;
   for (const m of building.members) {
@@ -924,8 +922,7 @@ function trayPrepare() {
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
-  const side = laySideOf(building, state.job.goal);
-  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor”: ${side ? `${firstRow(side).toLowerCase()} first. The ${rowName(side)} stays free as a hinge.` : 'every support, middle first.'}</p>`;
+  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor” charges every support, all at 0.0 s. Which ones, and in which order, is up to you.</p>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
     <div class="row">${state.job.taught ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;
@@ -972,7 +969,10 @@ function trayInspect() {
     ${whyBtn ? `<div class="row">${whyBtn}</div>${whyList}` : ''}`;
   const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big')}</div>` : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
-  const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
+  const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], done = !r.ball && r.stars >= 3 && !teaching();
+  const [toLevel, toJob] = after ? [level, after] : done && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
+  const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, done ? 'red big' : '') : '';
+  const again = btn('change', 'Change one thing', teach || (done && next) ? 'steel' : 'red big');
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
@@ -994,12 +994,12 @@ function trayInspect() {
     <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}${!r.goal && r.wishRaw ? ' (counts only when the goal is met)' : ''}</li>
   </ul>`;
   const tipBlock = !r.ball && r.stars >= 3
-    ? `<p class="tryline cleanjob"><b>Clean job.</b>${after && !teaching() ? ' Ready for the next contract.' : ''}</p>`
+    ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
     ${tipBlock}
     ${teach}
-    <div class="row">${btn('change', 'Change one thing', teach ? 'steel' : 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
+    <div class="row">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
     <div class="row">${whyBtn}</div>${whyList}
     <div class="row">${starText(r.ball ? 0 : r.stars)}</div>${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
