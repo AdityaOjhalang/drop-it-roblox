@@ -229,9 +229,11 @@ export function harbourHouse(building) {
         for (const [a, c] of [[0, 0.7], [1.8, 3.3], [4.8, 6]].map((v) => v.map((x) => coreAt + x))) add(box(a, y, za, c, y + H, zb, 'column', { t: shade(0.08), st: 'core' }));
         add(box(coreAt + 0.7, y + 2.15, za, coreAt + 1.8, y + H, zb, 'column', { st: 'core' }));
         add(box(coreAt + 3.3, y + 2.2, za, coreAt + 4.8, y + H, zb, 'column', { st: 'core' }));
+        skin = 0.28;
         add(box(coreAt + 3.36, y, zb - 0.12, coreAt + 4.03, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
         add(box(coreAt + 4.07, y, zb - 0.12, coreAt + 4.74, y + 2.18, zb - 0.08, 'galv', { t: 0x9a9c99 }));
         add(box(coreAt + 0.72, y, zb, coreAt + 0.77, y + 2.1, zb + 0.9, 'wood', { t: 0x8d6a50, d: 1 }));
+        skin = 0;
       } else add(box(px - sx / 2, y, pz - sz / 2, px + sx / 2, y + H, pz + sz / 2, 'column', { t: shade(0.08), st: 'core' }));
     });
     // spray mark on the core
@@ -297,9 +299,11 @@ export function harbourHouse(building) {
           if (inCore(i, j)) continue;
           id = f ? slabId(i, j, f - 1) : null; b = f ? bodyOf.get(id) : -1;
           const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
-          // floor finish: boards and bare screed where they were lifted
+          // floor finish: boards and bare screed where they were lifted (ground floor screed stays on earth)
           add(box(xs[i], y, zs[j], xs[i + 1], y + fy, zs[j + 1], f ? 'floor' : 'screed', { t: shade(0.08), skip: [3] }));
-          skin = 0.25;
+          // on ground floor, loose interior items ride the ceiling slab above with early skin tear-off so nothing stands alone on an empty pad
+          if (!f) { id = slabId(i, j, 0); b = bodyOf.get(id) ?? -1; }
+          skin = f ? 0.25 : 0.15;
           // furniture left behind
           const px = cx + r(1.6, -1.6), pz = cz + r(1.0, -1.0), roll = r();
           if (roll < 0.5) { const ry = r(7), tip = r() < 0.2; desk(px, y + fy, pz, ry, tip); if (r() < 0.6) chair(px + Math.sin(ry) * 0.9, y + fy, pz + Math.cos(ry) * 0.9, ry + 3.14 + r(1, -0.5), r() < 0.25); }
@@ -308,8 +312,7 @@ export function harbourHouse(building) {
           if (r() < 0.5) rubble(cx + r(2, -2), y + fy, cz + r(1.4, -1.4), r(0.9, 0.4), 16, r() < 0.6 ? 'brick' : 'screed');
           const sheets = r() < 0.55 ? 15 : 4, ax = cx + r(1.5, -1.5), az = cz + r(1, -1);
           for (let k = 0; k < sheets; k++) add({ k: 'box', c: [ax + r(1.3, -1.3), y + fy + 0.004 + k * 0.0004, az + r(1.1, -1.1)], s: [0.21, 0.003, 0.3], ry: r(7), m: 'cloth', t: r() < 0.8 ? 0xe9e4d4 : 0xc9b98e, d: k % 3 ? 1 : 0 });
-          // half stripped stud partitions on the column lines (they ride and break with the floor they stand on)
-          id = f ? slabId(i, j, f - 1) : null; b = f ? bodyOf.get(id) : -1;
+          // half stripped stud partitions on the column lines (they ride and break with their bay's slab)
           if (r() < 0.3 && i > 0) {
             const x = xs[i] + 0.02, a = zs[j] + 0.3, c = zs[j + 1] - 0.3, wall = r(2.6, 0.8);
             for (let z = a; z <= c; z += 0.6) add(box(x - 0.035, y, z, x + 0.035, yt, z + 0.05, 'wood', { t: shade(0.2) }));
@@ -350,10 +353,11 @@ export function harbourHouse(building) {
         }
       }
       skin = 0;
-      // riser pipes by two columns (tear loose when the floor drops)
+      // riser pipes by two columns (each anchored to its own bay's slab, tear loose when the floor drops)
       skin = 0.22;
-      id = null; b = slabAt(xs[2] + 0.4, coreZ[0] + 0.3, f);
+      id = null; b = slabAt(xs[2] + 0.45, coreZ[0] + 0.3, f);
       add(bar([xs[2] + 0.45, y, coreZ[0] + 0.3], [xs[2] + 0.45, y + H, coreZ[0] + 0.3], 0.08, 'rust'));
+      b = slabAt(xs[4] - 0.45, coreZ[0] - 0.25, f);
       add(bar([xs[4] - 0.45, y, coreZ[0] - 0.25], [xs[4] - 0.45, y + H, coreZ[0] - 0.25], 0.06, 'galv'));
       skin = 0;
     }
@@ -375,13 +379,18 @@ export function harbourHouse(building) {
       }
     }
     skin = 0;
-    // the core bay has no slab of its own: lift house on the core (its upper shell breaks off when the core collapses)
-    const front = core.find((m) => m.pos[2] > 0);
+    // the core bay has no slab of its own: split roof cap and lift house across back (K1) and front (K2) halves
+    const front = core.find((m) => m.pos[2] > 0), back = core.find((m) => m.pos[2] <= 0);
+    const czMid = (coreZ[0] + coreZ[1]) / 2;
+    id = `K1-${f}`; b = bodyOf.get(id) ?? back?.body ?? -1;
+    skin = 0.3;
+    add(box(coreAt, top - PLATE, coreZ[0], coreAt + 6, top + 0.05, czMid, 'ceiling', { st: 'slab' }));
+    add(box(coreAt + 0.2, top, coreZ[0] + 0.2, coreAt + 5.8, top + 2.5, czMid, 'render'));
+    add(box(coreAt, top + 2.5, coreZ[0], coreAt + 6, top + 2.7, czMid, 'frame'));
     id = `K2-${f}`; b = bodyOf.get(id) ?? front?.body ?? -1;
-    add(box(coreAt, top - PLATE, coreZ[0], coreAt + 6, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
-    skin = 0.25;
-    add(box(coreAt + 0.2, top, coreZ[0] + 0.2, coreAt + 5.8, top + 2.5, coreZ[1] - 0.1, 'render'));
-    add(box(coreAt, top + 2.5, coreZ[0], coreAt + 6, top + 2.7, coreZ[1] + 0.1, 'frame'));
+    add(box(coreAt, top - PLATE, czMid, coreAt + 6, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
+    add(box(coreAt + 0.2, top, czMid, coreAt + 5.8, top + 2.5, coreZ[1] - 0.1, 'render'));
+    add(box(coreAt, top + 2.5, czMid, coreAt + 6, top + 2.7, coreZ[1] + 0.1, 'frame'));
     add(box(coreAt + 1, top, coreZ[1] - 0.12, coreAt + 2, top + 2.0, coreZ[1] - 0.06, 'paint'));
     // water tank centred squarely on bay F6-B1 (breaks off its legs when the roof moves)
     const tx = (xs[1] + xs[2]) / 2, tz = zs[0] + HB;
