@@ -30,7 +30,7 @@ const NOUNS = HAS_COLS ? 'columns' : 'walls';
 const H = building.grid.height, FLOORS = building.grid.storeys, FLOOR = level.floors;
 const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0];
 // FLOORS counts the storeys of the model; high up one of them can hold two floors, so heights and floor numbers come from grid.levels
-const LEVEL = building.grid.levels, TALL = LEVEL[FLOORS];
+const LEVEL = building.grid.levels, TALL = LEVEL[FLOORS], TOWER = 50; // metres: above this the cameras follow the tower's own measures
 const floorNo = (s) => Math.round(LEVEL[s] / H);
 /** '8–9' for a storey of two floors, otherwise the floor's number */
 const floorTag = (s) => (floorNo(s + 1) - floorNo(s) > 1 ? `${floorNo(s)}–${floorNo(s + 1) - 1}` : floorNo(s) || 'G');
@@ -138,6 +138,11 @@ function camera(name, seconds = 0.9) {
   const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
   const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
+  // a tower: the data says how high it is and how far its zone reaches
+  if (TALL > TOWER) {
+    if (name === 'home') { lookUp(seconds); return; }
+    if (name === 'street' || name === 'lay-result') { wholeFall(name, seconds); return; }
+  }
   if (name === 'home') {
     if (portrait) view.jump({ position: [48 * size, TALL * 1.15, 62 * size], target: [0, TALL * 0.44, 1] }, seconds);
     else at([30, 11, 37], [0, TALL * 0.42, 3]);
@@ -189,6 +194,56 @@ function camera(name, seconds = 0.9) {
       else view.jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
     }
   }
+}
+// the part of the screen that stays free around the point the camera looks at (half sizes of the picture = 1)
+function freeArea(name) {
+  if (sideways()) return [0.5, 0.82];
+  if (phone()) return [0.7, name === 'lay-result' ? 0.4 : 0.42];
+  if (ui.step === 'inspect' || name === 'lay-result') return [0.66, 0.82];
+  return ui.step === 'job' ? [0.55, 0.86] : [0.6, 0.66];
+}
+const lens = (pitch) => Math.tan(((36 + 12 * Math.max(0, Math.min(1, (-pitch - 0.05) / 0.55))) * Math.PI) / 360); // as the view does it
+/** low and near at the far end of the zone, looking up: foot and roof both in the picture */
+function lookUp(seconds) {
+  const [, fy] = freeArea('home'), blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
+  let d = 40, eye = 4, mid = 0;
+  for (; d < 600; d += 3) {
+    // over what stands in front, so that the ground floor is not hidden
+    eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * d) / n.z0 + 1.5));
+    const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3 - eye) / near), down = Math.atan(-eye / near);
+    mid = (up + down) / 2;
+    if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
+  }
+  // a little off the middle, between the two rows of houses and past the trees in front
+  const side = -6, flat = Math.sqrt(d * d - side * side);
+  view.jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
+}
+/** from the side and above: the standing tower, the whole length it takes on the ground and the end of the zone */
+function wholeFall(name, seconds) {
+  const zone = building.zones[state.job.goal], portrait = innerWidth < innerHeight;
+  const far = Math.max(zone.z1, ...activeNeighbours(building, state.job.goal).filter((n) => n.x0 < xs.at(-1) && n.x1 > xs[0]).map((n) => n.z1));
+  const points = [];
+  for (const x of [zone.x0, zone.x1]) for (const z of [Math.min(zs[0], zone.z0), far]) points.push([x, 0, z]);
+  for (const x of [xs[0], xs.at(-1)]) for (const z of [zs[0], zs.at(-1)]) points.push([x, TALL + 3, z]);
+  const yaw = portrait ? 0.62 : 1.2, pitch = portrait ? 0.7 : 0.62, [fx, fy] = freeArea(name);
+  const tanV = lens(pitch), tanH = (tanV * innerWidth) / Math.max(1, innerHeight);
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const target = [0, TALL * 0.3, (zs[0] + far) / 2];
+  let dist = 200;
+  // the distance at which everything fits, then the target moved to the middle of what is seen; a few rounds settle both
+  for (let round = 0; round < 6; round++) {
+    const rel = points.map((p) => p.map((v, i) => v - target[i]));
+    dist = Math.max(...rel.map((p) => dot(p, back) + Math.max(Math.abs(dot(p, right)) / (tanH * fx), Math.abs(dot(p, up)) / (tanV * fy))));
+    for (const [axis, tan] of [[right, tanH], [up, tanV]]) {
+      const seen = rel.map((p) => dot(p, axis) / ((dist - dot(p, back)) * tan));
+      const shift = ((Math.max(...seen) + Math.min(...seen)) / 2) * dist * tan;
+      axis.forEach((v, i) => { target[i] += v * shift; });
+    }
+  }
+  view.jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
 }
 function flyToRoom(x, y) {
   const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
@@ -1155,7 +1210,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
   lastTime = now;
-  if (ui.run && !ui.run.done) ui.run.advance(8);
+  if (ui.run && !ui.run.done) ui.run.advance(TALL > TOWER ? 24 : 8); // a tower takes more ticks, and the siren covers only so much
   if (ui.phase === 'count') {
     const c = ui.count, left = c.seconds - (now - c.t0) / 1000, n = Math.ceil(left);
     $('#count').hidden = false;

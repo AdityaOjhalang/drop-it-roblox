@@ -43,7 +43,7 @@ export function createGround(view, building) {
       if (text !== shown) { if (tag) { g.remove(tag); tag.material.map.dispose(); tag.material.dispose(); tag.geometry.dispose(); tag = null; } if (text) g.add((tag = groundLabel(text, color))); shown = text; }
       if (tag) {
         if (labelAt === 'back') tag.position.set(x, 0.11, r.z0 - 1.7);
-        else tag.position.set(Math.min(x, r.x1 - 5.5), 0.11, Math.min(r.z1 + 1.8, 31.2));
+        else tag.position.set(Math.min(x, r.x1 - 5.5), 0.11, r.z1 > 40 ? r.z1 + 1.8 : Math.min(r.z1 + 1.8, 31.2)); // a long strip ends beyond the car park
         if (labelAt === 'corner') tag.position.set(Math.max(r.x0 + 5.8, r.x1 - 5.8), 0.11, Math.min(r.z1 + 1.8, 31.2));
       }
     };
