@@ -7,6 +7,8 @@ import { canvasTexture } from './materials.js';
 
 export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
+  const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
+  const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
   const r = seeded(7), parts = [];
   const add = (p, into = parts) => { into.push(p); return p; };
   const group = new THREE.Group();
@@ -120,6 +122,304 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       hull([[9.0, 5.45], [8.5, 5.0], [8.6, 4.1], [9.1, 3.9], [8.95, 4.7]].flatMap(([px, py]) => [w(px, py, lz), w(px, py, lz + 0.1)]), 'rust', undefined, into);
     }
   };
+
+  if (isSkyscraper) {
+    // ---------------- Skyscraper civic district: goal-gated paved square (+20m office blocks) vs lush park (+pond & boat house), skyline lower than the tower
+    const pave = (x0, z0, x1, z1, y = 0.08, tint = null, into = parts) => slab(x0, z0, x1, z1, y, 'paving', tint ? { t: tint } : { t: shade(0.06) }, into);
+    const lampPost = (x, z, armX = 0, armZ = 0, into = parts) => {
+      add(bar([x, 0.08, z], [x, 6.8, z], 0.085, 'skySteel'), into);
+      if (armX || armZ) {
+        add(bar([x, 6.75, z], [x + armX, 7.05, z + armZ], 0.045, 'skySteel'), into);
+        add(box(x + armX - 0.22, 6.94, z + armZ - 0.22, x + armX + 0.22, 7.12, z + armZ + 0.22, 'skySteel'), into);
+        add(box(x + armX - 0.16, 6.88, z + armZ - 0.16, x + armX + 0.16, 6.95, z + armZ + 0.16, 'lamp'), into);
+      } else {
+        for (const dx of [-0.75, 0.75]) {
+          add(bar([x, 6.75, z], [x + dx, 7.05, z], 0.04, 'skySteel'), into);
+          add(box(x + dx - 0.2, 6.94, z - 0.2, x + dx + 0.2, 7.12, z + 0.2, 'skySteel'), into);
+          add(box(x + dx - 0.15, 6.88, z - 0.15, x + dx + 0.15, 6.95, z + 0.15, 'lamp'), into);
+        }
+      }
+    };
+    const bench = (x, z, alongZ, into = parts) => {
+      const sx = alongZ ? 0.56 : 2.2, sz = alongZ ? 2.2 : 0.56;
+      add(box(x - sx / 2, 0.44, z - sz / 2, x + sx / 2, 0.54, z + sz / 2, 'wood', { t: 0x9b7454 }), into);
+      for (const s of [-0.72, 0.72]) {
+        const lx = alongZ ? x : x + s, lz = alongZ ? z + s : z;
+        add(box(lx - 0.08, 0.08, lz - 0.24, lx + 0.08, 0.44, lz + 0.24, 'skySteel'), into);
+      }
+    };
+
+    // Urban base pavement & continuous boulevard grid around the central civic parcel (x in [-64, 64], z in [-42, 132])
+    slab(-460, -460, 460, 460, -0.06, 'paving', { t: 0xb7b5ae });
+    const nsAves = [[-228, -216], [-152, -140], [-76, -64], [64, 76], [140, 152], [216, 228]];
+    const ewAves = [[-214, -202], [-134, -122], [-54, -42], [132, 144], [210, 222]];
+    for (const [xa, xb] of nsAves) {
+      slab(xa, -320, xb, 310, 0.02, 'asphalt');
+      slab(xa - 0.35, -320, xa, 310, 0.14, 'paving', { t: 0x9c988f });
+      slab(xb, -320, xb + 0.35, 310, 0.14, 'paving', { t: 0x9c988f });
+      const xm = (xa + xb) / 2;
+      for (let z = -260; z < 280; z += 8) {
+        if (ewAves.some(([za, zb]) => z + 3 > za - 2 && z < zb + 2)) continue;
+        slab(xm - 0.11, z, xm + 0.11, z + 3.2, 0.028, 'line', { t: 0xdedbd0 });
+      }
+    }
+    for (const [za, zb] of ewAves) {
+      slab(-320, za, 320, zb, 0.024, 'asphalt');
+      slab(-320, za - 0.35, 320, za, 0.14, 'paving', { t: 0x9c988f });
+      slab(-320, zb, 320, zb + 0.35, 0.14, 'paving', { t: 0x9c988f });
+      const zm = (za + zb) / 2;
+      for (let x = -260; x < 260; x += 8) {
+        if (nsAves.some(([xa, xb]) => x + 3 > xa - 2 && x < xb + 2)) continue;
+        slab(x, zm - 0.11, x + 3.2, zm + 0.11, 0.032, 'line', { t: 0xdedbd0 });
+      }
+    }
+    // Crosswalks framing the front civic boulevard
+    for (const cx of [-70, 70]) {
+      for (const cz of [131.2, 144.8, -41.2, -54.8]) {
+        for (let k = -4; k <= 4; k++) slab(cx + k * 0.9 - 0.25, cz - 1.1, cx + k * 0.9 + 0.25, cz + 1.1, 0.035, 'line', { t: 0xe4e0d4 });
+      }
+    }
+    // Broad open civic greenway south of z=144 so low street-level cameras looking up at the 150 m tower stay 100% unobstructed
+    slab(-63, 145, 63, 209, 0.07, 'grass', { t: 0x678f3a });
+    pave(-28, 144.5, 28, 209.5, 0.1, 0xd4d0c7);
+    slab(-63, 223, 63, 300, 0.07, 'grass', { t: 0x678f3a });
+    pave(-28, 222.5, 28, 300, 0.1, 0xd4d0c7);
+
+    // Shared clean granite podium right under the skyscraper + subtle demolition water cannon & entrance cones
+    pave(-15.5, -15.5, 15.5, 15.5, 0.06, 0xd8d5ce);
+    pave(-15.5, -15.5, 15.5, -14.7, 0.075, 0x9aa0a6);
+    pave(-15.5, 14.7, 15.5, 15.5, 0.075, 0x9aa0a6);
+    pave(-15.5, -15.5, -14.7, 15.5, 0.075, 0x9aa0a6);
+    pave(14.7, -15.5, 15.5, 15.5, 0.075, 0x9aa0a6);
+    {
+      // water cannon parked neatly on the right forecourt corner (matches fx.js spray origin)
+      const wx = 19.5, wz = 22.5;
+      add(box(wx - 1.0, 0.48, wz - 0.55, wx + 1.0, 0.78, wz + 0.55, 'paintflat', { t: 0x2f6c8f }));
+      for (const dx of [-0.55, 0.55]) for (const dz of [-0.7, 0.55]) add(bar([wx + dx, 0.36, wz + dz], [wx + dx, 0.36, wz + dz + 0.16], 0.36, 'rubber'));
+      add(bar([wx, 0.78, wz], [wx, 1.4, wz], 0.17, 'steel'));
+      add({ ...bar([wx + 0.5, 1.55, wz + 0.65], [wx - 0.5, 2.08, wz - 0.65], 0.58, 'paintflat', { t: 0xd8d5c8 }), r1: 0.46, seg: 20, open: true });
+    }
+    // Avenue lamps along flanking boulevards
+    for (let z = -30; z <= 122; z += 26) {
+      lampPost(-62.5, z, -1.3, 0);
+      lampPost(62.5, z, 1.3, 0);
+    }
+
+    // Surrounding mid-rise modern city district (strictly outside x in [-76, 76], z in [-54, 144] and clear of the front sightline)
+    const { group: cityBlocks, treeSpots: outerTrees } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
+    group.add(mergeGroup(parts));
+    group.add(cityBlocks);
+    group.add(hills(r));
+    // Skyline strictly lower than the 150 m skyscraper so the target tower dominates the city
+    group.add(city(towerHeight * 0.70));
+    group.add(trees(r, detail, null, outerTrees));
+
+    // ---------------- Goal-gated places & neighbours
+    const goalGroups = [];
+    const goals = Object.keys(building.zones ?? {});
+    const squareGoal = goals.find((g) => g !== 'gap') ?? 'sections-down';
+    const parkGoal = goals.find((g) => g === 'gap') ?? 'gap';
+
+    // Place 1: Job `square` — grand paved civic square with granite bands, trees in planters, benches & lamps
+    {
+      const sp = [], sqTrees = [];
+      // Main paved civic square + flanking sidewalks around the office blocks
+      pave(-63.5, -41.5, 63.5, 131.5, 0.04, 0xd4d0c7, sp);
+      // Warm light granite central plaza (matches square zone [-27, 27] with crisp decorative architectural border)
+      pave(-34, -34, 34, 42, 0.055, 0xdedad1, sp);
+      // Dark architectural stone inlay strips giving plaza rhythm & scale
+      for (const u of [-27, -18, 18, 27]) {
+        pave(u - 0.35, -34, u + 0.35, 42, 0.068, 0x9ea2a7, sp);
+        pave(-34, u - 0.35, 34, u + 0.35, 0.068, 0x9ea2a7, sp);
+      }
+      // Subtle front civic approach strips & side lawns south of the office blocks (z = 42..130)
+      slab(-62, 44, -29, 129, 0.06, 'grass', { t: 0x628b36 }, sp);
+      slab(29, 44, 62, 129, 0.06, 'grass', { t: 0x628b36 }, sp);
+      pave(-29, 42, 29, 131.5, 0.055, 0xd8d4cb, sp);
+      for (const u of [-20, -10, 10, 20]) pave(u - 0.25, 42, u + 0.25, 131, 0.066, 0xa8acb0, sp);
+      // Raised stone planter beds with plaza trees, benches & modern double-head lamps around the square edges
+      const planter = (x, z, s = 1.15) => {
+        add(box(x - 1.9, 0.04, z - 1.9, x + 1.9, 0.56, z + 1.9, 'stone', { t: 0xd6d1c8 }), sp);
+        add(box(x - 1.55, 0.5, z - 1.55, x + 1.55, 0.58, z + 1.55, 'grass', { t: 0x567f30 }), sp);
+        sqTrees.push([x, z, s]);
+      };
+      for (const z of [-26, -12, 12, 26]) {
+        planter(-31.2, z, r(1.22, 0.96));
+        planter(31.2, z, r(1.22, 0.96));
+      }
+      for (const x of [-24, -10, 10, 24]) planter(x, -36.5, r(1.25, 1.0));
+      for (const z of [46, 66, 86, 106, 122]) {
+        planter(-31.5, z, r(1.3, 1.0));
+        planter(31.5, z, r(1.3, 1.0));
+        sqTrees.push([-48 + r(4, -4), z + r(4, -4), r(1.45, 1.1)]);
+        sqTrees.push([48 + r(4, -4), z + r(4, -4), r(1.45, 1.1)]);
+      }
+      // Plaza benches & sleek lamps framing the square & promenade
+      for (const z of [-19, 0, 19]) { bench(-28.8, z, true, sp); bench(28.8, z, true, sp); }
+      for (const z of [-28, -6, 18, 38, 60, 82, 104, 124]) {
+        lampPost(-28.4, z, 0, 0, sp);
+        lampPost(28.4, z, 0, 0, sp);
+      }
+      for (const x of [-18, 18]) lampPost(x, -31.5, 0, 0, sp);
+
+      const sg = mergeGroup(sp);
+      sg.add(trees(r, detail, null, sqTrees));
+      sg.userData.goals = [squareGoal];
+      group.add(sg);
+      goalGroups.push(sg);
+    }
+
+    // Place 2: Job `park` — lush green lawn, curved/framing stone paths, park trees, shimmering pond & wooden jetty
+    {
+      const pp = [], pkTrees = [];
+      // Broad manicured green park lawn filling the entire civic parcel around the tower forecourt
+      slab(-63.5, -41.5, 63.5, 131.5, 0.04, 'grass', { t: 0x5f8f34 }, pp);
+      // Clean granite terrace around the tower footprint
+      pave(-22, -22, 22, 15.5, 0.058, 0xd8d4cb, pp);
+      // Perimeter & lakeside stone paths framing the open central landing meadow (x in [-27, 27], z in [0, 87])
+      pave(-31.5, -22, -27.5, 89, 0.072, 0xddd7c9, pp);
+      pave(27.5, -22, 31.5, 89, 0.072, 0xddd7c9, pp);
+      pave(-62, 12, 62, 15.5, 0.072, 0xddd7c9, pp);
+      pave(-58, 84.5, 58, 88.5, 0.075, 0xddd7c9, pp); // lakeside promenade along near pond edge
+      pave(-40, 85, -35.5, 124, 0.072, 0xddd7c9, pp);
+      pave(35.5, 85, 40, 124, 0.072, 0xddd7c9, pp);
+      pave(-40, 118.5, 40, 122.5, 0.072, 0xddd7c9, pp); // path behind boat house
+      // Diagonal park paths connecting the flanking avenues into the meadow walks
+      for (const sx of [-1, 1]) {
+        for (let k = 0; k < 10; k++) {
+          const t = k / 9, px = sx * (30 + t * 32), pz = 48 + t * 18;
+          add({ k: 'box', c: [px, 0.02, pz], s: [4.2, 0.12, 3.6], ry: sx * -0.5, m: 'paving', t: 0xddd7c9 }, pp);
+        }
+      }
+      // Shimmering park pond (z = 88.2..105.5, x = -35..35) with open 4-sided stone coping rim & bright sky-reflecting water
+      add(box(-34.6, 0.02, 88.6, 34.6, 0.12, 105.0, 'water', { t: 0xffffff, skip: [3] }), pp);
+      add(box(-35.4, 0.02, 87.9, 35.4, 0.18, 88.7, 'stone', { t: 0xd0cabd }), pp);
+      add(box(-35.4, 0.02, 104.9, 35.4, 0.18, 105.7, 'stone', { t: 0xd0cabd }), pp);
+      add(box(-35.4, 0.02, 88.7, -34.5, 0.18, 104.9, 'stone', { t: 0xd0cabd }), pp);
+      add(box(34.5, 0.02, 88.7, 35.4, 0.18, 104.9, 'stone', { t: 0xd0cabd }), pp);
+      // Timber boardwalk along the near edge of the pond + wooden jetty piers from the boat house
+      add(box(-24, 0.08, 87.6, 24, 0.24, 89.2, 'wood', { t: 0x9b7654 }), pp);
+      for (const jx of [-13.5, 13.5]) {
+        add(box(jx - 1.3, 0.14, 93.2, jx + 1.3, 0.28, 100.2, 'wood', { t: 0x96704e }), pp);
+        for (const pz of [93.6, 96.4, 99.0]) for (const dx of [-1.05, 1.05]) add(bar([jx + dx, 0.02, pz], [jx + dx, 0.58, pz], 0.1, 'wood', { t: 0x6b4d36 }), pp);
+      }
+      // Two moored wooden rowboats floating beside the boat house piers
+      for (const [bx, bz, ry, col] of [[-8.2, 94.8, 0.22, 0xc94f3a], [9.4, 95.2, -0.18, 0xe8e2d2]]) {
+        add({ k: 'box', c: [bx, 0.24, bz], s: [1.4, 0.32, 3.6], ry, m: 'paintflat', t: col }, pp);
+        add({ k: 'box', c: [bx, 0.36, bz], s: [1.1, 0.14, 2.8], ry, m: 'wood', t: 0xb68d66 }, pp);
+      }
+      // Park lamps & benches along the paths and lakeside promenade
+      for (const z of [24, 44, 64, 82]) {
+        lampPost(-32.2, z, 0.8, 0, pp);
+        lampPost(32.2, z, -0.8, 0, pp);
+        bench(-32.4, z + 6, true, pp);
+        bench(32.4, z + 6, true, pp);
+      }
+      for (const x of [-20, -6, 6, 20]) bench(x, 86.2, false, pp);
+      for (const x of [-28, 28]) lampPost(x, 85.4, 0, 0.8, pp);
+
+      // Rich organic park tree groves on the flanks & behind the pond (central landing meadow x in [-27, 27] stays open!)
+      for (let z = -30; z <= 120; z += 18) {
+        for (const sx of [-1, 1]) {
+          const innerX = z > 84 && z < 118 ? 42 : 35;
+          pkTrees.push([sx * (innerX + r(6, 0)), z + r(5, -5), r(1.65, 1.15)]);
+          pkTrees.push([sx * (51 + r(9, 0)), z + r(5, -5), r(1.85, 1.25)]);
+        }
+      }
+      for (let x = -30; x <= 30; x += 15) {
+        pkTrees.push([x + r(3, -3), -32 + r(4, -4), r(1.65, 1.2)]);
+        if (Math.abs(x) > 16) pkTrees.push([x + r(3, -3), 124 + r(3, -2), r(1.55, 1.1)]);
+      }
+
+      const pg = mergeGroup(pp);
+      pg.add(trees(r, detail, null, pkTrees));
+      pg.userData.goals = [parkGoal];
+      group.add(pg);
+      goalGroups.push(pg);
+    }
+
+    // ---------------- Data-driven neighbours (strictly goal-gated via activeNeighbours / n.goals)
+    for (const n of building.neighbours ?? []) {
+      const np = [];
+      const { x0, x1, z0, z1, height: h } = n;
+      const w = x1 - x0, d = z1 - z0, xm = (x0 + x1) / 2, zm = (z0 + z1) / 2;
+      if (h >= 15) {
+        // 20 m contemporary commercial office block (6 storeys, crisp limestone panels & continuous glass ribbon bands)
+        const tint = xm < 0 ? 0xeae5dc : 0xdfe4e8;
+        const innerFace = xm < 0 ? 'x' : 'x-', innerX = xm < 0 ? x1 : x0;
+        add(box(x0, 0, z0, x1, h, z1, 'panel', { t: tint }), np);
+        // Dark glazed ground-floor entrance arcade facing the square
+        const floors = Math.max(3, Math.round(h / 3.3));
+        const fh = h / floors;
+        add(box(x0 - 0.08, 0, z0 - 0.08, x1 + 0.08, fh, z1 + 0.08, 'skySteel'), np);
+        add(box(x0 - 0.12, 0.15, z0 + 1.2, x1 + 0.12, fh - 0.35, z1 - 1.2, 'lobbyGlass'), np);
+        add(box(innerX + (xm < 0 ? 0.02 : -2.2), fh - 0.3, zm - 4.5, innerX + (xm < 0 ? 2.2 : -0.02), fh - 0.08, zm + 4.5, 'skySteel'), np);
+        add(box(innerX + (xm < 0 ? 0.08 : -2.0), fh - 0.35, zm - 4.2, innerX + (xm < 0 ? 2.0 : -0.08), fh - 0.29, zm + 4.2, 'lobbyGlow'), np);
+        // Continuous horizontal glass window ribbons + vertical alu mullions on upper floors
+        for (let fl = 1; fl < floors; fl++) {
+          const y0 = fl * fh + 0.85, y1 = (fl + 1) * fh - 0.35;
+          add(box(x0 - 0.06, y0, z0 + 0.4, x1 + 0.06, y1, z1 - 0.4, 'towerGlass', { t: 0xdbe9f2 }), np);
+          add(box(x0 + 0.4, y0, z0 - 0.06, x1 - 0.4, y1, z1 + 0.06, 'towerGlass', { t: 0xdbe9f2 }), np);
+          add(box(x0 - 0.12, (fl + 1) * fh - 0.32, z0 - 0.12, x1 + 0.12, (fl + 1) * fh + 0.04, z1 + 0.12, 'alu'), np);
+        }
+        // Crisp vertical pilasters along long sides
+        for (let z = z0 + 4; z < z1 - 2; z += 6) {
+          add(box(x0 - 0.14, fh, z - 0.24, x0 + 0.1, h, z + 0.24, 'panel', { t: tint }), np);
+          add(box(x1 - 0.1, fh, z - 0.24, x1 + 0.14, h, z + 0.24, 'panel', { t: tint }), np);
+        }
+        // Roof parapet + louvered rooftop mechanical penthouse
+        add(box(x0 - 0.15, h, z0 - 0.15, x1 + 0.15, h + 0.85, z1 + 0.15, 'panel', { t: tint }), np);
+        add(box(x0 - 0.2, h + 0.85, z0 - 0.2, x1 + 0.2, h + 1.05, z1 + 0.2, 'alu'), np);
+        add(box(xm - w * 0.26, h + 0.2, zm - d * 0.26, xm + w * 0.26, h + 2.8, zm + d * 0.26, 'louvre'), np);
+      } else {
+        // Lakeside Boat House (stone plinth, warm timber facade, boat slips, veranda deck over the pond & gabled slate roof)
+        add(box(x0 - 0.3, 0, z0 - 2.6, x1 + 0.3, 0.36, z1 + 0.4, 'wood', { t: 0x8f6b4a }), np); // waterside timber deck
+        for (let px = x0 + 1; px <= x1 - 1; px += 4.2) add(bar([px, -0.1, z0 - 2.3], [px, 0.4, z0 - 2.3], 0.14, 'wood', { t: 0x5c422c }), np);
+        add(box(x0, 0.3, z0, x1, 2.2, z1, 'stone', { t: 0xd8d0c0 }), np);
+        add(box(x0, 2.2, z0, x1, h, z1, 'wood', { t: 0xa67a54 }), np);
+        // Timber corner posts & cornice eaves trim
+        add(box(x0 - 0.2, h - 0.28, z0 - 0.2, x1 + 0.2, h + 0.12, z1 + 0.2, 'enamel', { t: 0xede7d8 }), np);
+        // Broad gabled slate roof + central clerestory lantern cupola
+        gable(x0 - 0.4, z0 - 0.5, x1 + 0.4, z1 + 0.5, h, h + 3.0, 'slate', 'x', np);
+        add(box(xm - 3.2, h + 1.5, zm - 1.8, xm + 3.2, h + 4.0, zm + 1.8, 'enamel', { t: 0xeae4d6 }), np);
+        add(box(xm - 2.8, h + 2.5, zm - 1.86, xm + 2.8, h + 3.6, zm + 1.86, 'glass'), np);
+        gable(xm - 3.5, zm - 2.1, xm + 3.5, zm + 2.1, h + 4.0, h + 5.1, 'slate', 'x', np);
+        // 3 wide boat-bay doors facing the pond (z-) + upper veranda windows on both z- (pond) and z+ (park/street)
+        for (let k = -1; k <= 1; k++) {
+          const bx = xm + k * 9.5;
+          add(box(bx - 2.6, 0.35, z0 - 0.12, bx + 2.6, 3.6, z0 + 0.08, 'dark'), np);
+          add(box(bx - 2.4, 0.4, z0 - 0.14, bx - 0.1, 3.5, z0 - 0.04, 'paint', { t: 0x2c4e58 }), np);
+          add(box(bx + 0.1, 0.4, z0 - 0.14, bx + 2.4, 3.5, z0 - 0.04, 'paint', { t: 0x2c4e58 }), np);
+          add(box(bx - 2.8, 3.6, z0 - 0.2, bx + 2.8, 3.9, z0 + 0.1, 'enamel', { t: 0xeee8d8 }), np);
+        }
+        // Veranda awning/balcony rail facing pond (z-)
+        add(box(x0 + 0.4, 3.95, z0 - 2.2, x1 - 0.4, 4.12, z0 + 0.05, 'wood', { t: 0x8a6444 }), np);
+        add(box(x0 + 0.4, 4.95, z0 - 2.18, x1 - 0.4, 5.05, z0 - 2.08, 'enamel', { t: 0xeee8d8 }), np);
+        for (let px = x0 + 0.6; px <= x1 - 0.6; px += 3.4) add(box(px - 0.09, 0.36, z0 - 2.18, px + 0.09, 5.05, z0 - 2.0, 'enamel', { t: 0xeee8d8 }), np);
+        // Sunlit windows on both pond side (z-) and street side (z+) + BOAT HOUSE sign on both faces
+        for (let x = x0 + 2.2; x + 2.4 < x1; x += 4.8) {
+          win(x, 4.7, z0, 2.2, 2.0, 'z-', 'enamel', np);
+          win(x, 4.7, z1, 2.2, 2.0, 'z', 'enamel', np);
+          win(x, 1.3, z1, 2.2, 2.1, 'z', 'enamel', np);
+        }
+        add(box(xm - 3.6, 6.75, z0 - 0.18, xm + 3.6, 7.65, z0 - 0.04, 'boathouseSign', { fit: 'u' }), np);
+        add(box(xm - 3.6, 6.75, z1 + 0.04, xm + 3.6, 7.65, z1 + 0.18, 'boathouseSign', { fit: 'u' }), np);
+      }
+      const ng = mergeGroup(np);
+      ng.userData.goals = n.goals ?? null;
+      group.add(ng);
+      goalGroups.push(ng);
+    }
+
+    const damage = buildSiteDamage(M, []);
+    group.add(damage.group);
+    group.userData.damage = damage;
+    group.userData.setGoal = (g) => {
+      for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
+    };
+    group.userData.setGoal(goal);
+    return group;
+  }
 
   if (!isHarbour && building.id === 'pencil-office') {
     // ---------------- Pencil Office: dense urban district with continuous street grid, kerbs, parks, yards, parking & instanced 3-18f blocks
@@ -1027,7 +1327,7 @@ function buildSiteDamage(M, panes) {
 
 /** the big city far off: varied architectural silhouettes (setbacks, sloped crowns, rounded towers, spires, mid-rise fabric),
  *  merged into a few draw calls and tinted pale by atmospheric distance so the demolition target pops in front */
-function city() {
+function city(maxHeight = null) {
   const out = new THREE.Group(), r = seeded(212);
   // 4 distinct architectural facade patterns (no identical box grids)
   const bandTex = (spandrel, glass) => canvasTexture(64, 64, (g) => {
@@ -1132,13 +1432,15 @@ function city() {
     [-315, -185, 30, 26, 86, 'wing', 0],
   ];
 
-  for (const [x, z, w, d, h, kind, sk] of skyline) {
+  for (const [x, z, w, d, rawH, kind, sk] of skyline) {
+    const h = maxHeight ? Math.min(rawH, maxHeight * (0.58 + (rawH / 168) * 0.34)) : rawH;
+    const sp = (base) => (maxHeight ? Math.min(base * 0.55, Math.max(4, maxHeight - h - 4)) : base);
     if (kind === 'setback') {
       pushBox(sk, x, 0, h * 0.56, z, w, d);
       pushBox(sk, x, h * 0.56, h * 0.82, z, w * 0.76, d * 0.76);
       pushBox(sk, x, h * 0.82, h, z, w * 0.5, d * 0.5);
       pushBox(4, x, h, h + 6, z, w * 0.28, d * 0.28);
-      spire(x, h + 6, z, 14 + r(16));
+      spire(x, h + 6, z, sp(14 + r(16)));
     } else if (kind === 'slant') {
       pushSlant(sk, x, 0, h, z, w, d, Math.min(24, h * 0.18), x < 0 ? 1 : -1);
       // side podium shoulder
@@ -1147,7 +1449,7 @@ function city() {
       const rad = Math.min(w, d) * 0.52;
       pushCyl(sk, x, 0, h * 0.88, z, rad, 12);
       pushCyl(4, x, h * 0.88, h, z, rad * 0.78, 12);
-      spire(x, h, z, 10 + r(10));
+      spire(x, h, z, sp(10 + r(10)));
     } else if (kind === 'wing') {
       pushBox(sk, x - w * 0.15, 0, h, z, w * 0.68, d * 0.78);
       pushBox(sk, x + w * 0.32, 0, h * 0.66, z + d * 0.2, w * 0.58, d * 0.85);
@@ -1157,7 +1459,7 @@ function city() {
       pushBox(sk, x - gap, 0, h, z, w * 0.56, d * 0.78);
       pushBox(sk, x + gap, 0, h * 0.86, z + 5, w * 0.56, d * 0.78);
       pushBox(4, x, 0, h * 0.2, z + 2, w * 1.4, d * 0.55); // shared skybridge podium
-      spire(x - gap, h, z, 12);
+      spire(x - gap, h, z, sp(12));
     }
   }
 
@@ -1586,5 +1888,116 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
   // Hedges
   buildInst(unitBox, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.92 }), hedges, true);
 
+  return { group: out, treeSpots };
+}
+
+/** Instanced modern mid-rise urban district surrounding a skyscraper civic square/park (keeps central parcel & front boulevard wide open). */
+function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade }) {
+  const out = new THREE.Group();
+  const treeSpots = [];
+  const modernTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#d8dde2'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#486a80'; g.fillRect(0, 22, 128, 76);
+    g.fillStyle = 'rgba(215,238,252,0.32)'; g.fillRect(0, 22, 128, 22);
+    g.fillStyle = '#a2adb6';
+    for (let x = 0; x < 128; x += 32) g.fillRect(x, 22, 4, 76);
+    g.fillStyle = '#c5ccd2'; g.fillRect(0, 0, 128, 22); g.fillRect(0, 98, 128, 30);
+  });
+  const stoneTex = canvasTexture(128, 128, (g) => {
+    g.fillStyle = '#e4dfd4'; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#cfcac0'; g.fillRect(0, 118, 128, 10);
+    for (const x of [14, 72]) {
+      g.fillStyle = '#3c5566'; g.fillRect(x, 24, 42, 70);
+      g.fillStyle = 'rgba(205,230,245,0.28)'; g.fillRect(x, 24, 42, 20);
+    }
+  });
+  const makeMat = (key, tex, rough, metal) => {
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: metal });
+    mat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSWPos; varying vec3 vSWNorm;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+  vec4 sWp = vec4(transformed, 1.0); vec3 sWn = objectNormal;
+  #ifdef USE_INSTANCING
+    sWp = instanceMatrix * sWp; sWn = mat3(instanceMatrix) * sWn;
+  #endif
+  vSWPos = (modelMatrix * sWp).xyz; vSWNorm = normalize(mat3(modelMatrix) * sWn);`);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vSWPos; varying vec3 vSWNorm;')
+        .replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec2 sUv = abs(vSWNorm.y) > 0.6 ? vec2(0.02, 0.02) : vec2((abs(vSWNorm.x) > 0.5 ? vSWPos.z : vSWPos.x) * 0.24, vSWPos.y * 0.28);
+  diffuseColor *= texture2D(map, sUv);
+#endif`);
+    };
+    mat.customProgramCacheKey = () => `skycity-${key}`;
+    return mat;
+  };
+  const mats = [makeMat('mod', modernTex, 0.42, 0.28), makeMat('stone', stoneTex, 0.72, 0.08)];
+  const bldgs = [[], []], roofs = [];
+  const modTints = [0xd6dfe6, 0xc6d3dd, 0xd8d8d4, 0xbfd0dc, 0xcfd6da];
+  const stTints = [0xe8e0d2, 0xdcd5c6, 0xd2d6d4, 0xe2d4be];
+
+  const xBands = [], zBands = [];
+  for (let i = 0; i < nsAves.length - 1; i++) xBands.push([nsAves[i][1] + 4, nsAves[i + 1][0] - 4]);
+  for (let j = 0; j < ewAves.length - 1; j++) zBands.push([ewAves[j][1] + 4, ewAves[j + 1][0] - 4]);
+
+  for (let ix = 0; ix < xBands.length; ix++) {
+    const [bx0, bx1] = xBands[ix];
+    for (let iz = 0; iz < zBands.length; iz++) {
+      const [bz0, bz1] = zBands[iz];
+      const cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2;
+      // Keep the entire central civic corridor (x in [-64, 64]) from z=-42 forward open for square/park & hero sightlines
+      if (Math.abs(cx) < 62 && cz > -42) continue;
+      const bw = bx1 - bx0, bd = bz1 - bz0;
+      const subX = bw > 60 ? 2 : 1, subZ = bd > 80 ? 3 : bd > 50 ? 2 : 1;
+      for (let sx = 0; sx < subX; sx++) {
+        for (let sz = 0; sz < subZ; sz++) {
+          const x0 = bx0 + (bw / subX) * sx + 2, x1 = bx0 + (bw / subX) * (sx + 1) - 2;
+          const z0 = bz0 + (bd / subZ) * sz + 2, z1 = bz0 + (bd / subZ) * (sz + 1) - 2;
+          const w = x1 - x0, d = z1 - z0;
+          if (w < 10 || d < 10) continue;
+          const dist = Math.hypot((x0 + x1) / 2, (z0 + z1) / 2);
+          // Mid-rise urban fabric (14..42 m): distinctly dwarfed by the 150 m Glass Tower
+          const floors = Math.round(r(dist > 150 ? 12 : 8, 4));
+          const h = floors * 3.4;
+          const st = r() < 0.62 ? 0 : 1;
+          const pal = st === 0 ? modTints : stTints;
+          const col = pal[(r(pal.length)) | 0];
+          const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+          bldgs[st].push([mx, h / 2, mz, w, h, d, col]);
+          roofs.push([mx, h + 0.35, mz, w + 0.3, 0.7, d + 0.3, 0x747a80]);
+          if (w > 14 && d > 14) roofs.push([mx, h + 1.5, mz, w * 0.36, 2.0, d * 0.36, 0x8e969e]);
+        }
+      }
+      if (detail >= 1 && Math.abs(cx) < 160 && cz > -130 && cz < 210) {
+        treeSpots.push([bx0 - 1.5, cz, r(1.35, 1.0)]);
+        treeSpots.push([bx1 + 1.5, cz, r(1.35, 1.0)]);
+      }
+    }
+  }
+  // Framing avenue trees along the front greenway (well outside the central viewing corridor x in [-30, 30])
+  for (let z = 152; z <= 204; z += 18) {
+    treeSpots.push([-48, z, r(1.45, 1.1)]);
+    treeSpots.push([48, z, r(1.45, 1.1)]);
+  }
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3(), col = new THREE.Color();
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const stamp = (mat, list) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(unitBox, mat, list.length);
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, z, sx, sy, sz, hex] = list[i];
+      mesh.setMatrixAt(i, m4.compose(pos.set(x, y, z), q, sc.set(sx, sy, sz)));
+      mesh.setColorAt(i, col.setHex(hex));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+  };
+  stamp(mats[0], bldgs[0]);
+  stamp(mats[1], bldgs[1]);
+  stamp(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 }), roofs);
   return { group: out, treeSpots };
 }

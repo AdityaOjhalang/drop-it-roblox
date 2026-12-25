@@ -185,6 +185,19 @@ export async function loadMaterials(renderer) {
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
   M.schoolSign = sign('MUSIC SCHOOL', '#263a4e', '#f4ebd4');
   M.shopSign = sign('CORNER SHOP', '#264d3e', '#f5ecda');
+  M.boathouseSign = sign('BOAT HOUSE', '#223b45', '#f3ebd8');
+
+  const waterTex = canvasTexture(256, 256, (g) => {
+    const rr = seeded(141);
+    g.fillStyle = '#257996'; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 420; i++) {
+      const y = rr(256), x = rr(256), w = rr(44, 12), h = rr(3.5, 1.2);
+      g.fillStyle = rr() < 0.58 ? `rgba(185,235,250,${rr(0.22, 0.06)})` : `rgba(14,54,74,${rr(0.22, 0.06)})`;
+      g.fillRect(x, y, w, h);
+    }
+  });
+  waterTex.repeat.set(0.14, 0.14);
+  M.water = new THREE.MeshStandardMaterial({ map: waterTex, color: '#58b4cc', roughness: 0.04, metalness: 0.72, envMapIntensity: 2.5, vertexColors: true });
 
   const stones = canvasTexture(512, 512, (g) => {
     const r = seeded(21);
