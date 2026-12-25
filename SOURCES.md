@@ -27,12 +27,11 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 | Asset | File | Source | Licence |
 |---|---|---|---|
 | Roof tiles (`clay`, `slate`), chain-link (`mesh`), stained glass (`stained`), painted signs (`bakerySign`, `houseSign`, `siteSign`, `schoolSign`, `shopSign`, `boathouseSign`), broken stone (`broken`), `wallpaper`, `tile`, `parquet`, `panel`, `louvre`, `officeFloor`, `skyGlassTex`, `waterTex` | `pro/src/look/materials.js` | made by our own code | project code |
-| World-space weathering & dust-coating shaders | `pro/src/look/materials.js`, `pro/src/look/bodies.js` | made by our own code | project code |
+| World-space weathering, worn asphalt/puddles, mown grass, worn road lines, non-teal neighbour glass & dust-coating shaders | `pro/src/look/materials.js`, `pro/src/look/bodies.js` | made by our own code | project code |
 | Dust puff normal/alpha atlas (`puffAtlas`), blast radial glow (`glow`), light shafts | `pro/src/look/fx.js` | made by our own code | project code |
 | Turbulent blast fireball texture (`fireTex`) | `pro/src/look/fx.js` | made by our own code | project code |
 | Room behind broken panes (`roomTex`), broken pane shapes (`HOLES`), blast screens with netting (`buildScreens`) | `pro/src/look/site.js` | made by our own code | project code |
-| Tree leaf card (`leaf`), distant skyline facade textures (`bandTex`, `finTex`, `decoTex`, `curtainTex`) | `pro/src/look/site.js` | made by our own code | project code |
-| Dense town instanced facade textures (`brickFacadeTex`, `renderFacadeTex`, `modernFacadeTex`) | `pro/src/look/site.js` | made by our own code | project code |
+| Multi-species volumetric trees, shrubs, wind & blast shock (`buildTrees`), ground kerbs/drains/grass blades (`buildGroundDetails`), menu-city daylight neighbours & procedural facades/roofs (`world/neighbours.js`), street props & shop signs (`world/props.js`), layered blue-hazed skyline & coastal ridges (`world/distance.js`) | `pro/src/look/world/**` | made by our own code | project code |
 | Load-band pattern textures (`bandTexture`), delay/load badges (`textSprite`) | `pro/src/look/marks.js` | made by our own code | project code |
 | Column/core grid stencil texture (`labelMesh`) | `pro/src/look/view.js` | made by our own code | project code |
 | Procedural sky dome & PMREM environment | `pro/src/look/sky.js` | made by our own code | project code |

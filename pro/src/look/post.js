@@ -36,19 +36,21 @@ export function createPost(renderer) {
       for (int i = 0; i < SAMPLES; i++) {
         float k = (float(i) + noise) / float(SAMPLES);
         float a = float(i) * 2.39996 + noise * 6.283;
-        float rr = radius * (0.08 + k * k * 0.92) * (i > SAMPLES / 2 ? 2.2 : 1.0);
+        // Dual-scale kernel: tight contact shadows under cars/kerbs/trees/bases + broad architectural crevice AO
+        float rr = radius * (i < SAMPLES / 3 ? (0.06 + k * 0.42) : (0.14 + k * k * 1.15) * (i > SAMPLES / 2 ? 2.1 : 1.0));
         vec3 t = normalize(cross(n, abs(n.y) < 0.9 ? vec3(0,1,0) : vec3(1,0,0)));
         vec3 b = cross(n, t);
-        float el = 0.25 + 0.7 * fract(float(i) * 0.618 + noise);
+        float el = 0.22 + 0.72 * fract(float(i) * 0.618 + noise);
         vec3 s = p + (t * cos(a) * (1.0 - el) + b * sin(a) * (1.0 - el) + n * el) * rr;
         vec4 q = proj * vec4(s, 1.0);
         vec3 h = viewPos(q.xy / q.w * 0.5 + 0.5);
         float diff = h.z - s.z;
-        occ += step(0.03, diff) * smoothstep(1.0, 0.0, (diff - 0.03) / (radius * 2.5));
+        float wgt = i < SAMPLES / 3 ? 1.25 : 0.92;
+        occ += wgt * step(0.022, diff) * smoothstep(1.0, 0.0, (diff - 0.022) / (radius * 2.3));
       }
-      float v = 1.0 - occ / float(SAMPLES);
+      float v = clamp(1.0 - occ / float(SAMPLES), 0.0, 1.0);
       gl_FragColor = vec4(vec3(v), -p.z);
-    }`, { tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 0.9 } }, { defines: { SAMPLES: 16 } });
+    }`, { tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 } }, { defines: { SAMPLES: 16 } });
 
   const blur = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex; uniform vec2 step_;
@@ -98,14 +100,15 @@ export function createPost(renderer) {
       c += (texture2D(b0, vUv).rgb * 0.5 + texture2D(b1, vUv).rgb * 0.8 + texture2D(b2, vUv).rgb + texture2D(b3, vUv).rgb) * bloom;
       c += flash * vec3(1.0, 0.9, 0.72);
       c = aces(c * exposure / 0.6);
-      // grade: neutral lights and shadows, clear contrast (no blue-violet shift in deep shadows)
+      // Bright striking sunny-day contrast: protect white wall highlights, keep rich shadow detail, crisp colours
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.12);
-      c *= mix(vec3(1.02, 1.0, 0.97), vec3(1.0), smoothstep(0.02, 0.45, l));
+      c = mix(vec3(l), c, 1.15);
+      // Soft shadow lift & warm-neutral sunlight balance (no dull grey, no blue-violet mud)
+      c *= mix(vec3(1.01, 1.00, 0.98), vec3(1.02, 1.01, 0.985), smoothstep(0.05, 0.65, l));
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.3);
+      c = mix(c, c * c * (3.0 - 2.0 * c), 0.26);
       vec2 d = vUv - 0.5;
-      c *= 1.0 - dot(d, d) * 0.22;
+      c *= 1.0 - dot(d, d) * 0.18;
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },

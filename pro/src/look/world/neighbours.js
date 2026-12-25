@@ -39,7 +39,7 @@ export class Quads {
  * aHouse = [seed, bayWidth, floorHeight, signedHeight (<0 = contemporary glass/office block)].
  */
 export function createFacadeMaterial(key = 'world-facade', haze = 0) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, envMapIntensity: 1.15 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, envMapIntensity: 1.15, fog: haze <= 0 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aHouse; flat varying vec4 vH; varying vec2 vM; varying vec3 vFWPos; varying vec3 vFWNorm;')
@@ -56,9 +56,18 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         gGlass = 0.0; gLit = 0.0; gTurn = vec3(0.0);
         vec3 wall = diffuseColor.rgb;
         float n1 = fbm(vM * 0.35 + seed * 31.0), n2 = vn(vM * vec2(1.6, 0.25) + seed * 7.0);
-        wall *= 0.86 + n1 * 0.30 - smoothstep(0.56, 0.95, n2) * 0.14;
+        float finePlaster = fbm(vM * 2.4 + seed * 19.0);
+        wall *= 0.84 + n1 * 0.28 + (finePlaster - 0.5) * 0.12 - smoothstep(0.56, 0.95, n2) * 0.15;
+        // Close-up masonry / rendered block joints & plaster patina (fades out cleanly at distance via fwidth)
+        float closeVis = 1.0 - clamp(max(fwidth(vM.x), fwidth(vM.y)) * 1.4 - 0.15, 0.0, 1.0);
+        vec2 blk = vM / vec2(office ? 1.6 : 0.95, office ? 0.85 : 0.42);
+        blk.x += 0.5 * mod(floor(blk.y), 2.0);
+        vec2 bf = fract(blk);
+        float joint = max(1.0 - smoothstep(0.0, 0.045, bf.y), 1.0 - smoothstep(0.0, 0.032, bf.x)) * closeVis;
+        wall *= 1.0 - joint * (office ? 0.14 : 0.10);
+        wall *= 1.0 + (h21(floor(blk) + seed * 11.0) - 0.5) * 0.08 * closeVis;
         // Subtle ground-level street splash/grime
-        wall *= mix(0.84, 1.0, smoothstep(0.0, 1.4, vM.y));
+        wall *= mix(0.80, 1.0, smoothstep(0.0, 1.6, vM.y));
         float shopH = office ? 4.8 : 3.7;
         bool ground = vM.y < shopH;
         vec2 size = ground ? vec2(vH.y * 1.85, shopH) : vec2(vH.y, vH.z);
@@ -79,9 +88,17 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         float bars = office ? (1.0 - smoothstep(0.015, 0.015 + w.x * 2.0, abs(f.x - 0.5) - 0.01)) * step(0.5, k3)
           : (1.0 - smoothstep(0.02, 0.02 + w.x * 2.0, abs(f.x - 0.5) - 0.012)) + (1.0 - smoothstep(0.0, w.y * 2.0, abs(f.y - mix(lo.y, hi.y, 0.66)) - 0.009));
         pane *= 1.0 - clamp(bars, 0.0, 1.0);
-        // Stone window surrounds, sills, floor string courses, cornice & eaves shadow
+        // Stone window surrounds, projecting sills, sill drip stains, floor string courses, cornice & eaves shadow
         float trim = blank ? 0.0 : inside(f, lo - vec2(0.14, 0.12) / size, hi + vec2(0.14, 0.22) / size, w) - hole;
-        wall = mix(wall, mix(wall, vec3(0.88, 0.84, 0.76), 0.64), trim * (office ? 0.15 : 0.88));
+        wall = mix(wall, mix(wall, vec3(0.88, 0.84, 0.76), 0.64), trim * (office ? 0.22 : 0.88));
+        float sillBar = blank ? 0.0 : inside(f, vec2(lo.x - 0.06, lo.y - 0.045), vec2(hi.x + 0.06, lo.y + 0.005), w);
+        wall = mix(wall, vec3(0.82, 0.79, 0.73), sillBar * 0.78);
+        // Subtle rain-drip weathering directly under window sills
+        float dripZone = blank ? 0.0 : inside(f, vec2(lo.x - 0.02, max(0.0, lo.y - 0.20)), vec2(hi.x + 0.02, lo.y - 0.03), w);
+        float dripPat = smoothstep(0.35, 0.85, vn(vM * vec2(3.8, 0.55) + seed * 17.0));
+        wall *= 1.0 - dripZone * dripPat * 0.18 * closeVis;
+        // Crisp recessed shadow lip around top & left of window reveal
+        float revealShadow = blank ? 0.0 : inside(f, vec2(lo.x, hi.y - 0.05), vec2(hi.x, hi.y), w);
         float band = 1.0 - smoothstep(0.0, 0.10 + fwidth(vM.y), abs(vM.y - shopH) - 0.16);
         band = max(band, 1.0 - smoothstep(0.0, 0.08 + fwidth(vM.y), abs(vM.y - (H - 0.34)) - 0.28));
         wall = mix(wall, vec3(0.80, 0.76, 0.68), band * 0.62);
@@ -103,7 +120,7 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         float curtain = step(0.68, k2) * smoothstep(0.45, 0.56, f.y) * (ground ? 0.0 : 1.0);
         float sideDrape = step(0.76, k1) * (1.0 - smoothstep(0.28, 0.36, abs(f.x - 0.5))) * (ground ? 0.0 : 0.65);
         vec3 deep = mix(vec3(0.045, 0.055, 0.068), vec3(0.38, 0.35, 0.31), max(curtain, sideDrape));
-        deep *= mix(0.38, 1.0, smoothstep(0.0, 0.20, hi.y - f.y));
+        deep *= mix(0.38, 1.0, smoothstep(0.0, 0.20, hi.y - f.y)) * (1.0 - revealShadow * 0.35);
         vec3 col = mix(wall, frame, hole);
         col = mix(col, deep, pane);
         float share = office ? 0.60 : ground ? 0.44 : hx * 2.0 * 0.50;
@@ -130,10 +147,10 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
     gl_FragColor.rgb = mix(gl_FragColor.rgb, fSky, clamp(0.08 + ffres * 0.46, 0.0, 0.52) * gGlass);
   }
   ${haze > 0 ? `{
-    // Crisp clear-day blue atmospheric haze: far towers shift gently paler & bluer while keeping sunlit/shadowed contrast
+    // Single-pass clear-day atmospheric perspective: crisp solid contrast near/mid, paler & bluer ONLY far away
     float dH = length(cameraPosition - vFWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 145.0) * ${haze.toFixed(5)})) * mix(1.0, 0.58, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.56);
-    vec3 skyHaze = mix(vec3(0.44, 0.61, 0.84), vec3(0.28, 0.48, 0.78), clamp(vFWPos.y / 150.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 220.0) * ${haze.toFixed(5)})) * mix(1.0, 0.55, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.44);
+    vec3 skyHaze = mix(vec3(0.36, 0.58, 0.86), vec3(0.20, 0.44, 0.78), clamp(vFWPos.y / 140.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }` : ''}
 #include <dithering_fragment>`);
@@ -143,7 +160,7 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
 }
 
 export function createRoofMaterial(key = 'world-roof', haze = 0) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, fog: haze <= 0 });
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aHouse; flat varying vec4 vH; varying vec2 vM; varying vec3 vRWPos;')
@@ -164,8 +181,8 @@ export function createRoofMaterial(key = 'world-roof', haze = 0) {
       .replace('#include <dithering_fragment>', haze > 0 ? /* glsl */`
   {
     float dH = length(cameraPosition - vRWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 145.0) * ${haze.toFixed(5)})) * mix(1.0, 0.58, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.56);
-    vec3 skyHaze = mix(vec3(0.44, 0.61, 0.84), vec3(0.28, 0.48, 0.78), clamp(vRWPos.y / 150.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 220.0) * ${haze.toFixed(5)})) * mix(1.0, 0.55, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.44);
+    vec3 skyHaze = mix(vec3(0.36, 0.58, 0.86), vec3(0.20, 0.44, 0.78), clamp(vRWPos.y / 140.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }
 #include <dithering_fragment>` : '#include <dithering_fragment>');

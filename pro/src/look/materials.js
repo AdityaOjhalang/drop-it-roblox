@@ -116,7 +116,7 @@ export async function loadMaterials(renderer) {
     enamel: plain('#d9d5c8', 0.42, 0.05, { envMapIntensity: 0.6 }),
     dark: plain('#22211f', 0.75, 0.1),
     rubber: plain('#1b1b1c', 0.9),
-    glass: new THREE.MeshStandardMaterial({ color: '#3f8f92', roughness: 0.03, metalness: 0.85, transparent: true, opacity: 0.62, vertexColors: true, depthWrite: false, envMapIntensity: 2.2 }),
+    glass: new THREE.MeshStandardMaterial({ color: '#212b34', roughness: 0.04, metalness: 0.28, transparent: true, opacity: 0.56, vertexColors: true, depthWrite: false, envMapIntensity: 2.6 }),
     // ground: rich photo PBR with world-space wear, cracks, tyre tracks, oil stains, reflective puddles & mown grass variation
     asphalt: asphaltWeather(pbr('asphalt', 4.6, { color: '#7a7e84', rough: 0.92, normal: 1.25, env: 1.35 }), { puddle: 1, laneWear: 1, key: 'road' }),
     lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#94989e', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
@@ -348,7 +348,7 @@ export async function loadMaterials(renderer) {
     vec3 sgR = reflect(-sgV, sgN);
     float sgFres = pow(1.0 - max(dot(sgN, sgV), 0.0), 3.0);
     // crisp sunlit light face vs deep shadowed steel-blue face + bright sky/cloud mirror reflection (preserving blast light)
-    float sgSun = dot(sgN, normalize(vec3(0.3, 0.68, 0.67)));
+    float sgSun = dot(sgN, normalize(vec3(0.46, 0.56, 0.69)));
     float sgFace = smoothstep(-0.28, 0.45, sgSun);
     float sgSide = mix(0.42, 1.30, sgFace);
     vec3 sgSky = mix(vec3(0.20, 0.50, 0.72), vec3(0.80, 0.92, 1.0), smoothstep(-0.06, 0.52, sgR.y));
@@ -367,6 +367,28 @@ export async function loadMaterials(renderer) {
   M.beltSteel = plain('#a6b6c2', 0.32, 0.68, { envMapIntensity: 1.4 });
   M.skySpandrel = plain('#16333f', 0.14, 0.65, { envMapIntensity: 1.75 });
   M.crownGlow = plain('#e6f6fc', 0.2, 0.1, { emissive: '#bce8f8', emissiveIntensity: 1.15 });
+  // Harbour House window glass: neutral dark reflective architectural glazing (keeps interior visible, zero teal!)
+  M.glass.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHGPos; varying vec3 vHGNorm;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vHGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vHGNorm = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vHGPos; varying vec3 vHGNorm;\n${NOISE}`)
+      .replace('#include <dithering_fragment>', /* glsl */`
+  {
+    vec3 v = normalize(cameraPosition - vHGPos);
+    vec3 n = normalize(vHGNorm);
+    vec3 refl = reflect(-v, n);
+    float fres = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 3.6);
+    vec3 skyR = mix(vec3(0.42, 0.62, 0.86), vec3(0.14, 0.36, 0.74), smoothstep(0.0, 0.52, max(0.0, refl.y)));
+    float cld = smoothstep(0.54, 0.68, fbm(refl.xz / (abs(refl.y) + 0.22) * 1.6 + vec2(3.2, 1.1)));
+    skyR = mix(skyR, vec3(0.95, 0.96, 0.98), cld * 0.55 * smoothstep(-0.04, 0.35, refl.y));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb * 0.72, skyR, clamp(0.14 + fres * 0.62, 0.0, 0.72));
+    gl_FragColor.a = clamp(0.46 + fres * 0.36, 0.44, 0.84);
+  }
+#include <dithering_fragment>`);
+  };
+  M.glass.customProgramCacheKey = () => 'harbour-glass-v2';
   // Warm grey-brown bark (lime/plane/maple look, lifted out of dark shadow — never black)
   M.bark = pbr('bark', 1.4, { color: '#ffffff', sat: 0.42, rough: 0.96, normal: 1.4, blotch: 0.22, grime: 0 });
   M.bark.roughnessMap = null;

@@ -234,8 +234,10 @@ varying float vOuter;`)
   // Deep realistic crown depth: dark shady interior core + bright sunlit upper outer mantle
   float skyExpose = clamp(aCrown.y * 0.55 + 0.55, 0.0, 1.0);
   vLeafAO = mix(0.24, 1.05, vOuter * (0.42 + 0.58 * skyExpose));
-  float dustFalloff = 1.0 / (1.0 + bDist * bDist * 0.00045);
-  vDustAmt = clamp(uShockParam.w * dustFalloff * (0.35 + 0.65 * max(0.0, vCrownW.y)), 0.0, 0.68);`)
+  // Dust only reaches trees inside the expanding landing cloud radius (uShockParam.w encodes cloud reach & density)
+  float cloudReach = max(1.0, uShockParam.w * 72.0);
+  float inCloud = 1.0 - smoothstep(cloudReach * 0.45, cloudReach, bDist);
+  vDustAmt = clamp(uShockParam.w * inCloud * (0.28 + 0.72 * max(0.0, vCrownW.y)), 0.0, 0.36);`)
       .replace('#include <project_vertex>', /* glsl */`
   vec4 mvPosition = viewMatrix * vec4(vWorldP, 1.0);
   gl_Position = projectionMatrix * mvPosition;`);
@@ -258,7 +260,8 @@ varying float vOuter;`)
     diffuseColor.rgb = mix(diffuseColor.rgb, autCol, clamp(vAutumn * 1.35, 0.0, 0.95));
   }
   diffuseColor.rgb *= vLeafAO;
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.68, 0.65, 0.59), vDustAmt);`)
+  // Earthy grey-brown demolition dust on upper leaves only when the cloud arrives — keeps green visible
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.29), vDustAmt);`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
   // Sunlit subsurface translucency on outer sun-kissed leaves (interior stays dark for crisp 3D depth)
@@ -515,9 +518,9 @@ export function buildTrees(M, r, {
   function shock(x = 0, z = 0, power = 1.0, time = null) {
     const t = time !== null && time !== undefined ? time : simClock;
     uniforms.uShockOrigin.value.set(x, z);
+    // Blasts shake canopies outward; dust settles only later when the rolling landing cloud reaches the trees
     const curDust = uniforms.uShockParam.value.w;
-    const nextDust = Math.min(0.65, curDust + Math.min(0.28, power * 0.14));
-    uniforms.uShockParam.value.set(Math.max(0.2, power * 1.45), t, 38.0, nextDust);
+    uniforms.uShockParam.value.set(Math.max(0.2, power * 1.45), t, 38.0, curDust);
   }
 
   function reset() {
@@ -592,8 +595,14 @@ export function buildTrees(M, r, {
           const dm = scene.userData?.dustMesh;
           if (dm) {
             const cnt = dm.geometry?.instanceCount ?? 0;
-            if (cnt > 80) {
-              autoDust = Math.min(0.55, autoDust + dt * 0.14);
+            // Count actual rolling landing-cloud puffs (iData.w >= 3.5), never initial small charge puffs
+            const dat = dm.geometry?.attributes?.iData?.array;
+            let cloudPuffs = 0;
+            if (dat && cnt > 60) {
+              for (let k = 0; k < cnt; k += 4) if (dat[k * 4 + 3] >= 3.5) cloudPuffs += 4;
+            }
+            if (cloudPuffs > 80) {
+              autoDust = Math.min(0.55, autoDust + dt * 0.18);
               uniforms.uShockParam.value.w = Math.max(uniforms.uShockParam.value.w, autoDust);
             } else if (cnt === 0 && autoDust > 0) {
               autoDust = 0;

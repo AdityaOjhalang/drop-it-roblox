@@ -28,12 +28,12 @@ export function createView(canvas, building, options = {}) {
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
-  const sun = new THREE.DirectionalLight('#fff3e2', 4.4);
-    sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.radius = 1.6;
+  const sun = new THREE.DirectionalLight('#fff0d8', 4.65);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.032;
+  sun.shadow.radius = 2.4;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#dce8f6', '#b5aa98', 0.78);
+  const fill = new THREE.HemisphereLight('#cce4ff', '#b2a692', 0.86);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
@@ -49,7 +49,7 @@ export function createView(canvas, building, options = {}) {
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
-  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.94, photo = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.90, photo = false;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
   const frames = [];
@@ -149,8 +149,10 @@ export function createView(canvas, building, options = {}) {
     return mesh;
   }
 
+  const pause = () => new Promise((ok) => setTimeout(ok, 0));
   const ready = (async () => {
     M = await loadMaterials(renderer);
+    await pause();
     for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(m);
     for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
       ghost[k] = bodies.patch(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
@@ -178,10 +180,16 @@ export function createView(canvas, building, options = {}) {
       c.parts.push(p);
     }
     chunks = [...map.values()];
-    rebuildAll();
+    for (let i = 0; i < chunks.length; i++) {
+      rebuild(chunks[i]);
+      if (i % 14 === 13) await pause();
+    }
+    dirtyShadow = true;
     floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
+    await pause();
     site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35, building, goal });
     scene.add(site);
+    await pause();
     scene.add((screens = buildScreens(M, building)));
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
@@ -189,6 +197,7 @@ export function createView(canvas, building, options = {}) {
     showBought();
     applyQuality();
     fit();
+    await pause();
     // every shader and GPU buffer (including broken slabs, dust, flashes, rubble pools) is warmed up before the first collapse
     await renderer.compileAsync(scene, camera);
     await renderer.compileAsync(overlay, camera);
@@ -263,17 +272,17 @@ export function createView(canvas, building, options = {}) {
     marks.update(clock, floors);
     fx.update(sdt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
-    exposure += ((inside ? 1.8 : 0.94) - exposure) * Math.min(1, dt * 3);
+    exposure += ((inside ? 1.75 : 0.90) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo ? 1 : 0;
     post.final.focus.value = cameras.distance();
     // indoors the bounced light from floor and windows carries the ceiling
-    fill.intensity = inside ? 1.7 : 0.78;
-    fill.groundColor.set(inside ? '#d6cab8' : '#b5aa98');
-    fill.color.set(inside ? '#fff6e8' : '#dce8f6');
-    scene.environmentIntensity = inside ? 0.45 : 0.9;
+    fill.intensity = inside ? 1.7 : 0.86;
+    fill.groundColor.set(inside ? '#d6cab8' : '#b2a692');
+    fill.color.set(inside ? '#fff6e8' : '#cce4ff');
+    scene.environmentIntensity = inside ? 0.45 : 1.05;
     if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     renderer.info.reset();
     post.render(scene, camera, overlay);
@@ -415,7 +424,12 @@ export function createView(canvas, building, options = {}) {
       bodies.pose(next, tick, (e, vy) => {
         if (!jumped) fx.event(e, vy);
         else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
-        if (!jumped) feel(e);
+        if (!jumped) {
+          feel(e);
+          if (e.type === 'blast' || (e.type === 'impact' && (e.strength ?? 0) > 0.35)) {
+            site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 1.35 : (e.strength ?? 0.8), clock);
+          }
+        }
         options.onEvent?.(e);
       });
       if (siteDamage && site?.userData?.damage) {

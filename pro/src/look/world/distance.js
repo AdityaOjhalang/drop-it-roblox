@@ -13,16 +13,16 @@ export function buildSkyline(maxHeight = null) {
   const r = seeded(212);
   const walls = new Quads(), roofs = new Quads();
 
-  // Realistic urban stone, steel-glass, slate & granite corporate palettes (never chalky white paper!)
+  // Solid, contrasting architectural stone, steel-glass & granite corporate palettes (crisp near/mid, paler ONLY far away!)
   const TOWER_PALETTES = [
-    '#7c8e9e', // cool blue-steel curtain wall
-    '#8f959c', // brushed pewter & glass
-    '#9c968b', // warm urban limestone
-    '#6f8194', // deep architectural glass
-    '#928c84', // weathered sandstone / granite
-    '#7e8a92', // slate corporate facade
+    '#5c7084', // steel-blue curtain wall
+    '#6d747c', // brushed pewter & glass
+    '#7c756b', // warm urban limestone
+    '#4f6378', // deep architectural glass
+    '#746d64', // weathered sandstone / granite
+    '#606c76', // slate corporate facade
   ];
-  const CROWN_TONES = ['#5a6672', '#6e767e', '#4c5864', '#7a8086'].map((c) => new THREE.Color(c));
+  const CROWN_TONES = ['#46515c', '#586068', '#3c4752', '#646a70'].map((c) => new THREE.Color(c));
 
   const pushBox = (x, y0, y1, z, w, d, col, bay, fl, seed, office = true) => {
     const hw = w / 2, hd = d / 2, h = y1 - y0;
@@ -152,9 +152,9 @@ export function buildSkyline(maxHeight = null) {
   }
 
   const out = new THREE.Group();
-  // Atmospheric sky-blue depth haze (far towers progressively bluer & paler, NEVER white paper or brown!)
-  const wm = new THREE.Mesh(walls.geometry(), createFacadeMaterial('skyline-w', 0.0029));
-  const rm = new THREE.Mesh(roofs.geometry(), createRoofMaterial('skyline-r', 0.0029));
+  // Single-pass clear-day blue atmospheric perspective (fog: false so no double-fog washout; blue sky pops between towers!)
+  const wm = new THREE.Mesh(walls.geometry(), createFacadeMaterial('skyline-w', 0.0020));
+  const rm = new THREE.Mesh(roofs.geometry(), createRoofMaterial('skyline-r', 0.0020));
   wm.matrixAutoUpdate = rm.matrixAutoUpdate = false;
   out.add(wm, rm);
   return out;
