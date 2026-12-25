@@ -545,6 +545,48 @@ export function createBodies(building) {
     for (const m of nonSlabMeshes) { m.parent?.remove(m); m.geometry.dispose(); }
     nonSlabMeshes = [];
   }
+  /**
+   * Tower columns hang together in the simulation and can stay arched over the pile. For the eye they break apart where they
+   * come to rest and drop on the slabs below: body -> { tick, ticks, pos, quat }.
+   */
+  let drops = new Map();
+  function planDrops(end) {
+    drops = new Map();
+    if (!isTower) return;
+    const dr = seeded(637), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3(), turn = new THREE.Quaternion(), slabs = [];
+    list.forEach((b, i) => {
+      if (!isSlab[i] || b.pos[1] - end[i * 7 + 1] < 1.4) return;
+      quat.set(end[i * 7 + 3], end[i * 7 + 4], end[i * 7 + 5], end[i * 7 + 6]);
+      for (const x of [-0.35, 0, 0.35]) for (const z of [-0.35, 0, 0.35]) {
+        v.set(x * b.size[0], 0, z * b.size[2]).applyQuaternion(quat);
+        const y = end[i * 7 + 1] + v.y;
+        slabs.push([end[i * 7] + v.x, y - (y > 1.2 ? (y - 1.2) * 0.22 : 0), end[i * 7 + 2] + v.z]);
+      }
+    });
+    list.forEach((b, i) => {
+      if (b.kind !== 'column') return;
+      const o = i * 7, x = end[o], y = end[o + 1], z = end[o + 2];
+      if (b.pos[1] - y < 1.4) return;
+      // it fell, and now it is slow: here it hits the pile
+      let t = 0, fell = false, last = run.pose(0);
+      for (; t < run.ticks; t += 10) {
+        const p = run.pose(t), speed = Math.hypot(p[o] - last[o], p[o + 1] - last[o + 1], p[o + 2] - last[o + 2]) * 6;
+        last = p;
+        if (speed > 6) fell = true;
+        if (fell && speed < 4 && b.pos[1] - p[o + 1] > 1.4) break;
+      }
+      const to = [x + dr(1.3, -1.3), 0, z + dr(1.3, -1.3)];
+      // on top of most of what lies there, but never higher than it was
+      const under = slabs.filter((s) => Math.hypot(s[0] - to[0], s[2] - to[2]) < 2.6).map((s) => s[1]).sort((a, c) => a - c);
+      to[1] = Math.max(0.45, Math.min(y, (under[(under.length * 0.7) | 0] ?? 0) + 0.35));
+      quat.set(end[o + 3], end[o + 4], end[o + 5], end[o + 6]);
+      dir.copy(up).applyQuaternion(quat);
+      const a = Math.atan2(dir.z, dir.x) + dr(0.75, -0.75);
+      turn.setFromUnitVectors(dir, new THREE.Vector3(Math.cos(a), dr(0.3, -0.3), Math.sin(a)).normalize());
+      drops.set(i, { tick: t, ticks: 8 + 60 * Math.sqrt((2 * Math.max(0, y - to[1])) / 9.8), pos: to, quat: turn.multiply(quat).clone() });
+    });
+  }
+
   function prebuild() {
     clearBroken();
     const state = new Map();
@@ -553,6 +595,7 @@ export function createBodies(building) {
       state.set(c.body, next(state.get(c.body), c));
     }
     const end = run.pose(run.ticks);
+    planDrops(end);
     const groups = new Map();
     const add = (name, part) => (groups.get(name) ?? groups.set(name, []).get(name)).push(part);
     const disposables = [];
@@ -675,7 +718,7 @@ export function createBodies(building) {
       if (N < 600) buildSlabRubble();
     },
     setRun(value) {
-      if (value !== run) clearBroken();
+      if (value !== run) { clearBroken(); drops = new Map(); }
       run = value;
       reset();
       if (run && !slabMeshes.length && M) buildSlabRubble();
@@ -750,11 +793,19 @@ export function createBodies(building) {
           : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
         if (targetDust > dust[i]) dust[i] = targetDust;
 
-        const towerColSnapped = isTower && b.kind === 'column' && (changed.has(i) || (pos[1] < 11 && (drop > 1.4 || lean > 0.16)));
+        const dropped = drops.get(i);
+        const towerColSnapped = isTower && b.kind === 'column' && (changed.has(i) || tick >= dropped?.tick || (pos[1] < 11 && (drop > 1.4 || lean > 0.16)));
         let visible = changed.get(i)?.parts || towerColSnapped ? 0 : 1;
         let bVisible = isSlab[i] ? 0 : (changed.has(i) || torn[i] || towerColSnapped ? 1 : 0);
         let bPos = pos;
         let bQuat = [quat.x, quat.y, quat.z, quat.w];
+        if (tick >= dropped?.tick) {
+          const t = Math.min(1, (tick - dropped.tick) / dropped.ticks);
+          bPos = pos.map((p, n) => p + (dropped.pos[n] - p) * (n === 1 ? t * t : t));
+          qTmp.copy(quat).slerp(dropped.quat, t);
+          bQuat = [qTmp.x, qTmp.y, qTmp.z, qTmp.w];
+          if (t < 1) moving = true;
+        }
         if (isSlab[i] && shattered[i]) {
           visible = 0;
           bVisible = 1;

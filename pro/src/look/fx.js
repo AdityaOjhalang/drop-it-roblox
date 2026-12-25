@@ -175,7 +175,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#bfb9ae'), 700, true),
     concrete: pool(unitBox, tex('concrete', 0.4, 0.4, '#b0aba0'), 500, true),
     wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),
-    metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#6b6d6a', roughness: 0.72, metalness: 0.35, envMapIntensity: 0.45 }), 900, true),
+    metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#8d918f', roughness: 0.72, metalness: 0.2, envMapIntensity: 0.45 }), 900, true),
   };
   const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood' };
   const loose = [...Object.values(rubbleSets), looseBars];
@@ -392,6 +392,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         // of the thin rods of the window frames only some are worth seeing
         if (thin && rand() < 0.65) continue;
         const size = piece.size.map((d, a) => (d / n[a]) * (n[a] > 1 ? rand(1, 0.7) : 1));
+        // a plant room or a machine is a hollow box: it comes apart into bent plates, not into solid cubes
+        if (Math.min(...piece.size) > 0.9) { if (rand() < 0.45) continue; size[(rand(3)) | 0] = rand(0.2, 0.07); }
         const off = [i, j, k].map((m, a) => ((m + 0.5) / n[a] - 0.5) * piece.size[a]);
         this.chunk(piece, pos, quat, rest, v, size, p.set(...off).applyQuaternion(piece.quat).toArray());
       }
