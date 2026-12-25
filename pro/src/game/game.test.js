@@ -390,13 +390,12 @@ test('charge this floor only places: every support, all at 0.0 s; the notch of t
   assert.equal(cutNotch(brick, 'footprint', 0, []).hinge.length, 0);
 });
 
-test('level 3: from the plan on the desk the tips lead to three stars in at most four steps', async () => {
+test('levels 3 and 4: from the plan on the desk the tips lead to three stars in at most five steps', async () => {
   await loadSim();
-  const lv = findLevel('pencil'), b = lv.building();
-  for (const job of lv.jobs) {
-    const plan = fromSim(levelExamples['pencil-office'][job.id].bad, b.grid.storeys), protect = newProtect(), said = [];
+  for (const lv of [findLevel('pencil'), findLevel('glass')]) for (const job of lv.jobs) {
+    const b = lv.building(), plan = job.start(), protect = newProtect(), said = [];
     let stars = 0;
-    for (let step = 0; step <= 4; step++) {
+    for (let step = 0; step <= 5; step++) {
       const fired = simPlan(plan, b), run = createRun(fired);
       while (!run.done) run.advance(400);
       const m = measure(b, run, job.goal, lv.floors);
@@ -404,17 +403,29 @@ test('level 3: from the plan on the desk the tips lead to three stars in at most
       const { tip } = report(b, run, fired, m, lv.floors, { job, plan, protect, score: s, prices: lv.prices });
       run.dispose();
       stars = s.stars;
-      if (stars === 3 || step === 4) break;
+      if (stars === 3 || step === 5) break;
       said.push(`${tip.kind} (${s.stars}★, ${Math.round(m.inZonePct)} %)`);
+      console.log(`  ${tip.text}`);
       assert.ok(tip.text, said.join(', '));
       if (tip.kind === 'tower_floor' || tip.kind === 'tower_clear') {
         plan.charges = plan.charges.filter((c) => !tip.meta.clear?.includes(b.members.find((o) => o.id === c.id).storey));
-        if (tip.meta.storey !== undefined) {
-          const f = tip.meta.storey, done = cutNotch(b, job.goal, f, plan.prep, { step: job.rowStep });
+        for (const f of tip.meta.storeys ?? []) {
+          const done = cutNotch(b, job.goal, f, plan.prep, { step: job.rowStep });
           plan.charges = [...plan.charges.filter((c) => b.members.find((o) => o.id === c.id).storey !== f), ...done.charges];
         }
-      } else if (tip.kind === 'tower_wait') plan.floorExtra[tip.meta.storey] = tip.meta.to;
-      else if (tip.kind === 'tower_weaken') for (const [id, action] of tip.meta.ids) plan.prep.push({ id, action });
+      } else if (tip.kind === 'tower_wait') for (const [f, to] of tip.meta.waits) plan.floorExtra[f] = to;
+      else if (tip.kind === 'tower_weaken') for (const [id, action] of tip.meta.ids) {
+        plan.prep.push({ id, action });
+        const twice = plan.charges.findIndex((c, k) => c.id === id && plan.charges.findIndex((o) => o.id === id) !== k);
+        if (twice >= 0) plan.charges.splice(twice, 1);
+      }
+      else if (tip.kind === 'wish_drop_charges') {
+        const last = [...plan.charges].sort((p, q) => q.base - p.base).slice(0, tip.meta.extra);
+        plan.charges = plan.charges.filter((c) => !last.includes(c));
+      } else if (tip.kind === 'wish_weaken_core') for (const id of tip.meta.cores) {
+        plan.prep.push({ id, action: 'weaken' });
+        plan.charges.splice(plan.charges.findIndex((c) => c.id === id), 1);
+      }
       else if (tip.kind === 'windows_wrap') protect.wrap = true;
       else if (tip.kind === 'windows_screen') protect.screen = true;
       else if (tip.kind === 'windows_both') protect.wrap = protect.screen = true;

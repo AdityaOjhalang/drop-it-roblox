@@ -39,7 +39,7 @@ export function laySideOf(building, goal) {
     ['z+', zone.z1 - zs.at(-1)],
     ['z-', zs[0] - zone.z0],
   ].sort((a, b) => b[1] - a[1]);
-  return reaches[0][1] > 8 ? reaches[0][0] : null;
+  return reaches[0][1] - reaches[1][1] > 8 ? reaches[0][0] : null;
 }
 
 const hasCore = (standing = [], building) => {
@@ -632,64 +632,81 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
 }
 
 /**
- * Advice for a tower: job.cuts names the storeys to cut, the upper one first (it may also be one of its neighbours),
- * job.wait the seconds the lower cut waits. Null: nothing tower-like to say.
+ * Advice for a tower: job.cuts names the storeys to cut, the first one first (each may also be a neighbour of it in the
+ * same section), job.wait the seconds from one cut to the next. Null: nothing tower-like to say.
  */
 function towerTip({ building, job, plan, fired, res, m, s }) {
-  const { names, levels } = building.grid;
+  const { names, levels, x: xs, z: zs } = building.grid, { belts } = building;
   const member = new Map(building.members.map((o) => [o.id, o]));
   const charges = fired?.charges ?? [], prep = plan?.prep ?? [];
   const on = (f) => charges.filter((c) => member.get(c.id).storey === f);
   const charged = [...new Set(charges.map((c) => member.get(c.id).storey))].sort((a, b) => a - b);
-  const upper = job.cuts.length > 1 ? charged.find((f) => Math.abs(f - job.cuts[0]) <= 1) ?? job.cuts[0] : null;
-  const needed = upper === null ? [job.cuts[0]] : [upper, job.cuts.at(-1)];
+  const near = (f, cut) => Math.abs(f - cut) <= 1 && !(belts && (belts.over[f] >= 0 || belts.section[f] !== belts.section[cut]));
+  // the last cut stays where it is: a stump under it would stand
+  const needed = job.cuts.map((cut, k) => (k < job.cuts.length - 1 ? charged.find((f) => near(f, cut)) : undefined) ?? cut);
   const extra = charged.filter((f) => !needed.includes(f));
-  const clear = () => `Take the charges off the ${extra.map((f) => names[f]).join(' and the ')} (“Clear this floor”)`;
+  const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+  const the = (list) => and(list.map((f) => `the ${names[f]}`));
+  const clear = () => {
+    const under = belts ? extra.filter((f) => belts.over[f] >= 0) : [];
+    return `${under.length ? `A belt holds ${the(under)}: a cut there does little. ` : ''}Take the charges off ${the(extra)} (“Clear this floor”)`;
+  };
+  const side = laySideOf(building, job.goal);
+  const corner = (o) => !side && xs.indexOf(o.pos[0]) % (xs.length - 1) === 0 && zs.indexOf(o.pos[2]) % (zs.length - 1) === 0;
 
   if (s.goal && s.clean && (s.wish || !extra.length)) return null;
   if (s.goal && s.clean) return { text: `${clear()}: the other cuts do the work.`, step: 'charges', kind: 'tower_clear', meta: { clear: extra } };
 
-  /** what the notch lacks: enough on every support, nothing on the far row, the front clearly before the last row */
+  /** what the cut lacks: enough on every support, nothing on the far row (the hinge), the front or the middle clearly before the last */
   const lacks = (f) => {
     const want = notch(building, job.goal, f, prep), have = on(f);
+    const musts = want.charges.filter((c) => !corner(member.get(c.id))); // corners between free sides break on their own
     const count = (list, id) => list.filter((c) => c.id === id).length;
     const out = [];
-    if (want.charges.some((c) => count(have, c.id) < count(want.charges, c.id))) out.push('charge every support (“Charge this floor”)');
-    if (out.length || want.hinge.some((id) => count(have, id))) out.push('take the charges off the back row, the hinge the tower turns on');
-    const last = Math.max(...want.charges.map((c) => c.base));
-    const at = (base) => have.filter((c) => want.charges.some((w) => w.id === c.id && w.base === base)).map((c) => c.delay);
-    if (out[0]?.startsWith('charge') || Math.max(...at(0)) >= Math.min(...at(last)) - 0.3) out.push('brush the order from the front row to the back');
+    if (musts.some((c) => count(have, c.id) < count(want.charges, c.id))) out.push('charge every support (“Charge this floor”)');
+    if (side && (out.length || want.hinge.some((id) => count(have, id)))) out.push('take the charges off the back row, the hinge the tower turns on');
+    const last = Math.max(...musts.map((c) => c.base)), first = Math.min(...musts.map((c) => c.base));
+    const at = (base) => have.filter((c) => musts.some((w) => w.id === c.id && w.base === base)).map((c) => c.delay);
+    if (out[0]?.startsWith('charge') || Math.max(...at(first)) >= Math.min(...at(last)) - 0.3) out.push(side ? 'brush the order from the front row to the back' : 'brush the order from the middle outwards');
     return out;
   };
   const steps = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')}, then ${list.at(-1)}` : list[0]);
   const start = (f) => Math.min(...on(f).map((c) => c.delay));
-  const gap = upper === null || !on(upper).length || !on(0).length ? null : start(0) - start(upper);
+  const ready = needed.every((f) => on(f).length);
+  /** how much earlier each cut comes than it should, against the first one */
+  const early = (wait) => needed.map((f, k) => (ready ? wait * k - (start(f) - start(needed[0])) : 0));
   const waitTip = (by) => {
-    const to = Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[0] ?? 0) + by)) * 10) / 10;
-    return { text: `The upper cut has to go first. On the ground floor, take “Brush: order” and set “This floor waits” to ${to.toFixed(1)} s.`, step: 'order', kind: 'tower_wait', meta: { storey: 0, to } };
+    const waits = needed.map((f, k) => [f, Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[f] ?? 0) + by[k])) * 10) / 10]).filter(([f], k) => k && Math.abs(by[k]) > 0.05);
+    if (!waits.length) return null;
+    const text = waits.length > 1
+      ? `The cuts go one after the other, from the top down. Take “Brush: order” and set “This floor waits”: ${and(waits.map(([f, to]) => `${names[f]} ${to.toFixed(1)} s`))}.`
+      : `The upper cut has to go first. On the ${names[waits[0][0]]}, take “Brush: order” and set “This floor waits” to ${waits[0][1].toFixed(1)} s.`;
+    return { text, step: 'order', kind: 'tower_wait', meta: { waits } };
   };
 
   if (s.goal) { // the goal is met, the street is not clean
-    if (!(m.neighbourHits ?? []).some((h) => h.hit > 0.1)) return null; // windows: as for every house
-    return gap !== null && gap < 3 ? waitTip(0.5) : null;
+    if (needed.length < 2 || !(m.neighbourHits ?? []).some((h) => h.hit > 0.1)) return null; // windows: as for every house
+    return early(job.wait + 1)[1] > 0 ? waitTip(needed.map((_, k) => 0.5 * k)) : null;
   }
   if (res.early) return null;
+  // floors that lack the same are said together
+  const lack = needed.map((f) => [f, lacks(f)]).filter(([, l]) => l.length);
+  const same = lack.filter(([, l]) => l.join() === lack[0][1].join()).map(([f]) => f);
   if (extra.length) {
-    const rest = lacks(needed[0]);
-    return { text: rest.length ? `${clear()}. Then on the ${names[needed[0]]}: ${steps(rest)}.` : `${clear()}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storey: needed[0] } };
+    return { text: lack.length ? `${clear()}. Then on ${the(same)}: ${steps(lack[0][1])}.` : `${clear()}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storeys: same } };
   }
-  const wrong = needed.find((f) => lacks(f).length);
-  if (wrong !== undefined) {
-    const text = upper !== null && wrong === upper
-      ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long. Make a second hinge. On the ${names[wrong]}, ${steps(lacks(wrong))}.`
-      : `On the ${names[wrong]}, ${steps(lacks(wrong))}.`;
-    return { text, step: 'charges', kind: 'tower_floor', meta: { clear: [], storey: wrong } };
+  if (lack.length) {
+    const why = !on(same[0]).length && needed.length > 1 && same[0] !== 0
+      ? (side ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long. Make a second hinge. ` : belts ? 'The belts stop a collapse, so each part between them needs its own cut. ' : '')
+      : '';
+    return { text: `${why}On ${the(same)}, ${steps(lack[0][1])}.`, step: 'charges', kind: 'tower_floor', meta: { clear: [], storeys: same } };
   }
-  if (gap !== null && gap < job.wait - 0.5) return waitTip(job.wait - gap);
-  const soft = building.members.filter((o) => o.storey === 0 && (o.kind === 'core' || o.kind === 'stair') && !prep.some((p) => p.id === o.id));
-  if (soft.length) return { text: 'Weaken both core walls on the ground floor and cut the stairs there.', step: 'prepare', kind: 'tower_weaken', meta: { ids: soft.map((o) => [o.id, o.kind === 'stair' ? 'remove' : 'weaken']) } };
-  if (gap !== null && gap > job.wait + 0.5) return waitTip(job.wait - gap);
-  return { text: 'Both cuts are where they belong. Read “Show me why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
+  const room = Math.min(0.5, (job.wait ?? 0) * 0.4), off = early(job.wait ?? 0);
+  if (off.some((d) => d > room)) return waitTip(off);
+  const soft = building.members.filter((o) => (belts ? needed.includes(o.storey) && o.kind === 'core' : o.storey === 0 && (o.kind === 'core' || o.kind === 'stair')) && !prep.some((p) => p.id === o.id));
+  if (soft.length) return { text: belts ? `Weaken both core walls on ${the([...new Set(soft.map((o) => o.storey))].reverse())}.` : 'Weaken both core walls on the ground floor and cut the stairs there.', step: 'prepare', kind: 'tower_weaken', meta: { ids: soft.map((o) => [o.id, o.kind === 'stair' ? 'remove' : 'weaken']) } };
+  if (off.some((d) => d < -room)) return waitTip(off);
+  return { text: (belts && res.advice) || 'The cuts are where they belong. Read “Show me why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
 }
 
 /**

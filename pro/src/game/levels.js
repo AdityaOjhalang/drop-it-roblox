@@ -5,6 +5,7 @@ import { examples, getBuilding, levelExamples } from '../sim/index.js';
 const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
 const pencil = () => getBuilding('pencil-office');
+const glass = () => getBuilding('glass-tower');
 const pile = (b, goal) => b.goals[goal].pile * 100;
 // the share of the weight that has to end in the zone: what the building itself asks for two stars
 const need = (b, goal) => b.goals[goal].two;
@@ -148,6 +149,53 @@ export const LEVELS = [
           'Weaken the core only on the ground floor. On the upper cut an untouched core wall takes two charges.',
         ],
         waveMode: 'along', rowStep: 0.6, cuts: [6, 0], wait: 2,
+      },
+    ],
+  },
+  {
+    id: 'glass',
+    name: 'Glass Tower',
+    blurb: 'A glass tower, 44 floors, 150 m high. Two stiff belts hold it together. Find them first.',
+    building: glass,
+    floors: glass().grid.names,
+    neighbour: 'office block',
+    front: 'park',
+    mentor: 'Marta',
+    unlock: { key: 'pencil:strip', minStars: 1, text: 'Win the goal star of Pencil Office job 1 to open.' },
+    prices: { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
+    jobs: [
+      {
+        id: 'square', goal: 'sections-down', title: 'One piece at a time',
+        client: 'Ms. Adeyemi, city square office',
+        place: 'Glass Tower, office blocks left and right',
+        brief: 'Bring it down on its own square. On Monday people work in the office blocks next to it: they stay whole.',
+        wish: 'Use at most 30 charges.', wishMaxCharges: 30, wishMet: (m) => m.charges <= 30,
+        budget: 60000, fee: 30000, need: need(glass(), 'sections-down'), maxHeightPct: pile(glass(), 'sections-down'),
+        start: () => fromSim(levelExamples['glass-tower']['sections-down'].bad, glass().grid.storeys),
+        startNote: 'On the desk lies the good plan of the Pencil Office: one notch on the ground floor. Fire it, or do better.',
+        intro: 'One hundred and fifty metres. Where does it break? Only where you tell it to.',
+        hintNotes: [
+          'Switch on the load view. Some floors stay pale: there a belt helps. A cut there does little.',
+          'A belt stops the collapse. Cut one floor in each part: above the upper belt, between the belts, and the ground floor.',
+          'The top part first, then one second to the next. On each floor the middle first. The corner columns break without your help.',
+        ],
+        waveMode: 'start', cuts: [16, 10, 0], wait: 1,
+      },
+      {
+        id: 'park', goal: 'gap', title: 'Half a park',
+        client: 'Mr. Brandt, parks office',
+        place: 'The same tower, a park in front of it and a boat house at its end',
+        brief: 'Lay the tower into the park. The park is only half as long as the tower. Do not touch the boat house.',
+        wish: 'Use at most 18 charges.', wishMaxCharges: 18, wishMet: (m) => m.charges <= 18,
+        budget: 40000, fee: 34000, need: need(glass(), 'gap'), maxHeightPct: pile(glass(), 'gap'),
+        start: () => fromSim(levelExamples['glass-tower'].gap.bad, glass().grid.storeys),
+        intro: 'The park is 75 metres long. The tower is not. Fold it.',
+        hintNotes: [
+          'One notch on the ground floor: the top lands on the boat house.',
+          'Make a notch above the upper belt first. Three seconds later one on the ground floor. Both to the front, the back row stays.',
+          'More cuts make shorter pieces, and those often fall at the foot of the tower. Two cuts are enough.',
+        ],
+        waveMode: 'along', rowStep: 0.5, cuts: [16, 0], wait: 3,
       },
     ],
   },
