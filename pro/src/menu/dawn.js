@@ -22,7 +22,7 @@ export function dawnSky() {
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
         vec2 flat2 = normalize(d.xz + 1e-5), sun2 = normalize(sun.xz);
         float side = dot(flat2, sun2) * 0.5 + 0.5;               // 1 towards the sun, 0 away from it
-        vec3 c = clearSky(up) + vec3(0.16, 0.12, 0.07) * side * side * exp(-up * 6.0);   // the air glows towards the sun
+        vec3 c = clearSky(up) + vec3(0.14, 0.09, 0.03) * side * side * exp(-up * 9.0);   // the air glows towards the sun
         c += vec3(1.0, 0.86, 0.62) * pow(toSun, 7.0) * 0.4;
         // long thin clouds, white in the sun
         if (d.y > 0.0) {

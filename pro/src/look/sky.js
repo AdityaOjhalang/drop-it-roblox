@@ -7,8 +7,8 @@ export const SUN_DIR = new THREE.Vector3(0.46, 0.56, 0.69).normalize();
  * overhead, paler all the way down to a milky horizon. HAZE is the colour of the air: horizon and fog. */
 export const HAZE = new THREE.Color(0.58, 0.75, 0.92);
 export const SKY = /* glsl */`
-      const vec3 ZENITH = vec3(0.050, 0.170, 0.50), MID = vec3(0.115, 0.32, 0.75), HAZE = vec3(0.58, 0.75, 0.92);
-      vec3 clearSky(float up){ return mix(mix(MID, ZENITH, smoothstep(0.12, 0.85, up)), HAZE, exp(-up * 11.0)); }`;
+      const vec3 ZENITH = vec3(0.040, 0.150, 0.50), MID = vec3(0.085, 0.285, 0.75), HAZE = vec3(0.58, 0.75, 0.92);
+      vec3 clearSky(float up){ return mix(mix(MID, ZENITH, smoothstep(0.12, 0.85, up)), HAZE, exp(-up * 14.0)); }`;
 
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({

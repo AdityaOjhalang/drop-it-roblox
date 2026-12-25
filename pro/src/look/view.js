@@ -30,6 +30,7 @@ export function createView(canvas, building, options = {}) {
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
   const sun = new THREE.DirectionalLight('#fff3e2', 6.2);
+  if (building.id === 'brick-house') sun.color.set('#ffe9c9'); // red brick glows in a warmer sun
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
@@ -50,7 +51,7 @@ export function createView(canvas, building, options = {}) {
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
-  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.96, photo = false, shown = 0, leapt = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.96, photo = false, shown = 0, leapt = false, air = 0;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
   const frames = [];
@@ -172,6 +173,7 @@ export function createView(canvas, building, options = {}) {
     cameras.fit(H.size);
     // the air stays crisp over the longer distances of a tall tower or skyscraper
     scene.fog.density *= H.size.h > 100 ? 0.22 : Math.sqrt(Math.min(1, 20 / H.size.h));
+    air = scene.fog.density;
     floors = H.levels.slice(0, -1).map(() => { const g = new THREE.Group(); house.add(g); return g; });
     const map = new Map();
     for (const p of H.parts) {
@@ -367,6 +369,7 @@ export function createView(canvas, building, options = {}) {
       for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && !isCarrier(c.st)); }
       for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
       if (ghost.outline) ghost.outline.visible = betGhost;
+      scene.fog.density = betGhost ? air * 0.2 : air; // the bet is drawn from high above: no haze between
       dirtyShadow = true;
     },
     /** schedule visible neighbour window breakage and wall impact scars for the active run */
