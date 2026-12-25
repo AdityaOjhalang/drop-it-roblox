@@ -9,7 +9,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 export function createState(storage) {
   let data = null;
   try { data = JSON.parse(storage.getItem(KEY)); } catch { /* blocked or broken */ }
-  if (!data?.plans) data = { level: null, job: null, plans: {}, protect: {}, stars: {} };
+  if (!data?.plans) data = { level: null, job: null, plans: {}, protect: {}, stars: {}, surcharge: {} };
+  if (!data.surcharge) data.surcharge = {};
   const undo = [];
   const api = {
     get level() { return findLevel(data.level); },
@@ -22,6 +23,9 @@ export function createState(storage) {
     get key() { return `${api.level.id}:${api.job.id}`; },
     get plan() { return (data.plans[api.key] ??= api.start()); },
     get protect() { return (data.protect[api.key] ??= newProtect()); },
+    get surcharge() { return data.surcharge[api.key] ?? 0; },
+    addSurcharge(amount) { data.surcharge[api.key] = api.surcharge + amount; api.save(); },
+    clearSurcharge() { if (data.surcharge[api.key]) { data.surcharge[api.key] = 0; api.save(); } },
     stars: (key) => data.stars[key] ?? 0,
     won(key, stars) { data.stars[key] = Math.max(api.stars(key), stars); api.save(); },
     /** call before every change of plan or protection */
@@ -29,6 +33,7 @@ export function createState(storage) {
       undo.push(JSON.stringify([api.plan, api.protect]));
       if (undo.length > 100) undo.shift();
     },
+    clearUndo() { undo.length = 0; },
     get canUndo() { return undo.length > 0; },
     undo() {
       const last = undo.pop();
@@ -37,7 +42,7 @@ export function createState(storage) {
       api.save();
       return true;
     },
-    reset() { api.push(); data.plans[api.key] = api.start(); data.protect[api.key] = newProtect(); api.save(); },
+    reset() { undo.length = 0; data.plans[api.key] = api.start(); data.protect[api.key] = newProtect(); data.surcharge[api.key] = 0; api.save(); },
     save() { try { storage.setItem(KEY, JSON.stringify(data)); } catch { /* no storage: the game still runs */ } },
     snapshot: () => clone(data),
   };

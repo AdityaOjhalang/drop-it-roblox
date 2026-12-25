@@ -5,7 +5,7 @@ import { LEVELS, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
-import { measure, planTip, report, summarizeFall } from './report.js';
+import { firstChargesOnSide, findNeighbourHits, measure, planTip, report, summarizeFall } from './report.js';
 import { createState, newProtect } from './state.js';
 import { delayOf, paint, wave } from './wave.js';
 
@@ -79,7 +79,7 @@ test('save: round trip, undo, and a storage that throws', () => {
 
 test('first job: the same charges with one stroke from the middle fold it, with two stars (too dear for the wish)', async () => {
   const job = JOBS.footprint, plan = job.taught.plan();
-  plan.charges = paint(plan.charges, pos, [[0, 0], [14, 0]], 'start', 0.1);
+  plan.charges = paint(plan.charges, pos, [[0, 0], [14, 0]], 'start', 0.12);
   const fired = simPlan(plan, B), check = checkPlan(fired);
   assert.deepEqual(check.errors, []);
   assert.notEqual(check.warning, 'falls');
@@ -97,8 +97,9 @@ test('first job: the same charges with one stroke from the middle fold it, with 
 test('own charges with a weakened core: fewer of them, three stars', async () => {
   const job = JOBS.footprint, plan = job.taught.plan();
   plan.prep = ['K1-0', 'K2-0'].map((id) => ({ id, action: 'weaken' }));
-  const once = plan.charges.filter((c, i, all) => all.findIndex((o) => o.id === c.id) === i);
-  plan.charges = paint(once, pos, [[0, 0], [14, 0]], 'start', 0.1);
+  const drop = new Set(['A1-0', 'F1-0', 'A4-0', 'F4-0']);
+  const once = plan.charges.filter((c, i, all) => all.findIndex((o) => o.id === c.id) === i && !drop.has(c.id));
+  plan.charges = paint(once, pos, [[0, 0], [14, 0]], 'start', 0.14);
   const protect = { ...newProtect(), wrap: true, screen: true, water: true };
   const fired = simPlan(plan, B), price = checkPlan(fired).price;
   const r = await run(fired), m = measure(B, r, 'footprint');
@@ -107,10 +108,76 @@ test('own charges with a weakened core: fewer of them, three stars', async () =>
 
 test('second job: rows from front to back lay it into the car park', async () => {
   const job = JOBS.carpark, plan = fromSim(examples.carpark, B.grid.storeys);
+  // 12 charges: front 2 rows + weakened core, painted front-to-back
+  plan.charges = paint(plan.charges.filter((c) => !['A2-0', 'B2-0', 'C2-0', 'F2-0'].includes(c.id)), pos, [[0, 7.4], [0, -7]], 'along', 0.08);
   const r = await run(simPlan(plan, B)), m = measure(B, r, 'carpark');
   assert.ok(m.inZonePct >= job.need && m.fallenPct >= 75, JSON.stringify(m));
   assert.ok(checkPlan(simPlan(plan, B)).price <= job.budget);
   assert.ok(job.wishMet({ charges: plan.charges.length }));
+});
+
+test('summarizeFall: laid only blames the side when the first charges really lie there', () => {
+  const centerFirst = { charges: [{ id: 'C2-0', type: 'cut', delay: 0 }, { id: 'C3-0', type: 'cut', delay: 0 }, { id: 'F3-0', type: 'cut', delay: 2.0 }] };
+  const rightFirst = { charges: [{ id: 'F2-0', type: 'cut', delay: 0 }, { id: 'F3-0', type: 'cut', delay: 0 }, { id: 'A2-0', type: 'cut', delay: 2.0 }] };
+  const leftFirst = { charges: [{ id: 'A2-0', type: 'cut', delay: 0 }, { id: 'A3-0', type: 'cut', delay: 0 }, { id: 'F2-0', type: 'cut', delay: 2.0 }] };
+  const frontFirst = { charges: [{ id: 'B4-0', type: 'cut', delay: 0 }, { id: 'C4-0', type: 'cut', delay: 0 }, { id: 'B1-0', type: 'cut', delay: 2.0 }] };
+  const backFirst = { charges: [{ id: 'B1-0', type: 'cut', delay: 0 }, { id: 'C1-0', type: 'cut', delay: 0 }, { id: 'B4-0', type: 'cut', delay: 2.0 }] };
+  assert.equal(firstChargesOnSide(B, centerFirst, 'x+'), false);
+  assert.equal(firstChargesOnSide(B, rightFirst, 'x+'), true);
+  assert.equal(firstChargesOnSide(B, leftFirst, 'x-'), true);
+  assert.equal(firstChargesOnSide(B, frontFirst, 'z+'), true);
+  assert.equal(firstChargesOnSide(B, backFirst, 'z-'), true);
+
+  const m = { fallenPct: 95, inZonePct: 90, top: 10, neighbours: 0 };
+  const wrong = summarizeFall(B, { how: 'laid', side: 'x+', standing: [], causes: [] }, m, centerFirst);
+  assert.equal(wrong.summary, 'It leaned over to the right while it fell.');
+  const right = summarizeFall(B, { how: 'laid', side: 'x+', standing: [], causes: [] }, m, rightFirst);
+  assert.match(right.summary, /right side went first/i);
+  const front = summarizeFall(B, { how: 'laid', side: 'z+', standing: [], causes: [] }, m, frontFirst);
+  assert.match(front.summary, /front went first/i);
+  const neutralFront = summarizeFall(B, { how: 'laid', side: 'z+', standing: [], causes: [] }, m, centerFirst);
+  assert.match(neutralFront.summary, /leaned over into the car park/i);
+});
+
+test('state: reset clears undo, surcharge persists per job across reload and switch', () => {
+  const box = new Map(), store = { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) };
+  const s = createState(store);
+  s.push(); s.plan.charges.push({ id: 'A1-0', type: 'cut', base: 0 }); s.save();
+  assert.equal(s.canUndo, true);
+  s.reset();
+  assert.equal(s.canUndo, false);
+  assert.equal(s.undo(), false);
+
+  s.setJob('harbour', 'carpark');
+  s.addSurcharge(5000);
+  assert.equal(s.surcharge, 5000);
+  s.setJob('harbour', 'footprint');
+  assert.equal(s.surcharge, 0);
+  s.setJob('harbour', 'carpark');
+  assert.equal(s.surcharge, 5000);
+  const s2 = createState(store);
+  assert.equal(s2.job.id, 'carpark');
+  assert.equal(s2.surcharge, 5000);
+  s2.clearSurcharge();
+  assert.equal(createState(store).surcharge, 0);
+});
+
+test('findNeighbourHits and rules: simulation text wins and wishRaw flags met-without-goal', () => {
+  const fakeRun = {
+    fireTick: 0, ticks: 10,
+    pose: () => new Float32Array(B.bodies.length * 7),
+    result: {
+      neighbours: [{ id: 'workshop', name: 'Workshop', hit: 0.25, first: 0, tick: 4 }],
+      causes: [{ tick: 4, text: 'A floor from the 5th floor at the back hit the workshop. It swung out.' }],
+    },
+  };
+  const hits = findNeighbourHits(B, fakeRun, floors);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].what, 'A floor from the 5th floor at the back hit the workshop');
+  const s = score(JOBS.carpark, { charges: [{ id: 'B4-0', type: 'cut', base: 0 }] }, [{ id: 'B4-0', type: 'cut', delay: 0 }], newProtect(), { inZonePct: 20, fallenPct: 90, neighbours: 0, betPct: 0, price: 1000 }, prices);
+  assert.equal(s.goal, false);
+  assert.equal(s.wish, false);
+  assert.equal(s.wishRaw, true);
 });
 
 test('summarizeFall: plain sentence without percent or id lists for every how', () => {
@@ -122,10 +189,10 @@ test('summarizeFall: plain sentence without percent or id lists for every how', 
     [{ how: 'turned', standing: ['A4-0'] }, /twisted around/i],
     [{ how: 'folded', standing: [] }, /middle went first/i],
     [{ how: 'dropped', standing: [] }, /at once/i],
-    [{ how: 'laid', side: 'z+', standing: [] }, /car park/i],
-    [{ how: 'laid', side: 'x-', standing: [] }, /left/i],
-    [{ how: 'laid', side: 'x+', standing: [] }, /right/i],
-    [{ how: 'laid', side: 'z-', standing: [] }, /back/i],
+    [{ how: 'laid', side: 'z+', standing: [] }, /leaned over into the car park/i],
+    [{ how: 'laid', side: 'x-', standing: [] }, /leaned over to the left/i],
+    [{ how: 'laid', side: 'x+', standing: [] }, /leaned over to the right/i],
+    [{ how: 'laid', side: 'z-', standing: [] }, /leaned over to the back/i],
     [{ how: 'folded', early: true, standing: [] }, /before you fired/i],
   ];
   for (const [res, pattern] of cases) {

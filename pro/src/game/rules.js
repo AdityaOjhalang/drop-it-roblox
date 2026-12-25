@@ -88,14 +88,15 @@ export function score(job, plan, fired, protect, m, prices) {
   const goal = down && !m.early && m.inZonePct >= job.need; // fell during the preparation: the contract is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;
   const spent = m.price + protectPrice(plan, protect, prices) + (m.surcharge ?? 0);
-  const wish = goal && job.wishMet({ spent, charges: plan.charges.length });
+  const wishRaw = !!job.wishMet({ spent, charges: plan.charges.length });
+  const wish = goal && wishRaw;
   const lines = [
     ['Budget', job.budget], ['Charges and preparation', -m.price], ['Protection', -protectPrice(plan, protect, prices)],
     ['Extra round', -(m.surcharge ?? 0)], ['Fee for the job', goal ? job.fee : 0], ['Your bet', goal && m.betPays ? m.betPct * prices.bet : 0],
     ['Unused budget goes back', goal ? 0 : -Math.max(0, job.budget - spent)], ['Broken windows', -windows * prices.window], ['Dust cleaning', -dust], ['Damage next door', -m.neighbours * prices.damage],
   ].filter((l, i) => i === 0 || l[1] !== 0);
   return {
-    goal, clean, wish: !!wish, down, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
+    goal, clean, wish, wishRaw, down, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
     stars: (goal ? 1 : 0) + (goal && clean ? 1 : 0) + (wish ? 1 : 0),
     lines, pay: lines.reduce((s, l) => s + l[1], 0),
   };
