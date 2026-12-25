@@ -4,9 +4,9 @@ import { canvasTexture } from './materials.js';
 
 export const BANDS = [
   // upTo (percent), colour, pattern: the pattern gets denser and the colour brighter with the load
-  { upTo: 55, color: '#1f8f8a', pattern: 0 },
-  { upTo: 75, color: '#f2cf3a', pattern: 1 },
-  { upTo: 90, color: '#f5832a', pattern: 2 },
+  { upTo: 43, color: '#1f8f8a', pattern: 0 },
+  { upTo: 50, color: '#f2cf3a', pattern: 1 },
+  { upTo: 80, color: '#f5832a', pattern: 2 },
   { upTo: Infinity, color: '#ef2b2d', pattern: 3 },
 ];
 
