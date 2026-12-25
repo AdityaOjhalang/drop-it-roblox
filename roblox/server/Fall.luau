@@ -1,5 +1,5 @@
 -- The hidden run. The load rules (shared/Load) decide what breaks and when. Roblox physics only does the falling and
--- tells the rules how hard the floors land. Based on pro/src/sim/run.js (commit 15f5a85), on joints that were
+-- tells the rules how hard the floors land. Based on pro/src/sim/run.js (commit 6a63886), on joints that were
 -- tried in the gate (GATE.md). Metres, tonnes and seconds here, studs only where parts are touched.
 -- SPEED: the hidden building falls faster than a real one (gravity x SPEED^2). The recording is played at true speed.
 
@@ -32,7 +32,7 @@ end
 	origin     Vector3 in studs, the middle of the hidden ground
 	speed      see above
 	batch      seconds: joints change only every so often, together
-	pull       how much a missing support pulls the floors above towards the gap (1 = as in the web version)
+	pull       how much a missing support pulls the floors above towards the gap (1 = as in the web version; 0.7 was no better in 24 falls)
 	soft       how easily corners bend (1 = as in the web version)
 	own        true: the server keeps every hidden part (false only for a test on a client)
 	onShot     function(seconds, cframes in metres, moving) ten times per second of the fall
@@ -95,7 +95,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	local function prepare(p, friction, density)
 		p.CustomPhysicalProperties = PhysicalProperties.new(density, friction, 0, 1, 1)
 		p.CollisionGroup = options.group or "Default"
-		p.CanTouch, p.CanQuery, p.CastShadow = false, false, false
+		p.CanTouch, p.CastShadow = false, false -- CanQuery stays on: dangle() asks what lies on what
 		p.Transparency = 1
 	end
 	local function ground(pos, size)
@@ -327,17 +327,19 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			if not hole(s) then
 				return
 			end
-			-- Joints do not stretch in Roblox. Tied to columns all around, the floors would hang there like a tight rope
-			-- and the middle could not sink. So from now on they lie on these columns and may slide.
+			-- Joints do not stretch in Roblox. Tied to columns or walls all around, the floors would hang there like a tight rope
+			-- and the middle could not sink. So from now on they lie on these supports and may slide.
 			for i, b in bodies do
-				if b.kind == "column" and b.storey == s and not moving[i] and absent[i] == 0 and smashed[i] == 0 then
-					local l = s * NODES + b.nodes[1]
-					for _, j in jointsOf[i] do
-						if j.node == l then
-							drop(j)
+				if b.holds and b.kind ~= "core" and b.storey == s and not moving[i] and absent[i] == 0 and smashed[i] == 0 then
+					for _, n in b.nodes do
+						local l = s * NODES + n
+						for _, j in jointsOf[i] do
+							if j.node == l then
+								drop(j)
+							end
 						end
+						tieNode(l, i)
 					end
-					tieNode(l, i)
 				end
 			end
 		end)
@@ -394,10 +396,12 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		together[s] = math.max(together[s], n / supports)
 	end
 
+	local broken = {} -- by piece; smashed follows at the next common moment
 	local function smash(m, how)
-		if load.gone[m] ~= 0 then
+		if broken[members[m].body] then
 			return
 		end
+		broken[members[m].body] = true
 		load.gone[m] = 1
 		if how ~= "crushed" then
 			count(m)
@@ -432,6 +436,76 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			let(i)
 			root[i].AssemblyLinearVelocity, root[i].AssemblyAngularVelocity = v, w
 		end)
+	end
+
+	-- Rule "brittle": a partition carries nothing and holds nothing up. It breaks as soon as the supports at one of its
+	-- ends are gone, or its room is skewed or squeezed.
+	local brittle = {}
+	for m, d in members do
+		if d.kind == "partition" then
+			local ends = {}
+			for _, n in d.nodes do
+				local list = {}
+				for k, o in members do
+					if o.storey == d.storey and o.kind ~= "partition" and table.find(o.nodes, n) then
+						table.insert(list, k)
+					end
+				end
+				if #list > 0 then
+					table.insert(ends, list)
+				end
+			end
+			table.insert(brittle, { m = m, a = d.storey * NODES + d.nodes[1] + 1, b = d.storey * NODES + d.nodes[2] + 1, ends = ends })
+		end
+	end
+	local function crumble()
+		for _, p in brittle do
+			if load.gone[p.m] == 0 then
+				local sink, low = load.sink, members[p.m].storey > 0
+				local a, b = sink[p.a], sink[p.b]
+				local bad = math.abs(a - b) > LOAD.brittle
+					or math.max(a - (if low then sink[p.a - NODES] else 0), b - (if low then sink[p.b - NODES] else 0)) > 2 * LOAD.brittle
+				for _, list in p.ends do
+					local left = false
+					for _, k in list do
+						left = left or load.gone[k] == 0
+					end
+					bad = bad or not left
+				end
+				if bad then
+					smash(p.m, "crushed")
+				end
+			end
+		end
+	end
+
+	-- Rule "brick": a carrying brick wall is only laid stones. It falls apart when it leans too much, or when the floor
+	-- over or under it turns away from it.
+	local laid = {}
+	for m, d in members do
+		if d.kind == "wall" and bodies[d.body].holds then
+			local plates = {}
+			for i, b in bodies do
+				if b.kind == "slab" and (b.storey == d.storey or b.storey == d.storey - 1) and table.find(b.nodes, d.nodes[1]) and table.find(b.nodes, d.nodes[2]) then
+					table.insert(plates, i)
+				end
+			end
+			table.insert(laid, { m = m, i = d.body, plates = plates })
+		end
+	end
+	local function unlay()
+		for _, w in laid do
+			if moving[w.i] and not broken[w.i] then
+				local up = pose[w.i].UpVector
+				local bad = up.Y < LOAD.brickLean
+				for _, o in w.plates do
+					bad = bad or up:Dot(pose[o].UpVector) < LOAD.brickSkew
+				end
+				if bad then
+					smash(w.m, "crushed")
+				end
+			end
+		end
 	end
 
 	local hurt, pushes = table.create(M, 0), {}
@@ -520,7 +594,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	local rest -- what every member carried before the first charge
 	local function land()
 		local swing = math.clamp((math.sqrt(swingX * swingX + swingZ * swingZ) - 1) / LOAD.oneSided, 0, 1)
-		local broken = {}
+		local crushed = {}
 		for m, d in members do
 			if load.gone[m] ~= 0 or d.kind == "stair" or d.kind == "partition" then
 				continue
@@ -540,11 +614,11 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			local lying = 1 - pose[d.body].UpVector.Y
 			load.harm[m] += sum / n * math.max(LOAD.least, rest[m]) / LOAD.landing * math.max(LOAD.rolling, 1 - swing * lying / 0.02)
 			if load.harm[m] >= 1 then
-				table.insert(broken, m)
+				table.insert(crushed, m)
 			end
 		end
 		local again, top = {}, 0
-		for _, m in broken do
+		for _, m in crushed do
 			smash(m, "crushed")
 			top = math.max(top, members[m].storey)
 			for _, n in members[m].nodes do
@@ -557,7 +631,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 				end
 			end
 		end
-		if #broken > 0 then
+		if #crushed > 0 then
 			burst(top)
 		end
 		for i in again do -- the breaking column takes away only a part of the speed
@@ -679,6 +753,11 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			local tired = type(j.bent) == "number"
 				and j.node >= 0
 				and tick - j.bent > PHYS.barTime * 60
+				-- corners bend earlier here than in the web version. Bars that let go in the middle of the fall made the
+				-- house sink where it should turn over. So only what hangs still lets go, 4 seconds after the last charge.
+				and tick > lastCharge + 240
+				and vel[j.a].Magnitude < 1
+				and vel[j.b].Magnitude < 1
 				and (bodies[j.a].kind == "slab" or bodies[j.b].kind == "slab")
 				and not stands(j.a)
 				and not stands(j.b)
@@ -698,6 +777,56 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 				end
 			end)
 		end
+	end
+
+	-- Rule "air": when all is quiet, and every second from ten seconds after the last charge on, a floor that touches
+	-- nothing and is tied to no whole support comes off.
+	local number = {} -- part -> piece
+	local around = OverlapParams.new()
+	around.FilterType, around.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { hidden }
+	local function dangle()
+		table.clear(number)
+		for i, list in shell do
+			for _, p in list do
+				number[p] = i
+			end
+		end
+		local off = false
+		for i, b in bodies do
+			if not moving[i] or b.kind ~= "slab" then
+				continue
+			end
+			local held, tied = false, { [i] = true }
+			for _, j in jointsOf[i] do
+				if j.alive and not tornOff[j] then
+					local o = if j.a == i then j.b else j.a
+					tied[o] = true
+					held = held or bodies[o].kind ~= "slab" and smashed[o] == 0
+				end
+			end
+			if held or next(tied, next(tied)) == nil then
+				continue
+			end
+			for _, p in shell[i] do
+				for _, q in workspace:GetPartBoundsInBox(p.CFrame, p.Size + V(0.3, 0.3, 0.3), around) do
+					held = held or not tied[number[q] or 0]
+				end
+			end
+			if not held then
+				off = true
+				for _, j in jointsOf[i] do
+					if j.alive then
+						tornOff[j] = true
+						table.insert(waiting, function()
+							drop(j)
+						end)
+						table.insert(log, { type = "tear", tick = tick, joint = j })
+						cutOff[j.a * 1000 + j.node], cutOff[j.b * 1000 + j.node] = true, true
+					end
+				end
+			end
+		end
+		return off
 	end
 
 	local told = table.create(M, false)
@@ -778,6 +907,8 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 				tick += ticks
 				local quiet = read(ticks)
 				lean()
+				crumble()
+				unlay()
 				land()
 				shove()
 				tear()
@@ -802,7 +933,11 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 				if tick >= #shotTicks * 6 then
 					shot()
 				end
+				local was15 = calm < 15
 				calm = if quiet and #waiting == 0 and not overloaded() and tick > lastCharge + 1 then calm + ticks else 0
+				if (was15 and calm >= 15 or tick > lastCharge + 600 and tick // 60 ~= before // 60) and dangle() then
+					calm = 0
+				end
 				longestScript = math.max(longestScript, os.clock() - last)
 			end
 			-- 2. Roblox moves everything

@@ -3,10 +3,15 @@ local HTTP = game:GetService("HttpService") -- only JSON, no requests
 local Test = game:GetService("StudioTestService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
 local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
-local Examples = require(Shared.Examples)
+local Offers = require(Shared.Offers)
 local Failures = require(Shared.Failures)
 local Building = require(Shared.Building)
-local PLANS = { middle = Examples.fold, side = Examples.lay, nocore = Examples.noCore }
+local PLANS = {} -- the plans of the game, by the names in tools/brick-web.mjs
+for k, name in { "middle nocore", "side", "brick-long brick-middle brick-nocore", "brick-right brick-again" } do
+	for n, short in name:split(" ") do
+		PLANS[short] = Offers[k].plans[n].plan
+	end
+end
 local AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
 local C2 = {}
 for i = 0, 4095 do
@@ -35,8 +40,9 @@ task.wait(1)
 for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	print("DROPIT start", n, job.name, job.plan)
 	workspace.Gravity = Fall.G * Fall.K * (job.speed or 2) ^ 2
-	local frames, bodies = {}, Building.getBuilding().bodies
 	local plan = PLANS[job.plan]()
+	local house = Building.getBuilding(plan.building)
+	local frames, bodies = {}, house.bodies
 	local ok, run = pcall(Fall.run, plan, {
 		parent = workspace, origin = Vector3.new(job.far or 0, 0, 0), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
@@ -58,7 +64,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local r, same, before = run.result, trace.releaseTick == run.releaseTick, {}
 	for _, l in run.log do
 		if (l.type == "blast" or l.type == "fail") and l.tick <= trace.ticks then
-			table.insert(before, l.tick .. l.type .. Building.getBuilding().members[l.member].id)
+			table.insert(before, l.tick .. l.type .. house.members[l.member].id)
 		end
 	end
 	for k, f in trace.failed do
@@ -68,7 +74,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	for _, l in run.log do
 		counts[l.type] = (counts[l.type] or 0) + 1
 		if l.type == "blast" or l.type == "fail" or l.type == "crushed" then
-			table.insert(smashed, { Building.getBuilding().members[l.member].body, l.tick / 60 })
+			table.insert(smashed, { house.members[l.member].body, l.tick / 60 })
 		end
 	end
 	local causes = {}
@@ -76,7 +82,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 		table.insert(causes, string.format("%.1f %s", c.tick / 60, c.text))
 	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
-	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, lead = r.middleLead, move = r.move, shock = r.shock, stars = r.stars, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, stars = r.stars, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
 		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then {} else frames })
 	task.wait(0.5)
 end

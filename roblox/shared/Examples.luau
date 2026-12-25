@@ -1,6 +1,6 @@
 --!strict
 -- Plans built from an idea. Delays in seconds, rounded to 0.1.
--- Ported from pro/src/sim/examples.js (commit 4a67d1f).
+-- Ported from pro/src/sim/examples.js (commit 4a67d1f) and examples-brick.js (commit 6a63886).
 
 export type PrepStep = {
 	id: string,
@@ -196,6 +196,70 @@ local function atOnce(plan: SimPlan): SimPlan
 	}
 end
 
+-- Brick House ---------------------------------------------------------------------------------
+local WALLS = {
+	{ "WA1", 0 }, { "WA2", 0 }, { "WB1", 1 }, { "WB2", 1 }, { "WC2", 2 }, { "WD2", 3 }, { "WE1", 4 }, { "WE2", 4 }, { "WF1", 5 }, { "WF2", 5 },
+} :: { { any } }
+
+local function cut(id: string, s: number, t: number): ChargeStep
+	return { id = string.format("%s-%d", id, s), type = "cut", delay = r(math.max(0, t)) }
+end
+
+-- All carrying walls of one floor. when(i): delay of axis i (0 = A, left). core: delay of the core, nil: no charges on it
+local function storey(s: number, when: (i: number) -> number, core: number?): { ChargeStep }
+	local out: { ChargeStep } = {}
+	for _, w in WALLS do
+		table.insert(out, cut(w[1], s, when(w[2])))
+	end
+	if core then
+		table.insert(out, cut("K1", s, core))
+		table.insert(out, cut("K2", s, core))
+	end
+	return out
+end
+
+local function brick(goal: string, weak: { number }, charges: { ChargeStep }): SimPlan
+	local prep: { PrepStep } = {}
+	for _, s in weak do
+		appendAll(prep, corePrep(s))
+	end
+	return { building = "brick-house", goal = goal, prep = prep, charges = charges }
+end
+
+-- Middle first on the ground floor. The core is weakened there and from the 6th floor up: the floors between get crushed anyway.
+local function brickMiddle(goal: string?): SimPlan
+	return brick(goal or "footprint", { 0, 6, 7, 8, 9, 10, 11 }, storey(0, function(i)
+		return (math.abs(i - 2.5) - 0.5) * 0.7
+	end, 0))
+end
+
+-- Without a look at the loads: the long walls in the middle look like the ones that carry.
+local function brickLong(): SimPlan
+	return brick("footprint", { 0 }, {
+		cut("L1", 0, 0.4), cut("L2", 0, 0), cut("L3", 0, 0), cut("L4", 0, 0.4), cut("K1", 0, 0), cut("K2", 0, 0),
+	})
+end
+
+-- Every carrying wall of the ground floor, middle first. Nobody touched the core.
+local function brickNoCore(): SimPlan
+	return brick("footprint", {}, storey(0, function(i)
+		return (math.abs(i - 2.5) - 0.5) * 0.5
+	end))
+end
+
+-- Right end first, then wall by wall towards the left. The left end wall stays as the hinge.
+local function brickRight(): SimPlan
+	local charges: { ChargeStep } = {}
+	for _, c in storey(0, function(i)
+		return (5 - i) * 0.4
+	end, 0.6) do
+		if string.sub(c.id, 2, 2) ~= "A" then
+			table.insert(charges, c)
+		end
+	end
+	return brick("away", { 0 }, charges)
+end
+
 local examples = {
 	allAtOnce = atOnce(rough()),
 	middleFirst = rough(),
@@ -212,5 +276,9 @@ return {
 	noCore = noCore,
 	rough = rough,
 	atOnce = atOnce,
+	brickMiddle = brickMiddle,
+	brickLong = brickLong,
+	brickNoCore = brickNoCore,
+	brickRight = brickRight,
 	examples = examples,
 }
