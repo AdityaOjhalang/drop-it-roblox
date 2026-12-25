@@ -451,7 +451,7 @@ export function createBodies(building) {
     transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? step(texelFetch(bodyTex, ivec2(3, row), 0).x, (kind - 0.5) / 0.45 + 0.001) : kind > 0.1 ? at.w : 1.0);
   }`);
       if (s.fragmentShader.includes('#include <color_fragment>')) {
-        const dustRgb = isBrickBuilding ? 'vec3(0.44, 0.33, 0.27)' : 'vec3(0.32, 0.295, 0.26)';
+        const dustRgb = isBrickBuilding ? 'vec3(0.39, 0.34, 0.32)' : 'vec3(0.32, 0.295, 0.26)';
         const dustCap = isBrickBuilding ? '0.46' : '0.78';
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying float vDust; varying float vBodyUp;')
