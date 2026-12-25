@@ -28,7 +28,12 @@ const HAS_COLS = building.members.some((m) => m.kind === 'column');
 const NOUN = HAS_COLS ? 'column' : 'wall';
 const NOUNS = HAS_COLS ? 'columns' : 'walls';
 const H = building.grid.height, FLOORS = building.grid.storeys, FLOOR = level.floors;
-const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0], TALL = H * FLOORS;
+const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0];
+// FLOORS counts the storeys of the model; high up one of them can hold two floors, so heights and floor numbers come from grid.levels
+const LEVEL = building.grid.levels, TALL = LEVEL[FLOORS];
+const floorNo = (s) => Math.round(LEVEL[s] / H);
+/** '8–9' for a storey of two floors, otherwise the floor's number */
+const floorTag = (s) => (floorNo(s + 1) - floorNo(s) > 1 ? `${floorNo(s)}–${floorNo(s + 1) - 1}` : floorNo(s) || 'G');
 const member = new Map(building.members.map((m) => [m.id, m]));
 const sound = createSound();
 addEventListener('pointerdown', () => sound.unlock(), true);
@@ -157,7 +162,7 @@ function camera(name, seconds = 0.9) {
     const h = Math.max(((z1 - z0) / 2) / tanV, ((x1 - x0) / 2) / (tanV * aspect)) * 1.18;
     view.jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
-  if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
+  if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], flat);
   if (name === 'bakery' || name === 'neighbour') {
     const nb = activeNeighbours(building, state.job.goal)[0];
     if (nb) {
@@ -187,7 +192,7 @@ function camera(name, seconds = 0.9) {
 }
 function flyToRoom(x, y) {
   const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
-  const hit = onPlane(x, y, floor * H + 0.2);
+  const hit = onPlane(x, y, LEVEL[floor] + 0.2);
   if (!hit) return;
   const room = building.rooms.find((r) => r.storey === floor && hit.x >= r.x0 && hit.x <= r.x1 && hit.z >= r.z0 && hit.z <= r.z1);
   if (!room) return;
@@ -339,7 +344,7 @@ const actions = {
   room: () => {
     const m = member.get(ui.selected), [x, y, z] = m.pos;
     setFloor(m.storey);
-    view.jump({ position: [x - 3.2, m.storey * H + 2.1, z + (z > 0 ? -1.8 : 1.8)], target: [x, y, z] }, 1);
+    view.jump({ position: [x - 3.2, LEVEL[m.storey] + 2.1, z + (z > 0 ? -1.8 : 1.8)], target: [x, y, z] }, 1);
   },
   outside: () => { setFloor(null); camera('home'); },
   job: (v) => {
@@ -720,7 +725,7 @@ function memberInfo(id) {
   const m = member.get(id), use = liveUse().use[id];
   if (m.kind === 'stair') return `<div class="info"><b>${m.name}</b><br>It stiffens the core (the thick walls around the stairs). Cut out, the core walls carry less.</div>`;
   if (prepOf(id) === 'remove') return `<div class="info"><b>${m.name}</b><br>Taken out.</div>`;
-  const above = FLOORS - m.storey;
+  const above = building.grid.floors - floorNo(m.storey);
   const holds = m.kind === 'partition'
     ? (m.charges ? 'It only divides rooms. It holds almost nothing — a charge here is wasted.' : 'It only divides rooms. It holds almost nothing.')
     : `It holds its share of the ${above === 1 ? 'roof' : `${above} floors above`}: about ${Math.round((use * m.strength) / 5) * 5} t of the ${Math.round(m.strength)} t it can carry.`;
@@ -736,11 +741,16 @@ function trayJob() {
   const hintBox = job.hintNotes?.length
     ? `<details class="hints-box"><summary>Hints (${job.hintNotes.length})</summary><ol>${job.hintNotes.map((t) => `<li>${t}</li>`).join('')}</ol></details>`
     : '';
-  const board = LEVELS.map((l) => {
+  // the house in play comes first, then the next one, then the others
+  const here = LEVELS.indexOf(level), rank = (l) => (l === level ? 0 : LEVELS.indexOf(l) === here + 1 ? 1 : 2);
+  const board = [...LEVELS].sort((a, b) => rank(a) - rank(b)).map((l) => {
     const open = state.isUnlocked(l);
     const totalStars = l.jobs.reduce((sum, j) => sum + state.stars(`${l.id}:${j.id}`), 0);
     const maxStars = l.jobs.length * 3;
-    const flCount = l.floors.length;
+    const flCount = l.building().grid.floors;
+    if (rank(l) === 2) {
+      return `<div class="sheet level-card one${open ? '' : ' locked'}"><button ${open ? `data-act="job ${l.id} ${l.jobs[0].id}"` : 'disabled'}><b>${l.name}</b><span class="level-meta">${open ? `${flCount} floors · ★ ${totalStars} / ${maxStars} · open` : 'locked'}</span></button></div>`;
+    }
     const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>${l === level ? '' : `<span class="note">${l.blurb}</span>`}`;
     if (!open) {
       return `<div class="sheet level-card locked">${head}<p class="lock-note">${l.unlock?.text ?? 'Locked.'}</p></div>`;
@@ -796,7 +806,7 @@ function trayPrepare() {
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
-  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare the ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div>${foot}</div></div>`;
+  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div>${foot}</div></div>`;
 }
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
@@ -987,17 +997,21 @@ function floorsWidget(count) {
     return;
   }
   const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 250 : 340);
+  const tall = Math.max(110, Math.min(440, room));
+  // a number at every second floor, on a short ladder at every fourth
+  const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4;
   $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
-    <div class="tower" data-n="${count}" style="height:${Math.max(110, Math.min(440, room))}px">${floors.map((f) => `<i class="${cls(f)}">${count <= 15 ? f || 'G' : ''}</i>`).join('')}</div>
-    <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : ui.floor || 'G'}</b>`;
+    <div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${count <= 15 || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>
+    <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
 }
 // drag on the ladder; the box stays while its inside is drawn again
 let climbing = false;
 function climb(e) {
   const tower = $('#floors .tower');
   if (!tower) return;
-  const r = tower.getBoundingClientRect(), n = Number(tower.dataset.n);
-  const f = Math.max(0, Math.min(n - 1, Math.floor(((r.bottom - e.clientY) / r.height) * n)));
+  // the rows are listed from the roof down, and a row of two floors is twice as high
+  const rows = [...tower.children], i = rows.findIndex((o) => o.getBoundingClientRect().bottom >= e.clientY);
+  const f = i < 0 ? 0 : rows.length - 1 - i;
   if (f !== ui.floor) setFloor(f);
 }
 $('#floors').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tower')) return; climbing = true; $('#floors').setPointerCapture(e.pointerId); climb(e); });

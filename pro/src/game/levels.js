@@ -4,6 +4,8 @@ import { examples, getBuilding, levelExamples } from '../sim/index.js';
 
 const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
+const pencil = () => getBuilding('pencil-office');
+const pile = (b, goal) => b.goals[goal].pile * 100;
 // the share of the weight that has to end in the zone: what the building itself asks for two stars
 const need = (b, goal) => b.goals[goal].two;
 
@@ -98,6 +100,54 @@ export const LEVELS = [
           'Leave the left end wall alone: it is the hinge. And an untouched core wall needs two charges, a weakened one only one.',
         ],
         waveMode: 'along',
+      },
+    ],
+  },
+  {
+    id: 'pencil',
+    name: 'Pencil Office',
+    blurb: 'A narrow tower, 24 floors, 77 m high. Too tall to fold: choose the floors you cut.',
+    building: pencil,
+    floors: pencil().grid.names,
+    neighbour: 'houses',
+    front: 'strip',
+    mentor: 'Marta',
+    unlock: { key: 'brick:footprint', minStars: 1, text: 'Win the goal star of Brick House job 1 to open.' },
+    prices: { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
+    jobs: [
+      {
+        id: 'strip', goal: 'strip', title: 'Like a tree',
+        client: 'Mr. Lindqvist, city roads office',
+        place: 'Pencil Office, two streets and a long empty strip',
+        brief: 'Lay the tower down along the strip, between the two streets.',
+        wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
+        // the plan that lies on the desk costs 53,600: it has to be fireable
+        budget: 60000, fee: 12000, need: need(pencil(), 'strip'), maxHeightPct: pile(pencil(), 'strip'),
+        start: () => fromSim(levelExamples['pencil-office'].strip.bad, pencil().grid.storeys),
+        startNote: 'On the desk lies the good plan of the Brick House, copied to the tower: middle first, two floors. Fire it, or do better.',
+        intro: 'Straight down? The rubble would sit on its own feet. They want it on the strip.',
+        hintNotes: [
+          'A tree falls to the side where you cut the notch.',
+          'Take the front row first, then row by row to the back. The back row stays: it is the hinge.',
+          'The lower the hinge, the more comes down. A hinge on the 3rd floor leaves three floors standing.',
+        ],
+        waveMode: 'along', rowStep: 0.6, cuts: [0],
+      },
+      {
+        id: 'sections', goal: 'sections', title: 'Too long for the gap',
+        client: 'Mr. Lindqvist again',
+        place: 'The same tower, a tram depot on the far end of the strip',
+        brief: 'Same tower, shorter strip. Do not touch the depot.',
+        wish: 'Use at most 22 charges.', wishMaxCharges: 22, wishMet: (m) => m.charges <= 22,
+        budget: 40000, fee: 26000, need: need(pencil(), 'sections'), maxHeightPct: pile(pencil(), 'sections'),
+        start: () => fromSim(levelExamples['pencil-office'].sections.bad, pencil().grid.storeys),
+        intro: 'It is 77 metres long. The strip is not. So make it shorter while it falls.',
+        hintNotes: [
+          'One hinge on the ground floor: the whole length lands on the depot. You need two hinges.',
+          'Cut the 5th, 6th or 7th floor first. Wait two seconds. Then cut the ground floor.',
+          'Weaken the core only on the ground floor. On the upper cut an untouched core wall takes two charges.',
+        ],
+        waveMode: 'along', rowStep: 0.6, cuts: [6, 0], wait: 2,
       },
     ],
   },
