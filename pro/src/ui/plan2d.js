@@ -1,0 +1,139 @@
+// The floor plan of one storey, drawn like a blueprint. The open side (+z) is at the bottom.
+import { BAND } from './bands.js';
+
+export function createPlan(canvas, building, front) {
+  const g = canvas.getContext('2d');
+  const { x: xs, z: zs } = building.grid;
+  const left = xs[0], right = xs[xs.length - 1], back = zs[0], fore = zs[zs.length - 1];
+  const X0 = left - 1.6, X1 = right + 1.6, Z0 = back - 1.7, Z1 = fore + 2.3; // metres shown
+  // the stair lies between the core walls
+  const cores = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
+  const stairAt = (m) => (cores.length ? [cores[0].pos[0], cores.reduce((s, c) => s + c.pos[2], 0) / cores.length] : [m.pos[0], m.pos[2]]);
+  const sizeOf = (m) => building.bodies[m.body].size;
+  let w = 1, h = 1, scale = 1, ox = 0, oz = 0;
+  const px = (x) => ox + x * scale, pz = (z) => oz + z * scale;
+
+  function fit() {
+    const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    w = Math.max(1, r.width); h = Math.max(1, r.height);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    scale = Math.min(w / (X1 - X0), h / (Z1 - Z0));
+    ox = w / 2 - ((X0 + X1) / 2) * scale; oz = h / 2 - ((Z0 + Z1) / 2) * scale;
+  }
+  /** pointer (page pixels) to metres */
+  const toPlan = (cx, cy) => { const r = canvas.getBoundingClientRect(); return [(cx - r.left - ox) / scale, (cy - r.top - oz) / scale]; };
+  /** where a member sits on the page */
+  const toPage = (id) => { const m = building.members.find((o) => o.id === id), r = canvas.getBoundingClientRect(), [x, z] = spot(m); return [r.left + px(x), r.top + pz(z)]; };
+  // the stair and lift are drawn and clicked in the middle of the core
+  const spot = (m) => (m.kind === 'stair' ? stairAt(m) : [m.pos[0], m.pos[2]]);
+
+  function memberAt(cx, cy, floor) {
+    const [x, z] = toPlan(cx, cy), reach = Math.max(24 / scale, 1.1);
+    let best = null, d = reach;
+    for (const m of building.members) {
+      if (m.storey !== floor) continue;
+      const [mx, mz] = spot(m);
+      let k = Math.hypot(x - mx, z - mz);
+      if (m.kind === 'core') k = Math.hypot(Math.max(0, Math.abs(x - mx) - sizeOf(m)[0] / 2), z - mz); // a long wall
+      if (m.kind === 'wall' || m.kind === 'partition') k = Math.hypot(x - mx, Math.max(0, Math.abs(z - mz) - sizeOf(m)[2] / 2));
+      if (k < d) { d = k; best = m.id; }
+    }
+    return best;
+  }
+
+  /**
+   * @param s {floor, removed:Set, weakened:Set, wrapped:Set, charges: Map id -> {delay,type,n}, use (id->0..1) | null,
+   *           selected, stroke, box, flash:Set, tight:string[], hint:string[]}
+   */
+  function draw(s) {
+    fit();
+    g.clearRect(0, 0, w, h);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // paper grid, one square per two metres
+    g.strokeStyle = 'rgba(190,220,255,0.11)'; g.lineWidth = 1;
+    for (let x = Math.ceil(X0 / 2) * 2; x <= X1; x += 2) line(px(x), pz(Z0), px(x), pz(Z1));
+    for (let z = Math.ceil(Z0 / 2) * 2; z <= Z1; z += 2) line(px(X0), pz(z), px(X1), pz(z));
+    const { letters, numbers } = building.grid;
+    g.fillStyle = 'rgba(220,236,255,0.75)'; g.font = `${Math.max(10, scale * 0.75)}px "Courier New", monospace`;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.setLineDash([4, 5]); g.strokeStyle = 'rgba(210,232,255,0.3)';
+    xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), pz(back - 1.2)); });
+    zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); g.fillText(numbers[j], px(left - 1.2), pz(z)); });
+    g.setLineDash([]);
+    g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + 1.6));
+    g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
+    g.strokeRect(px(left - 0.4), pz(back - 0.4), (right - left + 0.8) * scale, (fore - back + 0.8) * scale);
+
+    for (const m of building.members) {
+      if (m.storey !== s.floor) continue;
+      const gone = s.removed.has(m.id), weak = s.weakened.has(m.id), [mx, mz] = spot(m);
+      const u = s.use ? s.use[m.id] : undefined;
+      const tone = u !== undefined && u >= 0 ? BAND.find((b) => u * 100 <= b[0])[1] : null;
+      let rect = null;
+      if (m.kind === 'column') { const a = Math.max(9, 0.8 * scale); rect = [px(mx) - a / 2, pz(mz) - a / 2, a, a]; }
+      if (m.kind === 'core') {
+        const half = sizeOf(m)[0] / 2, open = stairAt(m)[1] > mz ? 1 : -1;
+        rect = [px(mx - half), pz(mz) - Math.max(4, 0.25 * scale), 2 * half * scale, Math.max(8, 0.5 * scale)];
+        const leg = open * 0.9;
+        g.strokeStyle = tone ?? '#e8f1ff'; g.lineWidth = Math.max(3, 0.3 * scale);
+        for (const x of [mx - half + 0.15, mx + half - 0.15]) line(px(x), pz(mz), px(x), pz(mz + leg));
+      }
+      if (m.kind === 'wall' || m.kind === 'partition') rect = [px(mx) - (m.kind === 'wall' ? 4 : 2), pz(mz - sizeOf(m)[2] / 2), m.kind === 'wall' ? 8 : 4, sizeOf(m)[2] * scale];
+      if (m.kind === 'stair') {
+        const box = [px(mx - 2), pz(mz - 0.75), 4 * scale, 1.5 * scale];
+        if (gone) { g.strokeStyle = '#ff9a3c'; g.setLineDash([3, 3]); g.strokeRect(...box); g.setLineDash([]); }
+        else { g.strokeStyle = '#e8f1ff'; g.lineWidth = 1.5; g.strokeRect(...box); for (let x = mx - 1.5; x < mx + 2; x += 0.5) line(px(x), pz(mz - 0.75), px(x), pz(mz + 0.75)); }
+        g.fillStyle = gone ? '#ff9a3c' : '#e8f1ff'; g.fillText(gone ? 'cut' : 'stairs', px(mx), pz(mz) - 0.1);
+      }
+      if (rect) {
+        g.lineWidth = 1.5;
+        if (gone) { g.strokeStyle = '#ff9a3c'; g.setLineDash([3, 3]); g.strokeRect(...rect); g.setLineDash([]); }
+        else {
+          g.fillStyle = tone ?? (m.kind === 'partition' ? 'rgba(232,241,255,0.45)' : '#e8f1ff');
+          g.fillRect(...rect);
+          if (weak) { g.strokeStyle = '#ff9a3c'; g.lineWidth = 3; g.strokeRect(rect[0] - 2, rect[1] - 2, rect[2] + 4, rect[3] + 4); }
+        }
+      }
+      if (u > 0.7 && m.kind === 'column') { g.fillStyle = tone; g.fillText(`${Math.round(u * 100)}`, px(mx), pz(mz) + Math.max(14, scale * 1.2)); }
+      if (s.wrapped.has(m.id)) { g.strokeStyle = '#d9c393'; g.lineWidth = 3; g.beginPath(); g.arc(px(mx), pz(mz), Math.max(10, 0.85 * scale), 0, 7); g.stroke(); }
+      if (s.selected === m.id) { g.strokeStyle = '#4fe3ff'; g.lineWidth = 3; g.beginPath(); g.arc(px(mx), pz(mz), Math.max(13, 1.15 * scale), 0, 7); g.stroke(); }
+      if (s.hint?.includes(m.id)) { g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([5, 4]); g.beginPath(); g.arc(px(mx), pz(mz), Math.max(13, 1.1 * scale) + Math.sin(performance.now() / 160) * 3, 0, 7); g.stroke(); g.setLineDash([]); }
+    }
+
+    // the brush stroke
+    if (s.stroke?.length) {
+      g.strokeStyle = 'rgba(255,196,64,0.55)'; g.lineWidth = Math.max(10, scale * 0.9);
+      g.beginPath(); s.stroke.forEach(([x, z], i) => (i ? g.lineTo(px(x), pz(z)) : g.moveTo(px(x), pz(z)))); g.stroke();
+      const [sx, sz] = s.stroke[0];
+      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(px(sx), pz(sz), Math.max(8, scale * 0.6), 0, 7); g.fill();
+      g.fillStyle = '#1c2a3a'; g.fillText('1', px(sx), pz(sz));
+    }
+
+    // charges: painted boxes with their second
+    const size = Math.max(17, Math.min(30, scale * 2));
+    g.font = `bold ${Math.round(size * 0.52)}px Arial`;
+    for (const [id, c] of s.charges) {
+      const m = building.members.find((o) => o.id === id);
+      if (!m || m.storey !== s.floor) continue;
+      const [mx, mz] = spot(m), cx = px(mx), cy = pz(mz), flash = s.flash?.has(id);
+      // a core wall that wants two charges shows one box with a small 2
+      const k = flash ? 1.35 : 1;
+      g.fillStyle = flash ? '#fff3b0' : c.type === 'push' ? '#2f6fd6' : '#d8392b';
+      g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
+      g.beginPath(); g.roundRect(cx - (size * k) / 2, cy - (size * k) / 2.6, size * k, (size * k) / 1.3, 3); g.fill(); g.stroke();
+      g.fillStyle = flash ? '#1b130f' : '#fff';
+      g.fillText(c.delay.toFixed(1), cx, cy + 0.5);
+      if (c.n > 1) { g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(cx + size / 2, cy - size / 3, size * 0.27, 0, 7); g.fill(); g.fillStyle = '#1b130f'; g.fillText(String(c.n), cx + size / 2, cy - size / 3 + 0.5); }
+    }
+
+    if (s.box) {
+      const [[ax, az], [bx, bz]] = s.box;
+      g.strokeStyle = '#ffd23f'; g.fillStyle = 'rgba(255,210,63,0.15)'; g.lineWidth = 2;
+      g.fillRect(px(ax), pz(az), (bx - ax) * scale, (bz - az) * scale); g.strokeRect(px(ax), pz(az), (bx - ax) * scale, (bz - az) * scale);
+    }
+  }
+  function line(a, b, c, d) { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); }
+
+  return { draw, toPlan, toPage, memberAt };
+}

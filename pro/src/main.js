@@ -1,0 +1,861 @@
+// Drop It Pro: one screen from the job to the inspection.
+import * as sim from './sim/index.js';
+import { createView } from './ui/view-source.js';
+import { createGround } from './ui/ground.js';
+import { createPlan } from './ui/plan2d.js';
+import { createSound } from './ui/sound.js';
+import { createState } from './game/state.js';
+import { LEVELS } from './game/levels.js';
+import { delayOf, paint, snapDelay, wave } from './game/wave.js';
+import { money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
+import { measure, report } from './game/report.js';
+
+const $ = (s) => document.querySelector(s);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
+const sideways = () => matchMedia('(max-height:520px) and (orientation:landscape)').matches;
+
+let storage = null;
+try { storage = window.localStorage; } catch { /* blocked */ }
+const state = createState(storage);
+// one level per visit: choosing another one on the board loads the page again
+const level = state.level, prices = level.prices, building = level.building();
+const H = building.grid.height, FLOORS = building.grid.storeys, FLOOR = level.floors;
+const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0], TALL = H * FLOORS;
+const member = new Map(building.members.map((m) => [m.id, m]));
+const sound = createSound();
+addEventListener('pointerdown', () => sound.unlock(), true);
+addEventListener('keydown', () => sound.unlock(), true);
+
+const canvas = $('#view');
+const view = createView(canvas, building, { onPick: (id) => pick(id) });
+const ground = createGround(view, building);
+const loaded = sim.loadSim();
+
+// ---------------- what the screen is doing (not saved)
+const ui = {
+  step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
+  type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.12, stroke: null, box: null,
+  phase: 'idle', run: null, last: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
+  result: null, cause: -1, loads: true, beside: true, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
+};
+const data = () => state.snapshot();
+// how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
+let tutor = 0, shots = {}, surcharge = 0;
+try { ({ tutor = 0, shots = {} } = JSON.parse(storage.getItem('dropit-pro-story')) ?? {}); } catch { /* none */ }
+const saveStory = () => { try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
+const teaching = () => !!state.job.taught && tutor < 3;
+const hints = () => state.job.hints;
+if (teaching() && tutor === 0) state.protect.street = true;
+
+const plan = () => state.plan;
+const protect = () => state.protect;
+const budget = () => state.job.budget;
+const fired = () => simPlan(plan(), building);
+const price = () => sim.checkPlan(fired()).price + protectPrice(plan(), protect(), prices) + surcharge;
+const planFloor = () => ui.floor ?? 0;
+const countOf = (id) => plan().charges.filter((c) => c.id === id).length;
+const prepOf = (id) => plan().prep.find((p) => p.id === id)?.action;
+const need = (id) => (member.get(id).charges === 2 && prepOf(id) === 'weaken' ? 1 : member.get(id).charges);
+const changed = () => { state.save(); render(); };
+function edit(fn) { state.push(); fn(); changed(); }
+
+// ---------------- plan changes
+/** the time a charge gets when it is placed: from the stroke that is already painted */
+function baseFor(id) {
+  const s = plan().stroke;
+  if (!s) return 0;
+  const [x, , z] = member.get(id).pos;
+  return snapDelay(wave(s.pts, s.mode, s.per)(x, z) - s.first);
+}
+function addCharge(id) { plan().charges.push({ id, type: ui.type, base: baseFor(id) }); }
+function toggleCharge(id) {
+  const m = member.get(id);
+  if (!m.charges) { say(`${m.name} takes no charge.`); return; }
+  if (prepOf(id) === 'remove') { say('That part is already taken out.'); return; }
+  edit(() => {
+    if (countOf(id) < need(id)) addCharge(id);
+    else plan().charges = plan().charges.filter((c) => c.id !== id);
+  });
+  sound.click();
+}
+function setPrep(id, action) {
+  edit(() => {
+    plan().prep = plan().prep.filter((p) => p.id !== id);
+    if (action) plan().prep.push({ id, action });
+    if (action === 'remove') plan().charges = plan().charges.filter((c) => c.id !== id);
+    // a weakened core wall needs one charge less
+    for (const c of [...new Set(plan().charges.map((o) => o.id))]) while (countOf(c) > need(c)) plan().charges.splice(plan().charges.findIndex((o) => o.id === c), 1);
+  });
+  ui.preview = null;
+  sound.crack(0.5);
+  setTimeout(() => sound.groan(Math.max(...Object.values(sim.liveUse(plan()).use))), 250);
+  render();
+}
+function paintStroke(points) {
+  const s = { pts: points, mode: ui.waveMode, per: ui.per };
+  edit(() => {
+    const f = wave(points, s.mode, s.per);
+    plan().charges = paint(plan().charges, (id) => member.get(id).pos, points, s.mode, s.per);
+    s.first = plan().charges.length ? Math.min(...plan().charges.map((c) => f(member.get(c.id).pos[0], member.get(c.id).pos[2]))) : 0;
+    plan().stroke = s;
+    // in the taught job the upper floor follows a moment behind
+    const follow = teaching() && state.job.taught.follow;
+    if (follow && plan().charges.some((c) => member.get(c.id).storey === follow.storey)) plan().floorExtra[follow.storey] = follow.extra;
+  });
+  sound.click();
+}
+
+// ---------------- camera
+function camera(name, seconds = 0.9) {
+  const k = innerWidth / innerHeight < 1 ? 1.75 : 1;
+  const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
+  const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
+  if (name === 'home') at([30, 11, 37], [0, TALL * 0.42, 3]);
+  if (name === 'street') at([-6, -6.8, 52], [0, TALL * 0.47, 0]);
+  if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
+  if (name === 'drone') at([0.1, 80, 17], [0, 0, 7]);
+  if (name === 'inside') view.jump({ position: [xs[0] + 1, 1.7, 0.6], target: [xs[0] + WIDE * 0.7, 1.6, 0.4] }, seconds);
+  if (name === 'both') at([0, 29, 106], [ground.beside_at / 2, TALL * 0.36, 0]);
+  if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
+  if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
+}
+function flyToRoom(x, y) {
+  const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
+  const hit = onPlane(x, y, floor * H + 0.2);
+  if (!hit) return;
+  const room = building.rooms.find((r) => r.storey === floor && hit.x >= r.x0 && hit.x <= r.x1 && hit.z >= r.z0 && hit.z <= r.z1);
+  if (!room) return;
+  ui.floor = floor;
+  const cx = (room.x0 + room.x1) / 2, cz = (room.z0 + room.z1) / 2;
+  view.setCut(floor);
+  view.jump({ position: [cx - 2.4, room.y0 + 2.6, cz + 1.6], target: [cx + 2, room.y0 + 1.1, cz - 0.6] }, 1);
+  render();
+}
+const ray = { o: null, d: null };
+function onPlane(x, y, height) {
+  const r = canvas.getBoundingClientRect(), cam = view.camera;
+  const v = cam.position.clone().set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, 0.5).unproject(cam);
+  ray.o = cam.position; ray.d = v.sub(cam.position);
+  const t = (height - ray.o.y) / ray.d.y;
+  return t > 0 ? ray.o.clone().addScaledVector(ray.d, t) : null;
+}
+function toScreen(pos) {
+  const v = view.camera.position.clone().set(...pos).project(view.camera), r = canvas.getBoundingClientRect();
+  return v.z < 1 ? [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height] : null;
+}
+
+function go(step) {
+  if (ui.phase === 'count' || ui.phase === 'rewind') return;
+  if (ui.step === 'inspect' && step !== 'inspect') leaveFall();
+  if (step === 'inspect' && !ui.result) return;
+  ui.step = step; ui.preview = null; ui.betting = false; ui.xray = false;
+  if (step === 'charges' && !plan().charges.length) ui.mode = 'place';
+  if (ui.phase === 'plunger') ui.phase = 'idle';
+  if (step === 'job') camera('home');
+  if (step === 'look') camera(ui.floor === null ? 'home' : 'floor');
+  if (step === 'prepare' || step === 'charges') { if (ui.floor === null) { ui.floor = 0; view.setCut(0); } camera('floor'); }
+  if (step === 'protect') camera('home');
+  if (step === 'fire') { setFloor(null); camera('street'); }
+  if (phone()) ui.drawer = 'mid';
+  render();
+}
+function setFloor(f) {
+  ui.floor = f === null ? null : Math.max(0, Math.min(FLOORS - 1, f));
+  view.setCut(ui.floor);
+  if (ui.phase === 'idle' && (ui.step === 'look' || ui.step === 'prepare' || ui.step === 'charges')) camera(ui.floor === null ? 'home' : 'floor');
+  render();
+}
+let toast = 0;
+function say(text) { ui.message = text; toast = performance.now() + 2600; }
+
+// ---------------- picking in the 3D view
+function pick(id) {
+  if (ui.step === 'inspect' || ui.step === 'fire' || ui.betting) return;
+  if (ui.step === 'charges' && id) { if (ui.mode === 'place') toggleCharge(id); else ui.selected = id; }
+  else ui.selected = id;
+  ui.preview = null;
+  if (id) { sound.click(); if (ui.step === 'job') ui.step = 'look'; }
+  render();
+}
+canvas.addEventListener('dblclick', (e) => { if (ui.step === 'look' || ui.step === 'prepare') flyToRoom(e.clientX, e.clientY); });
+let tap = null;
+canvas.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'touch') return;
+  const now = performance.now();
+  if (tap && now - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30 && (ui.step === 'look' || ui.step === 'prepare')) flyToRoom(e.clientX, e.clientY);
+  tap = { t: now, x: e.clientX, y: e.clientY };
+});
+
+// the bet: one drag on the ground draws the outline. It comes before the view's own camera drag.
+let betFrom = null;
+addEventListener('pointerdown', (e) => {
+  if (!ui.betting || e.target !== canvas) return;
+  const p = onPlane(e.clientX, e.clientY, 0);
+  if (!p) return;
+  e.stopPropagation(); e.preventDefault();
+  state.push();
+  betFrom = p;
+}, true);
+addEventListener('pointermove', (e) => {
+  if (!betFrom) return;
+  const p = onPlane(e.clientX, e.clientY, 0);
+  if (!p) return;
+  e.stopPropagation();
+  const c = (v) => Math.max(-40, Math.min(40, Math.round(v * 2) / 2));
+  protect().bet = { x0: c(Math.min(p.x, betFrom.x)), x1: c(Math.max(p.x, betFrom.x)), z0: c(Math.min(p.z, betFrom.z)), z1: c(Math.max(p.z, betFrom.z)) };
+}, true);
+addEventListener('pointerup', (e) => {
+  if (!betFrom) return;
+  e.stopPropagation();
+  betFrom = null;
+  const b = protect().bet;
+  if (b && (b.x1 - b.x0 < 3 || b.z1 - b.z0 < 3)) protect().bet = null;
+  else { ui.betting = false; camera('home'); sound.click(); }
+  changed();
+}, true);
+
+// ---------------- the floor plan
+const planCanvas = document.createElement('canvas');
+planCanvas.id = 'plan';
+const planView = createPlan(planCanvas, building, level.front);
+let drag = null;
+planCanvas.addEventListener('pointerdown', (e) => {
+  planCanvas.setPointerCapture(e.pointerId);
+  const p = planView.toPlan(e.clientX, e.clientY);
+  drag = { start: [e.clientX, e.clientY], pts: [p], moved: false };
+});
+planCanvas.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const p = planView.toPlan(e.clientX, e.clientY), last = drag.pts[drag.pts.length - 1];
+  if (Math.hypot(e.clientX - drag.start[0], e.clientY - drag.start[1]) > 10) drag.moved = true;
+  if (!drag.moved || ui.step !== 'charges') return;
+  if (ui.mode === 'brush') { if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 0.7) drag.pts.push(p); ui.stroke = drag.pts; }
+  else ui.box = [drag.pts[0], p];
+});
+planCanvas.addEventListener('pointercancel', () => { drag = null; ui.stroke = ui.box = null; });
+planCanvas.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  ui.stroke = null;
+  if (d.moved && ui.step === 'charges') {
+    if (ui.mode === 'brush') {
+      if (!plan().charges.length) say('Place charges first, then paint their order.');
+      else if (d.pts.length > 1) paintStroke(d.pts);
+    } else if (ui.box) {
+      const [[ax, az], [bx, bz]] = ui.box;
+      const inside = building.members.filter((m) => m.storey === planFloor() && m.charges && prepOf(m.id) !== 'remove'
+        && m.pos[0] >= Math.min(ax, bx) - (m.kind === 'core' ? 2 : 0) && m.pos[0] <= Math.max(ax, bx) + (m.kind === 'core' ? 2 : 0) && m.pos[2] >= Math.min(az, bz) && m.pos[2] <= Math.max(az, bz));
+      ui.box = null;
+      if (inside.length) edit(() => inside.forEach((m) => { while (countOf(m.id) < need(m.id)) addCharge(m.id); }));
+      sound.click();
+    }
+    return;
+  }
+  const id = planView.memberAt(e.clientX, e.clientY, planFloor());
+  if (ui.step === 'protect') return;
+  if (ui.step === 'charges' && ui.mode === 'brush') { ui.selected = id && countOf(id) ? id : null; if (!id) say('Drag across the plan to paint the order.'); render(); return; }
+  pick(id);
+});
+
+// ---------------- actions of the buttons
+const actions = {
+  step: (v) => go(v),
+  floor: (v) => setFloor(v === 'all' ? null : Number(v)),
+  floorstep: (v) => setFloor(Math.max(0, (ui.floor ?? (Number(v) > 0 ? -1 : FLOORS)) + Number(v))),
+  scope: (v) => { ui.scope = v; render(); },
+  xray: () => { ui.xray = !ui.xray; render(); },
+  room: () => {
+    const m = member.get(ui.selected), [x, y, z] = m.pos;
+    setFloor(m.storey);
+    view.jump({ position: [x - 3.2, m.storey * H + 2.1, z + (z > 0 ? -1.8 : 1.8)], target: [x, y, z] }, 1);
+  },
+  outside: () => { setFloor(null); camera('home'); },
+  job: (v) => {
+    const [lv, id] = v.split(' ');
+    leaveFall(); state.setJob(lv, id);
+    if (lv !== level.id) { location.reload(); return; }
+    ui.last = null; ui.result = null; surcharge = 0; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.xray = false; setFloor(null); camera('home');
+  },
+  try: () => { protect().street = true; go('fire'); allClear(); },
+  reset: () => { leaveFall(); state.reset(); if (state.job.taught) { tutor = 0; protect().street = true; saveStory(); } ui.last = null; ui.result = null; surcharge = 0; ui.step = 'job'; setFloor(null); camera('home'); changed(); },
+  undo: () => { if (state.undo()) { ui.preview = null; sound.click(); render(); } },
+  mute: () => { sound.setMuted(!sound.muted); render(); },
+  preview: (v) => { const [id, action] = v.split(':'); ui.preview = { id, action }; ui.selected = id; sound.click(); render(); },
+  doit: () => setPrep(ui.preview.id, ui.preview.action),
+  cancel: () => { ui.preview = null; render(); },
+  putback: (v) => setPrep(v, null),
+  type: (v) => { ui.type = v; ui.mode = 'place'; render(); },
+  brush: () => { ui.mode = 'brush'; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
+  wavemode: (v) => { ui.waveMode = v; const s = plan().stroke; if (s) paintStroke(s.pts); else render(); },
+  extra: (v) => edit(() => {
+    const here = planFloor(), extra = plan().floorExtra;
+    for (let f = 0; f < FLOORS; f++) {
+      if (ui.scope === 'all' || f === here || (ui.scope === 'up' && f > here)) extra[f] = snapDelay((extra[f] ?? 0) + Number(v));
+    }
+  }),
+  nudge: (v) => edit(() => {
+    const extra = plan().floorExtra[member.get(ui.selected).storey];
+    for (const c of plan().charges) if (c.id === ui.selected) c.base = snapDelay(Math.max(0, snapDelay(c.base + extra) + Number(v) - extra));
+  }),
+  uncharge: () => edit(() => { plan().charges = plan().charges.filter((c) => c.id !== ui.selected); ui.selected = null; }),
+  clearfloor: () => edit(() => { plan().charges = plan().charges.filter((c) => member.get(c.id).storey !== planFloor()); }),
+  playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
+  toggle: (v) => { edit(() => { protect()[v] = !protect()[v]; }); sound.click(); if (v === 'street' && protect().street) sound.horn(0); },
+  bet: () => { ui.betting = !ui.betting; if (ui.betting) { setFloor(null); camera('plan'); if (phone()) ui.drawer = 'peek'; } else camera('home'); render(); },
+  nobet: () => edit(() => { protect().bet = null; }),
+  clear: () => allClear(),
+  cam: (v) => camera(v),
+  slow: () => { ui.speed = ui.speed < 1 ? 1 : 0.25; render(); },
+  rewind: () => { ui.phase = 'rewind'; ui.playing = false; ground.beside(null); camera('home'); render(); },
+  change: () => go('charges'),
+  replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; view.setRun(ui.run); render(); },
+  pause: () => { if (ui.tick >= ui.run.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
+  loads: () => { ui.loads = !ui.loads; render(); },
+  beside: () => { ui.beside = !ui.beside; camera(ui.beside && ui.last ? 'both' : 'street'); render(); },
+  cause: (v) => {
+    ui.cause = Number(v);
+    const c = ui.result.causes[ui.cause];
+    jumpTo(Math.max(0, c.tick - 6));
+    ui.playing = false; ui.loads = true;
+    render();
+  },
+  own: () => { leaveFall(); tutor = 2; saveStory(); edit(() => { plan().charges = []; plan().stroke = null; plan().floorExtra = Array(FLOORS).fill(0); }); ui.mode = 'place'; ui.step = 'charges'; setFloor(0); render(); },
+  ball: () => { ui.result.pay = prices.ball; ui.result.ball = true; sound.thunder(); ui.shake = 1; render(); },
+  emergency: () => { surcharge += prices.extraRound; go('charges'); say(`An extra round costs ${money(prices.extraRound)}. The plan is still there.`); },
+};
+addEventListener('click', (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b || b.disabled) return;
+  const [name, ...rest] = b.dataset.act.split(' ');
+  actions[name](rest.join(' '));
+});
+addEventListener('input', (e) => {
+  if (e.target.id === 'speed') { ui.per = 0.33 - Number(e.target.value); const s = plan().stroke; if (s) paintStroke(s.pts); }
+  if (e.target.id === 'time') { ui.playing = false; jumpTo(Number(e.target.value)); $('#playbtn').textContent = 'Play'; }
+});
+
+// ---------------- keys
+addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); actions.undo(); return; }
+  if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { ui.held = true; render(); } }
+  if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
+  if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
+  if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'plunger') plunge.key = true; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
+  const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
+  if (cam) camera(cam);
+});
+addEventListener('keyup', (e) => {
+  if (e.code === 'Tab') { ui.held = false; render(); }
+  if (e.code === 'Space') { e.preventDefault(); plunge.key = false; }
+});
+
+// ---------------- the drawer on a phone
+$('#grip').addEventListener('pointerdown', (e) => {
+  const y = e.clientY, el = $('#grip');
+  el.setPointerCapture(e.pointerId);
+  const up = (ev) => {
+    el.removeEventListener('pointerup', up);
+    const order = ['peek', 'mid', 'full'], i = order.indexOf(ui.drawer), d = ev.clientY - y;
+    ui.drawer = order[Math.max(0, Math.min(2, Math.abs(d) < 12 ? (i + 1) % 3 : d < 0 ? i + 1 : i - 1))];
+    render();
+  };
+  el.addEventListener('pointerup', up);
+});
+
+// ---------------- firing
+const plunge = { at: 0, key: false, drag: null };
+const plunger = $('#plunger'), handle = $('#handle'), rod = $('#rod');
+plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.at * 110; });
+plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.at = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 90)); });
+for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () => { plunge.drag = null; });
+
+function blockers() {
+  const check = sim.checkPlan(fired()), list = [];
+  if (!check.ok) list.push(check.errors[0]);
+  if (!plan().charges.length) list.push('There is no charge yet.');
+  if (!protect().street) list.push('The street is still open.');
+  if (price() > budget() && !(teaching() && tutor === 0)) list.push(`Over budget by ${money(price() - budget())}. Take something away.`);
+  return list;
+}
+async function allClear() {
+  if (blockers().length || ui.phase === 'count') return;
+  ui.phase = 'count';
+  const first = teaching() && tutor === 0;
+  ui.count = { t0: performance.now(), seconds: first ? 3 : 5, beep: -1 };
+  sound.siren(first ? 2.6 : 4.4);
+  clearMarks();
+  setFloor(null);
+  if (ui.run) ui.last = ui.run;
+  ui.run = null; ui.result = null;
+  ui.fired = fired();
+  render();
+  await loaded;
+  ui.run = sim.createRun(ui.fired);
+}
+function fire() {
+  ui.phase = 'playing';
+  plunger.hidden = true;
+  plunge.at = 0; plunge.key = false;
+  view.setRun(ui.run);
+  ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
+  sound.stamp(); sound.thump();
+  render();
+}
+function events(from, to) {
+  for (const ev of ui.run.events) {
+    if (ev.tick < from) continue;
+    if (ev.tick >= to) break;
+    if (ev.type === 'blast') { sound.boom('toy', 1); ui.shake = Math.max(ui.shake, 0.5); }
+    if (ev.type === 'crack' || ev.type === 'fail' || ev.type === 'tear') sound.crack(ev.strength);
+    if (ev.type === 'creak') sound.groan(1);
+    if (ev.type === 'impact') { sound.clack(ev.strength, 0.35); sound.rumble(ev.strength * 0.25); ui.shake = Math.max(ui.shake, ev.strength * 0.7); }
+    if (ev.type === 'release' && ui.phase === 'playing') { ui.slowUntil = performance.now() + 1800; sound.thunder(); }
+  }
+}
+function jumpTo(tick) {
+  if (tick < ui.tick) view.setRun(ui.run); // effects only run forwards
+  ui.tick = tick;
+  view.setPose(tick);
+}
+function inspect() {
+  const job = state.job, run = ui.run, p = ui.fired;
+  const m = measure(building, run, job.goal), rep = report(building, run, p, m, FLOOR);
+  const first = !(shots[state.key] > 0);
+  const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
+  const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge }, prices);
+  const demo = teaching() && tutor === 0;
+  ui.result = { ...s, ...m, title: rep.title, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  if (!demo) {
+    shots[state.key] = (shots[state.key] ?? 0) + 1;
+    state.won(state.key, s.stars);
+    if (teaching() && tutor === 1 && s.goal) ui.result.learned = true;
+    if (teaching() && tutor === 2 && s.goal) { tutor = 3; ui.result.graduated = true; }
+  }
+  surcharge = 0;
+  saveStory();
+  ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.cause = -1; ui.speed = 1; ui.drawer = 'mid';
+  ui.beside = !!ui.last;
+  camera(ui.last ? 'both' : 'street', 1.4);
+  if (s.stars) for (let i = 0; i < s.stars; i++) setTimeout(() => sound.ding(i), 500 + i * 350);
+  render();
+}
+/** back to the standing building, the plan untouched */
+function leaveFall() {
+  ui.phase = 'idle'; ui.playing = false;
+  view.setRun(null);
+  ground.loads(null); ground.beside(null);
+  plunger.hidden = true;
+}
+
+// ---------------- marks in the 3D view
+const shown = new Map();
+function clearMarks() {
+  for (const id of shown.keys()) view.mark(id, null);
+  shown.clear();
+  view.setUse(null); view.setXray(false);
+  ground.zone(null); ground.bet(null);
+}
+function syncMarks(flash) {
+  if (ui.phase === 'count' || ui.phase === 'plunger' || ui.phase === 'playing' || ui.phase === 'rewind' || ui.step === 'inspect' || ui.step === 'fire') {
+    if (shown.size) clearMarks();
+    return;
+  }
+  const want = new Map();
+  for (const p of plan().prep) want.set(p.id, [p.action === 'remove' ? 'removed' : 'weakened']);
+  const delays = new Map();
+  for (const c of plan().charges) delays.set(c.id, c);
+  const showCharges = !structure() && (ui.step === 'job' || ui.step === 'charges' || ui.step === 'protect' || ui.step === 'look');
+  if (showCharges) for (const [id, c] of delays) want.set(id, ['charged', { delay: delayOf(c, plan().floorExtra, member.get(id).storey), type: c.type }]);
+  if (protect().wrap && ui.step === 'protect') for (const id of delays.keys()) want.set(id, ['wrapped']);
+  if (ui.selected && !prepOf(ui.selected)) want.set(ui.selected, ['chosen']);
+  if (ui.preview) want.set(ui.preview.id, ['chosen']);
+  for (const id of flash ?? []) want.set(id, ['chosen']);
+  for (const [id, key] of shown) if (!want.has(id)) { view.mark(id, null); shown.delete(id); }
+  for (const [id, [st, extra]] of want) {
+    const key = `${st}${extra ? extra.delay + extra.type : ''}`;
+    if (shown.get(id) === key) continue;
+    view.mark(id, st, extra);
+    shown.set(id, key);
+  }
+}
+const structure = () => ui.xray || ui.held;
+function syncLoads() {
+  const on = ui.phase === 'idle' && (structure() || (ui.step === 'prepare'));
+  const live = ui.preview ? sim.previewPrep(plan(), ui.preview) : sim.liveUse(plan());
+  view.setXray(ui.phase === 'idle' && structure());
+  view.setUse(on ? Object.fromEntries(Object.entries(live.use).map(([id, u]) => [id, u * 100])) : null);
+}
+
+// ---------------- drawing the panels
+const STEPS = [['job', 'Job'], ['look', 'Look inside'], ['prepare', 'Prepare'], ['charges', 'Charges + order'], ['protect', 'Protect + bet'], ['fire', 'Fire'], ['inspect', 'Inspection']];
+const SHORT = { charges: 'Charges', protect: 'Protect' };
+const btn = (act, text, cls = '', more = '') => `<button class="btn ${cls}" data-act="${act}" ${more}>${text}</button>`;
+const sw = (key, title, text) => `<button class="btn steel switch ${protect()[key] ? 'on' : ''}" data-act="toggle ${key}"><i></i><span>${title}<br><small>${text}</small></span></button>`;
+const starText = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 - n)}</span>`;
+
+function loadWords(u) { return u > 1 ? 'too much: it will give way' : u > 0.9 ? 'close to its limit' : u > 0.7 ? 'working hard' : u > 0.4 ? 'working' : 'taking it easy'; }
+function memberInfo(id) {
+  const m = member.get(id), use = sim.liveUse(plan()).use[id];
+  if (m.kind === 'stair') return `<div class="info"><b>${m.name}</b><br>It stiffens the core. Cut out, the core walls carry less.</div>`;
+  if (prepOf(id) === 'remove') return `<div class="info"><b>${m.name}</b><br>Taken out.</div>`;
+  const above = FLOORS - m.storey;
+  const holds = m.kind === 'partition' ? 'It only divides rooms. It holds almost nothing.'
+    : `It holds its share of the ${above === 1 ? 'roof' : `${above} floors above`}: about ${Math.round((use * m.strength) / 5) * 5} t of the ${Math.round(m.strength)} t it can carry.`;
+  return `<div class="info"><b>${m.name}</b> · load <b>${Math.round(use * 100)} %</b>, ${loadWords(use)}<br>${holds}</div>`;
+}
+
+function trayJob() {
+  const job = state.job;
+  if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Try it on the model: the street is already closed.</p>
+    <div class="row">${btn('try', 'Try the nephew\'s plan', 'red big')}</div>`;
+  return `<h2>${job.client} · ${job.place}</h2>
+    <p><b>Goal:</b> ${job.brief}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
+    <h2 class="board">Contract board</h2>${LEVELS.map((l) => `<div class="sheet"><b>${l.name}</b><span class="note">${l.blurb}</span><div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`).join('')}`;
+}
+function trayLook() {
+  const sel = ui.selected;
+  return `<h2>Look inside: what holds it up?</h2>
+    <div class="row">${btn('xray', 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
+    ${sel ? memberInfo(sel) : '<p class="note">Take floors off with the little house at the right. Click a column. Double click a floor to step into the room.</p>'}`;
+}
+function prepButtons() {
+  const f = planFloor(), out = [];
+  const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(sim.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
+  const sel = member.get(ui.selected);
+  let core = 0;
+  for (const m of building.members) {
+    if (m.storey !== f) continue;
+    if (m.kind === 'stair') out.push(opt(m.id, 'remove', 'Cut the stairs'));
+    if (m.kind === 'wall') out.push(opt(m.id, 'remove', 'Take out gable wall'));
+    if (m.kind === 'partition') out.push(opt(m.id, 'remove', 'Take out partition'));
+    if (m.kind === 'core') out.push(opt(m.id, 'weaken', `Weaken core wall ${++core}`));
+  }
+  if (sel?.kind === 'column') out.push(opt(sel.id, 'weaken', `Weaken ${sel.id.split('-')[0]}`));
+  if (sel?.kind === 'wall' && sel.storey === f && !prepOf(sel.id)) out.push(opt(sel.id, 'weaken', 'Weaken gable wall'));
+  return out.join('');
+}
+function trayPrepare() {
+  let foot = '<p class="note">Loads move at once. A click shows what would change, before you do it.</p>';
+  if (ui.preview) {
+    const p = sim.previewPrep(plan(), ui.preview);
+    const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([id]) => `${id.split('-')[0]} ${Math.round((p.use[id] - p.moved[id]) * 100)} → <b>${Math.round(p.use[id] * 100)} %</b>`);
+    foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${p.warning === 'safe' ? 'Still calm.' : p.warningText}
+      <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
+  }
+  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare the ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div>${foot}</div></div>`;
+}
+function trayCharges() {
+  const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
+  const tools = `<div class="row">${btn('type cut', `Cut · ${money(sim.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(sim.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
+  let body;
+  if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall needs two, one if weakened.</p>
+    <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
+  else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
+    <div class="row">${btn('wavemode start', 'Circles', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'Along stroke', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
+    <div class="row"><span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>
+    ${sel ? `<div class="row"><b>${sel.id.split('-')[0]}: ${delayOf(sel, plan().floorExtra, f).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
+    : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}</div>
+    <div class="row">${[['one', 'This floor'], ['up', 'And all above'], ['all', 'All floors']].map(([k, t]) => btn(`scope ${k}`, t, ui.scope === k ? 'on small' : 'steel small')).join('')}</div>`}`;
+  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Charges · ${FLOOR[f]}</h2>${tools}${body}</div></div>`;
+}
+function trayProtect() {
+  const wraps = new Set(plan().charges.map((c) => c.id)).size;
+  return `<h2>Protect the street</h2><div class="row">
+    ${sw('wrap', `Wrap columns · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
+    ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${level.neighbour}`)}
+    ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
+    <div class="row">${btn('toggle street', protect().street ? 'Street closed ✓' : 'Close the street', protect().street ? 'on' : 'red')}
+    ${btn('bet', ui.betting ? 'Drag on the ground…' : protect().bet ? 'Draw the bet again' : 'Bet: draw where it lands', ui.betting ? 'on' : '')}
+    ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
+    <p class="note">The bet is optional. It pays only on the first firing of a job, and only if the goal is met.</p>`;
+}
+function trayFire() {
+  const list = blockers(), over = price() > budget();
+  if (ui.phase === 'count') return '<h2>All clear. Stand by.</h2>';
+  if (ui.phase === 'plunger') return '<h2>The plunger is yours.</h2>';
+  if (ui.phase === 'playing') return `<h2>Watch.</h2><div class="row">${btn('slow', 'Slow motion', ui.speed < 1 ? 'on' : 'steel')}</div>`;
+  if (ui.phase === 'rewind') return '<h2>Winding back…</h2>';
+  return `<h2>Ready to fire?</h2><p>${plan().charges.length} charges · ${money(price())} of ${money(budget())}${over ? ' · <b>over budget</b>' : ''} · street ${protect().street ? 'closed' : '<b>open</b>'}</p>
+    ${list.length ? `<div class="info">${list[0]}</div>` : ''}
+    <div class="row">${btn('clear', 'All clear — sound the siren', 'red big', list.length ? 'disabled' : '')}${protect().street ? '' : btn('toggle street', 'Close the street', 'big')}</div>`;
+}
+function trayInspect() {
+  const r = ui.result;
+  if (!r) return '';
+  if (r.demo) return `<p class="verdict">${r.title}</p><p>${r.causes[0]?.text ?? ''}</p><div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
+    <div class="row">${btn('rewind', 'Wind it back', 'red big')}${btn('replay', 'Watch again', 'steel')}</div>`;
+  const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', 'Now place your own, with fewer', 'red big')}</div>` : '';
+  const after = level.jobs[level.jobs.indexOf(state.job) + 1];
+  const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
+  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', 'Emergency charges (+${money(prices.extraRound)})')}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
+  return `<p class="verdict">${r.title}</p>${teach}
+    <ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>
+    <div class="row">${btn('change', 'Change one thing', 'red big')}${btn('step job', 'Jobs', 'steel')}${next}</div>${stuck}
+    <div class="row">${starText(r.ball ? 0 : r.stars)}<span class="note">${r.goal ? 'goal ✓' : `goal ✗ (${Math.round(r.inZonePct)} % in the zone, ${state.job.need} needed)`} · ${r.clean ? 'clean street ✓' : 'clean street ✗'} · ${r.wish ? 'wish ✓' : 'wish ✗'}</span></div>
+    ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
+    ${r.ball ? '<div class="info">The crane finished it with the ball. You keep ${money(prices.ball)}.</div>' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
+}
+
+let lastTray = '';
+function render() {
+  const step = ui.step, root = document.body;
+  root.classList.toggle('inspect', step === 'inspect');
+  // clipboard
+  const done = { look: ui.xray, prepare: plan().prep.length, charges: plan().charges.length, protect: protect().street };
+  $('#steps').innerHTML = STEPS.filter(([id]) => id !== 'inspect' || ui.result).map(([id, name]) => `<li><button class="${id === step ? 'now' : ''} ${done[id] ? 'done' : ''}" data-act="step ${id}"><i></i>${phone() ? SHORT[id] ?? name : name}</button></li>`).join('');
+  $('#tools').innerHTML = `${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${btn('reset', 'Restart', 'steel')}`;
+  // tray
+  const tray = $('#tray');
+  const html = { job: trayJob, look: trayLook, prepare: trayPrepare, charges: trayCharges, protect: trayProtect, fire: trayFire, inspect: trayInspect }[step]()
+    + (phone() && step !== 'inspect' && step !== 'fire' ? `<div class="row">${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${step === 'job' ? btn('reset', 'Restart', 'steel') : ''}</div>` : '');
+  tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? 'inspect' : ''}`;
+  if (html !== lastTray) {
+    const scroll = tray.scrollTop;
+    // the slider must survive being dragged
+    const slider = document.activeElement?.id === 'speed' ? document.activeElement : null;
+    if (!slider) {
+      tray.innerHTML = html;
+      tray.scrollTop = scroll;
+      lastTray = html;
+      const slot = $('#planslot');
+      if (slot) {
+        const wrap = document.createElement('div');
+        wrap.id = 'planwrap';
+        wrap.append(planCanvas);
+        if (step === 'charges') wrap.insertAdjacentHTML('beforeend', '<div id="timeline"></div>');
+        slot.replaceWith(wrap);
+      }
+    }
+  }
+  planCanvas.className = ui.mode === 'brush' && step === 'charges' ? 'brush' : '';
+  timeline();
+  // money and needle
+  const total = price();
+  $('#money b').textContent = `${money(total)} / ${money(budget())}`;
+  $('#money').classList.toggle('over', total > budget());
+  const check = sim.checkPlan(ui.preview ? { ...fired(), prep: [...fired().prep.filter((p) => p.id !== ui.preview.id), ui.preview] } : fired());
+  const top = Math.max(...Object.entries(check.use).filter(([id]) => id[0] !== 'S').map(([, u]) => u));
+  $('#needle').style.transform = `rotate(${Math.max(-84, Math.min(88, (top - 0.82) * 260))}deg)`;
+  $('#gauge span').textContent = { safe: 'Calm', careful: 'Nervous', danger: 'Very nervous', falls: 'Do not touch' }[check.warning];
+  // floors
+  const inPlay = ui.phase !== 'idle' || step === 'inspect';
+  $('#floors').hidden = inPlay || step === 'fire';
+  floorsWidget(FLOORS);
+  $('#top').hidden = ui.phase === 'playing' || ui.phase === 'plunger' || ui.phase === 'count';
+  tray.hidden = ui.phase === 'plunger' || ui.phase === 'count';
+  // cameras
+  const cams = ui.phase === 'playing' || ui.phase === 'plunger' || step === 'inspect';
+  $('#cams').hidden = !cams;
+  if (cams) $('#cams').innerHTML = ['street', 'roof', 'drone', 'inside'].map((c, i) => btn(`cam ${c}`, phone() ? c : `${i + 1} ${c}`, 'steel')).join('');
+  // scrubber
+  const scrub = $('#scrub');
+  scrub.hidden = step !== 'inspect' || !ui.run;
+  if (!scrub.hidden) scrub.innerHTML = `${btn('pause', ui.playing ? 'Pause' : 'Play', '', 'id="playbtn"')}<input id="time" type="range" min="0" max="${ui.run.ticks}" value="${Math.round(ui.tick)}" aria-label="time of the fall">${btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel')}${btn('loads', 'Loads', ui.loads ? 'on' : 'steel')}${ui.last ? btn('beside', 'Last fall', ui.beside ? 'on' : 'steel') : ''}`;
+  // drawer
+  const h = { peek: 168, mid: Math.round(innerHeight * 0.44), full: Math.round(innerHeight * 0.66) }[ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer];
+  root.style.setProperty('--drawer', `${h}px`);
+  root.style.setProperty('--side', `${Math.round(Math.min(360, innerWidth * 0.44))}px`);
+  if (ui.phase === 'idle' && step !== 'inspect') {
+    syncLoads();
+    ground.zone(building.zones[state.job.goal], 'landing zone');
+    ground.bet(protect().bet, 'your bet');
+    view.setCut(ui.floor);
+  }
+}
+function floorsWidget(count) {
+  const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
+  const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
+  const floors = [...Array(count).keys()].reverse();
+  if (count <= 8) {
+    $('#floors').innerHTML = all + floors.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
+    return;
+  }
+  const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 220 : 340);
+  $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
+    <div class="tower" data-n="${count}" style="height:${Math.max(110, Math.min(440, room))}px">${floors.map((f) => `<i class="${cls(f)}"></i>`).join('')}</div>
+    <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : ui.floor || 'G'}</b>`;
+}
+// drag on the ladder; the box stays while its inside is drawn again
+let climbing = false;
+function climb(e) {
+  const tower = $('#floors .tower');
+  if (!tower) return;
+  const r = tower.getBoundingClientRect(), n = Number(tower.dataset.n);
+  const f = Math.max(0, Math.min(n - 1, Math.floor(((r.bottom - e.clientY) / r.height) * n)));
+  if (f !== ui.floor) setFloor(f);
+}
+$('#floors').addEventListener('pointerdown', (e) => { if (!e.target.closest('.tower')) return; climbing = true; $('#floors').setPointerCapture(e.pointerId); climb(e); });
+$('#floors').addEventListener('pointermove', (e) => { if (climbing) climb(e); });
+for (const t of ['pointerup', 'pointercancel']) $('#floors').addEventListener(t, () => { climbing = false; });
+function timeline() {
+  const el = $('#timeline');
+  if (!el) return;
+  const at = new Map();
+  for (const c of plan().charges) { const d = delayOf(c, plan().floorExtra, member.get(c.id).storey); at.set(d, (at.get(d) ?? 0) + 1); }
+  const max = Math.max(2, Math.ceil(Math.max(0, ...at.keys()) + 0.3));
+  el.dataset.max = max;
+  el.innerHTML = [...Array(max + 1).keys()].map((s) => `<span style="left:${(s / max) * 100}%">${s}s</span>`).join('')
+    + [...at].map(([d, n]) => `<i style="left:${(d / max) * 100}%;height:${Math.min(22, 4 + n * 2)}px"></i>`).join('') + '<em hidden></em>';
+}
+
+// ---------------- the mentor: one hint, and a finger at the place
+const at = (selector) => () => {
+  const e = document.querySelector(selector);
+  if (!e || e.hidden || !e.getClientRects().length) return null;
+  const r = e.getBoundingClientRect();
+  return e.closest('#steps') && !phone() ? [r.right - 14, r.top + r.height / 2, 'side'] : [r.left + r.width / 2, Math.max(60, r.top + 4)];
+};
+function hottest() {
+  const f = planFloor(), use = sim.liveUse(plan()).use;
+  return building.members.filter((o) => o.kind === 'column' && o.storey === f).sort((a, b) => use[b.id] - use[a.id])[0].id;
+}
+function hint() {
+  if (ui.message && performance.now() < toast) return { text: ui.message };
+  if (!teaching() || ui.phase === 'count' || ui.phase === 'playing' || ui.phase === 'rewind') return null;
+  if (ui.phase === 'plunger') return { text: 'Hold the plunger down.', at: null };
+  const step = ui.step, say_ = hints();
+  if (tutor === 0) {
+    if (step === 'inspect') return { text: say_.street, at: at('[data-act="rewind"]') };
+    if (step === 'fire') return { text: 'Sound the siren.', at: at('[data-act="clear"]') };
+    return { text: say_.try, at: step === 'job' ? at('[data-act="try"]') : at('[data-act="step job"]') };
+  }
+  if (tutor === 1) {
+    if (step === 'inspect') return ui.result.learned ? { text: say_.learned, at: at('[data-act="own"]') } : { text: 'Not yet. Change the order and fire again.', at: at('[data-act="change"]') };
+    if (plan().stroke) {
+      if (step === 'fire') return { text: 'Now the plunger again.', at: at('[data-act="clear"]') };
+      if (!protect().street) return { text: 'Close the street first.', at: at('[data-act="toggle street"]') ?? at('[data-act="step protect"]') };
+      return { text: 'That is your order. Fire it.', at: at('[data-act="step fire"]') };
+    }
+    if (!ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]') };
+    if (!ui.sawXray) return { text: say_.loads, at: at('[data-act="xray"]') ?? at('[data-act="step look"]') };
+    if (!ui.sawColumn) return { text: say_.column, at: step === 'look' ? () => toScreen(member.get(hottest()).pos) : at('[data-act="step look"]') };
+    if (step !== 'charges') return { text: say_.order, at: at('[data-act="step charges"]') };
+    if (ui.mode !== 'brush') return { text: 'Take the brush.', at: at('[data-act="brush"]') };
+    return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
+  }
+  if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
+  if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
+  if (!plan().stroke) return { text: 'Paint the order: middle first.', at: at('[data-act="brush"]') ?? at('[data-act="step charges"]') };
+  if (!protect().street) return { text: 'Close the street.', at: at('[data-act="toggle street"]') ?? at('[data-act="step protect"]') };
+  return { text: 'Ready. Fire it.', at: at('[data-act="clear"]') ?? at('[data-act="step fire"]') };
+}
+const hintEl = $('#hint'), pointerEl = $('#pointer');
+function showHint() {
+  ui.sawFloors ||= ui.floor !== null; ui.sawXray ||= structure(); ui.sawColumn ||= !!ui.selected;
+  const h = hint();
+  hintEl.hidden = !h;
+  if (h && hintEl.textContent !== h.text) hintEl.textContent = h.text;
+  hintEl.dataset.who = level.mentor;
+  const p = h?.at?.();
+  pointerEl.hidden = !p;
+  if (p) { pointerEl.style.left = `${p[0]}px`; pointerEl.style.top = `${p[1]}px`; pointerEl.className = p[2] ?? ''; }
+}
+
+// ---------------- every frame
+let lastTime = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
+  lastTime = now;
+  if (ui.run && !ui.run.done) ui.run.advance(8);
+  if (ui.phase === 'count') {
+    const c = ui.count, left = c.seconds - (now - c.t0) / 1000, n = Math.ceil(left);
+    $('#count').hidden = false;
+    $('#count').innerHTML = `${Math.max(1, n)}<small>ALL CLEAR</small>`;
+    if (n !== c.beep && n > 0 && n <= 3) { sound.beep(false); c.beep = n; }
+    if (left <= 0 && ui.run?.done) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; sound.beep(true); render(); }
+  }
+  if (ui.phase === 'plunger') {
+    if (plunge.key) plunge.at = Math.min(1, plunge.at + dt * 1.8);
+    else if (plunge.drag === null) plunge.at = Math.max(0, plunge.at - dt * 3);
+    handle.style.top = `${plunge.at * 100}px`;
+    rod.style.top = `${40 + plunge.at * 100}px`;
+    if (plunge.at >= 0.99) fire();
+  }
+  if (ui.playing && ui.run) {
+    const from = ui.tick;
+    const auto = now < ui.slowUntil ? 0.3 : 1;
+    const end = ui.run.ticks;
+    ui.tick = Math.min(end + 90, ui.tick + dt * 60 * ui.speed * auto);
+    events(from, ui.tick);
+    view.setPose(Math.min(end, ui.tick));
+    if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
+    else if (ui.tick >= end + 60) inspect();
+  }
+  if (ui.phase === 'rewind') {
+    ui.tick = Math.max(0, ui.tick - dt * 60 * 4);
+    view.setPose(ui.tick);
+    if (ui.tick <= 0) {
+      ui.last = ui.run; ui.run = null; ui.result = null;
+      tutor = 1; saveStory();
+      protect().street = true;
+      leaveFall();
+      ui.step = 'look';
+      render();
+    }
+  }
+  if (ui.step === 'inspect' && ui.run) {
+    const lit = ui.cause >= 0 ? new Set(ui.result.causes[ui.cause].members) : null;
+    ground.loads(ui.loads ? ui.run : null, ui.tick, lit);
+    ground.beside(ui.beside ? ui.last : null, ui.tick);
+    ground.zone(building.zones[state.job.goal], 'landing zone');
+    ground.bet(protect().bet, `your bet: ${ui.result.betPct} %`);
+  }
+  // play order: flashes, never the fall
+  let flash = null;
+  if (ui.play) {
+    const t = (now - ui.play.t0) / 1000 - 0.3;
+    flash = new Set();
+    let last = 0;
+    for (const c of plan().charges) {
+      const d = delayOf(c, plan().floorExtra, member.get(c.id).storey);
+      last = Math.max(last, d);
+      if (t >= d && t < d + 0.25) flash.add(c.id);
+      if (t >= d && !ui.play.done.has(d)) { ui.play.done.add(d); sound.drum(1 + (ui.play.done.size % 3) * 0.15); }
+    }
+    const head = $('#timeline em'), max = Number($('#timeline')?.dataset.max);
+    if (head) { head.hidden = false; head.style.left = `${Math.max(0, Math.min(1, t / max)) * 100}%`; }
+    if (t > last + 0.6 || ui.step !== 'charges') { ui.play = null; flash = null; if (head) head.hidden = true; }
+  }
+  syncMarks(flash);
+  if (planCanvas.isConnected) {
+    const s = plan(), f = planFloor();
+    const charges = new Map();
+    for (const c of s.charges) charges.set(c.id, { delay: delayOf(c, s.floorExtra, member.get(c.id).storey), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
+    const live = ui.preview ? sim.previewPrep(s, ui.preview) : sim.liveUse(s);
+    planView.draw({
+      floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? s.stroke?.pts : null), box: ui.box, selected: ui.selected,
+      removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
+      wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
+    });
+  }
+  // the picture's middle sits in the free part of the screen
+  const W = innerWidth, Hh = innerHeight;
+  let dx = 0, dy = 0;
+  if (sideways()) dx = -Math.min(360, W * 0.44) / 2;
+  else if (phone()) dy = ($('#desk').offsetHeight || 0) / 2 - 20;
+  else if (ui.step === 'inspect') dx = 215;
+  else if (ui.phase === 'idle') { dx = 40; dy = Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
+  view.offset ??= { x: 0, y: 0 };
+  view.offset.x += (dx - view.offset.x) * Math.min(1, dt * 5);
+  view.offset.y += (dy - view.offset.y) * Math.min(1, dt * 5);
+  ui.shake *= Math.exp(-5 * dt);
+  const jolt = reduced ? 0 : ui.shake * 14;
+  view.camera.setViewOffset(W, Hh, -view.offset.x + (Math.random() - 0.5) * jolt, view.offset.y + (Math.random() - 0.5) * jolt, W, Hh);
+  sound.update(dt);
+  showHint();
+  if (ui.message && now > toast) ui.message = '';
+}
+
+addEventListener('resize', () => { lastTray = ''; render(); });
+view.ready.then(() => {
+  $('#loading').remove();
+  camera('home', 0.01);
+  render();
+  requestAnimationFrame(frame);
+});
+// for the browser test
+window.game = { ui, state, view, toScreen, planView, floorsWidget, get tutor() { return tutor; } };
