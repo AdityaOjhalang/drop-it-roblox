@@ -4,7 +4,8 @@ import * as THREE from 'three';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-export function createPost(renderer) {
+/** sunDir: where the sun stands in the world, for the short shadows right where things touch */
+export function createPost(renderer, sunDir) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const quad = new THREE.Mesh(tri), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -24,7 +25,7 @@ export function createPost(renderer) {
     vec3 viewPos(vec2 uv){ float z = textureLod(tDepth, uv, 0.0).x; vec4 p = projInv * vec4(uv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); return p.xyz / p.w; }`;
 
   const ao = pass(/* glsl */`
-    varying vec2 vUv; uniform vec2 texel; uniform float radius; ${POS}
+    varying vec2 vUv; uniform vec2 texel; uniform float radius; uniform vec3 sun; ${POS}
     void main(){
       vec3 p = viewPos(vUv);
       if (p.z < -360.0) { gl_FragColor = vec4(1.0); return; }
@@ -49,23 +50,35 @@ export function createPost(renderer) {
         occ += wgt * step(0.022, diff) * smoothstep(1.0, 0.0, (diff - 0.022) / (radius * 2.3));
       }
       float v = clamp(1.0 - occ / float(SAMPLES), 0.0, 1.0);
-      gl_FragColor = vec4(vec3(v), -p.z);
-    }`, { tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 } }, { defines: { SAMPLES: 16 } });
+      // contact shadow: a short walk towards the sun; something close in front of the ray keeps its light away
+      float shade = 0.0, facing = dot(n, sun);
+      if (facing > 0.05 && p.z > -140.0) {
+        float reach = 0.35 - p.z * 0.006;
+        for (int i = 0; i < 8; i++) {
+          vec3 s = p + n * (0.012 - p.z * 0.0006) + sun * reach * (float(i) + noise) / 8.0;
+          vec4 q = proj * vec4(s, 1.0);
+          float diff = viewPos(q.xy / q.w * 0.5 + 0.5).z - s.z;
+          if (diff > 0.01 - p.z * 0.0006 && diff < reach) { shade = 1.0 - float(i) / 9.0; break; }
+        }
+        shade *= smoothstep(0.05, 0.2, facing) * smoothstep(-140.0, -90.0, p.z);
+      }
+      gl_FragColor = vec4(v, 1.0 - shade, 0.0, -p.z);
+    }`, { sun: { value: new THREE.Vector3() }, tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 } }, { defines: { SAMPLES: 16 } });
 
   const blur = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex; uniform vec2 step_;
     void main(){
-      vec4 c = texture2D(tex, vUv); float sum = c.r, w = 1.0;
+      vec4 c = texture2D(tex, vUv); vec2 sum = c.rg; float w = 1.0;
       for (int i = -3; i <= 3; i++) { if (i == 0) continue;
         vec4 s = texture2D(tex, vUv + step_ * float(i));
         float k = exp(-float(i*i) / 8.0) * max(0.0, 1.0 - abs(s.a - c.a) / (0.03 * c.a + 0.2));
-        sum += s.r * k; w += k; }
-      gl_FragColor = vec4(vec3(sum / w), c.a);
+        sum += s.rg * k; w += k; }
+      gl_FragColor = vec4(sum / w, 0.0, c.a);
     }`, { tex: { value: null }, step_: { value: new THREE.Vector2() } });
 
   const combine = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex, tAO; uniform float amount;
-    void main(){ vec4 c = texture2D(tex, vUv); float a = mix(1.0, max(0.32, texture2D(tAO, vUv).r), amount);
+    void main(){ vec4 c = texture2D(tex, vUv); vec2 o = texture2D(tAO, vUv).rg; float a = mix(1.0, max(0.12, o.r) * mix(0.45, 1.0, o.g), amount);
       // very bright things (sky, lamps) are not shaded
       a = mix(a, 1.0, smoothstep(1.2, 2.5, dot(c.rgb, vec3(0.333))));
       gl_FragColor = vec4(c.rgb * a, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 } });
@@ -121,10 +134,11 @@ export function createPost(renderer) {
       c += waveGlint * vec3(1.0, 0.96, 0.88);
       c += flash * vec3(1.0, 0.88, 0.66);
       c = aces(c * exposure / 0.6);
-      // Bright striking sunny-day contrast: protect white wall highlights, keep rich shadow detail, crisp colours
+      // the darkest corners are really black, as in a photo; the rest keeps its brightness
+      c = max(c - 0.0045, 0.0) / 0.9955;
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.15);
-      // Soft shadow lift & warm-neutral sunlight balance (no dull grey, no blue-violet mud)
+      c = mix(vec3(l), c, 1.10);
+      // warm-neutral balance of the sunlight
       c *= mix(vec3(1.01, 1.00, 0.98), vec3(1.02, 1.01, 0.985), smoothstep(0.05, 0.65, l));
       c = pow(max(c, 0.0), vec3(1.0 / 2.2));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.26);
@@ -162,6 +176,7 @@ export function createPost(renderer) {
       renderer.clear();
       renderer.render(scene, camera);
       if (useAO) {
+        ao.uniforms.sun.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
         ao.uniforms.texel.value.set(1 / width, 1 / height);
         run(ao, aoA);
         blur.uniforms.tex.value = aoA.texture; blur.uniforms.step_.value.set(2 / width, 0); run(blur, aoB);

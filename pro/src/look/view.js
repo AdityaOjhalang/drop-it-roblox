@@ -29,18 +29,18 @@ export function createView(canvas, building, options = {}) {
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
-  const sun = new THREE.DirectionalLight('#fff0d8', 4.65);
+  const sun = new THREE.DirectionalLight('#fff3e2', 6.2);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#cce4ff', '#b2a692', 0.86);
+  const fill = new THREE.HemisphereLight('#cce4ff', '#b2a692', 0.26);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
   let level = auto ? (matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc') : options.quality;
 
-  const post = createPost(renderer);
+  const post = createPost(renderer, SUN_DIR);
   const cameras = createCameras(camera, canvas, options.controls !== false);
   const bodies = createBodies(building);
   const house = new THREE.Group();
@@ -50,7 +50,7 @@ export function createView(canvas, building, options = {}) {
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
-  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.90, photo = false, shown = 0, leapt = false;
+  let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.96, photo = false, shown = 0, leapt = false;
   const sound = createSound(options.sound !== false);
   const removed = new Set();
   const frames = [];
@@ -276,18 +276,19 @@ export function createView(canvas, building, options = {}) {
     shown = tick;
     fx.update(edt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
-    exposure += ((inside ? 1.75 : 0.90) - exposure) * Math.min(1, dt * 3);
+    exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
     post.final.uWaves.value = fx.shockWaves;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo ? 1 : 0;
     post.final.focus.value = cameras.distance();
-    // indoors the bounced light from floor and windows carries the ceiling
-    fill.intensity = inside ? 1.7 : 0.86;
+    // indoors the bounced light from floor and windows carries the ceiling; a plan with the lid off must stay readable
+    const open = cut !== null || xray;
+    fill.intensity = inside ? 1.7 : open ? 0.7 : 0.26;
     fill.groundColor.set(inside ? '#d6cab8' : '#b2a692');
     fill.color.set(inside ? '#fff6e8' : '#cce4ff');
-    scene.environmentIntensity = inside ? 0.45 : 1.05;
+    scene.environmentIntensity = inside ? 0.45 : open ? 0.8 : 0.55;
     if (dirtyShadow || bodies.moving()) { renderer.shadowMap.needsUpdate = true; dirtyShadow = false; }
     renderer.info.reset();
     post.render(scene, camera, overlay);

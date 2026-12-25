@@ -1,8 +1,8 @@
 // A clear sunny morning over the harbour: a blue sky with the sun on the left. Painted by a shader, and used once to light the city.
 import * as THREE from 'three';
+import { SKY } from '../look/sky.js';
 
 export const LOW_SUN = new THREE.Vector3(-0.72, 0.5, 0.48).normalize();
-export const HAZE = new THREE.Color(0.50, 0.68, 0.93);
 
 export const HASH = /* glsl */`
   float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -16,16 +16,13 @@ export function dawnSky() {
     uniforms: { sun: { value: LOW_SUN }, time: { value: 0 }, ibl: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
-      uniform vec3 sun; uniform float time, ibl; varying vec3 vDir; ${HASH}
+      uniform vec3 sun; uniform float time, ibl; varying vec3 vDir; ${HASH} ${SKY}
       void main(){
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
         vec2 flat2 = normalize(d.xz + 1e-5), sun2 = normalize(sun.xz);
         float side = dot(flat2, sun2) * 0.5 + 0.5;               // 1 towards the sun, 0 away from it
-        vec3 zenith = vec3(0.012, 0.11, 0.52), mid = mix(vec3(0.05, 0.27, 0.80), vec3(0.13, 0.37, 0.82), side);
-        vec3 low = mix(vec3(0.42, 0.63, 0.94), vec3(0.78, 0.86, 0.96), side * side);
-        vec3 c = mix(mid, zenith, smoothstep(0.16, 0.75, up));
-        c = mix(low, c, smoothstep(0.0, 0.21, up));
+        vec3 c = clearSky(up) + vec3(0.16, 0.12, 0.07) * side * side * exp(-up * 6.0);   // the air glows towards the sun
         c += vec3(1.0, 0.86, 0.62) * pow(toSun, 7.0) * 0.4;
         // long thin clouds, white in the sun
         if (d.y > 0.0) {
@@ -40,7 +37,7 @@ export function dawnSky() {
         }
         c += vec3(1.0, 0.80, 0.52) * (pow(toSun, 700.0) * 4.0 + smoothstep(0.9992, 0.9995, toSun) * 26.0) * (1.0 - ibl);
         if (ibl > 0.5) c = mix(c, vec3(dot(c, vec3(0.25, 0.55, 0.2))), 0.18);
-        c = mix(c, ibl > 0.5 ? vec3(0.34, 0.32, 0.30) : vec3(0.50, 0.68, 0.93), smoothstep(0.0, -0.08, d.y));
+        c = mix(c, ibl > 0.5 ? vec3(0.34, 0.32, 0.30) : HAZE, smoothstep(0.0, -0.08, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,
   });

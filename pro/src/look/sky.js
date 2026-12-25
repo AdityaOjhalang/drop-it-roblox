@@ -3,6 +3,13 @@ import * as THREE from 'three';
 
 export const SUN_DIR = new THREE.Vector3(0.46, 0.56, 0.69).normalize();
 
+/** The colours of the clear sky, the same over the levels and over the city of the menu: deep but never clipped
+ * overhead, paler all the way down to a milky horizon. HAZE is the colour of the air: horizon and fog. */
+export const HAZE = new THREE.Color(0.58, 0.75, 0.92);
+export const SKY = /* glsl */`
+      const vec3 ZENITH = vec3(0.050, 0.170, 0.50), MID = vec3(0.115, 0.32, 0.75), HAZE = vec3(0.58, 0.75, 0.92);
+      vec3 clearSky(float up){ return mix(mix(MID, ZENITH, smoothstep(0.12, 0.85, up)), HAZE, exp(-up * 11.0)); }`;
+
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -14,13 +21,11 @@ export function createSky(renderer, scene) {
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<6;i++){ s += a*vn(p); p = p*2.11 + vec2(7.7, 3.3); a *= 0.48; } return s; }
+      ${SKY}
       void main(){
         vec3 d = normalize(vDir);
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
-        // Clear bright sunny daylight azure sky: crisp blue shows right down between skyline towers
-        vec3 zenith = vec3(0.014, 0.11, 0.48), mid = vec3(0.09, 0.34, 0.80), haze = vec3(0.46, 0.68, 0.92);
-        vec3 c = mix(mid, zenith, smoothstep(0.07, 0.52, up));
-        c = mix(haze, c, smoothstep(0.0, 0.11, up));
+        vec3 c = clearSky(up);
         c += vec3(1.0, 0.94, 0.82) * pow(toSun, 7.0) * 0.20 * (1.0 - up * 0.75);
         if (d.y > 0.0) {
           // Smaller, crisper sculpted cumulus clouds with sharp cauliflower edges, sunlit rims & cool shadowed bases
@@ -64,6 +69,6 @@ export function createSky(renderer, scene) {
   envSky.material.dispose();
   pm.dispose();
   scene.environment = env;
-  scene.fog = new THREE.FogExp2(new THREE.Color(0.57, 0.73, 0.92), 0.00185);
+  scene.fog = new THREE.FogExp2(HAZE, 0.00185);
   return sky;
 }
