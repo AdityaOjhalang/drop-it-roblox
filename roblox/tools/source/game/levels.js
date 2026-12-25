@@ -74,7 +74,7 @@ export const LEVELS = [
         client: 'Mrs. Okafor, head of the music school',
         place: 'Brick House, twelve floors of flats',
         brief: 'Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.',
-        wish: 'Spend no more than 22,500.', wishMaxSpent: 22500, wishMet: (m) => m.spent <= 22500,
+        wish: 'Spend no more than 23,500.', wishMaxSpent: 23500, wishMet: (m) => m.spent <= 23500,
         budget: 52000, fee: 15000, need: need(brick(), 'footprint'), maxHeightPct: brick().goals.footprint.pile * 100,
         start: () => fromSim(levelExamples['brick-house'].footprint.bad, brick().grid.storeys),
         startNote: 'On the desk lies the plan of the firm before you. They fired it: six charges, and the house did not even notice. Find out why, and do it better.',

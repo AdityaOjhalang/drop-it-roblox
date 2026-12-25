@@ -131,11 +131,11 @@ local rawLevels = {
         client = "Mrs. Okafor, head of the music school",
         place = "Brick House, twelve floors of flats",
         brief = "Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.",
-        wish = "Spend no more than 22,500.",
+        wish = "Spend no more than 23,500.",
         budget = 52000,
         fee = 15000,
         need = 80,
-        wishMaxSpent = 22500,
+        wishMaxSpent = 23500,
         maxHeightPct = 26,
         start = {
           goal = "footprint",
@@ -422,7 +422,7 @@ local rawLevels = {
 local wishRules = {
   ["harbour:footprint"] = { kind = "spent", max = 24000 },
   ["harbour:carpark"] = { kind = "charges", max = 12 },
-  ["brick:footprint"] = { kind = "spent", max = 22500 },
+  ["brick:footprint"] = { kind = "spent", max = 23500 },
   ["brick:away"] = { kind = "charges", max = 10 },
   ["pencil:strip"] = { kind = "charges", max = 10 },
   ["pencil:sections"] = { kind = "charges", max = 22 },
