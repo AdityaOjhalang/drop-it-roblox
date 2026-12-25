@@ -11,6 +11,7 @@ import { LEVELS } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
 import { activeNeighbours, brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
+import { chargeFloor } from './game/floor.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -485,6 +486,15 @@ const actions = {
   }),
   uncharge: () => edit(() => { plan().charges = plan().charges.filter((c) => c.id !== ui.selected); ui.selected = null; }),
   clearfloor: () => edit(() => { plan().charges = plan().charges.filter((c) => member.get(c.id).storey !== planFloor()); }),
+  chargefloor: () => {
+    const f = planFloor(), done = chargeFloor(building, state.job.goal, f, plan().prep, { step: state.job.rowStep, type: ui.type });
+    edit(() => {
+      plan().charges = [...plan().charges.filter((c) => member.get(c.id).storey !== f), ...done.charges];
+      plan().stroke = null;
+    });
+    sound.click();
+    if (done.hinge.length) say(`Front row first. The ${rowName(done.side)} has no charge: it is the hinge.`);
+  },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
   toggle: (v) => { edit(() => { protect()[v] = !protect()[v]; }); sound.click(); if (v === 'street' && protect().street) sound.horn(0); },
   bet: () => {
@@ -824,6 +834,8 @@ function trayLook() {
     <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
     ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? `Take floors off with the floor ladder. Tap a ${NOUN}. Double tap a floor to step into the room.` : `Take floors off with the floor strip above the drawer. Tap a ${NOUN}. Double tap a floor to step into the room.`) : `Take floors off with the floor list at the right. Click a ${NOUN}. Double click a floor to step into the room.`}</p>`}`;
 }
+/** the row that "Charge this floor" leaves free: the one away from the zone */
+const rowName = (side) => ({ 'z+': 'back row', 'z-': 'front row', 'x+': 'row at the left end', 'x-': 'row at the right end' })[side];
 /** 'B2' for a column, 'Wall B front' for a wall */
 const shortName = (id) => (member.get(id).kind === 'column' ? id.split('-')[0] : member.get(id).name.split(',')[0]);
 function prepButtons() {
@@ -866,14 +878,16 @@ function trayPrepare() {
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
+  const side = laySideOf(building, state.job.goal);
+  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor”: ${side ? `front row first. The ${rowName(side)} stays free as a hinge.` : 'every support, middle first.'}</p>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
-    <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
+    <div class="row">${state.job.taught ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
     <div class="row">${btn('wavemode start', 'In rings', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'In rows', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
     <div class="row"><span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>
     ${sel ? `<div class="row"><b>${shortName(sel.id)}: ${delayOf(sel, plan().floorExtra, f).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
-    : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}</div>
+    : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}${TALL > TOWER ? `${btn('extra -1', '−1 s', 'steel')}${btn('extra 1', '+1 s', 'steel')}` : ''}</div>
     <div class="row">${[['one', 'This floor'], ['up', 'And all above'], ['all', 'All floors']].map(([k, t]) => btn(`scope ${k}`, t, ui.scope === k ? 'on small' : 'steel small')).join('')}</div>`}`;
   return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Charges · ${FLOOR[f]}</h2>${tools}${body}</div></div>`;
 }

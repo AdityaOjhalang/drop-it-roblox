@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, examples, getBuilding, levelExamples, loadSim, checkPlan } from '../sim/index.js';
 import { LEVELS, findLevel, fromSim } from './levels.js';
+import { chargeFloor } from './floor.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { activeNeighbours, brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
@@ -366,4 +367,22 @@ test('level 2: away good plan lays to the right (x+) for 3 stars, bad plan tips 
   assert.ok(badS.stars < 3);
   assert.match(badRep.tryThis, /right end/i);
   assert.doesNotMatch(badRep.tryThis, /car park|column/i);
+});
+
+test('charge this floor: good counts, front row first, far row free as the hinge', () => {
+  const pencil = getBuilding('pencil-office'), prep = [{ id: 'K1-0', action: 'weaken' }, { id: 'K2-0', action: 'weaken' }, { id: 'S-0', action: 'remove' }];
+  const notch = chargeFloor(pencil, 'strip', 0, prep, { step: 0.6 });
+  assert.equal(notch.side, 'z+');
+  assert.equal(notch.charges.length, 10);
+  assert.ok(notch.hinge.length === 4 && notch.hinge.every((id) => /^[A-D]1-0$/.test(id)));
+  assert.equal(notch.charges.find((c) => c.id === 'A4-0').base, 0);
+  assert.equal(notch.charges.find((c) => c.id === 'A2-0').base, 1.2);
+  // an untouched core wall takes two
+  assert.equal(chargeFloor(pencil, 'strip', 6, []).charges.length, 12);
+  // walls that carry, not the dividing walls; to the right, the left end wall stays
+  const brick = getBuilding('brick-house');
+  const away = chargeFloor(brick, 'away', 0, prep);
+  assert.ok(away.hinge.every((id) => id.startsWith('WA')) && away.charges.every((c) => !c.id.startsWith('WA') && brick.bodies[brick.members.find((m) => m.id === c.id).body].holds));
+  // on its own ground there is no hinge
+  assert.equal(chargeFloor(brick, 'footprint', 0, []).hinge.length, 0);
 });
