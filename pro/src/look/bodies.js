@@ -371,6 +371,19 @@ export function createBodies(building) {
     return { dx, dy: step, dz, q };
   });
 
+  // Low houses: the facade hangs under its floor. It goes down with it and is crushed when the gap to the floor below closes.
+  const below = list.map((b) => (b.kind === 'slab' ? list.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && Math.hypot(o.pos[0] - b.pos[0], o.pos[2] - b.pos[2]) < 0.6) : -1));
+  const land = new Float32Array(N).fill(-1); // the tick a floor arrives at its place in the pile; -1: not known
+  function planLanding(end) {
+    list.forEach((b, i) => {
+      if (isTall || !isSlab[i]) return;
+      const o = i * 7 + 1, y = end[o];
+      land[i] = Infinity;
+      if (b.pos[1] - y < 1) return;
+      for (let t = 0; t <= run.ticks; t += 2) if (run.pose(t)[o] - y < 0.7) { land[i] = t; break; }
+    });
+  }
+
   const slabMeshes = [];
 
   const row = (i, pos, quat, glass, visible, rest, brokeVal = 0, dustVal = 0, bPos = pos, bQuat = quat, bVisible = 1) => {
@@ -596,6 +609,7 @@ export function createBodies(building) {
     }
     const end = run.pose(run.ticks);
     planDrops(end);
+    planLanding(end);
     const groups = new Map();
     const add = (name, part) => (groups.get(name) ?? groups.set(name, []).get(name)).push(part);
     const disposables = [];
@@ -718,7 +732,7 @@ export function createBodies(building) {
       if (N < 600) buildSlabRubble();
     },
     setRun(value) {
-      if (value !== run) { clearBroken(); drops = new Map(); }
+      if (value !== run) { clearBroken(); drops = new Map(); land.fill(-1); }
       run = value;
       reset();
       if (run && !slabMeshes.length && M) buildSlabRubble();
@@ -742,7 +756,7 @@ export function createBodies(building) {
       }
       while (evented < run.events.length && run.events[evented].tick <= tick) {
         const e = run.events[evented++];
-        if (e.body >= 0 && isSlab[e.body] && !shattered[e.body]) {
+        if (e.body >= 0 && isSlab[e.body] && !shattered[e.body] && land[e.body] < 0) {
           if (e.type === 'impact' && (e.strength > (isTall ? 0.22 : 0.12) || e.y < 8)) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
           else if (e.type === 'tear' && (!isTall ? (list[e.body].pos[1] - pa[e.body * 7 + 1] > 0.65 || e.storey === maxStorey) : (pa[e.body * 7 + 1] < 9.5 || (e.storey === maxStorey && pa[e.body * 7 + 1] < 14)))) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
         }
@@ -769,6 +783,7 @@ export function createBodies(building) {
             ? ((pos[1] < 9.5 && drop > 1.8) || (pos[1] < 13 && lean > 0.35) || (changed.has(i) && pos[1] < 12))
             : isTall
               ? ((pos[1] < 7.2 && drop > 1.6) || lean > 0.16 || (changed.has(i) && (pos[1] < 10.5 || lean > 0.08)))
+              : land[i] >= 0 ? (tick >= land[i] || lean > 0.4)
               : (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)));
           if (hitLow) {
             shattered[i] = 1;
@@ -777,7 +792,10 @@ export function createBodies(building) {
         }
         if (!isSlab[i] && hurt && !torn[i] && wear[i].length) torn[i] = 1;
         if (since[i] >= 0) {
-          const want = isTall
+          const under = below[i], gap = under >= 0 ? (pos[1] - pa[under * 7 + 1]) / (b.pos[1] - list[under].pos[1]) : pos[1] / b.pos[1];
+          const want = land[i] >= 0
+            ? (tick >= land[i] ? Math.min(1, 0.5 + (tick - land[i]) / 26) : Math.min(0.96, Math.max(lean * 2.2, drop * 0.02, (0.94 - gap) * 1.25)))
+            : isTall
             ? Math.min(1, (tick - since[i]) / (isTower ? 85 : 95), Math.max(0.24, inCrush * 0.95 + lean * 4.5 + (changed.has(i) ? 0.45 : 0)))
             : Math.min(1, (tick - since[i]) / 110, 0.35 + drop / 3.5 + lean * 5);
           if (want > broke[i]) {
