@@ -166,8 +166,8 @@ export function createRun(plan) {
     changes.push({ tick, body: i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
   }
 
-  /** Rule "brittle": a thin wall that carries nothing breaks as soon as the supports at one of its ends are gone, or its room is skewed or squeezed. */
-  const brittle = members.map((m, i) => i).filter((i) => bodies[members[i].body].brittle);
+  /** Rule "brittle": a partition carries nothing and holds nothing up. It breaks as soon as the supports at one of its ends are gone, or its room is skewed or squeezed. */
+  const brittle = members.map((m, i) => i).filter((i) => members[i].kind === 'partition');
   const ends = brittle.map((m) => members[m].nodes.map((n) => members.map((o, i) => i).filter((i) => members[i].storey === members[m].storey && members[i].kind !== 'partition' && members[i].nodes.includes(n))));
   function crumble() {
     for (const [k, m] of brittle.entries()) {
@@ -405,7 +405,7 @@ export function createRun(plan) {
 
   function finish() {
     emit('settled', -1, 0);
-    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, early, LEAD, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
+    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, early, LEAD, joints, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
     done = true;
     dispose();
   }

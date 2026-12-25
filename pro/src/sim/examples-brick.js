@@ -28,7 +28,7 @@ export const atOnce = (p) => ({ ...p, charges: p.charges.map((c) => ({ ...c, del
 /** Per goal: the plans that tools/load-levels.mjs measures, [what it is, plan]. */
 export const brickPlans = {
   footprint: {
-    good: [['Two floors (0 and 5), middle first, core weakened on every floor', fold({ on: [0, 5], step: 0.9 })]],
+    good: [['Two floors (0 and 3), middle first, core weakened on every floor', fold({ on: [0, 3], step: 0.7 })]],
     second: [['Three floors (0, 4, 8), middle first, core weakened only there', fold({ on: [0, 4, 8], step: 0.8, core: [0, 4, 8] })]],
     obvious: [['The walls along the middle and the core', longWalls()]],
     few: [['Too few: both walls of axis B', few()]],
@@ -36,9 +36,9 @@ export const brickPlans = {
     extra: [['Ground floor only, core weakened on every floor', fold({ on: [0], step: 1 })]],
   },
   away: {
-    good: [['Right end first, wall by wall, left end wall stays', away({ step: 0.5 })]],
+    good: [['Right end first, wall by wall, left end wall stays', away({ step: 0.6 })]],
     second: [['The same on two floors (0 and 3)', away({ on: [0, 3], step: 0.6 })]],
-    obvious: [['The good plan of the first job: middle first', { ...fold({ on: [0, 5], step: 0.9 }), goal: 'away' }]],
+    obvious: [['The good plan of the first job: middle first', { ...fold({ on: [0, 3], step: 0.7 }), goal: 'away' }]],
     few: [['Too few: the right end wall', { ...few(['WF1', 'WF2']), goal: 'away' }]],
     beginner: [['Ground floor, right end first, core not weakened and one charge short', roughAway()]],
     extra: [['The same with two charges on each core wall', roughAway({ core: 2 })]],

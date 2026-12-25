@@ -1,6 +1,6 @@
 // Pure data. Level 2: the walls ACROSS the house carry, the long walls do not.
 const cross = (letter, i, j, strength) => ({ id: `W${letter}${j + 1}`, name: `Wall ${letter} ${j ? 'front' : 'back'}`, from: [i, j], to: [i, j + 1], strength, thick: 0.36, mass: 11 });
-const long = (n, name, ...spots) => ({ id: `L${n}`, name, spots, strength: 60, thick: 0.24, mass: 4, charges: 1, brittle: true });
+const long = (n, name, ...spots) => ({ id: `L${n}`, name, spots, strength: 60, thick: 0.24, mass: 4, charges: 1 });
 export default {
   id: 'brick-house', name: 'Brick House',
   grid: { x: [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5], z: [-5, 0, 5], letters: ['A', 'B', 'C', 'D', 'E', 'F'], numbers: ['1', '2', '3'], storeys: 12, height: 3, plate: 0.36 },

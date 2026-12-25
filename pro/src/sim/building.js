@@ -54,7 +54,7 @@ export function expand(table) {
       const [[a, b], [c, d]] = [spot.from, spot.to], alongX = a !== c, free = table.columns ? 0.7 : 0.1;
       const long = (alongX ? X[c] - X[a] : Z[d] - Z[b]) - free;
       add({ id: `${w.id}-${s}`, kind, name: `${w.name}, ${names[s]}`, storey: s, nodes: [node(a, b), node(c, d)], strength, prep, charges, pos: [(X[a] + X[c]) / 2, mid, (Z[b] + Z[d]) / 2] },
-        { size: alongX ? [long, tall - 0.06, w.thick] : [w.thick, tall - 0.06, long], mass: w.mass * n, material: 'brick', ...(w.brittle && { brittle: true }), rooms: roomsAt(alongX ? [[a, b - 1], [a, b]] : [[a - 1, b], [a, b]]) });
+        { size: alongX ? [long, tall - 0.06, w.thick] : [w.thick, tall - 0.06, long], mass: w.mass * n, material: 'brick', rooms: roomsAt(alongX ? [[a, b - 1], [a, b]] : [[a - 1, b], [a, b]]) });
     };
     for (const w of walls) wall(w, w, 'wall', ['remove', 'weaken'], 1, w.strength * down);
     for (const p of partitions) wall(p, p.spots[s % p.spots.length], 'partition', ['remove'], p.charges ?? 0, p.strength);
