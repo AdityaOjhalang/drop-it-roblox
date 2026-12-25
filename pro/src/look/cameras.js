@@ -3,11 +3,15 @@ import * as THREE from 'three';
 
 export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
 
+/** degrees of the lens: looking steeply upward from near the foot it gets wider, so tall towers feel monumental; a narrow screen sees more, too */
+export const lensOf = (pitch, aspect, high) => Math.min(78, 36 + (aspect < 0.85 ? Math.min(15, (0.85 - aspect) * 40) : 0) + (high > 100 ? 40 : 12) * Math.max(0, Math.min(1, (-pitch - 0.05) / (high > 100 ? 0.64 : 0.55))));
+
 export function createCameras(camera, canvas, controls) {
   // grows with the building (see fit)
   const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
   let aspect = 16 / 9, tween = null, time = 0, follow = null;
+  let film = null, glass = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
   let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
   const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -15,8 +19,7 @@ export function createCameras(camera, canvas, controls) {
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
   /** the direction from the target to the camera */
   const back = (out = v) => out.set(Math.sin(s.yaw) * Math.cos(s.pitch), Math.sin(s.pitch), Math.cos(s.yaw) * Math.cos(s.pitch));
-  const portraitPad = () => (aspect < 0.85 ? Math.min(15, (0.85 - aspect) * 40) : 0);
-  const lens = (pitch) => Math.min(78, 36 + portraitPad() + (box.y > 100 ? 40 : 12) * Math.max(0, Math.min(1, (-pitch - 0.05) / (box.y > 100 ? 0.64 : 0.55))));
+  const lens = (pitch) => lensOf(pitch, aspect, box.y);
   const spread = () => Math.max(1, (1.55 / aspect) ** 0.86);
 
   function apply() {
@@ -24,8 +27,7 @@ export function createCameras(camera, canvas, controls) {
       camera.position.copy(s.target).addScaledVector(back(), s.dist * spread());
       if (camera.position.y < 0.6) camera.position.y = 0.6;
       camera.lookAt(s.target);
-      // looking steeply upward from near the foot gets a wider lens so tall towers feel monumental
-      camera.fov = lens(s.pitch);
+      camera.fov = lens(s.pitch) + glass;
     } else {
       camera.position.copy(s.pos);
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
@@ -102,6 +104,8 @@ export function createCameras(camera, canvas, controls) {
     return { x: a * cy - b * sy * sp + depth * sy * cp, y: b * cp + depth * sp, z: -a * sy - b * cy * sp + depth * cy * cp, dist: (eye - depth) / spread() };
   }
 
+  /** a hand on the camera: from here on the player holds it, from the same place */
+  function grab() { tween = follow = null; if (film) { const f = film; film = null; f.taken?.(); } }
   function toWalk() {
     if (s.mode === 'walk') return;
     s.mode = 'walk';
@@ -129,13 +133,15 @@ export function createCameras(camera, canvas, controls) {
   if (controls) {
     canvas.style.touchAction = 'none';
     on(canvas, 'contextmenu', (e) => e.preventDefault());
-    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); tween = follow = null; });
+    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); if (!film) tween = follow = null; });
     const up = (e) => pointers.delete(e.pointerId);
     on(canvas, 'pointerup', up); on(canvas, 'pointercancel', up);
     on(canvas, 'pointermove', (e) => {
       const p = pointers.get(e.pointerId);
       if (!p) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (film && Math.hypot(dx, dy) < 4) return; // a tap is no drag
+      grab();
       if (pointers.size === 1) (p.pan ? pan : look)(dx, dy);
       else {
         const other = [...pointers.values()].find((o) => o !== p);
@@ -145,7 +151,7 @@ export function createCameras(camera, canvas, controls) {
       }
       p.x = e.clientX; p.y = e.clientY;
     });
-    on(canvas, 'wheel', (e) => { e.preventDefault(); tween = follow = null; zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); grab(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
     on(window, 'keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
@@ -199,7 +205,7 @@ export function createCameras(camera, canvas, controls) {
     },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
-      tween = follow = null;
+      tween = follow = film = null; glass = 0;
       const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
       const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
       s.mode = inside ? 'walk' : 'orbit';
@@ -210,7 +216,9 @@ export function createCameras(camera, canvas, controls) {
     },
     jump(to, H, seconds) {
       let goal;
-      follow = null;
+      follow = film = null;
+      // the director's camera: at() tells every frame where it is, { pos, at, fov }; taken(): the player has taken it over
+      if (to.film) { film = to.film; tween = null; s.mode = 'orbit'; return; }
       // close and low by the ground floor: where the charges are seen one by one
       if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
       // low at the foot of the building looking dramatically up into the sky (keeps ground/street in frame for scale)
@@ -256,7 +264,7 @@ export function createCameras(camera, canvas, controls) {
       if (hit < 0.001) hit = 0;
       if (tremble < 0.001) tremble = 0;
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
-        tween = follow = null;
+        grab();
         toWalk();
         const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 6) * dt;
         back(fwd).negate();
@@ -265,6 +273,12 @@ export function createCameras(camera, canvas, controls) {
         s.pos.addScaledVector(fwd, axis('KeyW', 'KeyS') * speed).addScaledVector(right, axis('KeyD', 'KeyA') * speed);
         s.pos.y = Math.max(0.5, s.pos.y + axis('KeyE', 'KeyQ') * speed);
       }
+      if (film) {
+        const c = film.at(), len = s.target.set(...c.at).distanceTo(s.pos.set(...c.pos));
+        v.copy(s.pos).sub(s.target).divideScalar(len);
+        s.yaw = Math.atan2(v.x, v.z); s.pitch = Math.asin(v.y); s.dist = len / spread();
+        glass = c.fov - lens(s.pitch);
+      } else glass *= Math.exp(-dt * 3);
       if (tween) {
         tween.t += dt;
         const k = Math.min(1, tween.t / tween.seconds), e = k * k * (3 - 2 * k), { from, goal } = tween;

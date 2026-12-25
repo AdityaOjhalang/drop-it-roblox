@@ -22,6 +22,9 @@ import { createResult } from './feel/result.js';
 import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
+import { plan as direct, poseAt, tickAt } from './film/director.js';
+import { readGround } from './film/ground.js';
+import { lensOf } from './look/cameras.js';
 
 const $ = (s) => document.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -173,13 +176,15 @@ function paintStroke(points) {
 }
 
 // ---------------- camera
+let caught = null; // while it is set, camera() only tells where it would go
+const jump = (to, seconds) => { if (caught) caught.to = to; else view.jump(to, seconds); };
 function camera(name, seconds = 0.9) {
   const portrait = innerWidth / innerHeight < 1;
   const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
   const floorScale = Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
-  const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
+  const at = (from, to, scale = size) => jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
   // a tower: the data says how high it is and how far its zone reaches
   if (TALL > TOWER) {
     // result/inspect view of a collapsed skyscraper: frame the actual settled pile (plus front neighbour for lay jobs) tightly in the free picture, never empty sky or fog
@@ -212,7 +217,7 @@ function camera(name, seconds = 0.9) {
           axis.forEach((v, i) => { target[i] += v * shift; });
         }
       }
-      view.jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
+      jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
       return;
     }
     if (name === 'home') {
@@ -235,7 +240,7 @@ function camera(name, seconds = 0.9) {
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
         }
         const flatD = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
+        jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
       } else {
         lookUp(seconds);
       }
@@ -266,7 +271,7 @@ function camera(name, seconds = 0.9) {
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
         }
         const flatD = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), 6], follow }, seconds);
+        jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), 6], follow }, seconds);
       } else if (TALL > 100) {
         // skyscraper: near and low on the street/square edge at a strong 3/4 angle so sunlit & shadowed glass faces tower over the player
         const side = -48;
@@ -284,29 +289,29 @@ function camera(name, seconds = 0.9) {
           if (Math.tan((up - down) / 2) <= lens(-mid) * 0.88) break;
         }
         const flatD = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), (zone?.z1 ?? 27) * 0.08], follow }, seconds);
+        jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), (zone?.z1 ?? 27) * 0.08], follow }, seconds);
       } else {
         const camZ = Math.max(118, (zone?.z1 ?? 78) + 40);
         const eye = blocks.length ? Math.max(4.6, ...blocks.map((n) => (n.height * (camZ - zs.at(-1))) / Math.max(1, n.z0 - zs.at(-1)) + 1.5)) : 4.6;
         const tgtY = (eye + TALL + 3) * 0.46;
-        view.jump({ position: [23.5, eye, camZ], target: [-1.5, tgtY, 14], follow }, seconds);
+        jump({ position: [23.5, eye, camZ], target: [-1.5, tgtY, 14], follow }, seconds);
       }
       return;
     }
     if (name === 'lay-result') { wholeFall(name, Math.max(seconds, 1.2)); return; }
   }
   if (name === 'home') {
-    if (portrait) view.jump({ position: [48 * size, TALL * 1.15, 62 * size], target: [0, TALL * 0.44, 1] }, seconds);
+    if (portrait) jump({ position: [48 * size, TALL * 1.15, 62 * size], target: [0, TALL * 0.44, 1] }, seconds);
     else at([30, 11, 37], [0, TALL * 0.42, 3]);
   }
   if (name === 'street') {
     // above the fence (z=33, h=2m) and clear of the street trees (z=49) and houses (z=66): ground floor stays fully open
-    if (portrait) view.jump({ position: [30 * size, TALL * 1.4, 62 * size], target: [0, TALL * 0.44, 0] }, seconds);
-    else view.jump({ position: [-4 * size, TALL * 0.74, 46.5 * size], target: [0, TALL * 0.46, 0] }, seconds);
+    if (portrait) jump({ position: [30 * size, TALL * 1.4, 62 * size], target: [0, TALL * 0.44, 0] }, seconds);
+    else jump({ position: [-4 * size, TALL * 0.74, 46.5 * size], target: [0, TALL * 0.46, 0] }, seconds);
   }
   if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
   if (name === 'drone') at([0.1, 80, 17], [0, 0, 7], Math.min(size, 4.2));
-  if (name === 'inside') { const fy = LEVEL[ui.floor ?? 0]; view.jump({ position: [xs[0] + 1.2, fy + 1.7, 0.6], target: [xs[0] + WIDE * 0.7, fy + 1.6, 0.4] }, seconds); }
+  if (name === 'inside') { const fy = LEVEL[ui.floor ?? 0]; jump({ position: [xs[0] + 1.2, fy + 1.7, 0.6], target: [xs[0] + WIDE * 0.7, fy + 1.6, 0.4] }, seconds); }
   if (name === 'both') { camera('home', seconds); }
   if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
   if (name === 'bet') {
@@ -317,15 +322,15 @@ function camera(name, seconds = 0.9) {
     const aspect = innerWidth / Math.max(1, innerHeight);
     const tanV = Math.tan((36 * Math.PI) / 360);
     const h = Math.max(((z1 - z0) / 2) / tanV, ((x1 - x0) / 2) / (tanV * aspect)) * 1.18;
-    view.jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
+    jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
   if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], floorScale);
   if (name === 'bakery' || name === 'neighbour') {
     const nb = activeNeighbours(building, state.job.goal)[0];
     if (nb) {
       const cx = (nb.x0 + nb.x1) / 2, cz = (nb.z0 + nb.z1) / 2, side = cx < 0 ? 1 : -1;
-      if (portrait) view.jump({ position: [cx + side * 24, Math.max(9, nb.height * 1.4), cz + 28], target: [cx, nb.height * 0.45, cz] }, seconds);
-      else view.jump({ position: [cx + side * 14, Math.max(5.2, nb.height * 0.85), cz + 15], target: [cx, nb.height * 0.45, cz] }, seconds);
+      if (portrait) jump({ position: [cx + side * 24, Math.max(9, nb.height * 1.4), cz + 28], target: [cx, nb.height * 0.45, cz] }, seconds);
+      else jump({ position: [cx + side * 14, Math.max(5.2, nb.height * 0.85), cz + 15], target: [cx, nb.height * 0.45, cz] }, seconds);
     } else {
       camera('home', seconds);
     }
@@ -333,17 +338,17 @@ function camera(name, seconds = 0.9) {
   if (name === 'lay-result' || name === 'carpark-result') {
     const ls = laySideOf(building, state.job.goal);
     if (ls === 'x+') {
-      if (portrait) view.jump({ position: [30 * size, TALL * 1.45, 76 * size], target: [14, 4, 0] }, seconds);
-      else view.jump({ position: [24 * size, TALL * 1.05, 58 * size], target: [12, 5, 0] }, seconds);
+      if (portrait) jump({ position: [30 * size, TALL * 1.45, 76 * size], target: [14, 4, 0] }, seconds);
+      else jump({ position: [24 * size, TALL * 1.05, 58 * size], target: [12, 5, 0] }, seconds);
     } else if (ls === 'x-') {
-      if (portrait) view.jump({ position: [-30 * size, TALL * 1.45, 76 * size], target: [-14, 4, 0] }, seconds);
-      else view.jump({ position: [-24 * size, TALL * 1.05, 58 * size], target: [-12, 5, 0] }, seconds);
+      if (portrait) jump({ position: [-30 * size, TALL * 1.45, 76 * size], target: [-14, 4, 0] }, seconds);
+      else jump({ position: [-24 * size, TALL * 1.05, 58 * size], target: [-12, 5, 0] }, seconds);
     } else if (ls === 'z-') {
-      if (portrait) view.jump({ position: [56 * size, TALL * 1.6, -70 * size], target: [0, 4, -12] }, seconds);
-      else view.jump({ position: [44 * size, TALL * 1.2, -52 * size], target: [0, 4, -12] }, seconds);
+      if (portrait) jump({ position: [56 * size, TALL * 1.6, -70 * size], target: [0, 4, -12] }, seconds);
+      else jump({ position: [44 * size, TALL * 1.2, -52 * size], target: [0, 4, -12] }, seconds);
     } else {
-      if (portrait) view.jump({ position: [56 * size, TALL * 2.0, 82 * size], target: [0, 3.0, 11] }, seconds);
-      else view.jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
+      if (portrait) jump({ position: [56 * size, TALL * 2.0, 82 * size], target: [0, 3.0, 11] }, seconds);
+      else jump({ position: [44 * size, TALL * 1.45, 56 * size], target: [0, 3.5, 11] }, seconds);
     }
   }
 }
@@ -377,7 +382,7 @@ function lookUp(seconds) {
     if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
   }
   const flat = Math.sqrt(Math.max(1, d * d - side * side));
-  view.jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
+  jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
 }
 /** from the side and above: the standing tower, the whole length it takes on the ground and the end of the zone */
 function wholeFall(name, seconds) {
@@ -404,7 +409,7 @@ function wholeFall(name, seconds) {
       axis.forEach((v, i) => { target[i] += v * shift; });
     }
   }
-  view.jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
+  jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
 }
 function flyToRoom(x, y) {
   const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
@@ -878,6 +883,7 @@ function fire() {
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
+  rollFilm(makeFilm(ui.run));
   sounds.work('bottom'); sounds.work('heart', { at: 0.17 });
   navigator.vibrate?.(35);
   render();
@@ -919,9 +925,12 @@ function inspect() {
   }
   state.clearSurcharge();
   saveStory();
-  ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
+  const filmed = film; // its last picture is the first of the result
+  film = null;
+  ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = ui.tick < run.ticks; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
-  if (demo) camera('neighbour', 1.2);
+  if (filmed) view.jump({ position: filmed.place.rest.pos, target: filmed.place.rest.at }, 0.01);
+  else if (demo) camera('neighbour', 1.2);
   else if (laySideOf(building, job.goal)) camera('lay-result', 1.2);
   else camera(ui.last ? 'home' : 'street', 1.2);
   render();
@@ -936,6 +945,35 @@ function leaveFall() {
   $('#whichTag').hidden = true;
   putAway();
 }
+
+// ---------------- the film: from the plunger to the result (src/film/director.js)
+let film = null, filmT = 0, filmRun = null, grounds = new Map();
+const filming = () => !!film && ui.playing;
+/** the view of the result, before we are there */
+function placesOf(run) {
+  const job = state.job, was = [ui.step, ui.result, ui.run], m = measure(building, run, job.goal, FLOOR);
+  const demo = teaching() && tutor === 0 && m.fallenPct >= 75 && !m.early && (ui.runDamage?.windows ?? 0) > 0;
+  ui.step = 'inspect'; ui.run = run; ui.result = { ...m, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  const where = (name) => { caught = {}; camera(name, 1); const { position: pos, target: at } = caught.to; caught = null; return { pos, at, fov: lensOf(Math.asin((pos[1] - at[1]) / Math.hypot(...pos.map((v, i) => v - at[i]))), innerWidth / innerHeight, view.building.size.h) }; };
+  const rest = where(demo ? 'neighbour' : laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street');
+  ui.step = 'fire';
+  const spots = [where('street').pos, where('home').pos]; // the views of today: they are known to be free
+  [ui.step, ui.result, ui.run] = was;
+  return { rest, spots };
+}
+function makeFilm(run, opts) {
+  const key = `${state.job.goal} ${protect().screen}`;
+  if (!grounds.has(key)) grounds.set(key, readGround(view.renderer, view.scene));
+  return direct(run, building, { ground: grounds.get(key), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
+}
+function rollFilm(next) {
+  film = next; filmT = 0; filmRun = ui.run;
+  view.jump({ film: { at: () => poseAt(film ?? next, filmT), taken: cutFilm } }, 0);
+}
+/** the player looks for himself: the fall goes on, the director goes home */
+function cutFilm() { film = null; render(); }
+/** 0: the film has the whole picture; 1: the picture has made room for the result sheet */
+function making() { const [a, b] = film.rest, k = Math.max(0, Math.min(1, (filmT - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10); }
 
 // ---------------- marks in the 3D view
 const shown = new Map();
@@ -1481,10 +1519,45 @@ function showHint() {
 }
 
 // ---------------- every frame
+let rate = 1; // how fast time goes: it changes softly
+/** the fall goes on by dt seconds */
+function roll(dt) {
+  const cur = activeRun(), from = ui.tick, end = cur.ticks;
+  rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.3 : 1)) - rate) * (1 - Math.exp(-dt * 7));
+  if (film) { filmT += dt * rate; ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
+  if (!ui.showLast) events(from, ui.tick);
+  view.setPose(Math.min(end, ui.tick));
+  if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
+  else if (film ? filmT >= film.seconds : ui.tick >= end + 60) inspect();
+}
+/** the picture moves aside for what lies on the screen */
+function aside(dt, deskH) {
+  // the picture's middle sits in the free part of the screen
+  const W = innerWidth, Hh = innerHeight;
+  let dx = 0, dy = 0;
+  if (filming()) { const k = making(); if (phone() && !sideways()) dy = (drawerHeight('mid') / 2 - 40) * k; else dx = (sideways() ? -Math.min(360, W * 0.44) / 2 : 215) * k; }
+  else if (ui.betting || away) { dx = 0; dy = 0; }
+  else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
+  else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
+  else if (ui.step === 'inspect') dx = 215;
+  else if (ui.phase === 'idle' && $('#tray').classList.contains('job')) dx = 130;
+  else if (ui.phase === 'idle') { dx = 40; dy = ui.step === 'fire' ? Math.min(70, ($('#tray').offsetHeight || 0) / 2) : Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
+  view.offset ??= { x: 0, y: 0 };
+  if (ui.betting) { view.offset.x = 0; view.offset.y = 0; }
+  else if (filming()) { view.offset.x = dx; view.offset.y = dy; }
+  else {
+    view.offset.x += (dx - view.offset.x) * Math.min(1, dt * 5);
+    view.offset.y += (dy - view.offset.y) * Math.min(1, dt * 5);
+  }
+  ui.shake *= Math.exp(-5 * dt);
+  const jolt = reduced ? 0 : ui.shake * 14;
+  view.camera.setViewOffset(W, Hh, -view.offset.x + (Math.random() - 0.5) * jolt, view.offset.y + (Math.random() - 0.5) * jolt, W, Hh);
+}
 let lastTime = 0;
 function frame(now) {
   if (asleep) return;
   requestAnimationFrame(frame);
+  if (byHand) return;
   const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
   lastTime = now;
   if (ui.run && !ui.run.done) ui.run.advance(TALL > TOWER ? 24 : ui.count?.skipped ? 16 : 8); // a tower takes more ticks, and the siren covers only so much
@@ -1502,17 +1575,8 @@ function frame(now) {
   if (ui.phase === 'plunger') {
     press(dt);
   }
-  if (ui.phase === 'playing' && !plunger.hidden && ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2) putAway();
-  if (ui.playing && ui.run) {
-    const cur = activeRun(), from = ui.tick;
-    const auto = now < ui.slowUntil ? 0.3 : 1;
-    const end = cur.ticks;
-    ui.tick = Math.min(end + 90, ui.tick + dt * 60 * ui.speed * auto);
-    if (!ui.showLast) events(from, ui.tick);
-    view.setPose(Math.min(end, ui.tick));
-    if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
-    else if (ui.tick >= end + 60) inspect();
-  }
+  if (ui.phase === 'playing' && !plunger.hidden && (film ? filmT > 0.22 : ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2)) putAway();
+  if (ui.playing && ui.run) roll(dt);
   if (ui.phase === 'rewind') {
     ui.tick = Math.max(0, ui.tick - dt * 60 * 4);
     view.setPose(ui.tick);
@@ -1560,28 +1624,47 @@ function frame(now) {
   // keep --desk-h in sync with the actual drawer height (phone portrait)
   const deskH = $('#desk').offsetHeight || 0;
   if (phone() && !sideways()) document.documentElement.style.setProperty('--desk-h', `${deskH}px`);
-  // the picture's middle sits in the free part of the screen
-  const W = innerWidth, Hh = innerHeight;
-  let dx = 0, dy = 0;
-  if (ui.betting || away) { dx = 0; dy = 0; }
-  else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
-  else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
-  else if (ui.step === 'inspect') dx = 215;
-  else if (ui.phase === 'idle' && $('#tray').classList.contains('job')) dx = 130;
-  else if (ui.phase === 'idle') { dx = 40; dy = ui.step === 'fire' ? Math.min(70, ($('#tray').offsetHeight || 0) / 2) : Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
-  view.offset ??= { x: 0, y: 0 };
-  if (ui.betting) { view.offset.x = 0; view.offset.y = 0; }
-  else {
-    view.offset.x += (dx - view.offset.x) * Math.min(1, dt * 5);
-    view.offset.y += (dy - view.offset.y) * Math.min(1, dt * 5);
-  }
-  ui.shake *= Math.exp(-5 * dt);
-  const jolt = reduced ? 0 : ui.shake * 14;
-  view.camera.setViewOffset(W, Hh, -view.offset.x + (Math.random() - 0.5) * jolt, view.offset.y + (Math.random() - 0.5) * jolt, W, Hh);
+  aside(dt, deskH);
   sound.update(dt);
   showHint();
   if (ui.message && now > toast) ui.message = '';
 }
+
+// For the tests and for clips, picture by picture (see tools/film-perf.mjs): `await film.start(plan, { take, short, only })` fires a plan of
+// src/sim in the open job; `film.at(seconds)` draws the picture of that moment and tells the camera.
+let byHand = false;
+const filmHook = {
+  async start(p, opts = {}) {
+    await loaded;
+    byHand = true; view.pause(true);
+    leaveFall(); clearMarks(); setFloor(null);
+    ui.last = null; ui.fired = { building: building.id, ...p };
+    const run = ui.run = sim.createRun(ui.fired);
+    while (!run.done) run.advance(200);
+    ui.phase = 'playing'; ui.step = 'fire';
+    ui.runDamage = { windows: 0, blastTick: 0, hits: [] };
+    const t0 = performance.now(), next = makeFilm(run, opts), ms = performance.now() - t0;
+    if (opts.only) return { ...next, ms };
+    view.setRun(run); ui.tick = 0; ui.playing = true; rate = ui.speed = 1; $('#hint').hidden = $('#pointer').hidden = true;
+    rollFilm(next); render(); $('#hint').hidden = true;
+    return { ...next, ms };
+  },
+  at(t, step = 1 / 60) {
+    if (!film) return null;
+    if (t < filmT) { view.setRun(ui.run); ui.tick = filmT = 0; }
+    const from = filmT, n = Math.max(1, Math.round((t - from) / step));
+    for (let i = 1; i <= n; i++) {
+      filmT = from + (t - from) * i / n;
+      ui.tick = tickAt(film, filmT);
+      view.setPose(Math.min(ui.run.ticks, ui.tick));
+      aside(step, 0);
+      view.render(step);
+    }
+    const { shot, ...pose } = poseAt(film, filmT);
+    return { ...pose, shot: shot.name, tick: ui.tick };
+  },
+  stop() { byHand = false; film = null; leaveFall(); view.pause(false); go('job'); },
+};
 
 addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });
 const ready = view.ready.then(() => {
@@ -1598,7 +1681,7 @@ const api = {
   show(jobId, from) {
     asleep = away = false;
     lastTime = 0; lastTray = lastSheet = lastSteps = ladder = '';
-    window.game = api; // for the browser test
+    window.game = api; window.film = filmHook; // for the browser test
     view.pause(false);
     ui.phase = 'idle';
     state.setJob(level.id, jobId);
