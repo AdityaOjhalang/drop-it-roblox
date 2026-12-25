@@ -3,7 +3,14 @@ import { mkdirSync } from 'node:fs';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { serve } from './serve.mjs';
+import { addBuilding } from '../src/sim/index.js';
 import { plans } from './load-plans.mjs';
+import { tall, tallFold, tallLay } from './load-tall.mjs';
+const tables = {};
+for (const [n, per] of [[12, [1]], [24, [1, 1, 1, 1, 2]], [50, [1, 1, 2, 2, 3]]]) {
+  const table = tall(n, per), b = addBuilding(table);
+  tables[`fold${n}`] = tables[`lay${n}`] = table; plans[`fold${n}`] = tallFold(b); plans[`lay${n}`] = tallLay(b);
+}
 mkdirSync('out/load', { recursive: true });
 await build({ entryPoints: ['tools/load-page.js'], bundle: true, format: 'esm', outfile: 'out/load/page.js', logLevel: 'error' });
 const { writeFileSync } = await import('node:fs');
@@ -17,7 +24,7 @@ try {
   await page.waitForFunction(() => window.film);
   for (const arg of process.argv.slice(2)) {
     const [name, every = '0.5'] = arg.split(':');
-    const out = await page.evaluate(([p, e]) => window.film(p, { every: e, count: 8 }), [plans[name], Number(every)]);
+    const out = await page.evaluate(([p, e, t]) => window.film(p, { every: e, count: 8 }, t), [plans[name], Number(every), tables[name] ?? null]);
     await page.screenshot({ path: `out/load/${name}.png` });
     console.log(name, out.ms, 'ms', out.ticks, 'ticks', out.hash);
   }

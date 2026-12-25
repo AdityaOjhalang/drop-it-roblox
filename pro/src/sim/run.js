@@ -36,8 +36,8 @@ export function createRun(plan) {
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
   const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
-  const B = bodies.length, M = members.length, S = grid.storeys, H = grid.height, stride = B * POSE_STRIDE;
-  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (14 + floor(S / 2)) * TICK_HZ;
+  const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, stride = B * POSE_STRIDE;
+  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (15 + floor(levels[S] / 8)) * TICK_HZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
   const load = prepared(plan);
 
@@ -83,11 +83,11 @@ export function createRun(plan) {
       joint.rawSet.jointConfigureMotorVelocity(joint.handle, axis, 0, PHYS.stiff); // Rapier 0.21 returns a joint class without motors
       joint.rawSet.jointSetMotorMaxForce(joint.handle, axis, limit);
     }
-    const j = { a, b, at, joint, alive: true, storey, node, la: local(a, at), lb: local(b, at), cos: halfCos[bodies[a].kind === 'slab' || bodies[b].kind === 'slab' ? PHYS.tearAngle : PHYS.tearColumn], bent: false };
+    const j = { a, b, at, joint, limit, alive: true, storey, node, la: local(a, at), lb: local(b, at), cos: halfCos[bodies[a].kind === 'slab' || bodies[b].kind === 'slab' ? PHYS.tearAngle : PHYS.tearColumn], bent: false };
     joints.push(j); jointsOf[a].push(j); jointsOf[b].push(j);
     return j;
   }
-  const nodeAt = (l) => { const n = l % NODES, s = (l - n) / NODES; return [grid.x[(n - n % NZ) / NZ], (s + 1) * H, grid.z[n % NZ]]; };
+  const nodeAt = (l) => { const n = l % NODES, s = (l - n) / NODES; return [grid.x[(n - n % NZ) / NZ], levels[s + 1], grid.z[n % NZ]]; };
   const nodeBodies = Array.from({ length: S * NODES }, () => []); // pieces that meet at the top of a storey
   bodies.forEach((b, i) => {
     if (absent[i]) return;
@@ -115,9 +115,9 @@ export function createRun(plan) {
     if (absent[i]) return;
     if (!b.holds && b.kind !== 'slab') {
       const under = bodies.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && o.nodes.includes(b.nodes[0]) && o.nodes.includes(b.nodes[1]));
-      if (under >= 0) tie(under, i, [b.pos[0], b.storey * H, b.pos[2]], 150, b.storey - 1, -1);
+      if (under >= 0) tie(under, i, [b.pos[0], levels[b.storey], b.pos[2]], 150, b.storey - 1, -1);
     }
-    if (b.mate !== undefined) for (const n of b.nodes) tie(b.mate, i, [nodeAt(n)[0], (b.storey + 1) * H, (b.pos[2] + bodies[b.mate].pos[2]) / 2], PHYS.bendCore, b.storey, -1);
+    if (b.mate !== undefined) for (const n of b.nodes) tie(b.mate, i, [nodeAt(n)[0], levels[b.storey + 1], (b.pos[2] + bodies[b.mate].pos[2]) / 2], PHYS.bendCore, b.storey, -1);
   });
 
   const at = { x: 0, y: 0, z: 0 }, at2 = { x: 0, y: 0, z: 0 };
@@ -134,7 +134,7 @@ export function createRun(plan) {
     if (s >= released) return;
     bodies.forEach((b, i) => { if (b.storey > s || (b.storey === s && b.kind === 'slab')) wake(i); });
     released = s;
-    emit('release', -1, 1, null, s, [0, (s + 1) * H, 0]);
+    emit('release', -1, 1, null, s, [0, levels[s + 1], 0]);
     log.push({ type: 'release', tick, storey: s });
   }
 
@@ -205,7 +205,7 @@ export function createRun(plan) {
     flat[k] = 1;
     const speed = PHYS.burst * (together[k] - LOAD.together) / (1 - LOAD.together);
     log.push({ type: 'burst', tick, storey: k, share: together[k] });
-    emit('burst', -1, 1, null, k, [0, (k + 1) * H, 0]);
+    emit('burst', -1, 1, null, k, [0, levels[k + 1], 0]);
     const long = wide[0] >= wide[1] ? 0 : 1;
     const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[long * 2]) > wide[long] / 2 - bay[long] * 0.7;
     for (const j of joints) if (j.alive && j.node >= 0 && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
@@ -216,16 +216,18 @@ export function createRun(plan) {
   const lost = Array.from({ length: S }, () => []);
   /** Rule "pull": every support that goes lets the floors above swing towards the side that went before it. High floors swing more. */
   function pull(d) {
-    const c = gap[d.storey];
+    // what went in the last fifth of a second is still in the way: it pulls nothing
+    const c = { n: 0, x: 0, z: 0 };
+    for (const g of gap[d.storey]) if (g.tick <= tick - 12) { c.n++; c.x += g.x; c.z += g.z; }
     if (c.n && released <= d.storey) {
       const x = (c.x / c.n - d.pos[0]) / wide[0], z = (c.z / c.n - d.pos[2]) / wide[1];
       bodies.forEach((b, i) => { if (moving[i] && b.storey > d.storey) { const f = PHYS.pull * (b.storey - d.storey) / S; thrown.push([i, x * f, z * f]); } });
       swing.x += x; swing.z += z;
     }
-    c.n++; c.x += d.pos[0]; c.z += d.pos[2];
+    gap[d.storey].push({ tick, x: d.pos[0], z: d.pos[2] });
   }
   const swing = { x: 0, z: 0 }; // how one-sided the order was, in building widths
-  const gap = Array.from({ length: S }, () => ({ n: 0, x: 0, z: 0 }));
+  const gap = Array.from({ length: S }, () => []);
   /** Which share of the supports of a storey went within a quarter second? Only what the plan and the load rules did counts. */
   function count(m) {
     const d = members[m], s = d.storey;
@@ -331,7 +333,10 @@ export function createRun(plan) {
       if (!j.alive || (!moving[j.a] && !moving[j.b])) continue;
       const a = P(j.a), b = P(j.b);
       const w = abs(poses[a + 3] * poses[b + 3] + poses[a + 4] * poses[b + 4] + poses[a + 5] * poses[b + 5] + poses[a + 6] * poses[b + 6]);
-      if (!j.bent && w < 0.9962) { j.bent = true; log.push({ type: 'hinge', tick, joint: j }); }
+      if (!j.bent && w < 0.9962) {
+        j.bent = true; // from 10 degrees on the concrete is broken and only the bars still hold
+        for (const axis of ANG) j.joint.rawSet.jointSetMotorMaxForce(j.joint.handle, axis, j.limit * PHYS.bars);
+        log.push({ type: 'hinge', tick, joint: j }); }
       turn(poses, a + 3, j.la.x, j.la.y, j.la.z, at); turn(poses, b + 3, j.lb.x, j.lb.y, j.lb.z, at2);
       const dx = poses[a] + at.x - poses[b] - at2.x, dy = poses[a + 1] + at.y - poses[b + 1] - at2.y, dz = poses[a + 2] + at.z - poses[b + 2] - at2.z;
       if (w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {

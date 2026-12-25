@@ -35,6 +35,7 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  * @property {{pos:[number,number,number], size:[number,number,number]}[]} parts   the solid boxes inside, relative to pos.
  *                                  A slab is one plate that includes the height of its beams. A core wall is a U of three walls
  * @property {number} mass
+ * @property {number} [floors]      slabs: real floors in this piece, normally 1
  * @property {'concrete'|'brick'} material
  * @property {boolean} rebar        broken faces show steel bars
  * @property {string[]} rooms       room ids this piece belongs to (a slab: the room under it)
@@ -50,17 +51,24 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  * @typedef {object} Building
  * @property {string} id
  * @property {string} name
- * @property {{x:number[], z:number[], letters:string[], numbers:string[], storeys:number, height:number}} grid   axes; height is per storey
+ * @property {{x:number[], z:number[], letters:string[], numbers:string[], storeys:number, height:number,
+ *   levels:number[], names:string[], floors:number}} grid   axes. storeys: storeys of the model. levels[s]: floor height of storey s, names[s]: 'ground floor'.
+ *   In a high building one model storey can hold several real floors (then a slab piece has floors > 1: draw the plates in between,
+ *   height metres apart, until the piece is hit). floors: real floors. height: of one real floor
  * @property {Member[]} members
  * @property {Body[]} bodies
  * @property {Room[]} rooms
  * @property {Neighbour[]} neighbours
+ * @property {Object<string,{two:number, three:number, block:number, pile:number, shock:number}>} goals   zone % for 2 and 3 stars, height
+ *                                  left (share) allowed for 2 and 3 stars, highest shock for 3 stars
+ * @property {object} prices        per action and kind
  * @property {{footprint:Zone, carpark:Zone}} zones   where the rubble should end, per goal
  * @typedef {{x0:number,x1:number,z0:number,z1:number}} Zone
  */
 
 /**
  * @typedef {object} Plan
+ * @property {string} [building]                      default 'harbour-house'
  * @property {'footprint'|'carpark'} [goal]           default 'footprint'
  * @property {{id:string, action:'remove'|'weaken'}[]} prep
  * @property {{id:string, type:'cut'|'push', delay:number}[]} charges   delay 0 to 6 s in steps of 0.1.
@@ -149,12 +157,12 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
 /**
  * src/sim/index.js exports:
  *   loadSim(): Promise<void>                 loads the physics once. Only createRun needs it
- *   getBuilding(): Building
+ *   getBuilding(id?): Building               default 'harbour-house'. addBuilding(table) adds one from plain data, see src/sim/buildings/
  *   liveUse(plan?): {use, moved, loose}      load of every member after the preparation. moved: id -> change against the untouched
  *                                            building. loose: storeys where something would come down
  *   previewPrep(plan, {id, action}): {use, moved, warning, warningText}   what would happen if this were done as well
  *   checkPlan(plan): Check
- *   prices: {remove:{kind:n}, weaken:{kind:n}, cut:n, push:n}
+ *   prices: those of Harbour House. Better: getBuilding(id).prices
  *   createRun(plan): Run
  *   examples: {allAtOnce, middleFirst, foldWell, carpark}   ready plans. The first two have the same charges, only other delays
  */

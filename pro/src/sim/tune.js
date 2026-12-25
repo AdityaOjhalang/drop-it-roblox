@@ -21,15 +21,15 @@ export const PHYS = {
   bend: 400, // kNm a floor corner takes before it bends
   bendColumn: 400,
   bendCore: 6000,
+  bars: 0.25, // share of that which is left once it has bent 10 degrees
   tearAngle: 60, // degrees
   tearColumn: 45,
   tearGap: 0.45, // m
-  tilt: 40, // degrees: a column that leans more than this carries nothing
   stiff: 50,
   iterations: 6,
   friction: 0.7,
   lump: 0.25, // share of a smashed column that stays as a lump
   burst: 5, // m/s: how fast the ends are thrown outwards if a whole storey goes at once
-  pull: 1.2, // m/s at the roof for one support that goes a whole building width away from the ones before it
+  pull: 1.8, // m/s at the roof for one support that goes a whole building width away from the ones before it
   push: 2.2, // m/s, on the floors above a 'push'
 };
