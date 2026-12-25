@@ -709,13 +709,14 @@ function trayInspect() {
   const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
   const cleanReasons = [];
-  if (!r.down) cleanReasons.push('building still stands');
+  if (r.early) cleanReasons.push('nobody had closed the street yet');
+  else if (!r.down) cleanReasons.push('building still stands');
   else {
     for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const starNote = `<ul class="starlist">
-    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${r.down ? `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed` : 'it still stands'}</li>
+    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${r.early ? 'it came down by itself, before you fired' : r.down ? `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed` : 'it still stands'}</li>
     <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, neighbours clear' : cleanReasons.join('; ')}</li>
     <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}</li>
   </ul>`;

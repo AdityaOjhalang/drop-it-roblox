@@ -163,7 +163,7 @@ export function measure(building, run, goal, floors) {
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
     top, dx: dx / slabs, dz: dz / slabs,
     neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > 0.1).length : neighbourHits.filter((n) => n.hit > 0.1).length,
-    neighbourHits,
+    neighbourHits, early: !!res.early,
   };
 }
 

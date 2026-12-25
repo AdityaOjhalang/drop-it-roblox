@@ -187,3 +187,14 @@ test('planTip: picks first missing star, separates window causes, never contradi
   assert.equal(tip3.cleanJob, true);
   assert.equal(tip3.text, '');
 });
+
+test('score: no stars and no money for a fall during the preparation, and none for a building that stands', () => {
+  const job = { need: 80, budget: 40000, fee: 9000, wishMet: () => true }, prices = { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40 };
+  const run = (m) => score(job, { charges: [] }, [], {}, { inZonePct: 98, fallenPct: 100, neighbours: 0, betPct: 0, price: 4100, ...m }, prices);
+  const good = run({}), early = run({ early: true }), stands = run({ fallenPct: 0, price: 0 });
+  assert.equal(good.stars, 3);
+  assert.ok(good.pay > 40000);
+  assert.equal(early.stars, 0);
+  assert.ok(early.pay <= 0);
+  assert.equal(stands.pay, 0);
+});
