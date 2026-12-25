@@ -41,32 +41,6 @@ export function laySideOf(building, goal) {
   return reaches[0][1] > 8 ? reaches[0][0] : null;
 }
 
-/** True only when the earliest structural charges in `plan` (with final delays) actually lie on `side`. */
-export function firstChargesOnSide(building, plan, side) {
-  if (!side || !plan?.charges?.length || !building?.members?.length) return false;
-  const memberMap = new Map(building.members.map((m) => [m.id, m]));
-  const struct = plan.charges.filter((c) => {
-    const k = memberMap.get(c.id)?.kind;
-    return k === 'column' || k === 'core' || k === 'wall';
-  });
-  if (!struct.length) return false;
-  const delays = struct.map((c) => c.delay ?? 0);
-  const minD = Math.min(...delays), maxD = Math.max(...delays);
-  if (maxD - minD < 0.2) return false;
-  const first = struct.filter((c) => (c.delay ?? 0) <= minD + 0.15);
-  if (!first.length) return false;
-  const { x: xs, z: zs } = building.grid;
-  const cx = (xs[0] + xs.at(-1)) / 2, cz = (zs[0] + zs.at(-1)) / 2;
-  const halfX = Math.max(1, (xs.at(-1) - xs[0]) / 2), halfZ = Math.max(1, (zs.at(-1) - zs[0]) / 2);
-  const mx = avg(first.map((c) => memberMap.get(c.id).pos[0])) - cx;
-  const mz = avg(first.map((c) => memberMap.get(c.id).pos[2])) - cz;
-  if (side === 'x+') return mx > halfX * 0.25;
-  if (side === 'x-') return mx < -halfX * 0.25;
-  if (side === 'z+') return mz > halfZ * 0.25;
-  if (side === 'z-') return mz < -halfZ * 0.25;
-  return false;
-}
-
 const hasCore = (standing = [], building) => {
   if (!standing.length) return false;
   const kind = new Map((building?.members ?? []).map((m) => [m.id, m.kind]));
@@ -80,7 +54,7 @@ const hasCore = (standing = [], building) => {
  * @param res       result from the simulation ({how, side, standing, causes, advice, early})
  * @param m         measured facts ({fallenPct, inZonePct, top, dx, dz, neighbours})
  */
-export function summarizeFall(building, res = {}, m = {}, plan = null) {
+export function summarizeFall(building, res = {}, m = {}) {
   const core = hasCore(res.standing, building);
   const how = res.how ?? inferHow(m);
   let summary;
@@ -98,16 +72,18 @@ export function summarizeFall(building, res = {}, m = {}, plan = null) {
     summary = core ? 'The core still stood, so the building hung on it.' : 'One side held on longest, so the building twisted around it.';
     fallback = core ? 'Weaken the core and charge it too.' : 'Charge the support that held on longest.';
   } else if (how === 'folded') {
-    summary = 'The middle went first and pulled the sides in.';
+    summary = res.first === 'middle' ? 'The middle went first and pulled the sides in.' : 'It sank into its own ground.';
     fallback = (m.neighbours ?? 0) > 0
       ? 'Paint a slower order, so the middle has time to pull the walls in.'
       : (m.top ?? 0) > 10 ? 'Add charges on an upper floor to break up the top.' : '';
   } else if (how === 'dropped') {
-    summary = 'Everything let go at once, so nothing pulled it together.';
+    summary = res.first === 'all' ? 'Everything let go at once, so nothing pulled it together.' : 'It came down in one lump, because nothing pulled it together.';
     fallback = 'Paint an order from the middle outwards.';
+  } else if (how === 'tall') {
+    summary = 'All supports went, but the block above stayed in one piece.';
+    fallback = 'Add charges on an upper floor to break up the top.';
   } else if (how === 'laid') {
-    const matched = firstChargesOnSide(building, plan, res.side);
-    summary = matched ? laidText(building, res.side) : leanedText(building, res.side);
+    summary = res.side && res.first === res.side ? laidText(building, res.side) : leanedText(building, res.side);
     fallback = (m.inZonePct ?? 0) < 70
       ? 'Start the order in the middle to fold it inwards.'
       : 'Start the order on the side you want it to fall towards.';
@@ -162,8 +138,8 @@ export function findNeighbourHits(building, run, floors, goal) {
     const simEntry = res.neighbours?.find((x) => x.id === n.id);
     const simHit = simEntry?.hit ?? null;
     if (simHit !== null && simHit <= 0.01) continue;
-    let firstTick = typeof simEntry?.tick === 'number' ? simEntry.tick : -1;
-    let firstBody = typeof simEntry?.first === 'number' && simEntry.first >= 0 ? simEntry.first : -1;
+    let firstTick = simEntry?.first?.tick ?? -1;
+    let firstBody = simEntry?.first?.body ?? -1;
     let hitPos = null;
     if (firstBody >= 0 && firstTick >= 0 && firstTick <= end) {
       const pose = run.pose(firstTick), p = firstBody * 7;
@@ -192,9 +168,7 @@ export function findNeighbourHits(building, run, floors, goal) {
     }
     const hitVal = simHit ?? (firstBody >= 0 ? 0.2 : 0);
     if (hitVal <= 0.01) continue;
-    const causeNeedle = `hit the ${n.name.toLowerCase()}`;
-    const simCause = (res.causes ?? []).find((c) => c.text?.toLowerCase().includes(causeNeedle));
-    const simWhat = simEntry?.what || (simCause ? simCause.text.split('.')[0].replace(/,\s*only lightly$/i, '') : '');
+    const simWhat = simEntry?.first?.text?.split('.')[0].replace(/,\s*only lightly$/i, '');
     const what = simWhat
       || (firstBody >= 0
         ? `${pieceName(building.bodies[firstBody], floors)} hit the ${n.name.toLowerCase()}`
@@ -634,8 +608,8 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
   const res = run.result ?? {};
   if (res.title && res.causes?.length) {
     const together = plan.charges.length > 8 && new Set(plan.charges.map((c) => c.delay)).size === 1;
-    const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped' } : res;
-    const { summary, tryThis: fallbackTip } = summarizeFall(building, effective, m, plan);
+    const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped', first: 'all' } : res;
+    const { summary, tryThis: fallbackTip } = summarizeFall(building, effective, m);
     const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices }) : null;
     const title = res.title;
     return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes: res.causes };
@@ -678,7 +652,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
   else add(run.ticks - 1, `In the end ${Math.round(m.inZonePct)} % of the weight lies where the client wanted it.`);
   causes.sort((a, b) => a.tick - b.tick);
   const eff = { how, side, standing: standing.map((x) => x.id), causes, advice: res.advice };
-  const { summary, tryThis: fallbackTip } = summarizeFall(building, eff, m, plan);
+  const { summary, tryThis: fallbackTip } = summarizeFall(building, eff, m);
   const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: eff, m, s: tipCtx.score, prices: tipCtx.prices }) : null;
   return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes };
 }

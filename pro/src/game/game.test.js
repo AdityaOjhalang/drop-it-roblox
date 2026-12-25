@@ -5,7 +5,7 @@ import { LEVELS, findLevel, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { activeNeighbours, brokenWindows, fitPct, protectPrice, score, simPlan, windowCauses } from './rules.js';
-import { firstChargesOnSide, findNeighbourHits, laySideOf, measure, planTip, report, summarizeFall } from './report.js';
+import { findNeighbourHits, laySideOf, measure, planTip, report, summarizeFall } from './report.js';
 import { createState, newProtect } from './state.js';
 import { delayOf, paint, wave } from './wave.js';
 
@@ -116,26 +116,15 @@ test('second job: rows from front to back lay it into the car park', async () =>
   assert.ok(job.wishMet({ charges: plan.charges.length }));
 });
 
-test('summarizeFall: laid only blames the side when the first charges really lie there', () => {
-  const centerFirst = { charges: [{ id: 'C2-0', type: 'cut', delay: 0 }, { id: 'C3-0', type: 'cut', delay: 0 }, { id: 'F3-0', type: 'cut', delay: 2.0 }] };
-  const rightFirst = { charges: [{ id: 'F2-0', type: 'cut', delay: 0 }, { id: 'F3-0', type: 'cut', delay: 0 }, { id: 'A2-0', type: 'cut', delay: 2.0 }] };
-  const leftFirst = { charges: [{ id: 'A2-0', type: 'cut', delay: 0 }, { id: 'A3-0', type: 'cut', delay: 0 }, { id: 'F2-0', type: 'cut', delay: 2.0 }] };
-  const frontFirst = { charges: [{ id: 'B4-0', type: 'cut', delay: 0 }, { id: 'C4-0', type: 'cut', delay: 0 }, { id: 'B1-0', type: 'cut', delay: 2.0 }] };
-  const backFirst = { charges: [{ id: 'B1-0', type: 'cut', delay: 0 }, { id: 'C1-0', type: 'cut', delay: 0 }, { id: 'B4-0', type: 'cut', delay: 2.0 }] };
-  assert.equal(firstChargesOnSide(B, centerFirst, 'x+'), false);
-  assert.equal(firstChargesOnSide(B, rightFirst, 'x+'), true);
-  assert.equal(firstChargesOnSide(B, leftFirst, 'x-'), true);
-  assert.equal(firstChargesOnSide(B, frontFirst, 'z+'), true);
-  assert.equal(firstChargesOnSide(B, backFirst, 'z-'), true);
-
+test('summarizeFall: laid only blames the side when the first supports went there', () => {
   const m = { fallenPct: 95, inZonePct: 90, top: 10, neighbours: 0 };
-  const wrong = summarizeFall(B, { how: 'laid', side: 'x+', standing: [], causes: [] }, m, centerFirst);
+  const wrong = summarizeFall(B, { how: 'laid', side: 'x+', first: 'middle', standing: [], causes: [] }, m);
   assert.equal(wrong.summary, 'It leaned over to the right while it fell.');
-  const right = summarizeFall(B, { how: 'laid', side: 'x+', standing: [], causes: [] }, m, rightFirst);
+  const right = summarizeFall(B, { how: 'laid', side: 'x+', first: 'x+', standing: [], causes: [] }, m);
   assert.match(right.summary, /right side went first/i);
-  const front = summarizeFall(B, { how: 'laid', side: 'z+', standing: [], causes: [] }, m, frontFirst);
+  const front = summarizeFall(B, { how: 'laid', side: 'z+', first: 'z+', standing: [], causes: [] }, m);
   assert.match(front.summary, /front went first/i);
-  const neutralFront = summarizeFall(B, { how: 'laid', side: 'z+', standing: [], causes: [] }, m, centerFirst);
+  const neutralFront = summarizeFall(B, { how: 'laid', side: 'z+', first: 'middle', standing: [], causes: [] }, m);
   assert.match(neutralFront.summary, /leaned over into the car park/i);
 });
 
@@ -167,8 +156,8 @@ test('findNeighbourHits and rules: simulation text wins and wishRaw flags met-wi
     fireTick: 0, ticks: 10,
     pose: () => new Float32Array(B.bodies.length * 7),
     result: {
-      neighbours: [{ id: 'workshop', name: 'Workshop', hit: 0.25, first: 0, tick: 4 }],
-      causes: [{ tick: 4, text: 'A floor from the 5th floor at the back hit the workshop. It swung out.' }],
+      neighbours: [{ id: 'workshop', name: 'Workshop', hit: 0.25, first: { body: 0, member: null, tick: 4, text: 'A floor from the 5th floor at the back hit the workshop. It swung out.' } }],
+      causes: [],
     },
   };
   const hits = findNeighbourHits(B, fakeRun, floors);
@@ -187,8 +176,11 @@ test('summarizeFall: plain sentence without percent or id lists for every how', 
     [{ how: 'partly', standing: ['A1-0'] }, /only the rest came down/i],
     [{ how: 'turned', standing: ['K2-0'] }, /core still stood/i],
     [{ how: 'turned', standing: ['A4-0'] }, /twisted around/i],
-    [{ how: 'folded', standing: [] }, /middle went first/i],
-    [{ how: 'dropped', standing: [] }, /at once/i],
+    [{ how: 'folded', first: 'middle', standing: [] }, /middle went first/i],
+    [{ how: 'folded', first: 'x-', standing: [] }, /own ground/i],
+    [{ how: 'tall', first: 'middle', standing: [] }, /stayed in one piece/i],
+    [{ how: 'dropped', first: 'x+', standing: [] }, /one lump/i],
+    [{ how: 'dropped', first: 'all', standing: [] }, /at once/i],
     [{ how: 'laid', side: 'z+', standing: [] }, /leaned over into the car park/i],
     [{ how: 'laid', side: 'x-', standing: [] }, /leaned over to the left/i],
     [{ how: 'laid', side: 'x+', standing: [] }, /leaned over to the right/i],
