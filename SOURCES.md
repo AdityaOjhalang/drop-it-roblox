@@ -24,6 +24,7 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 | World-space weathering & dust-coating shaders | `pro/src/look/materials.js`, `pro/src/look/bodies.js` | made by our own code | project code |
 | Dust puff normal/alpha atlas (`puffAtlas`), blast radial glow (`glow`), light shafts | `pro/src/look/fx.js` | made by our own code | project code |
 | Turbulent blast fireball texture (`fireTex`) | `pro/src/look/fx.js` | made by our own code | project code |
+| Room behind broken panes (`roomTex`), broken pane shapes (`HOLES`), blast screens with netting (`buildScreens`) | `pro/src/look/site.js` | made by our own code | project code |
 | Tree leaf card (`leaf`), distant skyline facade textures (`bandTex`, `finTex`, `decoTex`, `curtainTex`) | `pro/src/look/site.js` | made by our own code | project code |
 | Dense town instanced facade textures (`brickFacadeTex`, `renderFacadeTex`, `modernFacadeTex`) | `pro/src/look/site.js` | made by our own code | project code |
 | Load-band pattern textures (`bandTexture`), delay/load badges (`textSprite`) | `pro/src/look/marks.js` | made by our own code | project code |

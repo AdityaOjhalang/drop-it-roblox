@@ -59,10 +59,10 @@ const CONFIGS = {
     // low down near the street beside the strip -> tower passes across the picture and lands along it -> clean high-arc slow rise above rooftops to full-length inspection view
     camera(t) {
       // Phase 1 (0..6.9 s): low street-side camera in the open east strip street, tilting gently down as the 24f tower crashes along the strip
-      const track = Math.max(0, Math.min(1, (t - 2.8) / 3.6));
+      const track = Math.max(0, Math.min(1, (t - 3.7) / 3.0));
       const te = track * track * (3 - 2 * track);
       const lowPos = [21.5 + 1.0 * te, 4.6 + 1.8 * te, 110 - 2 * te];
-      const lowTgt = [-1.5 + 1.5 * te, 34 - 22 * te, 14 + 22 * te];
+      const lowTgt = [-1.5 + 1.5 * te, 36 - 23 * te, 14 + 22 * te];
       if (t <= 6.9) return { pos: lowPos, target: lowTgt };
       // Phase 2 (6.9..9.6 s): rise vertically above the adjacent 4-6f rooftops first, then glide out to the full-length inspection view
       const rise = Math.max(0, Math.min(1, (t - 6.9) / 2.6));
@@ -119,6 +119,7 @@ async function recordOne(browser, id) {
       document.body.classList.add('shot');
       const L = window.__look, v = L.view;
       v.pause(true);
+      v.setBought?.({ water: true });
       const plan = eval(planExpr);
       const run = await L.run(plan);
       v.setRun(run);
