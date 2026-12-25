@@ -666,7 +666,7 @@ function trayCharges() {
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
     <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
-    <div class="row">${btn('wavemode start', 'Rings from a point', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'Rows along a line', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
+    <div class="row">${btn('wavemode start', 'In rings', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'In rows', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
     <div class="row"><span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>
     ${sel ? `<div class="row"><b>${sel.id.split('-')[0]}: ${delayOf(sel, plan().floorExtra, f).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
     : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}</div>
