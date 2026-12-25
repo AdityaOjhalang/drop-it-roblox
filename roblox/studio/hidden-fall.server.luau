@@ -1,0 +1,83 @@
+-- Test: runs falls with server/Fall.luau and sends the numbers and poses to tools/hidden-run.mjs through the log.
+local HTTP = game:GetService("HttpService") -- only JSON, no requests
+local Test = game:GetService("StudioTestService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
+local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
+local Examples = require(Shared.Examples)
+local Failures = require(Shared.Failures)
+local Building = require(Shared.Building)
+local PLANS = { middle = Examples.fold, side = Examples.lay, nocore = Examples.noCore }
+local AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+local C2 = {}
+for i = 0, 4095 do
+	C2[i] = AZ:sub(i // 64 + 1, i // 64 + 1) .. AZ:sub(i % 64 + 1, i % 64 + 1)
+end
+local function cm(v)
+	v = math.clamp(math.round(v * 100) + 131072, 0, 262143)
+	return AZ:sub(v // 4096 + 1, v // 4096 + 1) .. C2[v % 4096]
+end
+local function unit(v)
+	return C2[math.clamp(math.round((v + 1) * 2047), 0, 4095)]
+end
+local sent = 0
+local function send(what)
+	sent += 1
+	local s = HTTP:JSONEncode(what)
+	local n = math.ceil(#s / 900)
+	for k = 1, n do
+		print(`DROPIT J s{sent} {k} {n} {s:sub(k * 900 - 899, k * 900)}`)
+		if k % 40 == 0 then
+			task.wait()
+		end
+	end
+end
+task.wait(1)
+for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
+	print("DROPIT start", n, job.name, job.plan)
+	workspace.Gravity = Fall.G * Fall.K * (job.speed or 2) ^ 2
+	local frames, bodies = {}, Building.getBuilding().bodies
+	local plan = PLANS[job.plan]()
+	local ok, run = pcall(Fall.run, plan, {
+		parent = workspace, origin = Vector3.new(job.far or 0, 0, 0), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own, off = job.off,
+		onShot = function(t, poses)
+			local s = table.create(#bodies)
+			for i, b in bodies do
+				local cf = poses[i]
+				local p, axis, angle = cf.Position, cf:ToAxisAngle()
+				local q = axis * math.sin(angle / 2)
+				s[i] = cm(p.X) .. cm(p.Y) .. cm(p.Z) .. unit(q.X) .. unit(q.Y) .. unit(q.Z) .. unit(math.cos(angle / 2))
+			end
+			table.insert(frames, { t = t, p = table.concat(s) })
+		end,
+	})
+	if not ok then
+		print("DROPIT ERROR", run)
+		break
+	end
+	local trace = Failures.traceFailures(plan)
+	local r, same, before = run.result, trace.releaseTick == run.releaseTick, {}
+	for _, l in run.log do
+		if (l.type == "blast" or l.type == "fail") and l.tick <= trace.ticks then
+			table.insert(before, l.tick .. l.type .. Building.getBuilding().members[l.member].id)
+		end
+	end
+	for k, f in trace.failed do
+		same = same and before[k] == f.tick .. f.how .. f.member
+	end
+	local smashed, counts = {}, {}
+	for _, l in run.log do
+		counts[l.type] = if l.type:sub(1, 4) == "slow" then l.tick else (counts[l.type] or 0) + 1
+		if l.type == "blast" or l.type == "fail" or l.type == "crushed" then
+			table.insert(smashed, { Building.getBuilding().members[l.member].body, l.tick / 60 })
+		end
+	end
+	local causes = {}
+	for _, c in r.causes do
+		table.insert(causes, string.format("%.1f %s", c.tick / 60, c.text))
+	end
+	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
+	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, lead = r.middleLead, move = r.move, shock = r.shock, stars = r.stars, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then {} else frames })
+	task.wait(0.5)
+end
+Test:EndTest("done")
