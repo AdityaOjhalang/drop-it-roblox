@@ -335,8 +335,11 @@ export function createBodies(building) {
   const isSky = !!building.belts || (building.grid.levels?.at(-1) ?? 0) >= 110;
   const isTower = maxStorey >= 12 && !isBrickBuilding;
   const isTall = maxStorey >= 8;
-  const data = new Float32Array(N * 2 * 16);
-  const tex = new THREE.DataTexture(data, 4, N * 2, THREE.RGBAFormat, THREE.FloatType);
+  const BITS = 12, coreRow = new Map(); // a toppled core breaks into this many pieces per body, each with a row of its own
+  if (isTower) list.forEach((b, i) => { if (b.kind === 'core' && b.parts?.length === 3) coreRow.set(i, N * 2 + coreRow.size * BITS); });
+  const ROWS = N * 2 + coreRow.size * BITS;
+  const data = new Float32Array(ROWS * 16);
+  const tex = new THREE.DataTexture(data, 4, ROWS, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
   let applied = 0, evented = 0, moving = false;
@@ -349,6 +352,7 @@ export function createBodies(building) {
   const shattered = new Uint8Array(N), shatterAt = new Float32Array(N);
   const loose = new Uint8Array(N), since = new Float32Array(N), broke = new Float32Array(N), dust = new Float32Array(N);
   const last = new Float32Array(N * 3);
+  const panes = new Float32Array(N).fill(1), glassPlan = new Map(); // skyscraper: the share of the glass that still hangs, and when it starts to go
 
   // deterministic per-slab settle offsets (slump lower, spread wider, step roof bays unevenly)
   const sr = seeded(909);
@@ -415,6 +419,8 @@ export function createBodies(building) {
   };
   function reset() {
     list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos, 0, 0, b.pos, [0, 0, 0, 1], 0));
+    data.fill(0, N * 2 * 16); // the pieces of the core do not show yet
+    panes.fill(1);
     tex.needsUpdate = true;
     applied = 0; evented = 0; moving = false;
     changed.clear();
@@ -448,8 +454,20 @@ export function createBodies(building) {
     int row = int(aBody + 0.01);
     float kind = aBody - float(row);
     vec4 at = texelFetch(bodyTex, ivec2(0, row), 0), q = texelFetch(bodyTex, ivec2(1, row), 0), rest = texelFetch(bodyTex, ivec2(2, row), 0);
-    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? step(texelFetch(bodyTex, ivec2(3, row), 0).x, (kind - 0.5) / 0.45 + 0.001) : kind > 0.1 ? at.w : 1.0);
+    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? step(texelFetch(bodyTex, ivec2(3, row), 0).x, (kind - 0.5) / 0.45 + 0.001) : kind > 0.1 ? ${isSky ? 'step(0.001, at.w)' : 'at.w'} : 1.0);
+    ${isSky ? 'vPane = kind > 0.1 && kind < 0.4 ? at.w : 1.0; vRest = position;' : ''}
   }`);
+      if (isSky) {
+        // the glass of a skyscraper does not go in whole fields: single panes fall out, with splinters left at their edges
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vPane; varying vec3 vRest;').replace('#include <beginnormal_vertex>', 'vPane = 1.0; vRest = vec3(0.0);\n#include <beginnormal_vertex>');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vPane; varying vec3 vRest;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  if (vPane < 0.999) {
+    vec2 pane = vec2((vRest.x + vRest.z) / 1.35, vRest.y / 1.72), cellAt = floor(pane), in1 = abs(fract(pane) - 0.5);
+    float own = fract(sin(dot(cellAt, vec2(127.1, 311.7))) * 43758.5453);
+    float tooth = max(in1.x, in1.y) + 0.09 * sin(pane.x * 31.0 + own * 40.0) * sin(pane.y * 27.0 + own * 9.0);
+    if (own > vPane && !(vPane > 0.02 && fract(own * 7.0) < 0.4 && tooth > 0.44)) discard;
+  }`);
+      }
       if (s.fragmentShader.includes('#include <color_fragment>')) {
         const dustRgb = isBrickBuilding ? 'vec3(0.39, 0.34, 0.32)' : 'vec3(0.32, 0.295, 0.26)';
         const dustCap = isBrickBuilding ? '0.46' : '0.78';
@@ -632,9 +650,87 @@ export function createBodies(building) {
     }
   }
 
+  /** the glass goes in waves: at the storeys of a blast at once, from there up and down as the section starts to move */
+  function planGlass() {
+    glassPlan.clear();
+    if (!isSky) return;
+    const gr = seeded(88), cuts = [...storeyBlast.keys()].filter((s) => storeyBlast[s] < Infinity);
+    const torn = new Map();
+    for (const c of run.changes) if (!torn.has(c.body)) torn.set(c.body, c.tick);
+    for (const i of glazed) {
+      const b = list[i], o = i * 7;
+      if (storeyBlast[b.storey] < Infinity) { glassPlan.set(i, { at: storeyBlast[b.storey] + 2, time: gr(34, 10), keep: gr(0.3, 0.04) }); continue; }
+      let move = Infinity, bend = Infinity;
+      for (let t = 0; t <= run.ticks; t += 6) {
+        const p = run.pose(t);
+        if (move === Infinity && b.pos[1] - p[o + 1] > 0.7) move = t;
+        if (2 * (p[o + 3] ** 2 + p[o + 5] ** 2) > 0.09) { bend = t; break; }
+      }
+      const far = cuts.length ? Math.min(...cuts.map((s) => Math.abs(s - b.storey))) : b.storey;
+      glassPlan.set(i, { at: Math.min(move + 6 + (far - 1) * 17 + gr(26), bend + gr(150), (torn.get(i) ?? Infinity) + gr(40)), time: gr(70, 34), keep: gr(0.34, 0.12) });
+    }
+  }
+
+  /** a core that has toppled over does not stay one beam: where it comes to rest it breaks. body -> { tick, bits } */
+  const coreBreaks = new Map();
+  function planCore(end, add, disposables) {
+    coreBreaks.clear();
+    const cr = seeded(1207), pile = [];
+    list.forEach((b, i) => { if (isSlab[i] && b.pos[1] - end[i * 7 + 1] > 1.4) pile.push([end[i * 7], end[i * 7 + 1], end[i * 7 + 2]]); });
+    for (const [i, first] of coreRow) {
+      const o = i * 7, b = list[i], lean = 2 * (end[o + 3] ** 2 + end[o + 5] ** 2);
+      if (b.pos[1] - end[o + 1] < 1.4 || lean < 0.25) continue;
+      // it swings over fast, and here it is stopped
+      let t = 0, fast = false;
+      for (; t < run.ticks; t += 4) {
+        const p = run.pose(t), q = run.pose(t + 4), speed = Math.hypot(p[o] - q[o], p[o + 1] - q[o + 1], p[o + 2] - q[o + 2]) * 15, over = 2 * (p[o + 3] ** 2 + p[o + 5] ** 2) > 0.25;
+        if (over && speed > 5) fast = true;
+        if (over && speed < (fast ? 3 : 0.2)) break;
+      }
+      t = Math.min(t, run.ticks);
+      const p = run.pose(t), from = new THREE.Quaternion(p[o + 3], p[o + 4], p[o + 5], p[o + 6]), bits = [];
+      b.parts.forEach((part, n) => {
+        const wide = n === 0 ? 2 : 1, high = 3, thin = part.size[0] < part.size[2] ? 0 : 2, across = thin ? 0 : 2;
+        const w = part.size[across] / wide, h = part.size[1] / high, d = part.size[thin];
+        for (let a = 0; a < wide; a++) for (let c = 0; c < high; c++) {
+          // a plate with a torn edge
+          const shape = new THREE.Shape(), edge = [];
+          for (const [x0, y0, x1, y1] of [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]]) for (let k = 0; k < 4; k++) edge.push([(x0 + (x1 - x0) * k / 4) * w / 2 * cr(1.04, 0.74), (y0 + (y1 - y0) * k / 4) * h / 2 * cr(1.04, 0.74)]);
+          edge.forEach(([x, y], k) => (k ? shape.lineTo(x, y) : shape.moveTo(x, y)));
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: d, bevelEnabled: false });
+          geo.translate(0, 0, -d / 2);
+          if (!thin) geo.rotateY(Math.PI / 2);
+          const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 0.4, uv.getY(k) * 0.4);
+          const bd = first + bits.length, grey = cr(0.86, 0.6);
+          add('broken', raw(geo, 'broken', { bd, t: new THREE.Color(grey, grey * 0.98, grey * 0.94).getHex() }));
+          disposables.push(geo);
+          for (let k = 0; k < 5; k++) {
+            const u = cr(0.42, -0.42) * w, s = cr() < 0.5 ? -1 : 1, z = cr(0.3, -0.3) * d, l = cr(0.9, 0.3);
+            const at = [[u, s * h * 0.34, z], [u + cr(0.1, -0.1), s * (h * 0.48 + l * 0.5), z], [u + cr(0.5, -0.5), s * (h * 0.48 + l), z + cr(0.5, -0.5)]].map((q) => (thin ? new THREE.Vector3(...q) : new THREE.Vector3(q[2], q[1], -q[0])));
+            const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), 3, 0.028, 4);
+            add('rust', raw(tube, 'rust', { bd })); disposables.push(tube);
+          }
+          const c0 = new THREE.Vector3(part.pos[0], part.pos[1] + (c - 1) * h, part.pos[2]);
+          if (wide > 1) c0.setComponent(across, c0.getComponent(across) + (a - 0.5) * w);
+          c0.applyQuaternion(from).add(v.set(p[o], p[o + 1], p[o + 2]));
+          const to = [c0.x + cr(2.4, -2.4), 0, c0.z + cr(2.4, -2.4)];
+          const under = pile.filter((q) => Math.hypot(q[0] - to[0], q[2] - to[2]) < 7).map((q) => q[1]).sort((m, n2) => m - n2), base = under.length ? Math.min(6, under[(under.length * 0.5) | 0] * 0.6) : 0;
+          to[1] = Math.max(0.5, Math.min(c0.y - 0.2, base + 0.5 + cr(2.6)));
+          // most plates come to lie flat, some stay leaning
+          const face = new THREE.Vector3(thin ? 0 : 1, 0, thin ? 1 : 0).applyQuaternion(from), tilt = cr() < 0.25 ? cr(1.1, 0.6) : cr(0.42), dir = cr(6.28);
+          const q1 = new THREE.Quaternion().setFromUnitVectors(face, new THREE.Vector3(Math.sin(tilt) * Math.cos(dir), (face.y < 0 ? -1 : 1) * Math.cos(tilt), Math.sin(tilt) * Math.sin(dir))).multiply(from);
+          q1.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), cr(0.7, -0.7)));
+          bits.push({ from: c0, to, q0: from, q1, wait: cr(14), ticks: 6 + 60 * Math.sqrt((2 * (c0.y - to[1])) / 9.8) });
+        }
+      });
+      coreBreaks.set(i, { tick: t, first, bits });
+    }
+  }
+
   function prebuild() {
     clearBroken();
     planBlasts();
+    planGlass();
     const state = new Map();
     for (const c of run.changes) {
       if (isSlab[c.body]) continue;
@@ -743,6 +839,7 @@ export function createBodies(building) {
       for (const part of out.bars) { add('rust', part); disposables.push(part.geo); }
     });
     for (const g of heapLumps) g.dispose();
+    planCore(end, add, disposables);
     for (const [name, parts] of groups) {
       const mesh = new THREE.Mesh(merge(parts), M[name]);
       mesh.castShadow = mesh.receiveShadow = true;
@@ -824,8 +921,14 @@ export function createBodies(building) {
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
         // on a skyscraper, keep the blue glass intact & sky-mirroring until a blast hits that floor OR that section genuinely drops/tilts/lands
-        const glassBreaks = isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
-        if (!loose[i] && glassBreaks) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
+        const hang = glassPlan.get(i);
+        const glassBreaks = hang ? shattered[i] || changed.get(i)?.parts : isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
+        if (!loose[i] && glassBreaks) { loose[i] = 1; if (!hang || panes[i] > 0) fx.shatter(i, tick - from > 30, pos, quat, b.pos, hang ? panes[i] : 1); }
+        if (hang && panes[i] > 0) {
+          const left = loose[i] ? 0 : 1 - Math.min(1, Math.max(0, (tick - hang.at) / hang.time)) * (1 - hang.keep), was = panes[i];
+          // the shards fly in handfuls, each as large as the glass that went
+          if (left < was) { if (was - left > 0.2 || left <= hang.keep) { if (!loose[i]) fx.shatter(i, tick - from > 30, pos, quat, b.pos, was - left); panes[i] = left; } }
+        }
         const hurt = drop > 0.45 || lean > 0.012;
         const roofLanded = isRoofLanded(i, pos[1], drop);
         // on tall towers, lower floors peel at the hinge/crush zone; the roof stays intact until it actually lands
@@ -921,7 +1024,19 @@ export function createBodies(building) {
           qTmp.copy(quat).multiply(q2.copy(qId).slerp(off.q, sm));
           bQuat = [qTmp.x, qTmp.y, qTmp.z, qTmp.w];
         }
-        const glassVis = loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
+        const broken = coreBreaks.get(i);
+        if (broken && tick >= broken.tick) {
+          visible = bVisible = 0;
+          if (from < broken.tick && tick - from < 30) fx.coreBreak(pos[0], pos[1], pos[2]);
+          broken.bits.forEach((bit, n) => {
+            const u = Math.min(1, Math.max(0, (tick - broken.tick - bit.wait) / bit.ticks)), o1 = (broken.first + n) * 16;
+            if (u < 1) moving = true;
+            data.set([bit.from.x + (bit.to[0] - bit.from.x) * u, bit.from.y + (bit.to[1] - bit.from.y) * u * u, bit.from.z + (bit.to[2] - bit.from.z) * u, 1], o1);
+            qTmp.copy(bit.q0).slerp(bit.q1, u);
+            data.set([qTmp.x, qTmp.y, qTmp.z, qTmp.w, 0, 0, 0, 1, 0, 0.55, 0, 0], o1 + 4);
+          });
+        }
+        const glassVis = hang ? panes[i] : loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], glassVis, visible, b.pos, broke[i], dust[i], bPos, bQuat, bVisible);
         last.set(pos, i * 3);
       }
