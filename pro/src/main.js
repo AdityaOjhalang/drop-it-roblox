@@ -52,7 +52,7 @@ const visited = () => {
 };
 const data = () => state.snapshot();
 // how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
-let tutor = 0, shots = {}, surcharge = 0;
+let tutor = 0, shots = {};
 try { ({ tutor = 0, shots = {} } = JSON.parse(storage.getItem('dropit-pro-story')) ?? {}); } catch { /* none */ }
 const saveStory = () => { try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
 const teaching = () => !!state.job.taught && tutor < 3;
@@ -65,7 +65,7 @@ const budget = () => state.job.budget;
 const fired = () => simPlan(plan(), building);
 const liveUse = () => sim.liveUse(fired());
 const preview = () => sim.previewPrep(fired(), ui.preview);
-const price = () => sim.checkPlan(fired()).price + protectPrice(plan(), protect(), prices) + surcharge;
+const price = () => sim.checkPlan(fired()).price + protectPrice(plan(), protect(), prices) + state.surcharge;
 const planFloor = () => ui.floor ?? 0;
 const countOf = (id) => plan().charges.filter((c) => c.id === id).length;
 const prepOf = (id) => plan().prep.find((p) => p.id === id)?.action;
@@ -101,6 +101,10 @@ function setPrep(id, action) {
     for (const c of [...new Set(plan().charges.map((o) => o.id))]) while (countOf(c) > need(c)) plan().charges.splice(plan().charges.findIndex((o) => o.id === c), 1);
   });
   ui.preview = null;
+  if (action && sim.checkPlan(fired()).warning === 'falls') {
+    triggerEarlyFall();
+    return;
+  }
   sound.crack(0.5);
   setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
   render();
@@ -300,6 +304,10 @@ planCanvas.addEventListener('pointerup', (e) => {
 });
 
 // ---------------- actions of the buttons
+function disposeRun(r) {
+  try { r?.dispose?.(); } catch { /* already disposed */ }
+}
+
 const actions = {
   step: (v) => go(v),
   floor: (v) => setFloor(v === 'all' ? null : Number(v)),
@@ -313,6 +321,7 @@ const actions = {
   },
   outside: () => { setFloor(null); camera('home'); },
   job: (v) => {
+    if (ui.phase === 'count' || ui.phase === 'rewind') return;
     const [lv, id] = v.split(' ');
     leaveFall();
     runsByJob.set(state.key, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
@@ -321,16 +330,21 @@ const actions = {
     const saved = runsByJob.get(state.key);
     ui.run = saved?.run ?? null; ui.runDamage = saved?.runDamage ?? null;
     ui.last = saved?.last ?? null; ui.lastDamage = saved?.lastDamage ?? null;
-    ui.result = null; ui.carryTip = null; surcharge = 0; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.waveMode = state.job.goal === 'carpark' ? 'along' : 'start'; ui.xray = false;
+    ui.result = null; ui.carryTip = null; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.waveMode = state.job.goal === 'carpark' ? 'along' : 'start'; ui.xray = false;
     visited().add('job');
     setFloor(null); camera('home');
   },
   try: () => { protect().street = true; go('fire'); allClear(); },
   reset: () => {
-    leaveFall(); state.reset();
+    if (ui.phase === 'count' || ui.phase === 'rewind') return;
+    leaveFall();
+    const saved = runsByJob.get(state.key);
+    const toDrop = new Set([ui.run, ui.last, saved?.run, saved?.last].filter(Boolean));
+    for (const r of toDrop) disposeRun(r);
     runsByJob.delete(state.key); visitedByJob.delete(state.key);
+    state.reset();
     if (state.job.taught) { tutor = 0; protect().street = true; saveStory(); }
-    ui.run = null; ui.runDamage = null; ui.last = null; ui.lastDamage = null; ui.result = null; ui.carryTip = null; surcharge = 0; ui.step = 'job';
+    ui.run = null; ui.runDamage = null; ui.last = null; ui.lastDamage = null; ui.result = null; ui.carryTip = null; ui.step = 'job';
     setFloor(null); camera('home'); changed();
   },
   undo: () => { if (state.undo()) { ui.preview = null; sound.click(); render(); } },
@@ -408,9 +422,14 @@ const actions = {
     ui.playing = false; ui.loads = true;
     render();
   },
-  own: () => { leaveFall(); tutor = 2; saveStory(); ui.carryTip = null; edit(() => { plan().charges = []; plan().stroke = null; plan().floorExtra = Array(FLOORS).fill(0); }); ui.mode = 'place'; ui.step = 'charges'; visited().add('charges'); setFloor(0); render(); },
-  ball: () => { ui.result.pay = prices.ball; ui.result.ball = true; sound.thunder(); ui.shake = 1; render(); },
-  emergency: () => { surcharge += prices.extraRound; go('charges'); say(`An extra round costs ${money(prices.extraRound)}. The plan is still there.`); },
+  own: () => {
+    leaveFall(); tutor = 2; saveStory(); ui.carryTip = null;
+    plan().charges = []; plan().stroke = null; plan().floorExtra = Array(FLOORS).fill(0);
+    state.clearUndo(); state.save();
+    ui.mode = 'place'; ui.step = 'charges'; visited().add('charges'); setFloor(0); render();
+  },
+  ball: () => { ui.result.pay = Math.min(ui.result.pay, 0) - prices.ball; ui.result.ball = true; sound.thunder(); ui.shake = 1; render(); },
+  emergency: () => { state.addSurcharge(prices.extraRound); go('charges'); say(`An extra round costs ${money(prices.extraRound)}. The plan is still there.`); },
 };
 addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
@@ -475,12 +494,43 @@ async function allClear() {
   sound.siren(short ? 2.6 : 4.4);
   clearMarks();
   setFloor(null);
-  if (ui.run) { ui.last = ui.run; ui.lastDamage = ui.runDamage; }
+  if (ui.run) {
+    if (ui.last && ui.last !== ui.run) disposeRun(ui.last);
+    ui.last = ui.run; ui.lastDamage = ui.runDamage;
+  }
   ui.run = null; ui.runDamage = null; ui.result = null;
   ui.fired = fired();
   render();
   await loaded;
   ui.run = sim.createRun(ui.fired);
+}
+async function triggerEarlyFall() {
+  ui.phase = 'playing';
+  ui.carryTip = null;
+  clearMarks();
+  setFloor(null);
+  if (ui.run) {
+    if (ui.last && ui.last !== ui.run) disposeRun(ui.last);
+    ui.last = ui.run; ui.lastDamage = ui.runDamage;
+  }
+  ui.run = null; ui.runDamage = null; ui.result = null;
+  ui.fired = { building: building.id, goal: plan().goal, prep: plan().prep.map((o) => ({ ...o })), charges: [] };
+  camera('home', 0.6);
+  sound.crack(1);
+  render();
+  await loaded;
+  const run = sim.createRun(ui.fired);
+  while (!run.done) {
+    run.advance(40);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  ui.run = run;
+  ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR) };
+  view.setRun(ui.run);
+  view.setSiteDamage?.(ui.runDamage);
+  ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0;
+  sound.thump();
+  render();
 }
 function fire() {
   ui.phase = 'playing';
@@ -525,7 +575,7 @@ function inspect() {
   const m = measure(building, run, job.goal, FLOOR);
   const first = !(shots[state.key] > 0);
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
-  const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge }, prices);
+  const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices });
   const demo = teaching() && tutor === 0;
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
@@ -535,7 +585,7 @@ function inspect() {
     if (teaching() && tutor === 1 && s.goal) ui.result.learned = true;
     if (teaching() && tutor === 2 && s.goal) { tutor = 3; ui.result.graduated = true; }
   }
-  surcharge = 0;
+  state.clearSurcharge();
   saveStory();
   ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
@@ -628,9 +678,10 @@ function trayJob() {
 }
 function trayLook() {
   const sel = ui.selected;
+  const touch = isTouch();
   return `<h2>Look inside: what holds it up?</h2>
-    <div class="row">${btn('xray', 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
-    ${sel ? memberInfo(sel) : '<p class="note">Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.</p>'}`;
+    <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
+    ${sel ? memberInfo(sel) : `<p class="note">${touch ? 'Take floors off with the floor strip above the drawer. Tap a column. Double tap a floor to step into the room.' : 'Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.'}</p>`}`;
 }
 function prepButtons() {
   const f = planFloor(), out = [];
@@ -654,7 +705,10 @@ function trayPrepare() {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([id]) => `${id.split('-')[0]} ${Math.round((p.use[id] - p.moved[id]) * 100)} → <b>${Math.round(p.use[id] * 100)} %</b>`);
-    foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${p.warning === 'safe' ? 'Still calm.' : p.warningText}
+    const warnText = p.warning === 'falls'
+      ? '<b>This brings it down now. The contract is lost.</b>'
+      : p.warning === 'safe' ? 'Still calm.' : p.warningText;
+    foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
   return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare the ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div>${foot}</div></div>`;
@@ -707,18 +761,18 @@ function trayInspect() {
   const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big')}</div>` : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const next = after && r.goal && !teaching() ? btn(`job ${level.id} ${after.id}`, `Next: ${after.title}`, '') : '';
-  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', 'Wrecking ball', 'steel')}</div>` : '';
+  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
-  else if (!r.down) cleanReasons.push('building still stands');
   else {
-    for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
+    if (!r.down) cleanReasons.push('building still stands');
+    else for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const starNote = `<ul class="starlist">
     <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${r.early ? 'it came down by itself, before you fired' : r.down ? `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed` : 'it still stands'}</li>
     <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, neighbours clear' : cleanReasons.join('; ')}</li>
-    <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}</li>
+    <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}${!r.goal && r.wishRaw ? ' (counts only when the goal is met)' : ''}</li>
   </ul>`;
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${after && !teaching() ? ' Ready for the next contract.' : ''}</p>`
@@ -730,7 +784,7 @@ function trayInspect() {
     <div class="row">${whyBtn}</div>${whyList}
     <div class="row">${starText(r.ball ? 0 : r.stars)}</div>${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
-    ${r.ball ? `<div class="info">The crane finished it with the ball. You keep ${money(prices.ball)}.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
+    ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
 }
 
 let lastTray = '';
@@ -831,8 +885,11 @@ function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
   const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();
-  if (count <= 8 && !sideways()) {
-    $('#floors').innerHTML = all + floors.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
+  const isLadder = count > 8 || sideways();
+  $('#floors').classList.toggle('ladder', isLadder);
+  if (!isLadder) {
+    const order = phone() ? [...Array(count).keys()] : floors;
+    $('#floors').innerHTML = all + order.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
     return;
   }
   const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 250 : 340);
@@ -886,7 +943,7 @@ function isHottest(id) {
 function rectsOverlap(a, b) { return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0; }
 function textRects(skipEl) {
   const out = [];
-  const sel = '#tray h2,#tray p,#tray .info,#tray .verdict,#tray .causes button,#tray .btn,#tray table,#scrub .btn,#scrub input,#hint,#top,#floors button';
+  const sel = '#steps button,#tray h2,#tray p,#tray .info,#tray .verdict,#tray .causes button,#tray .btn,#tray table,#scrub .btn,#scrub input,#hint,#top,#floors button';
   for (const el of document.querySelectorAll(sel)) {
     if (el === skipEl || skipEl?.contains(el) || el.hidden || !el.getClientRects().length) continue;
     const r = el.getBoundingClientRect();
@@ -920,8 +977,8 @@ const at = (...selectors) => () => {
     const e = document.querySelector(selector);
     if (!e || e.hidden || !e.getClientRects().length) continue;
     const r = e.getBoundingClientRect();
-    if (e.closest('#steps') && !phone()) return [r.right + 8, r.top + r.height / 2, 'side'];
-    if (e.closest('#floors')) return pickSpot(r, e, ['side-l', 'down', 'up']);
+    if (e.closest('#steps')) return phone() ? pickSpot(r, e, ['down', 'up']) : [r.right + 8, r.top + r.height / 2, 'side'];
+    if (e.closest('#floors')) return pickSpot(r, e, phone() && !sideways() ? ['down', 'side-l', 'up'] : ['side-l', 'down', 'up']);
     if (e.closest('#tray') || e.closest('#scrub')) return pickSpot(r, e, ['side', 'side-l', 'up', 'down']);
     return pickSpot(r, e, ['down', 'side', 'side-l', 'up']);
   }
@@ -1017,6 +1074,7 @@ function frame(now) {
     ui.tick = Math.max(0, ui.tick - dt * 60 * 4);
     view.setPose(ui.tick);
     if (ui.tick <= 0) {
+      if (ui.last && ui.last !== ui.run) disposeRun(ui.last);
       ui.last = ui.run; ui.lastDamage = ui.runDamage; ui.run = null; ui.runDamage = null; ui.result = null;
       tutor = 1; saveStory();
       protect().street = true;

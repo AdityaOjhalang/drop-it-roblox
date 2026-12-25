@@ -184,13 +184,19 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   #money small{font-size:10px}
   #gauge{width:92px}
   #gauge span{font-size:10px}
-  #floors{right:6px;top:80px;transform:none;width:52px}
-  #floors button{height:48px;font-size:13px}
+  #floors{right:6px;left:auto;top:auto;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:none;width:auto;flex-direction:row;align-items:stretch;gap:2px}
+  #floors button{width:42px;min-width:42px;height:48px;font-size:13px;border-bottom:0;border-right:2px solid #6f6a60;border-radius:3px}
   #floors button::before,#floors button::after{display:none}
-  #floors .roof{height:48px}#floors .ground{height:50px}
-  #hint{left:6px;right:66px;top:72px;margin:0;transform:none;width:auto;min-width:0;max-width:none;font-size:14px;padding:8px 10px 8px 50px}
+  #floors .roof{width:46px;height:48px;border-bottom:0;border-radius:3px}
+  #floors .ground{height:48px;border-bottom:0;border-right:3px solid #55524e}
+  #floors.ladder{top:80px;bottom:auto;width:52px;flex-direction:column;gap:0}
+  #floors.ladder button{width:100%;min-width:0;border-right:0;border-bottom:4px solid #6f6a60;border-radius:0}
+  #floors.ladder .roof{border-radius:4px 4px 0 0}
+  #hint{left:6px;right:6px;top:72px;margin:0;transform:none;width:auto;min-width:0;max-width:none;font-size:14px;padding:8px 10px 8px 50px}
+  body:has(#floors.ladder:not([hidden])) #hint{right:66px}
   #hint::before{width:36px;height:36px;font-size:9px;left:6px}
   #legend{right:auto;left:6px;top:auto;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 8px);gap:7px;padding:4px 8px;font-size:11px;flex-wrap:wrap;max-width:calc(100vw - 12px)}
+  body:has(#floors:not(.ladder):not([hidden])) #legend{bottom:calc(var(--desk-h,var(--drawer,44vh)) + 60px)}
   body.inspect #legend{bottom:calc(var(--desk-h,var(--drawer,44vh)) + 64px)}
   #betbar{font-size:12px;padding:5px 10px;max-width:calc(100vw - 12px);white-space:normal}
   #cams{left:6px;bottom:calc(var(--desk-h,var(--drawer,44vh)) + 8px)}
@@ -203,6 +209,10 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   body.inspect #clip{display:none}
   #plunger{right:auto;left:calc(50% - 110px);bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:scale(.82);transform-origin:bottom center}
   #count{font-size:90px;top:30%}
+  #pointer::before{left:-10px;top:-22px;border:10px solid transparent;border-top:18px solid #ffd23f}
+  #pointer.up::before{left:-10px;top:4px;border:10px solid transparent;border-bottom:18px solid #ffd23f}
+  #pointer.side::before{left:4px;top:-10px;border:10px solid transparent;border-right:18px solid #ffd23f}
+  #pointer.side-l::before{left:-26px;top:-10px;border:10px solid transparent;border-left:18px solid #ffd23f}
 }
 /* phone held sideways: the drawer stands at the right */
 @media (max-height:520px) and (orientation:landscape){
@@ -210,10 +220,11 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   body:has(#plunger:not([hidden])) #desk,body:has(#count:not([hidden])) #desk{display:none}
   #grip{display:none}
   #top{right:calc(var(--side,340px) + 6px)}
-  #floors{right:calc(var(--side,340px) + 8px);top:62px;width:48px}
-  #floors button,#floors .roof,#floors .ground{height:48px}
-  #hint{right:auto;max-width:calc(100vw - var(--side,340px) - 80px);top:auto;bottom:6px}
-  #legend{left:6px;top:64px;bottom:auto;max-width:calc(100vw - var(--side,340px) - 70px)}
+  #floors,#floors.ladder{right:calc(var(--side,340px) + 8px);top:62px;bottom:auto;width:48px;flex-direction:column;gap:0}
+  #floors button,#floors .roof,#floors .ground,#floors.ladder button{width:100%;min-width:0;height:48px;border-right:0;border-bottom:4px solid #6f6a60;border-radius:0}
+  #floors .roof{border-radius:4px 4px 0 0}
+  #hint,body:has(#floors.ladder:not([hidden])) #hint{right:auto;max-width:calc(100vw - var(--side,340px) - 80px);top:auto;bottom:6px}
+  #legend,body:has(#floors:not(.ladder):not([hidden])) #legend{left:6px;top:64px;bottom:auto;max-width:calc(100vw - var(--side,340px) - 70px)}
   body.inspect #legend{top:64px;bottom:auto}
   #whichTag{top:62px;bottom:auto;left:6px;transform:none}
   #cams,body.inspect #cams{bottom:6px}
