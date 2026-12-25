@@ -19,7 +19,7 @@ test('numbers above 200 % are not shown, and the core is only named when it towe
   for (const [name, p] of plans) {
     const run = go(p), text = [run.result.title, run.result.advice, ...run.result.causes.map((c) => c.text)].join(' ');
     for (const m of text.matchAll(/(\d+) %/g)) assert.ok(+m[1] <= 200, `${name}: ${m[0]}`);
-    if (!/still hang on it/.test(text)) continue;
+    if (!/still lean on it/.test(text)) continue;
     const pose = run.pose(run.ticks), B = getBuilding(p.building);
     assert.ok(B.bodies.filter((b, i) => b.kind === 'slab' && pose[i * 7 + 1] > B.grid.levels[2]).length > 1, name);
   }

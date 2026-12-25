@@ -105,8 +105,13 @@ export function buildSkyline(maxHeight = null) {
     [255, -365, 32, 28, 120, 'oct', 3],
   ];
 
-  for (const [x, z, w, d, rawH, kind, palIdx] of skyline) {
-    const h = maxHeight ? Math.min(rawH, maxHeight * (0.56 + (rawH / 162) * 0.34)) : rawH;
+  // One downtown, not a wall: the towers stand far out, high in the middle of their cluster and lower to its sides, with open sky beside it.
+  const far = maxHeight ? 1.2 : 1.9, middle = -2.05; // direction of the cluster: behind the building, to the left
+  const crowd = (x, z) => Math.exp(-(((Math.atan2(z, x) - middle) / 0.42) ** 2));
+  for (const [x0, z0, w, d, rawH, kind, palIdx] of skyline) {
+    const x = x0 * far, z = z0 * far, near = crowd(x, z);
+    if (!maxHeight && near < 0.12 && palIdx % 2) continue;
+    const h = maxHeight ? Math.min(rawH, maxHeight * (0.56 + (rawH / 162) * 0.34)) : rawH * (0.42 + 0.72 * near);
     const sp = (base) => (maxHeight ? Math.min(base * 0.55, Math.max(4, maxHeight - h - 4)) : base);
     const seed = r();
     const bay = 1.65 + r() * 0.55, fl = 3.55 + r() * 0.35;
@@ -140,12 +145,13 @@ export function buildSkyline(maxHeight = null) {
   }
 
   // Dense mid-rise urban fabric (18–48 m) bridging the foreground city blocks to the distant skyline across the full horizon
-  for (let i = 0; i < 64; i++) {
-    const a = -Math.PI * 1.05 + (i / 63) * Math.PI * 1.10 + r(0.03, -0.03);
-    const dist = r(320, 155);
+  const low = maxHeight ? 64 : 96;
+  for (let i = 0; i < low; i++) {
+    const a = -Math.PI * 1.05 + (i / (low - 1)) * Math.PI * 1.10 + r(0.03, -0.03);
+    const dist = maxHeight ? r(320, 155) : r(470, 250);
     const x = Math.cos(a) * dist * 1.12, z = Math.sin(a) * dist;
     if (z > -115 && Math.abs(x) < 135) continue;
-    const w = r(28, 14), d = r(24, 14), h = Math.min(maxHeight ? maxHeight * 0.45 : 50, r(48, 18));
+    const w = r(28, 14), d = r(24, 14), h = maxHeight ? Math.min(maxHeight * 0.45, r(48, 18)) : r(24, 12) + 34 * crowd(x, z) * r();
     const col = new THREE.Color(TOWER_PALETTES[i % TOWER_PALETTES.length]).multiplyScalar(0.86 + r() * 0.20);
     pushBox(x, 0, h, z, w, d, col, 1.85, 3.35, r());
     if (r() < 0.45) pushBox(x, h, h + r(4.2, 1.8), z, w * 0.42, d * 0.42, CROWN_TONES[i % CROWN_TONES.length], 2.0, 3.2, r());

@@ -114,7 +114,7 @@ test('a tall block without any support left is not called supported', () => {
 test('floors hang on the core only if they are tied to it and lie high', () => {
   for (const p of [examples.middleFirst, examples.foldWell, examples.allAtOnce]) {
     const run = createRun(p); while (!run.done) run.advance(50);
-    if (!/still hang on it/.test(words(run.result))) continue;
+    if (!/still lean on it/.test(words(run.result))) continue;
     const pose = run.pose(run.ticks);
     assert.ok(B.bodies.some((b, i) => b.kind === 'slab' && pose[i * 7 + 1] > 3.2), 'no floor lies higher than one storey');
   }

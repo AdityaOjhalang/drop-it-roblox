@@ -203,7 +203,7 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
       // floors that are still tied to the core and lie at least two storeys up
       const hang = joints.filter((j) => j.alive && [[j.a, j.b], [j.b, j.a]].some(([c, f]) => bodies[c].kind === 'core' && !smashed[c] && bodies[f].kind === 'slab' && poses[at(f) + 1] > grid.levels[2])).length;
       const one = parts >= S * 0.8;
-      if (one || hang > 1) say(tick, `${one ? `The core came down in one piece${up < 0.94 ? ` and tipped ${dir}` : ''}.` : `The core of ${parts > 1 ? `${parts} upper floors` : 'one upper floor'} did not break.`}${untouched > whole.length / 2 ? ` It was never weakened ${one ? 'on the upper floors, so it did not break' : 'there'}.` : ''}${hang > 1 ? ' Floors around it still hang on it.' : ''}`, whole.map((m) => m.id));
+      if (one || hang > 1) say(tick, `${one ? `The core came down in one piece${up < 0.94 ? ` and tipped ${dir}` : ''}.` : `The core of ${parts > 1 ? `${parts} upper floors` : 'one upper floor'} did not break.`}${untouched > whole.length / 2 ? ` It was never weakened ${one ? 'on the upper floors, so it did not break' : 'there'}.` : ''}${hang > 1 ? ' Pieces of floor still lean on it.' : ''}`, whole.map((m) => m.id));
     }
     const roofYaw = roof.reduce((a, i) => a + 2 * poses[at(i) + 4] * poses[at(i) + 6], 0) / roof.length;
     if (abs(roofYaw) > 0.12 && floorOut.length) say(tick, `The top turned ${roofYaw > 0 ? 'to the left' : 'to the right'} while it fell. ${what(floorOut.at(-1)).name} held on longest and the rest swung around it.`, [what(floorOut.at(-1)).id]);

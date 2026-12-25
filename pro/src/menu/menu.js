@@ -31,6 +31,11 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
   const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
   const flat = () => matchMedia('(max-height:520px)').matches;
   const level = (id) => levels.find((l) => l.id === id);
+  /** where Continue leads: the job at hand, or after its three stars the next open one that has none */
+  const onward = () => {
+    const all = levels.flatMap((l) => l.jobs.map((j) => ({ l, j, stars: state.stars(`${l.id}:${j.id}`) }))), here = all.findIndex((o) => o.l === state.level && o.j === state.job);
+    return (all[here].stars === 3 && [...all.slice(here + 1), ...all.slice(0, here)].find((o) => !o.stars && state.isUnlocked(o.l))) || all[here];
+  };
   const key = (l, j) => `${l.id}:${j.id}`;
   const starsOf = (l) => l.jobs.reduce((sum, j) => sum + state.stars(key(l, j)), 0);
   const btn = (act, text, cls = '', more = '') => `<button class="btn ${cls}" data-go="${act}" ${more}>${text}</button>`;
@@ -94,7 +99,7 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
     clearTimeout(loadSoon);
   }
   function drawKeys() {
-    const { level: l, job: j } = state;
+    const { l, j } = onward();
     const play = state.fresh ? btn('play', '<b>Play</b>', 'red plate', 'id="play"') : btn('play', `<b>Continue</b><small>${j.title} · ${l.name}</small>`, 'red plate', 'id="play"');
     $('#mainkeys', root).innerHTML = play + btn('board', 'Contracts', 'steel plate') + btn('settings', 'Settings', 'steel plate');
   }
@@ -251,7 +256,7 @@ export function createMenu({ levels, state, sounds, host, reduced, setSound }) {
   // ---------------- what the buttons do
   const step = (by) => { const i = levels.findIndex((l) => l.id === at); show('house', levels[(i + by + levels.length) % levels.length].id); };
   const does = {
-    play: () => take(state.level.id, state.job.id),
+    play: () => { const { l, j } = onward(); take(l.id, j.id); },
     take: () => take(at, job.id),
     start: () => { came = false; show('start'); focusFirst(); },
     board: () => { show('board'); focusFirst(); },

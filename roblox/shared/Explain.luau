@@ -1182,7 +1182,7 @@ local function explain(args: ExplainInput): ExplainResult
 				local weakText = if untouched > #whole / 2
 					then (if one then " It was never weakened on the upper floors, so it did not break." else " It was never weakened there.")
 					else ""
-				local hangText = if hang > 1 then " Floors around it still hang on it." else ""
+				local hangText = if hang > 1 then " Pieces of floor still lean on it." else ""
 				say(tick, leadPart .. weakText .. hangText, memberIds(whole))
 			end
 		end

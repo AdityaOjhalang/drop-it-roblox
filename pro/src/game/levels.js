@@ -37,7 +37,7 @@ export const LEVELS = [
         // the taught job: it starts with a finished bad plan; the player only changes the order
         taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys), ownCharges: 16 },
         hints: {
-          try: 'My nephew made this: all charges at once. Try it on the model.',
+          try: 'My nephew made this: all charges at once. Fire it and see what happens.',
           street: 'Down, yes. But look at the street.',
           floors: 'Now you. What holds it up? Take the top floors off.',
           loads: 'Which columns work hardest? Switch on the load view.',

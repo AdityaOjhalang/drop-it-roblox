@@ -437,7 +437,7 @@ function go(step) {
   if (step === 'inspect' && !ui.result) return;
   ui.step = step; ui.preview = null; ui.betting = false; ui.xray = false;
   visited().add(step);
-  if (step === 'charges' && !plan().charges.length) ui.mode = 'place';
+  if (step === 'charges') { ui.selected = null; if (!plan().charges.length) ui.mode = 'place'; }
   if (ui.phase === 'plunger') ui.phase = 'idle';
   if (step === 'job') camera('home');
   if (step === 'look') camera(ui.floor === null ? 'home' : 'floor');
@@ -1010,7 +1010,7 @@ function memberInfo(id) {
 
 function trayJob() {
   const job = state.job;
-  if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Try it on the model: the street is already closed.</p>
+  if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Fire it and see: the street is already closed.</p>
     <div class="row">${btn('try', 'Try the nephew\'s plan', 'red big')}</div>`;
   const intro = job.intro ? `<p class="quote"><b>${level.mentor}:</b> “${job.intro}”</p>` : '';
   const startNote = job.startNote && !shots[state.key] ? `<div class="info">${job.startNote}</div>` : '';
@@ -1066,7 +1066,7 @@ function prepButtons() {
   return out.join('');
 }
 function trayPrepare() {
-  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : 'wall or core'} to preview. The core (the thick walls around the stairs) carries the most.</p>`;
+  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : 'wall or core'} to preview. The core (the thick walls around the stairs) is the strongest part.</p>`;
   if (ui.preview) {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
