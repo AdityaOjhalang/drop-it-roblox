@@ -638,7 +638,7 @@ function towerTip({ building, job, plan, fired, res, m, s }) {
   const gap = upper === null || !on(upper).length || !on(0).length ? null : start(0) - start(upper);
   const waitTip = (by) => {
     const to = Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[0] ?? 0) + by)) * 10) / 10;
-    return { text: `The upper cut has to go first. On the ground floor, set “This floor waits” to ${to.toFixed(1)} s.`, step: 'order', kind: 'tower_wait', meta: { storey: 0, to } };
+    return { text: `The upper cut has to go first. On the ground floor, take “Brush: order” and set “This floor waits” to ${to.toFixed(1)} s.`, step: 'order', kind: 'tower_wait', meta: { storey: 0, to } };
   };
 
   if (s.goal) { // the goal is met, the street is not clean
