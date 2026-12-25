@@ -14,6 +14,19 @@ test('a new player sees Play, a started job shows Continue', () => {
   assert.equal(next.job.title, 'Fold it in');
 });
 
+test('misses count per job, go with the goal or a wipe, and stay after a restart of the job', () => {
+  const store = memory(), s = createState(store), key = 'harbour:footprint';
+  assert.equal(s.misses(key), 0);
+  s.fell(key, false); s.fell(key, false); s.fell('harbour:carpark', false);
+  s.setJob('harbour', 'footprint'); s.reset();
+  assert.equal(createState(store).misses(key), 2);
+  s.fell(key, true);
+  assert.equal(s.misses(key), 0);
+  assert.equal(s.misses('harbour:carpark'), 1);
+  s.wipe();
+  assert.equal(createState(store).misses('harbour:carpark'), 0);
+});
+
 test('a save from before the menu keeps its stars and gets settings', () => {
   const old = { level: 'brick', job: 'away', plans: {}, protect: {}, stars: { 'harbour:footprint': 2 } };
   const s = createState(memory({ [KEY]: JSON.stringify(old) }), { muted: true });

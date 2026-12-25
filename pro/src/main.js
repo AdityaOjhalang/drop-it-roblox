@@ -836,13 +836,14 @@ function inspect() {
   const first = !(shots[state.key] > 0);
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
-  const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices });
+  const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices, misses: state.misses(state.key) });
   const demo = teaching() && tutor === 0 && s.down && !m.early && s.windows > 0; // anything else is the player's own try
   if (teaching() && tutor === 0 && s.goal && !demo) tutor = 1;
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
     state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
+    state.fell(state.key, s.goal);
     if (teaching() && tutor === 1 && s.goal) ui.result.learned = true;
     if (teaching() && tutor === 2 && s.goal) { tutor = 3; ui.result.graduated = true; }
   }
