@@ -132,18 +132,27 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
       const m = H.members.get(id);
       if (!m || m.kind === 'stair' || m.kind === 'partition' || percent < 0 || removed.has(id) || (cut !== null && m.floor > cut)) continue;
       const band = bands.find((b) => percent <= b.upTo);
+      // lightly loaded storeys (e.g. close under a stiff belt) stay visibly pale in the load view
+      const calmRich = band.pattern === 0 ? Math.min(1, Math.max(0, (percent - 11.5) / 10.5)) : 1;
+      const calmCol = band.pattern === 0 ? new THREE.Color('#cadcdf').lerp(new THREE.Color('#166a65'), calmRich) : null;
       for (const b of boxes(id)) {
-        const map = band.map.clone();
         const tall = cut === m.floor ? 1.55 : b.s[1];
-        map.repeat.set(1, Math.max(1, Math.round(tall / 0.5)));
-        const mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(band.pattern ? 0.9 : 0.7), transparent: !xray, opacity: xray ? 1 : 0.82 });
+        let mat;
+        if (band.pattern === 0) {
+          const alpha = xray ? 0.36 + 0.64 * calmRich : 0.32 + 0.50 * calmRich;
+          mat = new THREE.MeshBasicMaterial({ color: calmCol, transparent: alpha < 0.99, opacity: alpha, depthWrite: alpha >= 0.99 });
+        } else {
+          const map = band.map.clone();
+          map.repeat.set(1, Math.max(1, Math.round(tall / 0.5)));
+          mat = new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.9), transparent: !xray, opacity: xray ? 1 : 0.82 });
+        }
         shell({ c: [b.c[0], b.c[1] - b.s[1] / 2 + tall / 2, b.c[2]], s: [b.s[0], tall, b.s[2]] }, 0.06, mat, useRoot);
       }
       // numbers only on the floor one is looking at, so they stay readable
       if (m.floor === (cut ?? 0)) {
         const p = H.bodies[m.body].pos;
-        const tag = textSprite(`${Math.round(percent)}`, { bg: '#10171b', fg: band.color, size: 0.5 });
-        tag.position.set(p[0], m.floor * H.storey + (cut === m.floor ? 2.0 : 1.5), p[2]);
+        const tag = textSprite(`${Math.round(percent)}`, { bg: '#10171b', fg: band.pattern === 0 && calmRich < 0.35 ? '#b4d2d4' : band.color, size: 0.5 });
+        tag.position.set(p[0], H.levels[m.floor] + (cut === m.floor ? 2.0 : 1.5), p[2]);
         useRoot.add(tag);
       }
     }
@@ -154,7 +163,7 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
   function buildCaps() {
     caps.clear();
     if (cut === null) return;
-    const y = cut * H.storey + 1.55;
+    const y = H.levels[cut] + 1.55;
     for (const p of H.parts) {
       if (p.f !== cut || p.k !== 'box' || p.rx || p.rz || p.ry || removed.has(p.id)) continue;
       const lo = p.c[1] - p.s[1] / 2, hi = lo + p.s[1];

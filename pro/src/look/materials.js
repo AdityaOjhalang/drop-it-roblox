@@ -289,6 +289,14 @@ export async function loadMaterials(renderer) {
 
   M.alu = plain('#3a4249', 0.36, 0.68, { envMapIntensity: 1.1 });
   M.towerGlass = new THREE.MeshStandardMaterial({ color: '#4d8299', roughness: 0.04, metalness: 0.88, transparent: true, opacity: 0.7, vertexColors: true, depthWrite: false, envMapIntensity: 2.35 });
+  // sleek skyscraper curtain-wall glass & steel (distinct blue-green sky-mirroring palette)
+  M.skyGlass = new THREE.MeshStandardMaterial({ color: '#399ba0', roughness: 0.02, metalness: 0.92, transparent: true, opacity: 0.80, vertexColors: true, depthWrite: false, envMapIntensity: 3.1 });
+  M.lobbyGlass = new THREE.MeshStandardMaterial({ color: '#7cc6cc', roughness: 0.02, metalness: 0.78, transparent: true, opacity: 0.28, vertexColors: true, depthWrite: false, envMapIntensity: 2.2 });
+  M.lobbyGlow = plain('#fff0c4', 0.2, 0, { emissive: '#ffd27d', emissiveIntensity: 1.95 });
+  M.skySteel = plain('#2a3842', 0.3, 0.8, { envMapIntensity: 1.3 });
+  M.beltSteel = plain('#9aaab5', 0.32, 0.76, { envMapIntensity: 1.4 });
+  M.skySpandrel = plain('#1c424e', 0.12, 0.8, { envMapIntensity: 1.9 });
+  M.crownGlow = plain('#e6f6fc', 0.2, 0.1, { emissive: '#bce8f8', emissiveIntensity: 1.15 });
   M.textures = sets;
   return M;
 }

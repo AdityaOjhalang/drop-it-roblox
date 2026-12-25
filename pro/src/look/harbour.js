@@ -53,6 +53,21 @@ export const STYLES = {
     interior: { floorMat: 'officeFloor', tileMat: null, wallFinish: 'panel', mode: 'office', pipes: false, labels: false },
     roof: { parapetH: 1.35, parapetMat: 'panel', copingMat: 'alu', waterTank: false, liftHouse: false, plantRoom: { wFrac: 0.58, dFrac: 0.56, h: 4.4, mat: 'panel', louvreMat: 'louvre', chillers: true }, chimneys: false, vents: 2, antenna: true, drains: false },
   },
+  skyscraper: {
+    sign: null,
+    bands: null,
+    frameMat: 'skySteel',
+    wallMat: 'skySpandrel',
+    wallTint: 0xffffff,
+    mullionMat: 'skySteel',
+    glassMat: 'skyGlass',
+    windowStyle: 'curtain',
+    bandHeight: 0.34,
+    brokenPanes: 0.0,
+    balconies: null,
+    interior: { floorMat: 'officeFloor', tileMat: null, wallFinish: 'panel', mode: 'skyscraper', pipes: false, labels: false },
+    roof: { parapetH: 1.1, parapetMat: 'skySteel', copingMat: 'beltSteel', waterTank: false, liftHouse: false, plantRoom: null, crown: { h1: 6.0, h2: 7.4, mastH: 24.0 }, chimneys: false, vents: 0, antenna: false, drains: false },
+  },
 };
 STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
@@ -62,9 +77,10 @@ export function harbourHouse(building) {
   const levels = building.grid.levels ?? Array.from({ length: F + 1 }, (_, i) => i * H);
   const PLATE = building.grid.plate ?? 0.42;
   const r = seeded(1964);
-  const style = STYLES[building.style] ?? STYLES[building.id] ?? STYLES.default;
-  const hasColumns = building.members.some((m) => m.kind === 'column');
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = levels[F];
+  const style = STYLES[building.style] ?? STYLES[building.id] ?? (building.belts || top >= 110 ? STYLES.skyscraper : STYLES.default);
+  const beltSet = new Set(building.belts?.storeys ?? []);
+  const hasColumns = building.members.some((m) => m.kind === 'column');
   const parts = [], windows = [], labels = [], members = new Map();
   let id = null, f = 0, b = -1, skin = 0, loose = 0, onRoof = false;
   const add = (p) => {
@@ -113,7 +129,12 @@ export function harbourHouse(building) {
   }
 
   // facade coordinates: u along the wall, d inwards from the outer face
-  const SIDES = { 'z+': { axis: 'x', at: z1 + OUT, s: -1 }, 'z-': { axis: 'x', at: z0 - OUT, s: 1 }, 'x+': { axis: 'z', at: x1 + OUT, s: -1 }, 'x-': { axis: 'z', at: x0 - OUT, s: 1 } };
+  // For curtain-wall skyscrapers, wrap the sleek glass skin cleanly outside the edge columns so only thin steel lines show outside
+  const maxEdgeCol = style.windowStyle === 'curtain'
+    ? Math.max(0, ...building.members.filter((m) => m.kind === 'column' && m.storey === 0).map((m) => building.bodies[m.body].size[0] / 2))
+    : 0;
+  const fOut = style.windowStyle === 'curtain' ? Math.max(OUT, maxEdgeCol + 0.08) : OUT;
+  const SIDES = { 'z+': { axis: 'x', at: z1 + fOut, s: -1 }, 'z-': { axis: 'x', at: z0 - fOut, s: 1 }, 'x+': { axis: 'z', at: x1 + fOut, s: -1 }, 'x-': { axis: 'z', at: x0 - fOut, s: 1 } };
   const fbox = (side, u0, u1, y0, y1, d0, d1, m, extra) => {
     const S = SIDES[side], a = S.at + S.s * d0, c = S.at + S.s * d1;
     return add(S.axis === 'x' ? box(u0, y0, a, u1, y1, c, m, extra) : box(a, y0, u0, c, y1, u1, m, extra));
@@ -208,12 +229,15 @@ export function harbourHouse(building) {
       // exterior spandrel / slab band
       const bh = style.bandHeight;
       const bandLo = yt - bh + 0.02, bandHi = yt + 0.02;
-      const band = (a, c, d, e) => add(box(a, bandLo, d, c, bandHi, e, style.frameMat, { t: mulTint(style.wallTint, 0.07), st: 'slab' }));
-      const cornerPad = hasColumns ? 0.3 : 0.34;
-      if (eZ1) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), bz + 0.17, bz + 0.34);
-      if (eZ0) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), az - 0.34, az - 0.17);
-      if (eX1) band(bx + 0.17, bx + 0.34, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
-      if (eX0) band(ax - 0.34, ax - 0.17, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
+      const isCurtain = style.windowStyle === 'curtain';
+      const bandMat = isCurtain ? (beltSet.has(f) ? 'beltSteel' : 'skySpandrel') : style.frameMat;
+      const bIn = isCurtain ? 0.06 : 0.17, bOut = isCurtain ? fOut - 0.04 : 0.34;
+      const band = (a, c, d, e) => add(box(a, bandLo, d, c, bandHi, e, bandMat, { t: mulTint(style.wallTint, 0.07), st: 'slab' }));
+      const cornerPad = isCurtain ? fOut - 0.04 : hasColumns ? 0.3 : 0.34;
+      if (eZ1) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), bz + bIn, bz + bOut);
+      if (eZ0) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), az - bOut, az - bIn);
+      if (eX1) band(bx + bIn, bx + bOut, az - (eZ0 ? bIn : 0), bz + (eZ1 ? bIn : 0));
+      if (eX0) band(ax - bOut, ax - bIn, az - (eZ0 ? bIn : 0), bz + (eZ1 ? bIn : 0));
 
       // data-driven balcony attached to this slab body (body.balcony = { side, depth })
       if (o.balcony && k === nSub - 1) {
@@ -243,12 +267,91 @@ export function harbourHouse(building) {
       }
 
       skin = 0.3;
-      for (const sk of o.facade) facade(o, sk, ax, bx, az, bz, fy0, subH, i, j, k === 0 && f === 0);
+      for (const sk of o.facade) facade(o, sk, ax, bx, az, bz, fy0, subH, i, j, k === 0 && f === 0, k, nSub);
       skin = 0;
     }
   }
 
-  function facade(o, sk, ax, bx, az, bz, y, subH, bi, bj, isGround) {
+  // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
+  if (beltSet.size) {
+    for (const s of beltSet) {
+      f = s;
+      const y0 = levels[s], y1 = levels[s + 1], yLo = y0 + 0.24, yHi = y1 - PLATE - 0.12;
+      const brace = (a, c, rad = 0.22) => add(bar(a, c, rad, 'beltSteel', { st: 'brace', skin: 0 }));
+      const girder = (a, c, d, e, yA, yB) => add(box(a, yA, d, c, yB, e, 'beltSteel', { st: 'brace', skin: 0 }));
+      if (hasCore) {
+        // 4 cardinal full-bay radial outrigger X-braces from core corners out to the perimeter columns
+        const radials = [
+          // along x = coreX[0], coreX[1] toward z0 and z1
+          ...coreX.flatMap((cx) => [
+            [[cx, yLo, z0 + 0.45], [cx, yHi, coreZ[0]], [cx, yHi, z0 + 0.45], [cx, yLo, coreZ[0]], slabAt(cx + (cx === coreX[0] ? 0.2 : -0.2), (z0 + coreZ[0]) / 2, s)],
+            [[cx, yLo, coreZ[1]], [cx, yHi, z1 - 0.45], [cx, yHi, coreZ[1]], [cx, yLo, z1 - 0.45], slabAt(cx + (cx === coreX[0] ? 0.2 : -0.2), (coreZ[1] + z1) / 2, s)],
+          ]),
+          // along z = coreZ[0], coreZ[1] toward x0 and x1
+          ...coreZ.flatMap((cz) => [
+            [[x0 + 0.45, yLo, cz], [coreX[0], yHi, cz], [x0 + 0.45, yHi, cz], [coreX[0], yLo, cz], slabAt((x0 + coreX[0]) / 2, cz + (cz === coreZ[0] ? 0.2 : -0.2), s)],
+            [[coreX[1], yLo, cz], [x1 - 0.45, yHi, cz], [coreX[1], yHi, cz], [x1 - 0.45, yLo, cz], slabAt((coreX[1] + x1) / 2, cz + (cz === coreZ[0] ? 0.2 : -0.2), s)],
+          ]),
+        ];
+        for (const [p1, p2, p3, p4, bd] of radials) {
+          id = null; b = bd;
+          brace(p1, p2, 0.22);
+          brace(p3, p4, 0.22);
+          brace([p1[0], yLo, p1[2]], [p2[0], yLo, p2[2]], 0.16);
+          brace([p1[0], yHi, p1[2]], [p2[0], yHi, p2[2]], 0.16);
+        }
+        // 4 diagonal corner outrigger trusses from core corners to the 4 outer corner columns
+        const corners = [
+          [coreX[0], coreZ[0], x0 + 0.55, z0 + 0.55],
+          [coreX[1], coreZ[0], x1 - 0.55, z0 + 0.55],
+          [coreX[0], coreZ[1], x0 + 0.55, z1 - 0.55],
+          [coreX[1], coreZ[1], x1 - 0.55, z1 - 0.55],
+        ];
+        for (const [cx, cz, ox, oz] of corners) {
+          id = null; b = slabAt((cx + ox) / 2, (cz + oz) / 2, s);
+          brace([cx, yLo, cz], [ox, yHi, oz], 0.2);
+          brace([cx, yHi, cz], [ox, yLo, oz], 0.2);
+        }
+      }
+      // recessed dark mechanical louvre core screen inside the perimeter so the open steel belt storey pops in silhouette
+      for (const o of slabs.filter((sl) => sl.storey === s)) {
+        use(o.id);
+        const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz);
+        const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
+        for (const { side } of o.facade) {
+          const along = SIDES[side].axis === 'x', bayNo = along ? i : j, nBays = along ? NX : NZ;
+          const a = (along ? ax : az) + (bayNo === 0 ? 0.22 : 0.18);
+          const c = (along ? bx : bz) - (bayNo === nBays - 1 ? 0.22 : 0.18);
+          const aFull = (along ? ax : az) - (bayNo === 0 ? fOut + 0.08 : 0);
+          const cFull = (along ? bx : bz) + (bayNo === nBays - 1 ? fOut + 0.08 : 0);
+          // dark deeply recessed louvred inner enclosure (gives crisp contrast behind bright steel X-braces)
+          fbox(side, along ? ax : az, along ? bx : bz, y0 + 0.04, y1 - PLATE, fOut + 0.85, fOut + 1.05, 'louvre', { t: 0x303940, skin: 0 });
+          // bold exposed steel top & bottom perimeter belt girders
+          fbox(side, aFull, cFull, y0 - 0.02, y0 + 0.38, -0.06, 0.34, 'beltSteel', { st: 'brace', skin: 0 });
+          fbox(side, aFull, cFull, y1 - 0.44, y1 + 0.04, -0.06, 0.34, 'beltSteel', { st: 'brace', skin: 0 });
+          // big exterior steel diagonal X-braces across every bay (unmistakable from the street)
+          const bl = fpoint(side, a, y0 + 0.26, 0.12).toArray();
+          const br = fpoint(side, c, y0 + 0.26, 0.12).toArray();
+          const tl = fpoint(side, a, y1 - 0.34, 0.12).toArray();
+          const tr = fpoint(side, c, y1 - 0.34, 0.12).toArray();
+          brace(bl, tr, 0.25);
+          brace(br, tl, 0.25);
+          // central vertical steel stiffener post
+          const um = (a + c) / 2;
+          fbox(side, um - 0.12, um + 0.12, y0 + 0.32, y1 - 0.4, 0.02, 0.26, 'skySteel', { st: 'brace', skin: 0 });
+        }
+      }
+      // heavy steel belt corner collars aligned with outer curtain plane
+      for (const cx of [x0, x1]) for (const cz of [z0, z1]) {
+        id = null; b = slabAt(cx + (cx === x0 ? 0.5 : -0.5), cz + (cz === z0 ? 0.5 : -0.5), s);
+        const ox = cx === x0 ? cx - fOut - 0.04 : cx + fOut - 0.46;
+        const oz = cz === z0 ? cz - fOut - 0.04 : cz + fOut - 0.46;
+        girder(ox, ox + 0.5, oz, oz + 0.5, y0 - 0.02, y1 + 0.04);
+      }
+    }
+  }
+
+  function facade(o, sk, ax, bx, az, bz, y, subH, bi, bj, isGround, subIdx = 0, nSub = 1) {
     const side = sk.side, along = SIDES[side].axis === 'x', bayNo = along ? bi : bj;
     if (outerWallEdges.has(`${side}|${bayNo}`)) return;
     const nBays = along ? NX : NZ;
@@ -279,6 +382,54 @@ export function harbourHouse(building) {
         }
       }
     };
+
+    // style 0: sleek blue-green reflective glass & thin steel curtain wall (skyscraper)
+    if (style.windowStyle === 'curtain') {
+      if (beltSet.has(f)) return; // open steel truss belt storey is drawn separately above
+      const aFull = (along ? ax : az) - (bayNo === 0 ? fOut - 0.01 : 0);
+      const cFull = (along ? bx : bz) + (bayNo === nBays - 1 ? fOut - 0.01 : 0);
+      const yTop = y + subH;
+      if (isGround) {
+        // tall clear lit-lobby glazing with thin steel mullions & cantilevered entrance canopy on z+
+        const cols = Math.max(3, Math.round((cFull - aFull) / 2.2));
+        const cw = (cFull - aFull) / cols;
+        windows.push({ side, u0: aFull, u1: cFull, y0: y + 0.06, y1: yTop - PLATE, f, b, at: fpoint(side, (aFull + cFull) / 2, (y + yTop) / 2, 0.04) });
+        fbox(side, aFull, cFull, y + 0.06, yTop - 0.28, 0.01, 0.02, 'lobbyGlass', { t: shade(0.06), glass: 1 });
+        fbox(side, aFull, cFull, y, y + 0.1, -0.02, 0.08, 'skySteel');
+        fbox(side, aFull, cFull, yTop - 0.3, yTop + 0.02, -0.03, 0.1, 'skySteel');
+        for (let k = 0; k <= cols; k++) {
+          const u = aFull + k * cw;
+          fbox(side, Math.max(aFull, u - 0.045), Math.min(cFull, u + 0.045), y, yTop, -0.03, 0.08, 'skySteel');
+        }
+        if (side === 'z+' && bayNo === Math.floor(nBays / 2)) {
+          // sleek steel-and-glass entrance canopy with warm glowing soffit strip
+          fbox(side, aFull - 0.3, cFull + 0.3, yTop - 0.24, yTop - 0.04, -3.2, 0.1, 'skySteel');
+          fbox(side, aFull - 0.1, cFull + 0.1, yTop - 0.3, yTop - 0.23, -2.9, -0.15, 'lobbyGlow');
+          for (const u of [aFull + 0.6, cFull - 0.6]) add(bar(fpoint(side, u, yTop - 0.04, -2.7).toArray(), fpoint(side, u, yTop + 1.6, -0.04).toArray(), 0.04, 'beltSteel'));
+        }
+        return;
+      }
+      // regular curtain-wall real floor: one fast reflective blue-green glass panel + crisp thin steel floor line & slender vertical mullions
+      windows.push({ side, u0: aFull, u1: cFull, y0: y + 0.02, y1: yTop - 0.34, f, b, at: fpoint(side, (aFull + cFull) / 2, (y + yTop - 0.34) / 2, 0.02) });
+      // slightly varied blue-green tint per bay/floor so the 44-floor facade shimmers subtly
+      const paneTint = mulTint(0xf2ffff, 0.14);
+      fbox(side, aFull, cFull, y + 0.02, yTop - 0.26, 0.005, 0.015, style.glassMat, { t: paneTint, glass: 1 });
+      // crisp thin exterior steel horizontal transom at every real floor (44 clean lines up the facade)
+      fbox(side, aFull, cFull, yTop - 0.28, yTop - 0.18, -0.04, 0.06, 'skySteel');
+      fbox(side, aFull, cFull, yTop - 0.04, yTop + 0.02, -0.03, 0.06, 'skySteel');
+      // continuous vertical slender steel mullions & corner fins: emit once per storey spanning all sub-floors (3x fewer triangles!)
+      if (subIdx === 0) {
+        const yEnd = y + subH * nSub;
+        const cols = 4, cw = (cFull - aFull) / cols;
+        for (let k = 0; k <= cols; k++) {
+          const isCorner = (k === 0 && bayNo === 0) || (k === cols && bayNo === nBays - 1);
+          const half = isCorner ? 0.11 : 0.036;
+          const u = aFull + k * cw;
+          fbox(side, Math.max(aFull, u - half), Math.min(cFull, u + half), y, yEnd, isCorner ? -0.08 : -0.04, 0.07, 'skySteel');
+        }
+      }
+      return;
+    }
 
     // style 1: sleek continuous curtain-wall glass bands (office tower / skyscraper)
     if (style.windowStyle === 'band') {
@@ -668,6 +819,35 @@ export function harbourHouse(building) {
             }
             id = slabId(i, j, f); b = bodyOf.get(id) ?? -1;
             add(box(cx - 0.9, yt - 0.06, cz - 0.14, cx + 0.9, yt - 0.01, cz + 0.14, 'enamel', { t: 0xebeee8 }));
+          } else if (mode === 'skyscraper') {
+            if (f === 0) {
+              // grand warmly lit lobby visible from street: warm cream stone floor, full-bay luminous ceiling coffers & glowing core surround
+              add(box(xs[i] + 0.05, y + fy, zs[j] + 0.05, xs[i + 1] - 0.05, y + fy + 0.03, zs[j + 1] - 0.05, 'paving', { t: 0xf0e7d6, skip: [3] }));
+              id = slabId(i, j, 0); b = bodyOf.get(id) ?? -1;
+              add(box(xs[i] + 0.6, yt - 0.12, zs[j] + 0.6, xs[i + 1] - 0.6, yt - 0.01, zs[j + 1] - 0.6, 'lobbyGlow', { skin: 0 }));
+              // warm illuminated feature wall panels wrapping the core on all sides so the lobby glows warmly from every angle
+              if (hasCore && i === coreI && j === NZ - 1) {
+                add(box(cx - 2.5, y + fy, cz - 1.4, cx + 2.5, y + fy + 1.15, cz - 0.55, 'wood', { t: 0x8a6445 }));
+                add(box(cx - 2.58, y + fy + 1.15, cz - 1.48, cx + 2.58, y + fy + 1.23, cz - 0.48, 'paving', { t: 0xf4efe4 }));
+                add(box(coreX[0] + 0.2, y + 0.25, coreZ[1] + 0.04, coreX[1] - 0.2, yt - 0.2, coreZ[1] + 0.14, 'lobbyGlow', { skin: 0 }));
+                add(box(coreX[0] + 0.2, y + 0.25, coreZ[0] - 0.14, coreX[1] - 0.2, yt - 0.2, coreZ[0] - 0.04, 'lobbyGlow', { skin: 0 }));
+                add(box(coreX[0] - 0.14, y + 0.25, coreZ[0] + 0.2, coreX[0] - 0.04, yt - 0.2, coreZ[1] - 0.2, 'lobbyGlow', { skin: 0 }));
+                add(box(coreX[1] + 0.04, y + 0.25, coreZ[0] + 0.2, coreX[1] + 0.14, yt - 0.2, coreZ[1] - 0.2, 'lobbyGlow', { skin: 0 }));
+              }
+            } else if (!beltSet.has(f)) {
+              // keep 44-floor triangle count lean: full desks on single cuttable floors, lightweight glowing ceiling strips on grouped floors
+              const singleFloor = (y1 - y) < H * 1.5;
+              if (singleFloor && r() < 0.72) {
+                const px = cx + r(0.9, -0.9), pz = cz + r(0.7, -0.7);
+                add(box(px - 1.0, y + fy + 0.72, pz - 0.45, px + 1.0, y + fy + 0.77, pz + 0.45, 'wood', { t: 0xd4be9e, d: 1 }));
+                add(box(px - 0.94, y + fy, pz - 0.4, px - 0.88, y + fy + 0.72, pz + 0.4, 'skySteel', { d: 1 }));
+                add(box(px + 0.88, y + fy, pz - 0.4, px + 0.94, y + fy + 0.72, pz + 0.4, 'skySteel', { d: 1 }));
+              }
+              id = slabId(i, j, f); b = bodyOf.get(id) ?? -1;
+              if (singleFloor || r() < 0.45) {
+                add(box(cx - 1.6, yt - 0.07, cz - 0.22, cx + 1.6, yt - 0.01, cz + 0.22, r() < 0.35 ? 'lobbyGlow' : 'enamel', { t: 0xf0f2ec, d: 1 }));
+              }
+            }
           }
           skin = 0;
         }
@@ -811,6 +991,60 @@ export function harbourHouse(building) {
       skin = 0;
     }
 
+    // skyscraper architectural stepped glass-and-steel crown with tall spire mast (all bolted via onRoof = true)
+    if (R.crown) {
+      const C = R.crown;
+      const w = x1 - x0, d = z1 - z0;
+      // Tier 1: perimeter architectural glass-and-steel crown screen attached to each outer top slab
+      skin = 0.72;
+      for (const o of slabs.filter((s) => s.storey === f)) {
+        use(o.id);
+        const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz);
+        const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
+        for (const { side } of o.facade) {
+          const along = SIDES[side].axis === 'x', bayNo = along ? i : j, nBays = along ? NX : NZ;
+          const a = (along ? ax : az) - (bayNo === 0 ? fOut - 0.01 : 0);
+          const c = (along ? bx : bz) + (bayNo === nBays - 1 ? fOut - 0.01 : 0);
+          fbox(side, a, c, top + R.parapetH, top + C.h1, 0.01, 0.02, style.glassMat, { t: 0xe6fafa, glass: 1 });
+          fbox(side, a, c, top + C.h1 - 0.26, top + C.h1 + 0.1, -0.08, 0.26, 'beltSteel');
+          fbox(side, a, c, top + C.h1 + 0.1, top + C.h1 + 0.28, -0.05, 0.14, 'crownGlow');
+          const cols = 4, cw = (c - a) / cols;
+          for (let k = 0; k <= cols; k++) {
+            const u = a + k * cw;
+            fbox(side, Math.max(a, u - 0.06), Math.min(c, u + 0.06), top + R.parapetH, top + C.h1, -0.07, 0.16, 'skySteel');
+          }
+        }
+      }
+      // Tier 2: stepped glazed steel lantern + central mechanical core + tall tapering spire mast (bolted to top core)
+      id = null; b = hasCore ? (bodyOf.get(`K2-${f}`) ?? slabAt(0, 0, f)) : slabAt(0, 0, f);
+      skin = 0.78;
+      // recessed louvered mechanical box inside tier 1
+      const mw = w * 0.7, md = d * 0.7;
+      add(box(-mw / 2, top, -md / 2, mw / 2, top + C.h1 - 0.2, md / 2, 'louvre', { t: 0x4b5862 }));
+      add(box(-mw / 2 - 0.2, top + C.h1 - 0.2, -md / 2 - 0.2, mw / 2 + 0.2, top + C.h1 + 0.12, md / 2 + 0.2, 'skySteel'));
+      // tall stepped upper glazed lantern crown (boldly visible from street level)
+      const lw = w * 0.64, ld = d * 0.64, y1 = top + C.h1, y2 = y1 + C.h2;
+      add(box(-lw / 2, y1, -ld / 2, lw / 2, y2, ld / 2, 'skySpandrel', { t: 0x264b58 }));
+      add(box(-lw / 2 - 0.08, y1, -ld / 2 - 0.08, lw / 2 + 0.08, y2, ld / 2 + 0.08, style.glassMat, { t: 0xe6fafa, glass: 1 }));
+      add(box(-lw / 2 - 0.28, y2 - 0.3, -ld / 2 - 0.28, lw / 2 + 0.28, y2 + 0.18, ld / 2 + 0.28, 'beltSteel'));
+      add(box(-lw / 2 - 0.2, y2 + 0.18, -ld / 2 - 0.2, lw / 2 + 0.2, y2 + 0.42, ld / 2 + 0.2, 'crownGlow'));
+      // crisp steel corner posts, mid ribs & open pyramid steel crown struts into mast base
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const cx = sx * (lw / 2 + 0.12), cz = sz * (ld / 2 + 0.12);
+        add(box(cx - 0.22, y1, cz - 0.22, cx + 0.22, y2 + 0.5, cz + 0.22, 'beltSteel'));
+        add(bar([cx, y2 + 0.1, cz], [0, y2 + 5.8, 0], 0.2, 'beltSteel'));
+      }
+      // tall tapering structural spire mast with cross-rings & aviation beacon
+      add(bar([0, y2, 0], [0, y2 + C.mastH * 0.52, 0], 0.42, 'beltSteel', { r1: 0.2 }));
+      add(bar([0, y2 + C.mastH * 0.52, 0], [0, y2 + C.mastH, 0], 0.18, 'galv', { r1: 0.06 }));
+      for (const [my, mw2] of [[y2 + 5.8, 1.8], [y2 + 11.5, 1.2], [y2 + 17.0, 0.75]]) {
+        add(box(-mw2, my - 0.1, -0.1, mw2, my + 0.1, 0.1, 'beltSteel'));
+        add(box(-0.1, my - 0.1, -mw2, 0.1, my + 0.1, mw2, 'beltSteel'));
+      }
+      add(box(-0.28, y2 + C.mastH - 0.25, -0.28, 0.28, y2 + C.mastH + 0.35, 0.28, 'paintflat', { t: 0xe63b2e }));
+      skin = 0;
+    }
+
     // residential brick chimney stacks (brick apartment block, skipping bays with heavy rooftop plant)
     if (R.chimneys) {
       skin = 0.22;
@@ -876,5 +1110,7 @@ export function harbourHouse(building) {
   }
   for (const list of falls.values()) list.sort((a, c) => a.u - c.u);
 
-  return { falls, parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ } };
+  const R = style.roof;
+  const roofTop = top + (R.crown ? R.crown.h1 + R.crown.h2 + R.crown.mastH : R.plantRoom ? R.plantRoom.h + 11 : 4);
+  return { falls, parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top, roofTop }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ }, belts: building.belts ?? null, style: building.style ?? building.id };
 }

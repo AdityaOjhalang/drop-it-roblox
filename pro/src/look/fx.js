@@ -326,9 +326,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     const dir = sunDir.clone().negate();
     for (const w of H.windows) {
       const normal = w.side === 'z+' ? [0, 0, 1] : w.side === 'x+' ? [1, 0, 0] : null;
-      if (!normal || (w.u1 - w.u0) < 0.8) continue;
+      if (!normal || (w.u1 - w.u0) < 0.8 || H.levels[w.f] > 28) continue;
       // the window pushed along the sun until it meets the floor or the far side of the storey
-      const floorY = w.f * H.storey + 0.05;
+      const floorY = H.levels[w.f] + 0.05;
       const corner = (u, y) => (w.side === 'z+' ? new THREE.Vector3(u, y, w.at.z) : new THREE.Vector3(w.at.x, y, u));
       const near4 = [corner(w.u0 + 0.05, w.y0), corner(w.u1 - 0.05, w.y0), corner(w.u1 - 0.05, w.y1), corner(w.u0 + 0.05, w.y1)];
       const far4 = near4.map((p) => p.clone().addScaledVector(dir, Math.min(9, (p.y - floorY) / -dir.y)));

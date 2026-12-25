@@ -10,12 +10,11 @@ const floorsAsked = Number(params.get('floors'));
 const buildingAsked = params.get('building');
 const goalAsked = params.get('goal');
 function pickBuilding() {
-  if (buildingAsked === 'brick-house') {
-    const b = sim.getBuilding('brick-house');
+  if (buildingAsked === 'office-tower') return sim.addBuilding(officeTowerTable(floorsAsked || 24));
+  if (buildingAsked) {
+    const b = sim.getBuilding(buildingAsked);
     return floorsAsked && floorsAsked !== b.grid.storeys ? standIn(b, floorsAsked) : b;
   }
-  if (buildingAsked === 'pencil-office') return sim.getBuilding('pencil-office');
-  if (buildingAsked === 'office-tower') return sim.addBuilding(officeTowerTable(floorsAsked || 24));
   return floorsAsked ? standIn(sim.getBuilding(), floorsAsked) : sim.getBuilding();
 }
 const activeBuilding = pickBuilding();

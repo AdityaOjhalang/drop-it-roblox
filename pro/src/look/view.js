@@ -78,7 +78,7 @@ export function createView(canvas, building, options = {}) {
   function chunkMaterial(c) {
     if (betGhost) return ghost.skin;
     if (!xray) return M[c.mat];
-    if (isCarrier(c.st)) return M[c.mat];
+    if (isCarrier(c.st) || c.st === 'brace') return M[c.mat];
     return ghost[c.st === 'slab' ? 'slab' : c.st === 'beam' ? 'beam' : 'skin'];
   }
 
