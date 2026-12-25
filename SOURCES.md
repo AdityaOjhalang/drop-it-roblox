@@ -28,8 +28,9 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 |---|---|---|---|
 | Roof tiles (`clay`, `slate`), chain-link (`mesh`), stained glass (`stained`), painted signs (`bakerySign`, `houseSign`, `siteSign`, `schoolSign`, `shopSign`, `boathouseSign`), broken stone (`broken`), `wallpaper`, `tile`, `parquet`, `panel`, `louvre`, `officeFloor`, `skyGlassTex`, `waterTex` | `pro/src/look/materials.js` | made by our own code | project code |
 | World-space weathering, worn asphalt/puddles, mown grass, worn road lines, non-teal neighbour glass & dust-coating shaders | `pro/src/look/materials.js`, `pro/src/look/bodies.js` | made by our own code | project code |
-| Dust puff normal/alpha atlas (`puffAtlas`), blast radial glow (`glow`), light shafts | `pro/src/look/fx.js` | made by our own code | project code |
-| Turbulent blast fireball texture (`fireTex`) | `pro/src/look/fx.js` | made by our own code | project code |
+| Dust puff normal/alpha atlas (`puffAtlas`), light shafts | `pro/src/look/fx.js` | made by our own code | project code |
+| Moving pictures of fire, smoke and dust: `blast_ball_*`, `blast_torn_*`, `blast_jet_*` (`_light`, `_fire`, `_move`, .webp) | `pro/assets/`, shown by `pro/src/look/blast/fireball.js` | made by our own code: a gas simulation (`pro/tools/look-blast-sim.mjs`) and its packer (`pro/tools/look-blast-pack.mjs`) | project code |
+| Blast flash, air bend, glass, window bars, lumps, sparks | `pro/src/look/blast/*.js`, `pro/src/look/post.js` | made by our own code | project code |
 | Room behind broken panes (`roomTex`), broken pane shapes (`HOLES`), blast screens with netting (`buildScreens`) | `pro/src/look/site.js` | made by our own code | project code |
 | Multi-species volumetric trees, shrubs, wind & blast shock (`buildTrees`), ground kerbs/drains/grass blades (`buildGroundDetails`), menu-city daylight neighbours & procedural facades/roofs (`world/neighbours.js`), street props & shop signs (`world/props.js`), layered blue-hazed skyline & coastal ridges (`world/distance.js`) | `pro/src/look/world/**` | made by our own code | project code |
 | Load-band pattern textures (`bandTexture`), delay/load badges (`textSprite`) | `pro/src/look/marks.js` | made by our own code | project code |
@@ -53,7 +54,7 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 
 | Asset | File | Source | Licence |
 |---|---|---|---|
-| Blast booms and collapse rumbles (Web Audio oscillator + filtered noise) | `pro/src/look/sound.js` | made by our own code | project code |
+| Blast crack, boom, house echoes, glass rain, groaning, roar and landing (Web Audio oscillators + filtered noise, no recordings) | `pro/src/look/sound.js` | made by our own code | project code |
 
 ## Fonts
 

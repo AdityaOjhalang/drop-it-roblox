@@ -22,3 +22,5 @@ Ground PBR & foliage alpha cutouts from ambientCG (https://ambientcg.com), licen
 | grass_tuft.webp | Foliage006 (grass blades alpha) | https://ambientcg.com/a/Foliage006 |
 | leaf_broad.webp | LeafSet005 (branch & serrated leaves) | https://ambientcg.com/a/LeafSet005 |
 | leaf_conifer.webp | LeafSet019 (conifer needle sprays) | https://ambientcg.com/a/LeafSet019 |
+
+`blast_*.webp` (9 files): made by our own code, `tools/look-blast-sim.mjs` and `tools/look-blast-pack.mjs`. No outside material.
