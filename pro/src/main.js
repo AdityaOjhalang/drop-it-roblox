@@ -345,9 +345,10 @@ const actions = {
   job: (v) => {
     if (ui.phase === 'count' || ui.phase === 'rewind') return;
     const [lv, id] = v.split(' ');
+    const prevKey = state.key;
     if (!state.setJob(lv, id)) return;
     leaveFall();
-    runsByJob.set(state.key, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
+    runsByJob.set(prevKey, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
     if (lv !== level.id) {
       const nextUrl = new URL(location.href);
       if (params.get('open') === '1') { nextUrl.searchParams.set('level', lv); nextUrl.searchParams.set('open', '1'); }
@@ -785,7 +786,7 @@ function trayPrepare() {
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([id]) => `${id.split('-')[0]} ${Math.round((p.use[id] - p.moved[id]) * 100)} → <b>${Math.round(p.use[id] * 100)} %</b>`);
     const warnText = p.warning === 'falls'
-      ? '<b>This brings it down now. The contract is lost.</b>'
+      ? '<b>This breaks supports right now. The contract is lost.</b>'
       : p.warning === 'safe' ? 'Still calm.' : p.warningText;
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
@@ -851,7 +852,7 @@ function trayInspect() {
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const goalDetail = r.early
-    ? 'it came down by itself, before you fired'
+    ? (r.down ? 'it came down by itself, before you fired' : 'supports broke before you fired')
     : !r.down
       ? 'it still stands'
       : r.pileOk === false && r.inZonePct >= state.job.need
