@@ -23,7 +23,7 @@ export const LEVELS = [
     front: 'car park',
     mentor: 'Marta',
     // game money (the prices of charges and preparation are the building's own)
-    prices: { wrap: 100, screen: 1500, water: 800, window: 250, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
+    prices: { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
     jobs: [
       {
         id: 'footprint', goal: 'footprint', title: 'Fold it in', client: 'Harbour Estate Office', place: 'Harbour House, empty since May',
@@ -41,6 +41,7 @@ export const LEVELS = [
           order: 'My nephew’s charges are still there, all at 0.0. Only change the order.',
           stroke: 'One stroke: start in the middle, drag outwards.',
           learned: 'Same charges, other order, other fall. Now it is your turn.',
+          clean: 'Three stars. Now try your own plan, with fewer charges.',
           own: 'Try about 16 charges on the ground floor.',
           weaken: 'Weaken the core (the thick walls around the stairs) first to make it cheaper.',
         },

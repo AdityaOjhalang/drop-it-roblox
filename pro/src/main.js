@@ -87,7 +87,7 @@ function toggleCharge(id) {
   if (!m.charges) { say(`${m.name} takes no charge.`); return; }
   if (prepOf(id) === 'remove') { say('That part is already taken out.'); return; }
   edit(() => {
-    if (countOf(id) < need(id)) addCharge(id);
+    if (countOf(id) < need(id)) while (countOf(id) < need(id)) addCharge(id); // a core wall gets both at once
     else plan().charges = plan().charges.filter((c) => c.id !== id);
   });
   sound.click();
@@ -321,7 +321,7 @@ const actions = {
     const saved = runsByJob.get(state.key);
     ui.run = saved?.run ?? null; ui.runDamage = saved?.runDamage ?? null;
     ui.last = saved?.last ?? null; ui.lastDamage = saved?.lastDamage ?? null;
-    ui.result = null; ui.carryTip = null; surcharge = 0; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.xray = false;
+    ui.result = null; ui.carryTip = null; surcharge = 0; ui.step = 'job'; ui.selected = null; ui.mode = 'place'; ui.waveMode = state.job.goal === 'carpark' ? 'along' : 'start'; ui.xray = false;
     visited().add('job');
     setFloor(null); camera('home');
   },
@@ -470,9 +470,9 @@ async function allClear() {
   if (blockers().length || ui.phase === 'count') return;
   ui.phase = 'count';
   ui.carryTip = null;
-  const first = teaching() && tutor === 0;
-  ui.count = { t0: performance.now(), seconds: first ? 3 : 5, beep: -1 };
-  sound.siren(first ? 2.6 : 4.4);
+  const short = (teaching() && tutor === 0) || shots[state.key] > 0; // the long siren only for the first firing of a job
+  ui.count = { t0: performance.now(), seconds: short ? 3 : 5, beep: -1 };
+  sound.siren(short ? 2.6 : 4.4);
   clearMarks();
   setFloor(null);
   if (ui.run) { ui.last = ui.run; ui.lastDamage = ui.runDamage; }
@@ -630,7 +630,7 @@ function trayLook() {
   const sel = ui.selected;
   return `<h2>Look inside: what holds it up?</h2>
     <div class="row">${btn('xray', 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
-    ${sel ? memberInfo(sel) : '<p class="note">Take floors off with the little house at the right. Click a column. Double click a floor to step into the room.</p>'}`;
+    ${sel ? memberInfo(sel) : '<p class="note">Take floors off with the floor list at the right. Click a column. Double click a floor to step into the room.</p>'}`;
 }
 function prepButtons() {
   const f = planFloor(), out = [];
@@ -663,10 +663,10 @@ function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
   let body;
-  if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall (the thick walls around the stairs) needs two, one if weakened.</p>
+  if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
     <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
-    <div class="row">${btn('wavemode start', 'Circles', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'Along stroke', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
+    <div class="row">${btn('wavemode start', 'Rings from a point', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'Rows along a line', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
     <div class="row"><span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>
     ${sel ? `<div class="row"><b>${sel.id.split('-')[0]}: ${delayOf(sel, plan().floorExtra, f).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
     : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}</div>
@@ -715,7 +715,7 @@ function trayInspect() {
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const starNote = `<ul class="starlist">
-    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${state.job.need} % in the zone${r.goal ? ` (${Math.round(r.inZonePct)} %)` : r.down ? ` — got ${Math.round(r.inZonePct)} %` : ' — still standing'}</li>
+    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${r.down ? `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed` : 'it still stands'}</li>
     <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? 'no windows broken, neighbours clear' : cleanReasons.join('; ')}</li>
     <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}</li>
   </ul>`;
@@ -942,7 +942,7 @@ function hint() {
     return { text: say_.try, at: step === 'job' ? at('[data-act="try"]') : at('[data-act="step job"]') };
   }
   if (tutor === 1) {
-    if (step === 'inspect') return ui.result.learned ? { text: say_.learned, at: at('[data-act="own"]') } : { text: 'Not yet. Change the order and fire again.', at: at('[data-act="change"]') };
+    if (step === 'inspect') return ui.result.learned ? { text: ui.result.stars >= 3 ? say_.clean : say_.learned, at: at('[data-act="own"]') } : { text: 'Not yet. Change the order and fire again.', at: at('[data-act="change"]') };
     if (plan().stroke) {
       if (step === 'fire') return { text: 'Now the plunger again.', at: at('[data-act="clear"]') };
       if (!protect().street) return { text: 'Close the street first.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
