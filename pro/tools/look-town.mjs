@@ -30,7 +30,7 @@ async function shoot(level) {
   page.on('pageerror', (e) => errors.push(e.stack));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
   const t0 = Date.now();
-  await page.goto(`${pathToFileURL('../release/drop-it-pro.html').href}?level=${level}&open=1`);
+  await page.goto(`${pathToFileURL(process.env.PAGE ?? '../release/drop-it-pro.html').href}?level=${level}&open=1`);
   await page.waitForFunction(() => window.game?.crew, null, { timeout: 90000 });
   console.log(level, 'loaded after', ((Date.now() - t0) / 1000).toFixed(1), 's');
   await page.waitForTimeout(2500);
