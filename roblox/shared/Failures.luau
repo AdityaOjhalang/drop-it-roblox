@@ -48,7 +48,7 @@ local function traceFailures(plan: Plan.SimPlan): FailureResult
 	local S = grid.storeys
 	local NZ = #grid.z
 	local NODES = #grid.x * NZ
-	local maxTicks = (15 + math.floor(grid.levels[S + 1] / 8)) * TICK_HZ
+	local maxTicks = (18 + math.floor(grid.levels[S + 1] / 6)) * TICK_HZ
 	local wideX = grid.x[#grid.x] - grid.x[1]
 	local wideZ = grid.z[#grid.z] - grid.z[1]
 	local bayX = wideX / (#grid.x - 1)

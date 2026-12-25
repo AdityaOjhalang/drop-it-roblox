@@ -17,6 +17,9 @@ export type LoadTune = {
 	oneSided: number,
 	coreWhole: number,
 	together: number,
+	brittle: number,
+	brickLean: number,
+	brickSkew: number,
 	shake: number,
 }
 
@@ -25,6 +28,7 @@ export type PhysTune = {
 	bendColumn: number,
 	bendCore: number,
 	bars: number,
+	barTime: number,
 	tearAngle: number,
 	tearColumn: number,
 	tearHit: number,
@@ -54,6 +58,9 @@ local LOAD: LoadTune = {
   oneSided = 3,
   coreWhole = 0.17,
   together = 0.6,
+  brittle = 0.08,
+  brickLean = 0.5,
+  brickSkew = 0.85,
   shake = 0.12,
 }
 
@@ -62,6 +69,7 @@ local PHYS: PhysTune = {
   bendColumn = 400,
   bendCore = 6000,
   bars = 0.25,
+  barTime = 3,
   tearAngle = 60,
   tearColumn = 45,
   tearHit = 1.5,

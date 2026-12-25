@@ -1,6 +1,6 @@
 --!strict
 -- Turns the facts of a run into a result and a chain of causes in game words. It only says what the log shows.
--- Ported from pro/src/sim/explain.js (commit 4a67d1f).
+-- Ported from pro/src/sim/explain.js (commit 15f5a85).
 -- Note: Luau arrays are 1-based; member/body/first indices in inputs are 1-based, while tick, storey and node ids are 0-based.
 
 local Building = require("./Building")
@@ -9,13 +9,6 @@ local Plan = require("./Plan")
 
 local G = Load.G
 local SHOCK_FULL = 5 -- times its own weight on the ground, over a quarter second, counts as shock 100
-
-local SIDE: { [string]: string } = {
-	["z+"] = "to the front, into the car park",
-	["z-"] = "to the back",
-	["x+"] = "to the right",
-	["x-"] = "to the left",
-}
 
 local TURN: { [string]: string } = {
 	["x+"] = "to the right",
@@ -28,6 +21,12 @@ export type JointRef = {
 	a: number,
 	b: number,
 	node: number,
+}
+
+export type JointState = {
+	a: number,
+	b: number,
+	alive: boolean,
 }
 
 export type LogEntry = {
@@ -46,6 +45,7 @@ export type HitEntry = {
 	hit: number,
 	tick: number,
 	first: number,
+	text: string?,
 }
 
 export type ExplainInput = {
@@ -64,6 +64,21 @@ export type ExplainInput = {
 	hits: { HitEntry },
 	early: boolean,
 	LEAD: number,
+	joints: { JointState }?,
+}
+
+export type NeighbourFirst = {
+	body: number,
+	member: string?,
+	tick: number,
+	text: string,
+}
+
+export type NeighbourOut = {
+	id: string,
+	name: string,
+	hit: number,
+	first: NeighbourFirst?,
 }
 
 export type Cause = {
@@ -79,7 +94,8 @@ export type ExplainResult = {
 	inZonePct: number,
 	fallenPct: number,
 	heightLeftPct: number,
-	neighbours: { { id: string, name: string, hit: number } },
+	first: string?,
+	neighbours: { NeighbourOut },
 	shock: number,
 	standing: { string },
 	early: boolean,
@@ -90,6 +106,17 @@ export type ExplainResult = {
 	move: { number },
 	middleLead: number,
 	blastShock: number,
+}
+
+type TowerInfo = {
+	over: boolean,
+	side: string?,
+	upper: number,
+	cut: { number },
+	sections: number,
+	reach: number,
+	k: number,
+	sign: number,
 }
 
 local function jsRound(x: number): number
@@ -127,12 +154,30 @@ local function containsString(items: { string }, target: string): boolean
 	return false
 end
 
-local function splitFirst(s: string, sep: string): string
-	local idx = string.find(s, sep, 1, true)
-	if idx == nil then
-		return s
+local function countDistinctNumbers(items: { number }): number
+	local seen: { [number]: boolean } = {}
+	local n = 0
+	for _, v in items do
+		if not seen[v] then
+			seen[v] = true
+			n += 1
+		end
 	end
-	return string.sub(s, 1, idx - 1)
+	return n
+end
+
+local function bears(m: Building.Member): boolean
+	return m.kind == "column" or m.kind == "core" or m.kind == "wall"
+end
+
+local function slice<T>(arr: { T }, firstIdx: number, lastIdx: number): { T }
+	local out: { T } = {}
+	local lo = math.max(1, firstIdx)
+	local hi = math.min(#arr, lastIdx)
+	for i = lo, hi do
+		table.insert(out, arr[i])
+	end
+	return out
 end
 
 local function explain(args: ExplainInput): ExplainResult
@@ -151,6 +196,17 @@ local function explain(args: ExplainInput): ExplainResult
 	local hits = args.hits
 	local early = args.early
 	local LEAD = args.LEAD
+	local joints: { JointState } = args.joints or {}
+
+	local SIDE: { [string]: string } = {}
+	for k, v in TURN do
+		SIDE[k] = v
+	end
+	if BUILDING.sides then
+		for k, v in BUILDING.sides do
+			SIDE[k] = v
+		end
+	end
 
 	local bodies = BUILDING.bodies
 	local members = BUILDING.members
@@ -160,10 +216,10 @@ local function explain(args: ExplainInput): ExplainResult
 	local NODES = #grid.x * NZ
 	local halfX = grid.x[#grid.x]
 	local halfZ = grid.z[#grid.z]
-	local long = if halfX >= halfZ then 0 else 1
-	local longHalf = if long == 0 then halfX else halfZ
+	local half = { halfX, halfZ }
+	local long = if halfX >= halfZ then 0 else 1 -- 0 = x, 1 = z
 	local high = grid.levels[S + 1]
-	local goal = plan.goal or "footprint"
+	local goal = plan.goal or BUILDING.goalOrder[1]
 	local zone = BUILDING.zones[goal]
 	local G0 = BUILDING.goals[goal]
 
@@ -172,8 +228,16 @@ local function explain(args: ExplainInput): ExplainResult
 		return tt * stride + (i - 1) * 7 + 1
 	end
 
+	local function fired(t: number): number
+		return math.max(t, LEAD)
+	end
+
 	local function sec(t: number): string
-		return fmtFixed(t / 60, 1)
+		return fmtFixed((fired(t) - LEAD) / 60, 1)
+	end
+
+	local function what(l: LogEntry): Building.Member
+		return members[l.member :: number]
 	end
 
 	-- --- measure ------------------------------------------------------------------------------
@@ -261,7 +325,8 @@ local function explain(args: ExplainInput): ExplainResult
 		end
 	end
 	local blastShock = math.max(0, most - 6) * 2
-	local shock = math.min(100, peak / 0.25 / (mass * G) / SHOCK_FULL * 100 + blastShock)
+	local shockFull = BUILDING.shockFull or SHOCK_FULL
+	local shock = math.min(100, peak / 0.25 / (mass * G) / shockFull * 100 + blastShock)
 
 	-- did the middle go before the outside?
 	local function when(list: { number }): number
@@ -279,10 +344,12 @@ local function explain(args: ExplainInput): ExplainResult
 	local roof: { number } = {}
 	local roofOuter: { number } = {}
 	local roofInner: { number } = {}
+	local bayLong = if long == 1 then grid.z[2] - grid.z[1] else grid.x[2] - grid.x[1]
+	local outerCut = half[long + 1] - 0.75 * bayLong
 	for i, b in bodies do
 		if b.kind == "slab" and b.storey == S - 1 then
 			table.insert(roof, i)
-			if math.abs(b.pos[long * 2 + 1]) > longHalf * 0.7 then
+			if math.abs(b.pos[long * 2 + 1]) > outerCut then
 				table.insert(roofOuter, i)
 			else
 				table.insert(roofInner, i)
@@ -303,13 +370,6 @@ local function explain(args: ExplainInput): ExplainResult
 			table.insert(coreStands, m)
 		end
 	end
-	local coreStandsUpper = false
-	for _, m in coreStands do
-		if m.storey > 0 then
-			coreStandsUpper = true
-			break
-		end
-	end
 
 	local away: string
 	if math.abs(dx) > math.abs(dz) then
@@ -318,8 +378,6 @@ local function explain(args: ExplainInput): ExplainResult
 		away = if dz > 0 then "z+" else "z-"
 	end
 	local far = math.sqrt(dx * dx + dz * dz)
-	local side: string? = if far > 1 then away else nil
-
 	local burst: LogEntry? = nil
 	for _, l in log do
 		if l.type == "burst" then
@@ -328,54 +386,173 @@ local function explain(args: ExplainInput): ExplainResult
 		end
 	end
 
-	local how: string
-	if fallenPct < 10 then
-		how = "stands"
-	elseif fallenPct >= 80 and far < 0.17 * high and top > 0.8 * high then
-		how = "partly"
-	elseif fallenPct < 80 then
-		how = if coreStandsUpper then "turned" else "partly"
-	elseif far > 0.17 * high then
-		how = "laid"
-	elseif lead > 0.12 and burst == nil then
-		how = "folded"
-	else
-		how = "dropped"
-	end
-
-	-- --- words --------------------------------------------------------------------------------
-	local causesWithOrder: { { tick: number, text: string, members: { string }, order: number } } = {}
-	local function say(t: number, text: string, ids: { string }?)
-		table.insert(causesWithOrder, {
-			tick = t,
-			text = text,
-			members = dedupeStrings(ids or {}),
-			order = #causesWithOrder + 1,
-		})
-	end
-
-	local function crossing(m: Building.Member): string
-		if m.kind == "column" then
-			return splitFirst(m.id, "-")
+	local slender = high > 6 * math.max(halfX, halfZ)
+	local function lying(): TowerInfo
+		local cutSet: { [number]: boolean } = {}
+		local cut: { number } = {}
+		for _, l in log do
+			if l.type == "blast" then
+				local st = members[l.member :: number].storey
+				if not cutSet[st] then
+					cutSet[st] = true
+					table.insert(cut, st)
+				end
+			end
 		end
-		return splitFirst(m.name, ",")
+		table.sort(cut)
+		local upper = if #cut > 0 then cut[#cut] else 0
+
+		local function tilt(list: { number }, t: number): { x: number, y: number, z: number, h: number }
+			local x, z, y, h = 0, 0, 0, 0
+			for _, i in list do
+				local k = at(i, t)
+				local qx = poses[k + 3]
+				local qy = poses[k + 4]
+				local qz = poses[k + 5]
+				local qw = poses[k + 6]
+				x += 2 * (qx * qy - qw * qz)
+				z += 2 * (qy * qz + qw * qx)
+				y += 1 - 2 * (qx * qx + qz * qz)
+				h += poses[k + 1]
+			end
+			local n = #list
+			return { x = x / n, y = y / n, z = z / n, h = h / n }
+		end
+
+		local function plates(s: number): { number }
+			local out: { number } = {}
+			for i, b in bodies do
+				if b.kind == "slab" and b.storey == s then
+					table.insert(out, i)
+				end
+			end
+			return out
+		end
+
+		local roofPlates = plates(S - 1)
+		local lowPlates = plates(math.max(0, upper - 1))
+		local over = false
+		local tSide: string? = nil
+		local bend = 0
+		local t = 0
+		while t < tick do
+			local a = tilt(roofPlates, t)
+			local b = tilt(lowPlates, t)
+			if a.h < 0.35 * high then
+				break
+			end
+			if not over and a.y < 0.9 then
+				over = true
+				if math.abs(a.x) > math.abs(a.z) then
+					tSide = if a.x > 0 then "x+" else "x-"
+				else
+					tSide = if a.z > 0 then "z+" else "z-"
+				end
+			end
+			local dot = a.x * b.x + a.y * b.y + a.z * b.z
+			local lenA = a.x * a.x + a.y * a.y + a.z * a.z
+			local lenB = b.x * b.x + b.y * b.y + b.z * b.z
+			bend = math.max(bend, 1 - dot / math.sqrt(lenA * lenB))
+			t += 6
+		end
+		if not over and far > 0.08 * high then
+			over = true
+			tSide = away
+		end
+		local k = if tSide == nil or string.sub(tSide :: string, 1, 1) == "x" then 0 else 2
+		local sign = if tSide ~= nil and string.sub(tSide :: string, 2, 2) == "-" then -1 else 1
+
+		type Spot = { v: number, m: number, order: number }
+		local spots: { Spot } = {}
+		for i, b in bodies do
+			local v = sign * poses[at(i) + k] + b.size[2] / 2
+			local m = if absent[i] ~= 0 then 0 else b.mass
+			table.insert(spots, { v = v, m = m, order = i })
+		end
+		table.sort(spots, function(a: Spot, b: Spot): boolean
+			if a.v ~= b.v then
+				return a.v > b.v
+			end
+			return a.order < b.order
+		end)
+		local rest = all * 0.03
+		local reach = 0
+		for _, sp in spots do
+			rest -= sp.m
+			if rest < 0 then
+				reach = sp.v
+				break
+			end
+		end
+		local sections = if upper > 0 and #cut > 1 and cut[1] < upper - 1 and bend > 0.06 then 2 else 1
+		return {
+			over = over,
+			side = tSide,
+			upper = upper,
+			cut = cut,
+			sections = sections,
+			reach = reach - half[k // 2 + 1],
+			k = k,
+			sign = sign,
+		}
 	end
 
-	local function listText(ms: { Building.Member }): string
-		local raw: { string } = {}
-		for _, m in ms do
-			table.insert(raw, crossing(m))
+	local tower: TowerInfo? = if slender then lying() else nil
+	local stump = tower ~= nil and tower.over and fallenPct >= 10 and fallenPct < 80
+
+	-- lying down means that the weight left the old outline on that side
+	local awayAxis = if string.sub(away, 1, 1) == "x" then 0 else 2
+	local awaySign = if string.sub(away, 2, 2) == "+" then 1 else -1
+	local outsideMass = 0
+	for i, b in bodies do
+		if absent[i] == 0 and awaySign * poses[at(i) + awayAxis] > half[awayAxis // 2 + 1] then
+			outsideMass += b.mass
 		end
-		local n = dedupeStrings(raw)
-		if #n > 4 then
-			return string.format("%s and %d more", table.concat(n, ", ", 1, 3), #n - 3)
-		elseif #n > 1 then
-			return string.format("%s and %s", table.concat(n, ", ", 1, #n - 1), n[#n])
+	end
+	local outside = outsideMass / all
+	local lies = far > 0.17 * high and outside >= 0.2
+
+	-- how many whole floors still stand, from the ground up
+	local base = 0
+	local function holds(s: number): boolean
+		local totalS = 0
+		local standingS = 0
+		for _, m in members do
+			if m.storey == s and bears(m) then
+				totalS += 1
+				if containsString(standing, m.id) then
+					standingS += 1
+				end
+			end
 		end
-		return n[1]
+		return standingS >= 0.8 * totalS
+	end
+	while base < S and holds(base) do
+		base += 1
 	end
 
-	local function place(pts: { Building.Vec3 }): string
+	local release: { LogEntry } = {}
+	local outLog: { LogEntry } = {}
+	for _, l in log do
+		if l.type == "release" then
+			table.insert(release, l)
+		end
+		if l.type == "blast" or l.type == "fail" or l.type == "crushed" or l.type == "toppled" then
+			local m = what(l)
+			if m.kind ~= "partition" and m.kind ~= "stair" then
+				table.insert(outLog, l)
+			end
+		end
+	end
+
+	local supports = 0
+	for _, m in members do
+		if m.storey == 0 and bears(m) then
+			supports += 1
+		end
+	end
+
+	local function side4(pts: { Building.Vec3 }): string
 		local x = 0
 		local z = 0
 		for _, p in pts do
@@ -385,16 +562,12 @@ local function explain(args: ExplainInput): ExplainResult
 		x /= #pts
 		z /= #pts
 		if math.abs(x) < halfX * 0.27 and math.abs(z) < halfZ * 0.32 then
-			return "in the middle"
+			return "middle"
 		end
 		if math.abs(x) / halfX > math.abs(z) / halfZ then
-			return if x < 0 then "on the left" else "on the right"
+			return if x < 0 then "x-" else "x+"
 		end
-		return if z > 0 then "at the front" else "at the back"
-	end
-
-	local function what(l: LogEntry): Building.Member
-		return members[l.member :: number]
+		return if z > 0 then "z+" else "z-"
 	end
 
 	local function memberIds(ms: { Building.Member }): { string }
@@ -413,52 +586,183 @@ local function explain(args: ExplainInput): ExplainResult
 		return pts
 	end
 
-	local function slice<T>(arr: { T }, firstIdx: number, lastIdx: number): { T }
-		local out: { T } = {}
-		local lo = math.max(1, firstIdx)
-		local hi = math.min(#arr, lastIdx)
-		for i = lo, hi do
-			table.insert(out, arr[i])
+	local floorOut: { LogEntry } = {}
+	local before: { LogEntry } = {}
+	if #release > 0 then
+		local rs = release[1].storey :: number
+		for _, l in outLog do
+			if what(l).storey == rs then
+				table.insert(floorOut, l)
+			end
 		end
-		return out
+		for _, l in floorOut do
+			if l.tick <= release[1].tick then
+				table.insert(before, l)
+			end
+		end
 	end
-
-	local supports = 0
-	for _, m in members do
-		if m.storey == 0 and (m.kind == "column" or m.kind == "core" or m.kind == "wall") then
-			supports += 1
+	local quick: { LogEntry } = {}
+	if #floorOut > 0 then
+		local limit = fired(floorOut[1].tick) + 15
+		for _, l in floorOut do
+			if l.tick <= limit then
+				table.insert(quick, l)
+			end
 		end
 	end
-
-	local release: { LogEntry } = {}
-	local outLog: { LogEntry } = {}
-	for _, l in log do
-		if l.type == "release" then
-			table.insert(release, l)
+	local group = if not early and #before > 0 and #before <= 0.65 * supports then before else quick
+	local first: string? = nil
+	if #group > 0 then
+		if #group > 0.65 * supports then
+			first = "all"
+		else
+			local gMembers: { Building.Member } = {}
+			for _, l in group do
+				table.insert(gMembers, what(l))
+			end
+			first = side4(memberPositions(gMembers))
 		end
-		if l.type == "blast" or l.type == "fail" or l.type == "crushed" or l.type == "toppled" then
-			local m = what(l)
-			if m.kind ~= "partition" and m.kind ~= "stair" then
-				table.insert(outLog, l)
+	end
+	local inwards = lead > 0.12
+		or (first == "middle" and #floorOut > 0 and floorOut[#floorOut].tick - floorOut[1].tick >= 30)
+
+	local props: { Building.Member } = {}
+	if #release > 0 then
+		local rs = release[1].storey :: number
+		for _, m in members do
+			if m.storey == rs and bears(m) and containsString(standing, m.id) then
+				table.insert(props, m)
 			end
 		end
 	end
 
-	if early and #release > 0 then
+	local coreStandsUpperOrBase = false
+	for _, m in coreStands do
+		if m.storey > 0 and m.storey >= base then
+			coreStandsUpperOrBase = true
+			break
+		end
+	end
+
+	local block = fallenPct >= 80 and top > 0.8 * high and not lies
+	local how: string
+	if stump then
+		how = "partly"
+	elseif tower ~= nil and tower.over and fallenPct >= 80 and top <= 0.8 * high then
+		how = "laid"
+	elseif tower ~= nil and #booms > 0 and booms[#booms].tick - booms[1].tick > 15 and fallenPct >= 80 and far <= 0.17 * high and burst == nil then
+		how = "folded"
+	elseif fallenPct < 10 then
+		how = "stands"
+	elseif fallenPct < 80 and coreStandsUpperOrBase then
+		how = "turned"
+	elseif base > 0 or fallenPct < 80 or (block and #props > 0) then
+		how = "partly"
+	elseif block then
+		how = "tall"
+	elseif lies then
+		how = "laid"
+	elseif inwards and burst == nil then
+		how = "folded"
+	else
+		how = "dropped"
+	end
+
+	local side: string? = if tower ~= nil and tower.side ~= nil then tower.side elseif far > 1 then away else nil
+
+	-- --- words --------------------------------------------------------------------------------
+	local causesWithOrder: { { tick: number, text: string, members: { string }, order: number } } = {}
+	local function say(t: number, text: string, ids: { string }?)
+		table.insert(causesWithOrder, {
+			tick = t,
+			text = text,
+			members = dedupeStrings(ids or {}),
+			order = #causesWithOrder + 1,
+		})
+	end
+
+	local function crossing(m: Building.Member): string
+		return m.short
+	end
+
+	local function listText(ms: { Building.Member }): string
+		local raw: { string } = {}
+		for _, m in ms do
+			table.insert(raw, crossing(m))
+		end
+		local n = dedupeStrings(raw)
+		if #n > 4 then
+			return string.format("%s and %d more", table.concat(n, ", ", 1, 3), #n - 3)
+		elseif #n > 1 then
+			return string.format("%s and %s", table.concat(n, ", ", 1, #n - 1), n[#n])
+		end
+		return n[1]
+	end
+
+	local PLACE_WORDS: { [string]: string } = {
+		middle = "in the middle",
+		["x-"] = "on the left",
+		["x+"] = "on the right",
+		["z+"] = "at the front",
+		["z-"] = "at the back",
+	}
+	local function place(pts: { Building.Vec3 }): string
+		return PLACE_WORDS[side4(pts)]
+	end
+
+	local function floorsBelow(n: number): string
+		if n == 1 then
+			return "The " .. grid.names[1]
+		elseif n == 2 then
+			return string.format("The %s and the %s", grid.names[1], grid.names[2])
+		end
+		return string.format("The lowest %d floors", n)
+	end
+
+	local hasColumn = false
+	for _, m in members do
+		if m.kind == "column" then
+			hasColumn = true
+			break
+		end
+	end
+	local noun = if hasColumn then "columns" else "walls"
+
+	local idle: { LogEntry } = {}
+	local idleMembers: { Building.Member } = {}
+	local idleMemberIdx: { number } = {}
+	for _, l in log do
+		if l.type == "boom" and what(l).kind == "partition" then
+			table.insert(idle, l)
+			table.insert(idleMembers, what(l))
+			table.insert(idleMemberIdx, l.member :: number)
+		end
+	end
+	local idleDistinct = countDistinctNumbers(idleMemberIdx)
+	local idleText = if #idle > 0
+		then string.format("%s only divide%s rooms", listText(idleMembers), if idleDistinct > 1 then "" else "s")
+		else ""
+
+	if early then
+		local atTick = if #release > 0 then release[1].tick else 0
 		local over: { LogEntry } = {}
 		for _, l in log do
-			if l.type == "over" and l.tick <= release[1].tick then
+			if l.type == "over" and l.tick <= atTick then
 				table.insert(over, l)
 			end
 		end
-		local extra = if #over > 0
-			then string.format("%s had to carry %d %%.", what(over[1]).name, jsRound((over[1].use or 0) * 100))
-			else ""
+		local extra = ""
+		if #over > 0 then
+			local u = over[1].use or 0
+			local amountText = if u > 2 then "far more than it can" else string.format("%d %%", jsRound(u * 100))
+			extra = string.format("%s had to carry %s.", what(over[1]).name, amountText)
+		end
 		local ids: { string } = {}
 		for _, l in over do
 			table.insert(ids, what(l).id)
 		end
-		say(release[1].tick, string.format("The preparation took too much away. %s The building moved before you fired.", extra), ids)
+		local verb = if #release > 0 then "The building moved" else "Supports broke"
+		say(atTick, string.format("The preparation took too much away. %s %s before you fired.", extra, verb), ids)
 	end
 
 	for _, l in log do
@@ -470,6 +774,45 @@ local function explain(args: ExplainInput): ExplainResult
 				{ wm.id }
 			)
 		end
+	end
+
+	if base > 0 and #release > 0 then
+		local chargedBelow = false
+		for _, l in log do
+			if l.type == "boom" and what(l).storey < base then
+				chargedBelow = true
+				break
+			end
+		end
+		local baseIds: { string } = {}
+		for _, m in members do
+			if m.storey < base and bears(m) then
+				table.insert(baseIds, m.id)
+			end
+		end
+		say(
+			tick,
+			string.format(
+				"%s still %s%s.",
+				floorsBelow(base),
+				if base > 1 then "stand" else "stands",
+				if chargedBelow then "" else ": nothing was charged there"
+			),
+			baseIds
+		)
+	end
+
+	if #idle > 0 then
+		say(
+			idle[1].tick,
+			string.format(
+				"%s. No weight stood on %s, so %s changed nothing.",
+				idleText,
+				if idleDistinct > 1 then "them" else "it",
+				if #idle > 1 then "these charges" else "this charge"
+			),
+			memberIds(idleMembers)
+		)
 	end
 
 	if #release == 0 then
@@ -516,18 +859,17 @@ local function explain(args: ExplainInput): ExplainResult
 			end
 			say(tick, "Take more supports next to each other, so that the load has nowhere to go.", ids2)
 		elseif #(plan.charges or {}) == 0 then
-			say(tick, "Nothing was fired, so it stands.")
+			say(
+				tick,
+				if early
+					then "The supports beside them took over the load, so the rest still stands. But nobody may go in there again."
+					else "Nothing was fired, so it stands."
+			)
 		end
 	else
 		-- 1. what started it
 		local r = release[1]
 		local s = r.storey :: number
-		local before: { LogEntry } = {}
-		for _, l in outLog do
-			if l.tick <= r.tick and what(l).storey == s then
-				table.insert(before, l)
-			end
-		end
 		local over: { { l: LogEntry, order: number } } = {}
 		for idx, l in log do
 			if l.type == "over" and what(l).kind ~= "partition" and l.tick <= r.tick + 2 and what(l).storey == s then
@@ -544,26 +886,38 @@ local function explain(args: ExplainInput): ExplainResult
 		end)
 
 		if not early and #before > 0 then
-			local first: { Building.Member } = {}
-			for _, l in before do
-				table.insert(first, what(l))
+			local firstMs: { Building.Member } = {}
+			for _, l in group do
+				table.insert(firstMs, what(l))
 			end
-			local wo = if #first > 0.65 * supports then "almost all supports" else place(memberPositions(first))
+			local wo = if #firstMs > 0.65 * supports then "almost all supports" else place(memberPositions(firstMs))
 			local tail: string
-			local ids: { string } = memberIds(first)
+			local ids: { string } = memberIds(firstMs)
 			if #over > 0 then
+				local top3Entries = slice(over, 1, 3)
 				local top3: { Building.Member } = {}
-				for _, entry in slice(over, 1, 3) do
-					table.insert(top3, what(entry.l))
+				local shortSeen: { [string]: boolean } = {}
+				local shortCount = 0
+				for _, entry in top3Entries do
+					local wm = what(entry.l)
+					table.insert(top3, wm)
+					if not shortSeen[wm.short] then
+						shortSeen[wm.short] = true
+						shortCount += 1
+					end
 				end
-				tail = string.format(" Their load went to %s: up to %d %%. That was too much, so the building began to move.", listText(top3), jsRound((over[1].l.use or 0) * 100))
+				local u0 = over[1].l.use or 0
+				local reason = if u0 > 2
+					then string.format("far more than %s can carry", if shortCount > 1 then "they" else "it")
+					else string.format("up to %d %%. That was too much", jsRound(u0 * 100))
+				tail = string.format(" Their load went to %s: %s, so the building began to move.", listText(top3), reason)
 				for _, entry in slice(over, 1, 5) do
 					table.insert(ids, what(entry.l).id)
 				end
 			else
 				tail = " Nothing was left near them to take the load, so the floors above came down."
 			end
-			say(before[1].tick, string.format("%s went first, %s, on the %s.%s", listText(first), wo, grid.names[s + 1], tail), ids)
+			say(before[1].tick, string.format("%s went first, %s, on the %s.%s", listText(firstMs), wo, grid.names[s + 1], tail), ids)
 		end
 
 		-- 2. where it bent first
@@ -599,15 +953,9 @@ local function explain(args: ExplainInput): ExplainResult
 		end
 
 		-- 3. which side lost its support last: that is what turns a building
-		local floorOut: { LogEntry } = {}
-		for _, l in outLog do
-			if what(l).storey == s then
-				table.insert(floorOut, l)
-			end
-		end
 		local left: { Building.Member } = {}
 		for _, m in members do
-			if m.storey == s and containsString(standing, m.id) and (m.kind == "column" or m.kind == "core" or m.kind == "wall") then
+			if m.storey == s and containsString(standing, m.id) and bears(m) then
 				table.insert(left, m)
 			end
 		end
@@ -620,8 +968,15 @@ local function explain(args: ExplainInput): ExplainResult
 			end
 			local show = if #cores > 0 then cores else left
 			local alone = if #show > 1 then "still stood" else "still stood alone"
+			local held = false
+			for i, b in bodies do
+				if b.kind == "slab" and b.storey == s and still[i] == 1 then
+					held = true
+					break
+				end
+			end
 			local text: string
-			if how == "turned" or how == "partly" then
+			if held and (how == "turned" or how == "partly") then
 				text = string.format(
 					"%s on the %s %s. The part %s stayed up on %s, and the rest hangs on it or tore off.",
 					listText(show),
@@ -631,7 +986,13 @@ local function explain(args: ExplainInput): ExplainResult
 					if #show > 1 then "them" else "it"
 				)
 			else
-				text = string.format("%s on the %s %s at the end, although everything above came down.", listText(show), grid.names[s + 1], alone)
+				text = string.format(
+					"%s on the %s %s at the end, but no floor rests on %s any more.",
+					listText(show),
+					grid.names[s + 1],
+					alone,
+					if #show > 1 then "them" else "it"
+				)
 			end
 			say(tick, text, memberIds(show))
 		end
@@ -646,7 +1007,7 @@ local function explain(args: ExplainInput): ExplainResult
 			for _, l in slice(floorOut, #floorOut - k + 1, #floorOut) do
 				table.insert(z, what(l))
 			end
-			local gap = (floorOut[#floorOut].tick - floorOut[1].tick) / 60
+			local gap = (fired(floorOut[#floorOut].tick) - fired(floorOut[1].tick)) / 60
 			local late = floorOut[#floorOut]
 			local lateM = what(late)
 			local wa = place(memberPositions(a))
@@ -669,13 +1030,16 @@ local function explain(args: ExplainInput): ExplainResult
 				)
 			elseif how == "laid" then
 				local sideText = if side ~= nil then SIDE[side] else ""
+				local detail = if side4(memberPositions(a)) == side
+					then string.format("The supports %s were already gone, so the building turned over the last ones %s and went %s.", wa, wz, sideText)
+					else string.format("The first supports went %s, but the weight slid %s.", wa, sideText)
 				say(
 					late.tick,
-					string.format("%s held longest: %s s after the first one. The supports %s were already gone, so the building turned over the last ones %s and went %s.", lateM.name, fmtFixed(gap, 1), wa, wz, sideText),
+					string.format("%s held longest: %s s after the first one. %s", lateM.name, fmtFixed(gap, 1), detail),
 					memberIds(z)
 				)
 			else
-				local tail = if lead > 0.12
+				local tail = if inwards
 					then "By then the middle was already falling, so the outer walls were pulled inwards."
 					else "The rest was already on its way down."
 				say(late.tick, string.format("%s went last, %s s after the first one. %s", lateM.name, fmtFixed(gap, 1), tail), memberIds(z))
@@ -687,7 +1051,7 @@ local function explain(args: ExplainInput): ExplainResult
 		local floorSet: { [number]: boolean } = {}
 		local floorCount = 0
 		for _, l in log do
-			if l.type == "crushed" then
+			if l.type == "crushed" and what(l).kind ~= "partition" then
 				table.insert(crushed, l)
 				local fs = what(l).storey
 				if not floorSet[fs] then
@@ -703,19 +1067,19 @@ local function explain(args: ExplainInput): ExplainResult
 			end
 			say(
 				crushed[1].tick,
-				string.format("When the falling part landed, its columns broke floor by floor, on %d %s.", floorCount, if floorCount > 1 then "floors" else "floor"),
+				string.format("When the falling part landed, its %s broke floor by floor, on %d %s.", noun, floorCount, if floorCount > 1 then "floors" else "floor"),
 				ids
 			)
 		end
 
-		if how ~= "stands" and how ~= "turned" and how ~= "laid" and top > G0.block * high then
+		if how ~= "stands" and how ~= "turned" and how ~= "laid" and base == 0 and top > G0.block * high then
 			say(tick, string.format("The upper floors stayed in one piece, %s m high. Charges on an upper floor would break them up.", fmtFixed(top, 0)))
 		end
 		if blastShock > 20 then
 			say(mostTick, string.format("%d charges fired at the same moment. That shook the ground hard. Delays make it softer.", most))
 		elseif shock > 55 then
 			local tail = if how == "laid" then "" else "Longer delays make it softer."
-			say(peakTick, string.format("A lot of weight landed at the same moment, %s s after the start. That shook the ground hard. %s", sec(peakTick - LEAD), tail))
+			say(peakTick, string.format("A lot of weight landed at the same moment, %s s after the start. That shook the ground hard. %s", sec(peakTick), tail))
 		end
 
 		-- 5. what the falling pieces did
@@ -726,12 +1090,15 @@ local function explain(args: ExplainInput): ExplainResult
 		end
 
 		local whole: { Building.Member } = {}
+		local wholeStoreys: { number } = {}
 		for _, m in members do
 			if m.kind == "core" and smashed[m.body] == 0 and still[m.body] == 0 then
 				table.insert(whole, m)
+				table.insert(wholeStoreys, m.storey)
 			end
 		end
-		if #whole >= S * 0.66 and fallenPct >= 80 and how ~= "laid" then
+		local parts = countDistinctNumbers(wholeStoreys)
+		if #whole > 0 and fallenPct >= 80 and how ~= "laid" then
 			local p = at(whole[1].body)
 			local qx = poses[p + 3]
 			local qy = poses[p + 4]
@@ -753,9 +1120,28 @@ local function explain(args: ExplainInput): ExplainResult
 					untouched += 1
 				end
 			end
-			local tippedText = if up < 0.94 then " and tipped " .. TURN[dirKey] else ""
-			local weakText = if untouched > #whole / 2 then " It was never weakened on the upper floors, so it did not break." else ""
-			say(tick, string.format("The core came down in one piece%s.%s The floors around it still hang on it.", tippedText, weakText), memberIds(whole))
+			local hang = 0
+			for _, j in joints do
+				if j.alive then
+					local ba, bb = bodies[j.a], bodies[j.b]
+					local ca = ba.kind == "core" and smashed[j.a] == 0 and bb.kind == "slab" and poses[at(j.b) + 1] > grid.levels[3]
+					local cb = bb.kind == "core" and smashed[j.b] == 0 and ba.kind == "slab" and poses[at(j.a) + 1] > grid.levels[3]
+					if ca or cb then
+						hang += 1
+					end
+				end
+			end
+			local one = parts >= S * 0.8
+			if one or hang > 1 then
+				local leadPart = if one
+					then string.format("The core came down in one piece%s.", if up < 0.94 then " and tipped " .. TURN[dirKey] else "")
+					else string.format("The core of %s did not break.", if parts > 1 then string.format("%d upper floors", parts) else "one upper floor")
+				local weakText = if untouched > #whole / 2
+					then (if one then " It was never weakened on the upper floors, so it did not break." else " It was never weakened there.")
+					else ""
+				local hangText = if hang > 1 then " Floors around it still hang on it." else ""
+				say(tick, leadPart .. weakText .. hangText, memberIds(whole))
+			end
 		end
 
 		local roofYawSum = 0
@@ -820,12 +1206,12 @@ local function explain(args: ExplainInput): ExplainResult
 					break
 				end
 			end
-			local thrown = hasBurstBefore and math.abs(b.pos[long * 2 + 1]) > longHalf * 0.7
+			local thrown = hasBurstBefore and math.abs(b.pos[long * 2 + 1]) > half[long + 1] * 0.7
 			local why: string
 			if thrown then
 				why = " It was thrown out when the storey landed all at once."
 			elseif tore ~= nil then
-				why = string.format(" It tore off its support at %s s and slid outwards.", sec(tore.tick - LEAD))
+				why = string.format(" It tore off its support at %s s and slid outwards.", sec(tore.tick))
 			elseif smashed[n.first] ~= 0 then
 				why = " It broke off when the floor above landed on it."
 			elseif how == "laid" then
@@ -833,29 +1219,16 @@ local function explain(args: ExplainInput): ExplainResult
 			else
 				why = " It hung on the outside of the falling part and swung out."
 			end
+			local txt = string.format("%s hit the %s%s.%s", name, string.lower(n.name), if n.hit < 0.1 then ", only lightly" else "", why)
+			n.text = txt
 			local ids: { string } = if b.member ~= nil then { b.member } else {}
-			say(n.tick, string.format("%s hit the %s%s.%s", name, string.lower(n.name), if n.hit < 0.1 then ", only lightly" else "", why), ids)
+			say(n.tick, txt, ids)
 		end
 	end
 
 	if far > 1 and fallenPct >= 80 and how ~= "laid" and inZonePct < 85 then
 		local sideText = if side ~= nil then SIDE[side] else ""
 		say(tick, string.format("The rubble slid %s m %s.", fmtFixed(far, 0), sideText))
-	end
-
-	table.sort(causesWithOrder, function(a: { tick: number, text: string, members: { string }, order: number }, b: { tick: number, text: string, members: { string }, order: number }): boolean
-		if a.tick ~= b.tick then
-			return a.tick < b.tick
-		end
-		return a.order < b.order
-	end)
-	local causes: { Cause } = {}
-	for _, c in causesWithOrder do
-		table.insert(causes, {
-			tick = c.tick,
-			text = c.text,
-			members = c.members,
-		})
 	end
 
 	local worst = 0
@@ -876,15 +1249,156 @@ local function explain(args: ExplainInput): ExplainResult
 		end
 	end
 
+	-- a tower that went over: where the hinge was and how far it reached
+	local endDist = 0
+	if tower ~= nil and tower.over then
+		local axisKey = if tower.k == 0 then "x" else "z"
+		local edgeVal: number
+		if tower.sign > 0 then
+			edgeVal = if axisKey == "x" then zone.x1 else zone.z1
+		else
+			edgeVal = if axisKey == "x" then zone.x0 else zone.z0
+		end
+		endDist = tower.sign * edgeVal - half[tower.k // 2 + 1]
+	end
+	local tooFar = how == "laid" and tower ~= nil and tower.over and tower.reach > endDist
+	if how == "laid" and tower ~= nil and tower.over then
+		local function firstBlast(st: number): LogEntry?
+			for _, l in log do
+				if l.type == "blast" and what(l).storey == st then
+					return l
+				end
+			end
+			return nil
+		end
+		local ba = firstBlast(tower.upper)
+		local bb = firstBlast(tower.cut[1])
+		local upperIds: { string } = {}
+		for _, m in members do
+			if m.storey == tower.upper and m.kind ~= "stair" then
+				table.insert(upperIds, m.id)
+			end
+		end
+		if tower.sections > 1 and ba ~= nil and bb ~= nil then
+			say(
+				ba.tick,
+				string.format(
+					"It bent on the %s and went %s. The %s followed %s s later, so the tower folded in two sections and lies shorter than it stood.",
+					grid.names[tower.upper + 1],
+					if side ~= nil then SIDE[side] else "",
+					grid.names[tower.cut[1] + 1],
+					fmtFixed((bb.tick - ba.tick) / 60, 1)
+				),
+				upperIds
+			)
+		elseif ba ~= nil then
+			say(
+				ba.tick,
+				string.format(
+					"The hinge was on the %s. The %s m above it went over in one length, like a tree.",
+					grid.names[tower.upper + 1],
+					fmtFixed(high - grid.levels[tower.upper + 1], 0)
+				),
+				upperIds
+			)
+		end
+		local tail = if tooFar and inZonePct < G0.three
+			then string.format(" The free ground ends at %s m.", fmtFixed(endDist, 0))
+			else ""
+		say(tick, string.format("The rubble reaches %s m %s.%s", fmtFixed(tower.reach, 0), if side ~= nil then TURN[side] else "", tail))
+	end
+
+	local noHinge = false
+	if tower ~= nil then
+		noHinge = true
+		for _, m in members do
+			if m.storey == tower.cut[1] and m.charges > 0 then
+				local hitIt = false
+				for _, l in log do
+					if l.type == "boom" and what(l) == m then
+						hitIt = true
+						break
+					end
+				end
+				if not hitIt then
+					noHinge = false
+					break
+				end
+			end
+		end
+	end
+
+	-- the zone lies to one side, but the building did not go there
+	local midX = (zone.x0 + zone.x1) / 2
+	local midZ = (zone.z0 + zone.z1) / 2
+	local zk = if math.abs(midX) > math.abs(midZ) then 0 else 1
+	local midK = if zk == 0 then midX else midZ
+	local want: string? = nil
+	if math.abs(midK) > 5 then
+		want = (if zk == 0 then "x" else "z") .. (if midK > 0 then "+" else "-")
+	end
+	local missed = want ~= nil and inZonePct < G0.two and not (how == "laid" and side == want)
+	if missed and fallenPct >= 80 then
+		say(
+			tick,
+			string.format(
+				"The zone lies %s, but the building %s: nothing made it lean %s.",
+				TURN[want :: string],
+				if how == "laid" and side ~= nil then "went " .. TURN[side] else "came down on its own ground",
+				TURN[want :: string]
+			)
+		)
+	end
+
+	for _, c in causesWithOrder do
+		c.tick = fired(c.tick)
+	end
+	table.sort(causesWithOrder, function(a: { tick: number, text: string, members: { string }, order: number }, b: { tick: number, text: string, members: { string }, order: number }): boolean
+		if a.tick ~= b.tick then
+			return a.tick < b.tick
+		end
+		return a.order < b.order
+	end)
+	local causes: { Cause } = {}
+	for _, c in causesWithOrder do
+		table.insert(causes, {
+			tick = c.tick,
+			text = c.text,
+			members = c.members,
+		})
+	end
+
 	local advice: string
-	if fallenPct < 10 then
+	if stump and tower ~= nil then
+		if tower.cut[1] < tower.upper then
+			advice = string.format("The top went over, but the lower part still stands. Take more supports on the %s, or fire them earlier, while the top still presses on them.", grid.names[tower.cut[1] + 1])
+		else
+			advice = "The hinge was too high: the floors below it still stand. Cut on a lower floor, or cut the ground floor as well."
+		end
+	elseif fallenPct < 10 and #idle > 0 then
+		advice = idleText .. ". Switch on the load view and charge the supports that carry weight."
+	elseif fallenPct < 10 then
 		advice = "Take out more supports that stand next to each other."
-	elseif fallenPct < 80 then
-		advice = if #coreStands > 0
-			then "The core still holds a part up. Weaken it and charge it too."
-			else "A part still has supports. Charge those as well."
+	elseif how == "turned" then
+		advice = "The core still holds a part up. Weaken it and charge it too."
+	elseif base > 0 then
+		advice = string.format("%s still %s. Charge the supports on the %s as well.", floorsBelow(base), if base > 1 then "stand" else "stands", grid.names[1])
+	elseif how == "partly" and #props > 0 then
+		advice = "A part still has supports. Charge those as well."
+	elseif fallenPct < 80 or how == "tall" then
+		advice = string.format("No support is left on the %s, but a block %s m high stayed in one piece. Weaken the core on the upper floors, or charge an upper floor as well.", grid.names[(release[1].storey :: number) + 1], fmtFixed(top, 0))
+	elseif tooFar and (worst >= 0.1 or inZonePct < G0.three) and tower ~= nil then
+		if tower.sections > 1 then
+			advice = if noHinge
+				then string.format("It reaches too far. Leave the last row on the %s without charges: without that hinge the lower part throws the top forward.", grid.names[tower.cut[1] + 1])
+				else string.format("It reaches too far. Put the upper cut on another floor, or let the %s go later, or to the other side.", grid.names[tower.cut[1] + 1])
+		else
+			advice = "The tower is longer than the free ground. Cut it into two sections: a floor in the middle first, the ground floor two seconds later."
+		end
 	elseif worst >= 0.15 then
 		advice = "Keep the rubble away from the neighbours: let the middle fall first, or lay the building the other way."
+	elseif missed then
+		advice = string.format("Make it lean %s: take the supports on that side first and leave the other side standing longest.", TURN[want :: string])
 	elseif inZonePct < G0.two then
 		advice = "Too much rubble is outside the zone."
 	elseif stars == 3 then
@@ -900,23 +1414,49 @@ local function explain(args: ExplainInput): ExplainResult
 	end
 
 	local title: string
-	if how == "stands" then
-		title = "It still stands."
-	elseif how == "partly" then
-		title = if fallenPct < 80 then "Only a part came down." else "It dropped a floor and stands on."
-	elseif how == "turned" then
-		title = "It hangs on the core."
-	elseif how == "folded" then
-		title = "It folded inwards."
-	elseif how == "dropped" then
-		title = if burst ~= nil then "It dropped at once and burst apart." else "It dropped straight down."
+	if stump then
+		title = "The top went over, the lower floors still stand."
+	elseif tower ~= nil and how == "laid" and tower.sections > 1 then
+		title = string.format("It folded over in two sections, %s.", if side ~= nil then TURN[side] else "")
+	elseif tower ~= nil and how == "laid" and far <= 0.17 * high then
+		title = string.format("It leaned %s and broke up on the way.", if side ~= nil then TURN[side] else "")
+	elseif tower ~= nil and how == "folded" then
+		title = "It sank into its own ground."
 	else
-		title = "It lay down " .. (if side ~= nil then SIDE[side] else "") .. "."
+		local tKey = if (how == "folded" or how == "dropped") and far > 0.17 * high then "slid" else how
+		if tKey == "stands" then
+			title = if early then "Something broke, but it still stands." else "It still stands."
+		elseif tKey == "slid" then
+			title = string.format("It came down on its own ground and slid %s.", if side ~= nil then TURN[side] else "")
+		elseif tKey == "partly" then
+			title = if base > 0
+				then string.format("%s still %s.", floorsBelow(base), if base > 1 then "stand" else "stands")
+				else "Only a part came down."
+		elseif tKey == "tall" then
+			title = "It dropped, but a tall block is left."
+		elseif tKey == "turned" then
+			title = "It hangs on the core."
+		elseif tKey == "folded" then
+			title = "It folded inwards."
+		elseif tKey == "dropped" then
+			title = if burst ~= nil then "It dropped at once and burst apart." else "It dropped straight down."
+		else
+			title = "It lay down " .. (if side ~= nil then SIDE[side] else "") .. "."
+		end
 	end
 
-	local neighboursOut: { { id: string, name: string, hit: number } } = {}
+	local neighboursOut: { NeighbourOut } = {}
 	for _, n in hits do
-		table.insert(neighboursOut, { id = n.id, name = n.name, hit = n.hit })
+		local nf: NeighbourFirst? = nil
+		if n.text ~= nil then
+			nf = {
+				body = n.first,
+				member = bodies[n.first].member,
+				tick = n.tick,
+				text = n.text,
+			}
+		end
+		table.insert(neighboursOut, { id = n.id, name = n.name, hit = n.hit, first = nf })
 	end
 
 	return {
@@ -926,6 +1466,7 @@ local function explain(args: ExplainInput): ExplainResult
 		inZonePct = inZonePct,
 		fallenPct = fallenPct,
 		heightLeftPct = top / high * 100,
+		first = first,
 		neighbours = neighboursOut,
 		shock = shock,
 		standing = standing,

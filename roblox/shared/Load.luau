@@ -1,6 +1,6 @@
 --!strict
 -- The load rules. Plain arithmetic: no physics engine, no time, no random numbers.
--- Ported from pro/src/sim/load.js (commit 4a67d1f).
+-- Ported from pro/src/sim/load.js (commit 15f5a85).
 -- Storey by storey from the top: every crossing of two axes (a node) receives the weight from above and hands it down.
 -- Arrays are 1-based; node ids n (0..N-1), storey s (0..S-1) and l = s * N + n stay 0-based to match JavaScript.
 
@@ -150,7 +150,7 @@ local function createLoad(building: Building.Building): Load
 					-- 2. the support is gone: over to the neighbours, strong ones take more, far ones much less
 					local help: { { m: number, w: number } } = {}
 					for _, m in floorList[s + 1] do
-						if gone[m] == 0 then
+						if gone[m] == 0 and members[m].kind ~= "partition" then
 							local d = 99
 							local at = 0
 							for _, o in members[m].nodes do

@@ -6,7 +6,7 @@ local Contract = {
 	POSE_STRIDE = 7,
 	DELAY_STEP = 0.1,
 	MAX_DELAY = 6,
-	SIM_VERSION = 1,
+	SIM_VERSION = 5,
 }
 
 return Contract

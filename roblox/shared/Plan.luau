@@ -1,6 +1,6 @@
 --!strict
 -- Plan checking, pricing, and static load preview.
--- Ported from pro/src/sim/plan.js (commit 4a67d1f).
+-- Ported from pro/src/sim/plan.js (commit 15f5a85).
 
 local Building = require("./Building")
 local Contract = require("./Contract")
@@ -166,7 +166,8 @@ local function warn(building: Building.Building, use: { [string]: number }): War
 	elseif warning == "danger" then
 		warningText = string.format("%s is close to its limit: %d %%. Do not take more away.", mname, pct)
 	else
-		warningText = string.format("%s cannot carry this: %d %%. It will fall before you fire.", mname, pct)
+		local msg = if top > 2 then "would have to carry far more than it can" else string.format("cannot carry this: %d %%", pct)
+		warningText = string.format("%s %s. It breaks before you fire.", mname, msg)
 	end
 
 	local tight: { string } = {}

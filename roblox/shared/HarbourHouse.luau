@@ -77,12 +77,16 @@ local harbourHouse = {
     footprint = { two = 80, three = 90, block = 0.6, pile = 0.42, shock = 55 },
     carpark = { two = 55, three = 70, block = 0.6, pile = 0.6, shock = 80 },
   },
+  sides = {
+    ["z+"] = "to the front, into the car park",
+  },
   prices = {
     remove = { partition = 150, wall = 500, stair = 600 },
     weaken = { column = 250, wall = 250, core = 500 },
     cut = 1000,
     push = 1300,
   },
+  goalOrder = { "footprint", "carpark" },
 }
 
 return harbourHouse

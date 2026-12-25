@@ -1,9 +1,11 @@
 --!strict
 -- Turns a building table (plain data) into members, pieces and rooms. Plain arithmetic, no special cases per building.
--- Ported from pro/src/sim/building.js (commit 4a67d1f).
+-- Ported from pro/src/sim/building.js (commit 15f5a85).
 -- Note: Luau arrays are 1-based, while storey (0 = ground floor) and node ids (i * nz + j, 0-based) match JavaScript.
 
+local brickHouse = require("./BrickHouse")
 local harbourHouse = require("./HarbourHouse")
+local pencilOffice = require("./PencilOffice")
 
 export type Vec3 = { number }
 
@@ -25,6 +27,7 @@ export type Member = {
 	id: string,
 	kind: string,
 	name: string,
+	short: string,
 	storey: number,
 	nodes: { number },
 	strength: number,
@@ -33,6 +36,26 @@ export type Member = {
 	pos: Vec3,
 	body: number,
 	stair: string?,
+}
+
+export type BalconySpec = {
+	side: string,
+	depth: number,
+}
+
+export type HeavySpec = {
+	name: string,
+	bays: { { number } },
+	floors: { number },
+	mass: number,
+}
+
+export type TiesSpec = {
+	bend: number?,
+	bendColumn: number?,
+	bendCore: number?,
+	rubble: number?,
+	thud: number?,
 }
 
 export type Body = {
@@ -53,6 +76,8 @@ export type Body = {
 	nodes: { number },
 	mate: number?,
 	holds: boolean,
+	balcony: BalconySpec?,
+	heavy: number?,
 }
 
 export type Room = {
@@ -75,6 +100,8 @@ export type Neighbour = {
 	z0: number,
 	z1: number,
 	height: number,
+	tough: number?,
+	goals: { string }?,
 }
 
 export type Zone = {
@@ -161,6 +188,7 @@ export type PartitionTable = {
 	strength: number,
 	thick: number,
 	mass: number,
+	charges: number?,
 }
 
 export type BuildingTable = {
@@ -178,6 +206,12 @@ export type BuildingTable = {
 	cores: { CoreTable }?,
 	walls: { WallTable }?,
 	partitions: { PartitionTable }?,
+	heavy: { HeavySpec }?,
+	balconies: BalconySpec?,
+	ties: TiesSpec?,
+	shockFull: number?,
+	sides: { [string]: string }?,
+	goalOrder: { string }?,
 	rooms: { string },
 	hall: string,
 	facade: {
@@ -200,12 +234,24 @@ export type Building = {
 	neighbours: { Neighbour },
 	zones: { [string]: Zone },
 	goals: { [string]: GoalLimit },
+	goalOrder: { string },
+	sides: { [string]: string }?,
+	ties: TiesSpec?,
+	shockFull: number?,
 	prices: Prices,
 	index: { [string]: number },
 }
 
 local function jsRound(x: number): number
 	return math.floor(x + 0.5)
+end
+
+local function splitFirst(s: string, sep: string): string
+	local idx = string.find(s, sep, 1, true)
+	if idx == nil then
+		return s
+	end
+	return string.sub(s, 1, idx - 1)
 end
 
 local function floorName(s: number): string
@@ -310,6 +356,8 @@ local function expand(tableData: BuildingTable): Building
 		facade: { Facade }?,
 		beams: { Beam }?,
 		nodes: { number },
+		balcony: BalconySpec?,
+		heavy: number?,
 	}): number
 		local body: Body = {
 			id = b.id,
@@ -329,6 +377,8 @@ local function expand(tableData: BuildingTable): Building
 			nodes = b.nodes,
 			mate = nil,
 			holds = false,
+			balcony = b.balcony,
+			heavy = b.heavy,
 		}
 		table.insert(bodies, body)
 		return #bodies
@@ -369,6 +419,7 @@ local function expand(tableData: BuildingTable): Building
 			id = m.id,
 			kind = m.kind,
 			name = m.name,
+			short = splitFirst(m.name, ","),
 			storey = m.storey,
 			nodes = m.nodes,
 			strength = m.strength,
@@ -508,6 +559,7 @@ local function expand(tableData: BuildingTable): Building
 				id = string.format("%s-%d", c.stair, s),
 				kind = "stair",
 				name = string.format("Stairs and lift, %s", names[s + 1]),
+				short = "Stairs and lift",
 				storey = s,
 				nodes = {},
 				strength = 0,
@@ -562,7 +614,7 @@ local function expand(tableData: BuildingTable): Building
 		end
 		for _, p in partitions do
 			local spot = p.spots[(s % #p.spots) + 1]
-			addWall(p.id, p.name, p.mass, p.thick, spot, "partition", { "remove" }, 0, p.strength)
+			addWall(p.id, p.name, p.mass, p.thick, spot, "partition", { "remove" }, p.charges or 0, p.strength)
 		end
 
 		for i = 0, nx - 2 do
@@ -584,6 +636,50 @@ local function expand(tableData: BuildingTable): Building
 					if j == nz - 2 then
 						table.insert(facade, { side = "z+", material = if s == 0 then tableData.facade.ground else skin })
 					end
+					local grpFirst = group[s + 1].first
+					local extra = 0
+					if tableData.heavy then
+						for _, h in tableData.heavy do
+							local inBay = false
+							for _, bay in h.bays do
+								if bay[1] == i and bay[2] == j then
+									inBay = true
+									break
+								end
+							end
+							if inBay then
+								local cnt = 0
+								for _, fl in h.floors do
+									if fl >= grpFirst and fl < grpFirst + n then
+										cnt += 1
+									end
+								end
+								extra += h.mass * cnt
+							end
+						end
+					end
+					local bal = tableData.balconies
+					local slabParts: { Part } = { { pos = { 0, 0, 0 }, size = { w - 0.06, PLATE, d - 0.06 } } }
+					local hasBalcony = false
+					if bal ~= nil then
+						for _, fc in facade do
+							if fc.side == bal.side then
+								hasBalcony = true
+								break
+							end
+						end
+						if hasBalcony then
+							local sign = if string.sub(bal.side, 2, 2) == "+" then 1 else -1
+							local alongX = string.sub(bal.side, 1, 1) == "z"
+							local bpos: Vec3 = if alongX
+								then { 0, 0, sign * (d + bal.depth) / 2 }
+								else { sign * (w + bal.depth) / 2, 0, 0 }
+							local bsize: Vec3 = if alongX
+								then { w - 0.4, 0.2, bal.depth }
+								else { bal.depth, 0.2, d - 0.4 }
+							table.insert(slabParts, { pos = bpos, size = bsize })
+						end
+					end
 					addBody({
 						id = string.format("F%d-%s%s", s + 1, LX[i + 1], LZ[j + 1]),
 						kind = "slab",
@@ -591,7 +687,10 @@ local function expand(tableData: BuildingTable): Building
 						storey = s,
 						pos = { (X[i + 1] + X[i + 2]) / 2, y0 + H - PLATE / 2, (Z[j + 1] + Z[j + 2]) / 2 },
 						size = { w - 0.06, PLATE, d - 0.06 },
-						mass = jsRound((w - 0.06) * (d - 0.06) * tableData.floorMass * n),
+						parts = slabParts,
+						balcony = if hasBalcony then bal else nil,
+						heavy = if extra ~= 0 then extra else nil,
+						mass = jsRound((w - 0.06) * (d - 0.06) * tableData.floorMass * n) + extra,
 						floors = n,
 						material = "concrete",
 						rooms = { roomId(i, j, s) },
@@ -647,7 +746,18 @@ local function expand(tableData: BuildingTable): Building
 
 	local index: { [string]: number } = {}
 	for i, m in members do
+		m.short = splitFirst(m.name, ",")
 		index[m.id] = i
+	end
+
+	local goalOrder: { string } = {}
+	if tableData.goalOrder then
+		goalOrder = table.clone(tableData.goalOrder)
+	else
+		for k in tableData.goals do
+			table.insert(goalOrder, k)
+		end
+		table.sort(goalOrder)
 	end
 
 	return {
@@ -660,6 +770,10 @@ local function expand(tableData: BuildingTable): Building
 		neighbours = tableData.neighbours,
 		zones = tableData.zones,
 		goals = tableData.goals,
+		goalOrder = goalOrder,
+		sides = tableData.sides,
+		ties = tableData.ties,
+		shockFull = tableData.shockFull,
 		prices = tableData.prices,
 		index = index,
 	}
@@ -687,6 +801,8 @@ local function addBuilding(tableData: BuildingTable): Building
 end
 
 addBuilding(harbourHouse :: any)
+addBuilding(brickHouse :: any)
+addBuilding(pencilOffice :: any)
 
 return {
 	floorName = floorName,
