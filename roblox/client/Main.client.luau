@@ -1,0 +1,173 @@
+-- The player's side: shows the house, asks the server, plays the recording, measures how well this device does it.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
+
+local House = require(script.Parent:WaitForChild("House"))
+local Playback = require(script.Parent:WaitForChild("Playback"))
+local Screen = require(script.Parent:WaitForChild("Screen"))
+local net = ReplicatedStorage:WaitForChild("DropItNet")
+local ask, tell = net:WaitForChild("Ask"), net:WaitForChild("Tell")
+
+local PLANS = {
+	{ name = "Middle first", about = "The middle goes first and pulls the sides in." },
+	{ name = "Front first", about = "It leans over the front and lies down in the car park." },
+	{ name = "Core forgotten", about = "All columns, but nobody touched the stair core." },
+}
+local site = House.site()
+local house = House.build()
+local effects = House.effects()
+local film = Playback.new(house, effects)
+local screen = Screen.new(PLANS, function(...)
+	ask:FireServer(...)
+end)
+
+local id, starts, waiting = nil, nil, false -- waiting: a fall is coming, the siren is on
+local measure = nil
+
+-- measuring -----------------------------------------------------------------------------------
+local function begin()
+	measure = { frames = 0, time = 0, longest = 0, worst = math.huge, window = {}, sum = 0 }
+end
+local function sample(dt)
+	local m = measure
+	m.frames += 1
+	m.time += dt
+	m.longest = math.max(m.longest, dt)
+	table.insert(m.window, dt) -- the slowest second
+	m.sum += dt
+	while m.sum - m.window[1] >= 1 do
+		m.sum -= table.remove(m.window, 1)
+	end
+	if m.sum >= 1 then
+		m.worst = math.min(m.worst, #m.window / m.sum)
+	end
+end
+local function hiddenParts()
+	local n = 0
+	for _, d in workspace:GetDescendants() do
+		if d.Name == "HiddenRun" then
+			n += #d:GetDescendants()
+		end
+	end
+	return n
+end
+local traffic, trafficTime = 0, 0
+
+local function report(r)
+	local n, m = r.numbers, measure
+	local phone = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	local average = m.frames / math.max(m.time, 1e-3)
+	local worst = if m.worst == math.huge then average else m.worst
+	local memory = Stats:GetTotalMemoryUsageMb()
+	local hidden = hiddenParts()
+	local most, low, room = if phone then 30 else 50, if phone then 20 else 40, if phone then 1200 else 3000
+	local function f(v, d)
+		return string.format("%." .. d .. "f", v)
+	end
+	local lines = {
+		{ "Waiting before the fall", f(n.wait, 1) .. " s", "good: 10 s or less", n.wait <= 10 },
+		{ "Server computes the fall", f(n.computing, 1) .. " s", `good: 15 s or less, the fall is {f(n.length, 0)} s long`, n.computing <= 15 },
+		{ "Longest stop of the server", f(n.freeze, 2) .. " s", `good: 0.5 s or less, it stopped {n.freezes} times`, n.freeze <= 0.5 },
+		{ "Pictures per second here", f(average, 0), `good: {most} or more`, average >= most },
+		{ "Slowest second here", f(worst, 0), `good: {low} or more`, worst >= low },
+		{ "Longest stop of the picture", f(m.longest, 2) .. " s", "good: 0.1 s or less", m.longest <= 0.1 },
+		{ "Playback had to slow down", f(film.waited, 1) .. " s", "good: 0.2 s or less", film.waited <= 0.2 },
+		{ "Data for this fall", f(n.bytes / 1024, 0) .. " KB", "good: 300 KB or less", n.bytes <= 300 * 1024 },
+		{ "Memory used here", f(memory, 0) .. " MB", `good: {room} MB or less`, memory <= room },
+		{ "Pieces that moved", `{film.moved} of {n.pieces}`, `drawn as {house.parts} parts`, house.parts <= 600 },
+		{ "Hidden parts that got here", tostring(hidden), "good: 0", hidden == 0 },
+	}
+	local copy = { `Drop It test, {if RunService:IsStudio() then "Studio" else "real server"}, {if phone then "phone" else "PC"}, {#Players:GetPlayers()} players, plan "{PLANS[r.plan].name}", result: {r.how}, {f(r.inZone, 0)} % in the zone, stars: {r.stars} of 3` }
+	for _, l in lines do
+		table.insert(copy, `{l[1]}: {l[2]} {if l[4] then "GOOD" else "BAD"} ({l[3]})`)
+	end
+	table.insert(copy, `Server was behind by at most {f(n.behind, 1)} s. All network traffic now: {f(traffic / math.max(trafficTime, 1e-3), 0)} KB/s. Screen {math.round(workspace.CurrentCamera.ViewportSize.X)} x {math.round(workspace.CurrentCamera.ViewportSize.Y)}`)
+	screen.showSheet(r.title, { `Stars: {r.stars} of 3. Money left: {r.pay}. {f(r.inZone, 0)} % lies where it should.`, r.cause, r.advice }, lines, table.concat(copy, "\n"))
+end
+
+-- messages from the server ----------------------------------------------------------------------
+local on = {}
+function on.prepare(newId, plan, by)
+	id, starts, waiting = newId, nil, true
+	film.load()
+	house.reset()
+	house.solid(true)
+	screen.hideSheet()
+	screen.busy(true)
+	screen.recording(false)
+end
+function on.data(ofId, _, b)
+	if ofId == id then
+		film.add(game:GetService("EncodingService"):DecompressBuffer(b, Enum.CompressionAlgorithm.Zstd))
+	end
+end
+function on.complete(ofId)
+	if ofId == id then
+		film.finish()
+		screen.recording(true)
+	end
+end
+function on.start(ofId, at)
+	if ofId == id then
+		starts, waiting = at, true
+		film.reset()
+		screen.hideSheet()
+		screen.busy(true)
+	end
+end
+function on.result(ofId, r)
+	if ofId == id then
+		task.spawn(function()
+			while film.playing and id == ofId do -- a slow device may still be busy
+				task.wait(0.1)
+			end
+			if id == ofId and measure then
+				report(r)
+			end
+		end)
+	end
+end
+function on.ready()
+	screen.busy(false)
+end
+function on.failed()
+	waiting, starts = false, nil
+	film.reset()
+	screen.countdown(nil)
+	screen.recording(false)
+	screen.busy(false)
+end
+tell.OnClientEvent:Connect(function(what, ...)
+	if on[what] then
+		on[what](...)
+	end
+end)
+
+RunService.Heartbeat:Connect(function(dt)
+	local now = workspace:GetServerTimeNow()
+	site.siren(waiting, now)
+	traffic, trafficTime = traffic * 0.99 + Stats.DataReceiveKbps * dt, trafficTime * 0.99 + dt
+	if waiting then
+		local left = if starts then starts - now else math.huge
+		if left <= 0 and film.ready() then
+			waiting = false
+			screen.countdown(nil)
+			film.start()
+			if left < -3 then -- came in late: show it as it is now
+				film.clock = math.min(-left, film.length)
+			end
+			begin()
+		elseif left < 60 then
+			screen.countdown(tostring(math.max(1, math.ceil(left))), "Keep clear. Siren is on.", now * 2 % 1 < 0.5)
+		else
+			screen.countdown("Siren", "The street is being closed.", now * 2 % 1 < 0.5)
+		end
+	elseif film.playing then
+		sample(dt)
+		film.step(dt, now - starts - film.clock)
+	end
+end)
+ask:FireServer("hello")
