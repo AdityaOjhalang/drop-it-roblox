@@ -409,8 +409,8 @@ export function createView(canvas, building, options = {}) {
       if (!run) return;
       const next = Math.max(0, Math.min(t, run.ticks));
       const jumped = next - tick > 30 || next < tick;
-      bodies.pose(next, tick, (e) => {
-        fx.event(e);
+      bodies.pose(next, tick, (e, vy) => {
+        fx.event(e, vy);
         if (!jumped) feel(e);
         options.onEvent?.(e);
       });

@@ -301,14 +301,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     const slope = (1 - d) * (1 - d * 0.45);
     return Math.max(0.02, slope * rand(2.3, 0.25));
   };
-  function stones(x, y, z, n, speed, brick, scale = 1, dark = 1) {
+  function stones(x, y, z, n, speed, brick, scale = 1, dark = 1, baseVy = null) {
     const useBrick = brick || isBrickBuilding;
     for (let i = 0; i < n * amount; i++) {
       const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = (Math.pow(rand(), 2.1) * 1.15 + 0.11) * scale;
       const k = useBrick && rand() < (isBrickBuilding ? 0.72 : 0.65) ? 1 : rand() < (isBrickBuilding ? 0.72 : 0.5) ? 0 : 2;
       const sx = x + rand(1.4, -1.4), sz = z + rand(1.4, -1.4);
       const vx = Math.cos(a) * v, vz = Math.sin(a) * v;
-      rocks[k].take({ x: sx, y, z: sz, vx, vz, vy: rand(speed * 0.75, -speed * 0.2), floor: heap(sx + vx * 0.5, sz + vz * 0.5), sx: sizeNow * rand(1.75, 0.8), sy: sizeNow * rand(0.95, 0.4), sz: sizeNow * rand(1.3, 0.75) }, new THREE.Color().setScalar(rand(0.98, 0.68) * dark));
+      // mid-air tears/impacts inherit the body's downward speed and never launch rocks up above the falling building
+      const vy = baseVy !== null ? Math.min(0, baseVy) - rand(speed * 0.35, 0) : rand(speed * 0.75, -speed * 0.2);
+      rocks[k].take({ x: sx, y, z: sz, vx, vz, vy, floor: heap(sx + vx * 0.5, sz + vz * 0.5), sx: sizeNow * rand(1.75, 0.8), sy: sizeNow * rand(0.95, 0.4), sz: sizeNow * rand(1.3, 0.75) }, new THREE.Color().setScalar(rand(0.98, 0.68) * dark));
     }
   }
   function footRubble(x, y, z, strength) {
@@ -388,33 +390,36 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       // nothing comes off in one big sheet: long and wide pieces break up on the way
       const n = piece.size.map((d) => Math.min(4, Math.max(1, Math.round(d / 0.9))));
       const thin = [...piece.size].sort((a, b) => a - b)[1] < 0.09;
+      const hollow = Math.min(...piece.size) > 0.9;
       for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
         // of the thin rods of the window frames only some are worth seeing
         if (thin && rand() < 0.65) continue;
-        const size = piece.size.map((d, a) => (d / n[a]) * (n[a] > 1 ? rand(1, 0.7) : 1));
-        // a plant room or a machine is a hollow box: it comes apart into bent plates, not into solid cubes
-        if (Math.min(...piece.size) > 0.9) { if (rand() < 0.45) continue; size[(rand(3)) | 0] = rand(0.2, 0.07); }
-        const off = [i, j, k].map((m, a) => ((m + 0.5) / n[a] - 0.5) * piece.size[a]);
-        this.chunk(piece, pos, quat, rest, v, size, p.set(...off).applyQuaternion(piece.quat).toArray());
+        const size = piece.size.map((d, a) => (d / n[a]) * (n[a] > 1 || hollow ? rand(1.05, 0.55) : 1));
+        // a plant room or a machine is a hollow box: it comes apart into ragged bent plates, not a tidy grid of cubes
+        if (hollow) { if (rand() < 0.5) continue; size[(rand(3)) | 0] = rand(0.22, 0.08); }
+        const off = [i, j, k].map((m, a) => ((m + 0.5) / n[a] - 0.5) * piece.size[a] + (hollow ? rand(0.35, -0.35) : 0));
+        this.chunk(piece, pos, quat, rest, v, size, p.set(...off).applyQuaternion(piece.quat).toArray(), hollow);
       }
     },
-    chunk(piece, pos, quat, rest, v, size, off) {
+    chunk(piece, pos, quat, rest, v, size, off, ragged = false) {
       const at = p.set(piece.c[0] + off[0] - rest[0], piece.c[1] + off[1] - rest[1], piece.c[2] + off[2] - rest[2]).applyQuaternion(quat);
       const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
       const out = Math.hypot(x / halfW, z / halfD) || 1, push = rand(2.6, 0.3);
       const kind = KIND[piece.m] ?? 'metal';
       const shrink = kind === 'brick' ? rand(0.76, 0.48) : 1;
-      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / halfW / out) * push + rand(0.6, -0.6), vy: v[1] * 0.7 + rand(1, -0.6), vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
-        rx: 0, ry: 0, rz: 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0] * shrink, sy: size[1] * shrink, sz: size[2] * shrink }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+      // keep the body's full downward velocity (never damped to 0.7 or kicked upward)
+      const vy = Math.min(0.2, v[1]) - rand(0.9, 0);
+      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / halfW / out) * push + rand(0.6, -0.6), vy, vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
+        rx: ragged ? rand(0.8, -0.8) : 0, ry: ragged ? rand(0.8, -0.8) : 0, rz: ragged ? rand(0.8, -0.8) : 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0] * shrink, sy: size[1] * shrink, sz: size[2] * shrink }, new THREE.Color().setScalar(rand(0.95, 0.7)));
       if (kind === 'brick' && rand() < 0.35) {
         const rs = rand(0.42, 0.16);
-        rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (x / halfW / out) * push * 1.2 + rand(1, -1), vy: v[1] * 0.6 + rand(1.2, -0.4), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+        rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (x / halfW / out) * push * 1.2 + rand(1, -1), vy: Math.min(0.2, v[1]) - rand(0.8, 0), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
       }
       if (rand() < 0.07) puff(x, y, z, rand(2, -2), rand(1, -0.5), rand(2, -2), rand(0.8, 0.4), rand(1.6, 0.8), 0.55, rand(5, 3), '#b8ada0');
     },
     /** brick wall smashes into loose brick chunks and warm terracotta dust */
-    brickSmash(x, y, z) {
-      stones(x, Math.max(0.4, y), z, 10, 4.8, true, 0.65, 0.95);
+    brickSmash(x, y, z, vy = 0) {
+      stones(x, Math.max(0.4, y), z, 10, 4.8, true, 0.65, 0.95, y >= 5 ? vy : null);
       for (let i = 0; i < 6 * amount; i++) {
         puff(x + rand(1.1, -1.1), Math.max(0.35, y + rand(0.7, -0.5)), z + rand(1.1, -1.1), rand(3.5, -3.5), rand(1.4, -0.6), rand(3.5, -3.5), rand(1.1, 0.6), rand(1.8, 0.9), rand(0.55, 0.32), rand(6, 3.5), '#c7a492', 1.8);
       }
@@ -507,7 +512,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       for (let i = 0; i < (isTower ? 14 : 6) * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(8, -8), vy: rand(6, 0), vz: rand(8, -8), g: 1.1, life: rand(6.0, 3.5) });
     },
     /** an event of the run */
-    event({ type, x, y, z, strength = 1 }) {
+    event({ type, x, y, z, strength = 1 }, bodyVy = 0) {
       if (type === 'blast') {
         this.blast(x, y, z);
         return;
@@ -515,7 +520,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       if (type === 'impact') {
         const impCol = isBrickBuilding ? (y < 4 ? '#bfa08e' : '#cbb0a0') : (y < 4 ? '#b7b4ae' : '#c3c0ba');
         burst(x, Math.max(0.5, Math.min(y, 4.5)), z, Math.round((4 + 14 * strength) * amount), 4 + 8 * strength, impCol, 0.85 + 1.35 * strength, 1.8);
-        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45);
+        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
         if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.45) calm = 0;
         if (strength > 0.45 && y < 6) {
@@ -549,7 +554,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
         burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#cbb2a4' : '#ccc9c2', 0.42, 0.3);
-        stones(x, y, z, 6, 2, isBrickBuilding);
+        stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }

@@ -63,6 +63,131 @@ try {
   assert.ok((await where()) < before, 'two fingers zoom');
   await phone.screenshot({ path: 'out/look/phone-page.png' });
   console.log('phone level', await phone.evaluate(() => window.__look.view.stats.level));
+  await phone.close();
+
+  // Roof & falling-piece integrity check across the good plans of all three houses:
+  // at every tick of the fall, no drawn roof piece is > 1.5 m above the falling mass and no non-blast/landing piece rises > 1 m
+  for (const [name, q, planExpr] of [
+    ['harbour-house', '?q=phone', 'L.sim.examples.foldWell'],
+    ['brick-house', '?q=phone&building=brick-house&goal=footprint', "L.sim.levelExamples['brick-house'].footprint.good"],
+    ['pencil-office', '?q=phone&building=pencil-office&goal=strip', "L.sim.levelExamples['pencil-office'].strip.good"],
+  ]) {
+    const p = await browser.newPage({ viewport: { width: 800, height: 450 } });
+    p.on('pageerror', (e) => errors.push(e.stack));
+    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    await p.goto(`${pathToFileURL('release/look.html').href}${q}`);
+    await p.waitForFunction(() => window.__look, null, { timeout: 90000 });
+    const res = await p.evaluate(async (expr) => {
+      const L = window.__look, v = L.view, H = v.building, bodies = H.bodies;
+      v.pause(true);
+      const run = await L.run(eval(expr));
+      v.setRun(run);
+      const texData = v.scene.userData.bodyTex.image.data;
+      const roofParts = H.parts.filter((pt) => pt.roof && pt.bd >= 0 && !pt.glass && pt.k !== 'raw').map((pt) => {
+        const c = pt.k === 'box' ? pt.c : pt.a.map((x, k) => (x + pt.b[k]) / 2);
+        return { bd: pt.bd, c, rest: bodies[pt.bd].pos, skin: pt.skin, minY: c[1], maxRise: 0 };
+      });
+      const end = run.pose(run.ticks);
+      const maxStorey = Math.max(...bodies.map((b) => b.storey));
+      const roofBodies = bodies.map((b, i) => [b, i]).filter(([b]) => b.storey === maxStorey);
+      const landTick = new Map();
+      for (const [b, i] of roofBodies) {
+        const ey = end[i * 7 + 1];
+        let lt = run.ticks, fell = false, prevY = b.pos[1];
+        for (let t = 2; t <= run.ticks; t += 2) {
+          const py = run.pose(t)[i * 7 + 1], vy = (py - prevY) * 30;
+          prevY = py;
+          if (vy < -5 && b.pos[1] - py > 2) fell = true;
+          if (py - ey < 1.8 || (fell && vy > -1.5 && py < Math.max(12, ey + 4))) { lt = t; break; }
+        }
+        landTick.set(i, lt);
+      }
+      const instMeshes = v.scene.children.filter((c) => c.isInstancedMesh);
+      const boxInsts = instMeshes.filter((m) => m.geometry?.type === 'BoxGeometry' && !(m.geometry.parameters?.width < 0.1));
+      const rockInsts = instMeshes.filter((m) => m.geometry?.type === 'IcosahedronGeometry' || m.geometry?.type === 'TubeGeometry');
+      const mat4 = v.camera.matrixWorld.clone(), posV = v.camera.position.clone();
+      const qrot = (qx, qy, qz, qw, dx, dy, dz) => {
+        const tx = 2 * (qy * dz - qz * dy), ty = 2 * (qz * dx - qx * dz), tz = 2 * (qx * dy - qy * dx);
+        return [dx + qw * tx + (qy * tz - qz * ty), dy + qw * ty + (qz * tx - qx * tz), dz + qw * tz + (qx * ty - qy * tx)];
+      };
+      // Track rise of detached box debris (scale change or single-step jump > 1.5 m = ring-buffer slot reuse)
+      const boxMinY = boxInsts.map((m) => new Float32Array(m.instanceMatrix.count).fill(Infinity));
+      const boxScale = boxInsts.map((m) => new Float32Array(m.instanceMatrix.count * 3).fill(NaN));
+      const boxPrev = boxInsts.map((m) => new Float32Array(m.instanceMatrix.count * 3).fill(NaN));
+      const boxPrevCount = boxInsts.map(() => 0);
+      let maxDrift = 0, maxRoofRise = 0, maxBoxGap = -999, maxRockGap = -999, maxBoxRise = 0;
+      const blastWindow = run.events.filter((e) => e.type === 'blast').map((e) => e.tick);
+      const lastBlast = Math.max(0, ...blastWindow);
+      const fallEnd = Math.min(run.ticks, Math.max(...landTick.values()) + 60);
+      for (let tick = run.fireTick; tick <= fallEnd; tick += 2) {
+        v.setPose(tick);
+        v.render(2 / 60);
+        const pose = run.pose(tick);
+        let maxBodyTop = 0;
+        for (let i = 0; i < bodies.length; i++) {
+          const b = bodies[i], o = i * 7;
+          const qx = pose[o + 3], qy = pose[o + 4], qz = pose[o + 5], qw = pose[o + 6];
+          const r10 = 2 * (qx * qy + qw * qz), r11 = 1 - 2 * (qx * qx + qz * qz), r12 = 2 * (qy * qz - qw * qx);
+          const hy = (Math.abs(r10) * b.size[0] + Math.abs(r11) * b.size[1] + Math.abs(r12) * b.size[2]) * 0.5;
+          if (pose[o + 1] + hy > maxBodyTop) maxBodyTop = pose[o + 1] + hy;
+        }
+        // Check attached roof pieces against their carrier body and pre-landing rise
+        for (const r of roofParts) {
+          const o = r.bd * 16;
+          const vis = texData[o + 11], broke = texData[o + 12];
+          if (vis > 0.5 && (!r.skin || broke <= r.skin + 0.001)) {
+            const dx = r.c[0] - r.rest[0], dy = r.c[1] - r.rest[1], dz = r.c[2] - r.rest[2];
+            const w = qrot(texData[o + 4], texData[o + 5], texData[o + 6], texData[o + 7], dx, dy, dz);
+            const wy = texData[o + 1] + w[1];
+            const s = qrot(pose[r.bd * 7 + 3], pose[r.bd * 7 + 4], pose[r.bd * 7 + 5], pose[r.bd * 7 + 6], dx, dy, dz);
+            const sy = pose[r.bd * 7 + 1] + s[1];
+            maxDrift = Math.max(maxDrift, Math.abs(wy - sy));
+            if (tick < landTick.get(r.bd)) {
+              if (wy < r.minY) r.minY = wy;
+              maxRoofRise = Math.max(maxRoofRise, wy - r.minY);
+            }
+          }
+        }
+        // Detached box debris (never thrown by blasts)
+        boxInsts.forEach((m, mi) => {
+          const mins = boxMinY[mi], sc = boxScale[mi], prev = boxPrev[mi];
+          for (let k = boxPrevCount[mi]; k < m.count; k++) { mins[k] = Infinity; sc[k * 3] = NaN; prev[k * 3] = NaN; }
+          boxPrevCount[mi] = m.count;
+          for (let k = 0; k < m.count; k++) {
+            m.getMatrixAt(k, mat4); posV.setFromMatrixPosition(mat4);
+            maxBoxGap = Math.max(maxBoxGap, posV.y - maxBodyTop);
+            const e = mat4.elements;
+            const sx = Math.hypot(e[0], e[1], e[2]), sy = Math.hypot(e[4], e[5], e[6]), sz = Math.hypot(e[8], e[9], e[10]);
+            const scaleChanged = Number.isNaN(sc[k * 3]) || Math.abs(sx - sc[k * 3]) + Math.abs(sy - sc[k * 3 + 1]) + Math.abs(sz - sc[k * 3 + 2]) > 1e-3;
+            const jumped = Number.isNaN(prev[k * 3]) || Math.hypot(posV.x - prev[k * 3], posV.y - prev[k * 3 + 1], posV.z - prev[k * 3 + 2]) > 1.5;
+            if (scaleChanged || jumped) mins[k] = posV.y;
+            else if (posV.y < mins[k]) mins[k] = posV.y;
+            sc[k * 3] = sx; sc[k * 3 + 1] = sy; sc[k * 3 + 2] = sz;
+            prev[k * 3] = posV.x; prev[k * 3 + 1] = posV.y; prev[k * 3 + 2] = posV.z;
+            if (posV.y > 6) maxBoxRise = Math.max(maxBoxRise, posV.y - mins[k]);
+          }
+        });
+        // Detached rocks (ignore low ground-landing / blast spray)
+        if (tick > lastBlast + 45) {
+          for (const m of rockInsts) {
+            for (let k = 0; k < m.count; k++) {
+              m.getMatrixAt(k, mat4); posV.setFromMatrixPosition(mat4);
+              if (posV.y > 8) maxRockGap = Math.max(maxRockGap, posV.y - maxBodyTop);
+            }
+          }
+        }
+      }
+      run.dispose();
+      return { maxDrift: +maxDrift.toFixed(3), maxRoofRise: +maxRoofRise.toFixed(2), maxBoxGap: +maxBoxGap.toFixed(2), maxRockGap: +maxRockGap.toFixed(2), maxBoxRise: +maxBoxRise.toFixed(2) };
+    }, planExpr);
+    console.log('roof check', name, res);
+    assert.ok(res.maxDrift <= 0.05, `${name} roof drift ${res.maxDrift}`);
+    assert.ok(res.maxRoofRise <= 1.0, `${name} roof rose ${res.maxRoofRise}m before landing`);
+    assert.ok(res.maxBoxGap <= 1.5, `${name} detached piece ${res.maxBoxGap}m above mass`);
+    assert.ok(res.maxRockGap <= 1.5, `${name} mid-air rock ${res.maxRockGap}m above mass`);
+    assert.ok(res.maxBoxRise <= 1.0, `${name} detached piece rose ${res.maxBoxRise}m`);
+    await p.close();
+  }
   assert.deepEqual(errors, []);
   console.log('ok');
 } finally {

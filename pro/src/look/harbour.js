@@ -66,8 +66,14 @@ export function harbourHouse(building) {
   const hasColumns = building.members.some((m) => m.kind === 'column');
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = levels[F];
   const parts = [], windows = [], labels = [], members = new Map();
-  let id = null, f = 0, b = -1, skin = 0, loose = 0;
-  const add = (p) => { parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: p.skin ?? (skin ? loose || r(0.99, skin) : 0) }); return p; };
+  let id = null, f = 0, b = -1, skin = 0, loose = 0, onRoof = false;
+  const add = (p) => {
+    const rawSkin = p.skin !== undefined ? p.skin : (skin ? loose || r(0.99, skin) : 0);
+    // roof pieces sit in [0.84, 0.99] so they stay bolted to the roof until it lands; non-roof skin on the top storey stays <= 0.74
+    const s = !rawSkin ? 0 : onRoof ? 0.84 + rawSkin * 0.15 : (f === F - 1 ? Math.min(0.74, rawSkin * 0.75) : rawSkin);
+    parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: s, ...(onRoof && { roof: 1 }) });
+    return p;
+  };
   const shade = (k = 0.08) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
   const mulTint = (hex, k = 0.1) => new THREE.Color(hex).multiplyScalar(1 - r(k)).getHex();
   const bodyOf = new Map(building.bodies.map((o, i) => [o.id, i]));
@@ -702,6 +708,7 @@ export function harbourHouse(building) {
   function roof() {
     f = F - 1;
     const R = style.roof;
+    onRoof = true;
     skin = 0.35;
     for (const o of slabs.filter((s) => s.storey === f)) {
       use(o.id);
@@ -724,7 +731,7 @@ export function harbourHouse(building) {
       const czMid = (coreZ[0] + coreZ[1]) / 2;
       id = `K1-${f}`; b = bodyOf.get(id) ?? back?.body ?? -1;
       skin = 0.3;
-      add(box(coreAt, top - PLATE, coreZ[0], coreAt + coreW, top + 0.05, czMid, 'ceiling', { st: 'slab' }));
+      add(box(coreAt, top - PLATE, coreZ[0], coreAt + coreW, top + 0.05, czMid, 'ceiling', { st: 'slab', skin: 0 }));
       if (!hasColumns && Math.abs(coreZ[0] - z0) < 0.25) {
         fbox('z-', coreX[0], coreX[1], top, top + R.parapetH, 0.02, 0.3, R.parapetMat, { t: mulTint(style.wallTint, 0.1) });
         fbox('z-', coreX[0], coreX[1], top + R.parapetH, top + R.parapetH + 0.14, -0.06, 0.38, R.copingMat);
@@ -734,7 +741,7 @@ export function harbourHouse(building) {
         add(box(coreAt, top + 2.5, coreZ[0], coreAt + coreW, top + 2.7, czMid, R.copingMat));
       }
       id = `K2-${f}`; b = bodyOf.get(id) ?? front?.body ?? -1;
-      add(box(coreAt, top - PLATE, czMid, coreAt + coreW, top + 0.05, coreZ[1], 'ceiling', { st: 'slab' }));
+      add(box(coreAt, top - PLATE, czMid, coreAt + coreW, top + 0.05, coreZ[1], 'ceiling', { st: 'slab', skin: 0 }));
       if (R.liftHouse) {
         add(box(coreAt + 0.2, top, czMid, coreAt + coreW - 0.2, top + 2.5, coreZ[1] - 0.1, R.parapetMat));
         add(box(coreAt, top + 2.5, czMid, coreAt + coreW, top + 2.7, coreZ[1] + 0.1, R.copingMat));
@@ -842,6 +849,7 @@ export function harbourHouse(building) {
       add(box(ax - 0.6, top + 3.0, az - 0.02, ax + 0.6, top + 3.03, az + 0.02, 'steel'));
     }
 
+    onRoof = false;
     if (R.drains && NX >= 5) {
       for (const x of [xs[1] + 0.4, xs[4] - 0.4]) {
         skin = 0.22;
@@ -864,7 +872,7 @@ export function harbourHouse(building) {
       quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     }
     if (size[0] * size[1] * size[2] < 0.0012) continue;
-    (falls.get(p.bd) ?? falls.set(p.bd, []).get(p.bd)).push({ u: p.skin, c, size, quat, m: p.m });
+    (falls.get(p.bd) ?? falls.set(p.bd, []).get(p.bd)).push({ u: p.skin, c, size, quat, m: p.m, roof: !!p.roof });
   }
   for (const list of falls.values()) list.sort((a, c) => a.u - c.u);
 
