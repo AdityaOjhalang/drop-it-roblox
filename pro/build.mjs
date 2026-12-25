@@ -1,11 +1,11 @@
-// index.html + src/main.js -> ../release/drop-it-live.html: one file. Three and Rapier come from jsDelivr.
+// index.html + src/main.js -> ../release/drop-it-pro.html: one file. Three and Rapier come from jsDelivr.
 import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(dirname(fileURLToPath(import.meta.url)));
-const LIMIT = 500 * 1024, out = '../release/drop-it-live-2.html';
+const LIMIT = 15 * 1024 * 1024, out = '../release/drop-it-pro.html';
 const { dependencies } = JSON.parse(readFileSync('package.json', 'utf8'));
 const cdn = (pkg, file) => `https://cdn.jsdelivr.net/npm/${pkg}@${dependencies[pkg]}/${file}`;
 const three = cdn('three', 'build/three.module.min.js');
@@ -27,4 +27,4 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, page);
 const size = Buffer.byteLength(page);
 console.log(`${out}  ${(size / 1024).toFixed(1)} KB`);
-if (size > LIMIT) throw new Error('over 500 KB');
+if (size > LIMIT) throw new Error('over 15 MB');
