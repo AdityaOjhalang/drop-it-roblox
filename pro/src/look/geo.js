@@ -66,6 +66,7 @@ function addBox(buf, part, yMax) {
       v.applyQuaternion(q);
       v.x += cx; v.y += cy; v.z += cz;
       let uu = u + ou, vv = w + ov;
+      if (part.seam) uu = u + su * part.c[au]; // many pieces, one wall: the bricks run on over the joints
       if (axis !== 1) vv = v.y + (part.voff || 0);
       if (part.swapUV) [uu, vv] = [vv, uu];
       ids.push(buf.vert(v, n, uu, vv, color));

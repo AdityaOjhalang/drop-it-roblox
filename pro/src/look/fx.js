@@ -171,7 +171,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   };
   const unitBox = new THREE.BoxGeometry(1, 1, 1);
   const rubbleSets = {
-    brick: pool(unitBox, tex('brick', 1, 0.5, isBrickBuilding ? '#cf8568' : '#b8a89d'), 1400, true),
+    brick: pool(unitBox, tex('brick', 1, 0.5, isBrickBuilding ? '#cf8568' : '#b8a89d'), isBrickBuilding ? 2600 : 1400, true),
     plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#bfb9ae'), 700, true),
     concrete: pool(unitBox, tex('concrete', 0.4, 0.4, '#b0aba0'), 500, true),
     wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),

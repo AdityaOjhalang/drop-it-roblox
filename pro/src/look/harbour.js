@@ -371,6 +371,26 @@ export function harbourHouse(building) {
     add(raw(flat, style.interior.wallFinish, { t: shade(0.15) }));
   }
 
+  /** a brick end wall laid in blocks of a few courses: whole while it stands, then it crumbles from its edges inwards */
+  const wr = seeded(88);
+  function brokenWall(xa, xb, y, head, zLo, zHi, wzLo, wzHi, inner, st, zm, ym) {
+    const t = mulTint(style.wallTint, 0.1), ft = shade(0.08), rows = 6, h = (head - y) / rows;
+    for (let k = 0; k < rows; k++) {
+      const n = Math.max(2, Math.round((zHi - zLo) / 0.85)), w = (zHi - zLo) / n;
+      for (let i = k % 2 ? -1 : 0; i < n; i++) {
+        const a = Math.max(zLo, zLo + (i + (k % 2 ? 0.5 : 0)) * w), c = Math.min(zHi, zLo + (i + (k % 2 ? 1.5 : 1)) * w);
+        if (c - a < 0.02) continue;
+        // 0 at the edge of the wall, 1 in its middle; round the window it holds a little longer than the window
+        const edge = Math.min(1, Math.min(a - zLo, zHi - c, (k + 0.5) * h * 0.8, (rows - k - 0.5) * h * 0.8) / 1.1);
+        const near = Math.abs((a + c) / 2 - zm) < 0.9 && Math.abs(y + (k + 0.5) * h - ym) < 0.9;
+        const skinAt = Math.min(0.97, Math.max(near ? 0.36 : 0.1, 0.12 + edge * 0.5 + wr(0.36)));
+        add(box(xa, y + k * h, a, xb, y + (k + 1) * h, c, 'brick', { t, st, skin: skinAt, seam: 1 }));
+        const fa = Math.max(wzLo, a), fc = Math.min(wzHi, c), fx = inner > 0 ? xb : xa;
+        if (fc - fa > 0.04) add(box(fx, y + k * h, fa, fx + inner * 0.02, y + (k + 1) * h, fc, style.interior.wallFinish, { t: ft, skin: skinAt, seam: 1 }));
+      }
+    }
+  }
+
   // ---------------- structural walls and partitions (handles both x-running and z-running, outer & interior walls)
   for (const m of building.members.filter((o) => o.kind === 'wall' || o.kind === 'partition')) {
     const o = use(m.id); f = m.storey;
@@ -400,13 +420,16 @@ export function harbourHouse(building) {
         const ox = outerX0 ? -(0.24 - th / 2) : outerX1 ? (0.24 - th / 2) : 0;
         const zLo = isOuter ? Math.max(z0 - 0.08, z - len / 2 - 0.12) : z - len / 2 - 0.04;
         const zHi = isOuter ? Math.min(z1 + 0.08, z + len / 2 + 0.12) : z + len / 2 + 0.04;
-        add(box(x + ox - th / 2, y, zLo, x + ox + th / 2, head, zHi, 'brick', { t: mulTint(style.wallTint, 0.1), st: wallSt }));
         const wzLo = Math.max(z0 + 0.02, zLo + 0.04), wzHi = Math.min(z1 - 0.02, zHi - 0.04);
-        if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, wzLo, x + ox - th / 2, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
-        if (!outerX1) add(box(x + ox + th / 2, y, wzLo, x + ox + th / 2 + 0.02, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
+        if (isOuter && style.windowStyle === 'punched') {
+          brokenWall(x + ox - th / 2, x + ox + th / 2, y, head, zLo, zHi, wzLo, wzHi, outerX0 ? 1 : -1, wallSt, z, y + 1.55);
+        } else add(box(x + ox - th / 2, y, zLo, x + ox + th / 2, head, zHi, 'brick', { t: mulTint(style.wallTint, 0.1), st: wallSt }));
+        if (isOuter && style.windowStyle === 'punched') { /* its finish is on the pieces */ } else if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, wzLo, x + ox - th / 2, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
+        if (!outerX1 && !(isOuter && style.windowStyle === 'punched')) add(box(x + ox + th / 2, y, wzLo, x + ox + th / 2 + 0.02, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
         // small gable window on outer brick walls for residential style (proud of outer brick face with recessed dark glass)
         if (isOuter && style.windowStyle === 'punched' && len > 2.5) {
           const faceX = x + ox + (outerX0 ? -th / 2 : th / 2), dir = outerX0 ? -1 : 1;
+          loose = 0.3; skin = 0.3; // it falls out before the bricks round it
           add(box(faceX, y + 1.02, z - 0.48, faceX + dir * 0.02, y + 2.11, z + 0.48, 'dark'));
           add(box(faceX + dir * 0.02, y + 1.03, z - 0.46, faceX + dir * 0.035, y + 2.10, z + 0.46, style.glassMat, { glass: 1 }));
           for (const [ya, yb, za, zb] of [[0.98, 1.04, -0.54, 0.54], [2.09, 2.15, -0.54, 0.54], [0.98, 2.15, -0.54, -0.46], [0.98, 2.15, 0.46, 0.54], [0.98, 2.15, -0.025, 0.025], [1.74, 1.79, -0.46, 0.46]]) {
@@ -414,6 +437,7 @@ export function harbourHouse(building) {
           }
           add(box(faceX - dir * 0.02, y + 0.89, z - 0.64, faceX + dir * 0.1, y + 0.98, z + 0.64, style.frameMat));
           add(box(faceX - dir * 0.02, y + 2.15, z - 0.64, faceX + dir * 0.07, y + 2.27, z + 0.64, style.frameMat));
+          loose = skin = 0;
         }
       }
     } else if (style.sameWalls) {
