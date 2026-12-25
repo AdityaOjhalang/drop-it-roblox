@@ -276,9 +276,10 @@ export function createView(canvas, building, options = {}) {
   const at = new THREE.Vector3();
   function feel({ type, x, y, z, strength = 1 }) {
     if (type !== 'blast' && !(type === 'impact' && strength > 0.3)) return;
-    const d = camera.position.distanceTo(at.set(x, y, z)), near = Math.min(1.5, 30 / Math.max(10, d));
-    if (type === 'blast') { cameras.kick(0.32 * near); sound.boom(d / 160, near); }
-    else { cameras.kick(0.2 * strength * near); sound.rumble(d / 160, near * strength); }
+    const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95);
+    const near = Math.min(1.8, reach / Math.max(10, d));
+    if (type === 'blast') { cameras.kick(0.34 * near); sound.boom(d / 160, near); }
+    else { cameras.kick((H.size.h > 50 ? 0.62 : 0.26) * strength * near); sound.rumble(d / 160, near * strength); }
   }
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();

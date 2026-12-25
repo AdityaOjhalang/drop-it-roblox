@@ -1,6 +1,7 @@
 // Records deterministic 10 s, 1920x1080, 60 fps H.264 .mp4 clips from the browser canvas (CPU libx264, low priority).
-//   node tools/turn.mjs node tools/look-clip.mjs [harbour-house|brick-house|both]
-// Outputs: ../release/fall-harbour-house.mp4, ../release/fall-brick-house.mp4 + 0.5 s inspection frames in out/look/.
+//   node tools/turn.mjs node tools/look-clip.mjs [harbour-house|brick-house|pencil-office|all]
+// Outputs: ../release/fall-harbour-house.mp4, ../release/fall-brick-house.mp4, ../release/fall-pencil-office.mp4
+//   + inspection frames at 0.2, 0.5, 1, 1.5, 2, 3..9 s in out/look/.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import os from 'node:os';
@@ -13,20 +14,21 @@ mkdirSync('out/look', { recursive: true });
 
 const FPS = 60;
 const FRAMES = 600; // exact 10.00 s at 60 fps
+const INSPECT_TIMES = [0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
 
 const CONFIGS = {
   'harbour-house': {
     query: '?q=pc',
     out: '../release/fall-harbour-house.mp4',
     frameDir: 'out/look/frames-harbour',
-    leadSec: 1.0,
+    leadSec: 0.15,
     planExpr: 'L.sim.examples.foldWell',
-    // single smooth crane-up + push-in: clear of trees/lamps/dust, whole house -> blasts -> fold -> clear pile
+    // single smooth crane-up + push-in on the clear side: whole house -> readable blasts -> fold -> clear pile
     camera(t) {
-      const k = Math.max(0, Math.min(1, (t - 2.4) / 7.2));
+      const k = Math.max(0, Math.min(1, (t - 2.0) / 7.2));
       const e = k * k * (3 - 2 * k);
       return {
-        pos: [29 - 3 * e, 10.5 + 4.2 * e, 43 - 7 * e],
+        pos: [29 - 3 * e, 10.5 + 4.5 * e, 43 - 7 * e],
         target: [-1 + 1 * e, 8.2 - 5.4 * e, 1.5],
       };
     },
@@ -35,23 +37,48 @@ const CONFIGS = {
     query: '?q=pc&building=brick-house&goal=footprint',
     out: '../release/fall-brick-house.mp4',
     frameDir: 'out/look/frames-brick',
-    leadSec: 0.7,
+    leadSec: 0.15,
     clearDt: 1 / 28,
     planExpr: "L.sim.levelExamples['brick-house'].footprint.good",
-    // low street camera in front of street lamps (z=47) & trees (z=49): monumental 12f look-up -> blasts -> floor-by-floor fall & rolling street dust -> rising cleanly above dust to brick pile
+    // low street camera in front of lamps & trees: monumental 12f look-up -> blasts -> floor-by-floor fall & rolling low dust -> brick pile
     camera(t) {
-      const k = Math.max(0, Math.min(1, (t - 2.8) / 6.6));
+      const k = Math.max(0, Math.min(1, (t - 2.4) / 6.8));
       const e = k * k * (3 - 2 * k);
       return {
-        pos: [27.5 - 1.5 * e, 2.7 + 9.8 * e, 46.2 - 4.2 * e],
+        pos: [27.5 - 1.5 * e, 2.7 + 10.2 * e, 46.2 - 4.2 * e],
         target: [0.5 - 0.5 * e, 19.6 - 15.8 * e, 0],
+      };
+    },
+  },
+  'pencil-office': {
+    query: '?q=pc&building=pencil-office&goal=strip',
+    out: '../release/fall-pencil-office.mp4',
+    frameDir: 'out/look/frames-pencil',
+    leadSec: 0.15,
+    planExpr: "L.sim.levelExamples['pencil-office'].strip.good",
+    // low down near the street beside the strip -> tower passes across the picture and lands along it -> slow rise to full-length inspection view
+    camera(t) {
+      // Phase 1 (0..6.8 s): low street-side camera, subtle tilt down to follow the 24f tower crashing down the strip
+      const track = Math.max(0, Math.min(1, (t - 2.8) / 3.6));
+      const te = track * track * (3 - 2 * track);
+      const lowPos = [23.5 + 2.5 * te, 4.6 + 1.8 * te, 112 - 2 * te];
+      const lowTgt = [-1.5 + 1.5 * te, 34 - 22 * te, 14 + 22 * te];
+      if (t <= 6.8) return { pos: lowPos, target: lowTgt };
+      // Phase 2 (6.8..9.6 s): smooth rise to the elevated inspection view showing the full length and end of the strip
+      const rise = Math.max(0, Math.min(1, (t - 6.8) / 2.7));
+      const re = rise * rise * (3 - 2 * rise);
+      const hiPos = [88, 60, 92];
+      const hiTgt = [0, 3.5, 36];
+      return {
+        pos: lowPos.map((v, i) => v + (hiPos[i] - v) * re),
+        target: lowTgt.map((v, i) => v + (hiTgt[i] - v) * re),
       };
     },
   },
 };
 
-const arg = process.argv[2] ?? 'both';
-const targets = arg === 'both' ? ['harbour-house', 'brick-house'] : [arg];
+const arg = process.argv[2] ?? 'all';
+const targets = arg === 'all' ? ['harbour-house', 'brick-house', 'pencil-office'] : arg === 'both' ? ['harbour-house', 'brick-house'] : [arg];
 
 async function recordOne(browser, id) {
   const cfg = CONFIGS[id];
@@ -130,10 +157,11 @@ async function recordOne(browser, id) {
       ff.on('exit', (code) => (code === 0 ? ok() : bad(new Error(`ffmpeg exited ${code}`))));
     });
 
-    // extract a frame every 0.5 s (20 frames: 0.0, 0.5, ..., 9.5) for visual inspection
-    for (let k = 0; k < 20; k++) {
-      const ts = (k * 0.5).toFixed(2);
-      const outPng = `${cfg.frameDir}/f-${String(k).padStart(2, '0')}.png`;
+    // extract inspection frames at 0.2, 0.5, 1, 1.5, 2, 3..9 s
+    for (const tsVal of INSPECT_TIMES) {
+      const ts = tsVal.toFixed(2);
+      const tag = tsVal.toFixed(1).replace('.', 'p');
+      const outPng = `${cfg.frameDir}/t-${tag}s.png`;
       execFileSync(FFMPEG, ['-v', 'error', '-y', '-ss', ts, '-i', cfg.out, '-frames:v', '1', '-vf', 'scale=960:-1', outPng]);
     }
 

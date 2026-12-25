@@ -90,8 +90,8 @@ export function createCameras(camera, canvas, controls) {
 
   return {
     setAspect(a) { aspect = a; },
-    /** a blast shakes the camera */
-    kick(amount) { shake = Math.min(0.42, shake + amount); },
+    /** a blast or heavy ground slam shakes the camera */
+    kick(amount) { shake = Math.min(0.95, shake + amount); },
     inside() { const p = camera.position; return Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y; },
     /** a taller building is seen from further away, with a lower eye so height reads */
     fit(size) {
@@ -129,7 +129,12 @@ export function createCameras(camera, canvas, controls) {
         const m = H.bodies[H.members.get(to.column).body];
         goal = { mode: 'orbit', target: new THREE.Vector3(m.pos[0], m.pos[1], m.pos[2]), yaw: s.yaw, pitch: 0.34, dist: 8 };
       } else if (to.inside !== undefined) goal = { mode: 'walk', pos: new THREE.Vector3(H.xs[0] + 1.4, H.levels[to.inside] + 1.65, 0.6), yaw: -1.83, pitch: -0.02, dist: 6 };
-      else { this.set(to.position, to.target); return; }
+      else {
+        const p = new THREE.Vector3(...to.position), t = new THREE.Vector3(...to.target), d = p.clone().sub(t), len = d.length();
+        const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
+        if (seconds <= 0.05 || inside || len < 0.001) { this.set(to.position, to.target); return; }
+        goal = { mode: 'orbit', target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-0.99, Math.min(0.99, d.y / len))), dist: len / spread() };
+      }
       if (goal.mode === 'walk') {
         if (s.mode !== 'walk') { s.mode = 'walk'; s.pos.copy(camera.position); }
       } else if (s.mode === 'walk') {
@@ -144,7 +149,7 @@ export function createCameras(camera, canvas, controls) {
     },
     update(dt) {
       time += dt;
-      shake *= Math.exp(-dt * 7);
+      shake *= Math.exp(-dt * 5.2);
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
         tween = null;
         toWalk();

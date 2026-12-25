@@ -141,8 +141,50 @@ function camera(name, seconds = 0.9) {
   const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
   // a tower: the data says how high it is and how far its zone reaches
   if (TALL > TOWER) {
-    if (name === 'home') { lookUp(seconds); return; }
-    if (name === 'street' || name === 'lay-result') { wholeFall(name, seconds); return; }
+    if (name === 'home') {
+      if (phone() && !sideways()) {
+        // on portrait phone, fit the tower tightly to fill the height of the free picture above the drawer (44% drawer + top bar)
+        const fy = 0.41;
+        const blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
+        let d = 40, eye = 4, mid = 0;
+        for (; d < 600; d += 3) {
+          eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
+          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3 - eye) / near), down = Math.atan(-eye / near);
+          mid = (up + down) / 2;
+          if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
+        }
+        const side = -5, flat = Math.sqrt(Math.max(1, d * d - side * side));
+        view.jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
+      } else {
+        lookUp(seconds);
+      }
+      return;
+    }
+    if (name === 'street') {
+      // low street-side camera beside the strip: the tower passes across the picture and lands along it
+      const zone = building.zones[state.job.goal];
+      const blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
+      if (phone() && !sideways()) {
+        // fill the height of the free phone picture during fire/fall while keeping the strip & street unobstructed
+        const fy = 0.64;
+        let d = 48, eye = 4.6, mid = 0;
+        for (; d < 600; d += 3) {
+          eye = Math.max(4.6, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.6));
+          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3.5 - eye) / near), down = Math.atan(-eye / near);
+          mid = (up + down) / 2;
+          if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
+        }
+        const side = 13.5, flat = Math.sqrt(Math.max(1, d * d - side * side));
+        view.jump({ position: [side, eye, flat], target: [-0.5, eye + d * Math.tan(mid), 6] }, seconds);
+      } else {
+        const camZ = Math.max(118, (zone?.z1 ?? 78) + 40);
+        const eye = blocks.length ? Math.max(4.6, ...blocks.map((n) => (n.height * (camZ - zs.at(-1))) / Math.max(1, n.z0 - zs.at(-1)) + 1.5)) : 4.6;
+        const tgtY = (eye + TALL + 3) * 0.46;
+        view.jump({ position: [23.5, eye, camZ], target: [-1.5, tgtY, 14] }, seconds);
+      }
+      return;
+    }
+    if (name === 'lay-result') { wholeFall(name, Math.max(seconds, 1.2)); return; }
   }
   if (name === 'home') {
     if (portrait) view.jump({ position: [48 * size, TALL * 1.15, 62 * size], target: [0, TALL * 0.44, 1] }, seconds);

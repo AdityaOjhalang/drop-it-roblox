@@ -27,15 +27,49 @@ const qrot = (q, v) => {
 export function createLastFrame(canvas, building) {
   const g = canvas.getContext('2d');
   const xs = building.grid.x, zs = building.grid.z;
-  const wide = xs[xs.length - 1] - xs[0], tall = building.grid.storeys * building.grid.height;
-  const size = Math.max(wide / 30, tall / 19.2);
-  const target = [0, tall * 0.34, 2];
-  const cam = [28 * size, tall * 0.72 + 12 * size, 48 * size];
-  const fwd = norm(sub(target, cam));
-  const right = norm(cross(fwd, [0, 1, 0]));
-  const up = cross(right, fwd);
+  const levels = building.grid.levels;
+  const tall = levels ? levels[building.grid.storeys] : building.grid.storeys * building.grid.height;
   const light = norm([0.45, 0.85, 0.55]);
   const parts = building.bodies.flatMap((b, i) => b.parts.map((p) => ({ i, p, kind: b.kind })));
+
+  // Fit the camera cleanly to the 3D bounds of both the house and the active landing zone
+  let cachedKey = '', view = null;
+  function fitCamera(zone, w, h) {
+    const key = `${Math.round(w)}x${Math.round(h)}:${zone ? `${zone.x0},${zone.x1},${zone.z0},${zone.z1}` : ''}`;
+    if (key === cachedKey && view) return view;
+    cachedKey = key;
+    const x0 = Math.min(xs[0], zone?.x0 ?? xs[0]), x1 = Math.max(xs[xs.length - 1], zone?.x1 ?? xs[xs.length - 1]);
+    const z0 = Math.min(zs[0], zone?.z0 ?? zs[0]), z1 = Math.max(zs[zs.length - 1], zone?.z1 ?? zs[zs.length - 1]);
+    const longZ = (z1 - z0) > (x1 - x0) * 1.45;
+    // View a long strip from a clear 3/4 side-elevated angle so the whole length fills the inset horizontally
+    const yaw = longZ ? 1.12 : 0.54;
+    const pitch = longZ ? 0.54 : 0.44;
+    const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+    const fwd = [-back[0], -back[1], -back[2]];
+    const right = norm(cross(fwd, [0, 1, 0]));
+    const up = cross(right, fwd);
+    // Include ground zone corners and the house's realistic settled/standing vertical envelope
+    const envH = longZ ? Math.min(tall * 0.52, 38) : tall * 0.92;
+    const pts = [];
+    for (const x of [x0, x1]) for (const z of [z0, z1]) pts.push([x, 0, z]);
+    for (const x of [xs[0], xs[xs.length - 1]]) for (const z of [zs[0], zs[zs.length - 1]]) pts.push([x, envH, z]);
+    const scale = Math.min(w / 1.45, h) * 1.45;
+    const halfX = (w * 0.44) / scale, halfY = (h * 0.44) / scale;
+    const target = [(x0 + x1) / 2, envH * 0.28, (z0 + z1) / 2];
+    let dist = 80;
+    for (let round = 0; round < 6; round++) {
+      const rel = pts.map((p) => sub(p, target));
+      dist = Math.max(12, ...rel.map((p) => dot(p, back) + Math.max(Math.abs(dot(p, right)) / halfX, Math.abs(dot(p, up)) / halfY)));
+      for (const [axis, lim] of [[right, halfX], [up, halfY]]) {
+        const seen = rel.map((p) => dot(p, axis) / Math.max(1, dist - dot(p, back)));
+        const shift = ((Math.max(...seen) + Math.min(...seen)) / 2) * dist;
+        target[0] += axis[0] * shift; target[1] += axis[1] * shift; target[2] += axis[2] * shift;
+      }
+    }
+    const cam = [target[0] + back[0] * dist, target[1] + back[1] * dist, target[2] + back[2] * dist];
+    view = { cam, fwd, right, up, scale };
+    return view;
+  }
 
   function draw(run, tick, zone) {
     const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
@@ -49,7 +83,7 @@ export function createLastFrame(canvas, building) {
     bg.addColorStop(0, '#cfd9e2'); bg.addColorStop(0.55, '#e5eaef'); bg.addColorStop(0.55, '#c8c4ba'); bg.addColorStop(1, '#b6b1a6');
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-    const scale = Math.min(w / 1.45, h) * 1.45;
+    const { cam, fwd, right, up, scale } = fitCamera(zone, w, h);
     const proj = (pt) => {
       const d = sub(pt, cam), z = dot(d, fwd);
       if (z < 0.5) return null;

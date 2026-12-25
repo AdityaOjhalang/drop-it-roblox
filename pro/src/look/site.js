@@ -1358,8 +1358,8 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
       // 1. Strip cell itself ([-16, 16] x [-16, 84]): handled by site & tower
       if (Math.abs(cx) < 15 && cz > -15 && cz < 83) continue;
 
-      // 2. Front sightline plaza south of the strip (keeps the street-level hero lookUp camera wide open!)
-      if (Math.abs(cx) < 15 && bz0 >= 90 && bz1 <= 152) {
+      // 2. Front sightline civic boulevard south of the strip (keeps all PC & phone street-level hero cameras wide open!)
+      if (Math.abs(cx) < 15 && bz0 >= 90) {
         addPark(bx0, bz0, bx1, bz1, true);
         continue;
       }
