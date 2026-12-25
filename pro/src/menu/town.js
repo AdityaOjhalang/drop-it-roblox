@@ -258,7 +258,7 @@ export function buildTown(M, plots, detail = 1) {
       }
       // office towers stand far back, so that the four contracts keep the sky
       if (k > 3 && kind > (k > 6 ? 0.45 : 0.66)) {
-        const h = (34 + r(26) + Math.min(6, k - 3) * r(15, 4)) * (cx < 10 ? 0.62 : 1), w = r(30, 18), d = r(28, 18), glass = ['#8fa3b0', '#a9a49a', '#75828c', '#b8b0a2', '#93897c'][r(5) | 0];
+        const h = (34 + r(26) + Math.min(6, k - 3) * r(15, 4)) * (cx < 10 ? 0.62 : 1), w = r(30, 18), d = r(28, 18), glass = ['#7fb2d6', '#e6ebee', '#4f86b4', '#c9d9e2', '#d9b48c'][r(5) | 0];
         house(walls, roofs, r, x0 + 2, z0 + 2, x1 - 2, z1 - 2, 7 + r(5), { office: true });
         house(walls, roofs, r, cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, h, { office: true, color: new THREE.Color(glass) });
         if (r() < 0.5) house(walls, roofs, r, cx - w * 0.3, cz - d * 0.3, cx + w * 0.3, cz + d * 0.3, h * (1.12 + r(0.14)), { office: true, color: new THREE.Color(glass) });

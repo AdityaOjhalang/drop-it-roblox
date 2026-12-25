@@ -1,4 +1,4 @@
-// The harbour city: the contract board as a place. All four buildings stand here, in the low sun of the morning.
+// The harbour city: the contract board as a place. All four buildings stand here, in the sun of the morning.
 // It has its own canvas and renderer, so closing the menu gives everything back to the graphics card.
 import * as THREE from 'three';
 import { loadMaterials } from '../look/materials.js';
@@ -86,7 +86,7 @@ async function build(levels, locked, grade, renderer, alive) {
     M.lot.color.set('#e9e2d6');
     const scene = new THREE.Scene(), sky = dawnSky(), k = { grade, M, scene, sky, houses: {}, tick: [] };
     scene.add(sky);
-    scene.fog = new THREE.FogExp2(HAZE, 0.0006);
+    scene.fog = new THREE.FogExp2(HAZE, 0.00046);
     scene.add(buildTown(M, new Set(Object.values(PLOTS).map(([i, j]) => `${i},${j}`)), q.detail));
     await breath();
     for (const lv of levels) {
@@ -108,10 +108,10 @@ async function build(levels, locked, grade, renderer, alive) {
     for (const h of [glass, pencil]) if (h) lamps.push({ at: [h.x, h.size.roofTop + 0.6, h.z] });
     const water = createWater(q.mirror), few = q.detail < 1;
     for (const o of [water, crane, createGulls(few ? 7 : 15), createTraffic(few ? 6 : 12), createBoat(M), createLamps(lamps), createDust(few ? 160 : 420)]) { scene.add(o); k.tick.push(o); }
-    const sun = new THREE.DirectionalLight('#ffcb92', 7.6), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
+    const sun = new THREE.DirectionalLight('#fff0d6', 7.4), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
     sun.castShadow = true;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.14; sun.shadow.radius = 1.8;
-    scene.add(sun, sun.target, new THREE.HemisphereLight('#b9cdf2', '#a08a76', 0.3), key, key.target);
+    scene.add(sun, sun.target, new THREE.HemisphereLight('#a9cbff', '#a39684', 0.34), key, key.target);
     // the picture of the shadows covers the four plots, their long shadows and the streets round them
     const centre = new THREE.Vector3(58, 30, -40);
     sun.target.position.copy(centre);
@@ -219,7 +219,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', reduced =
     k.sky.material.uniforms.time.value = clock;
     for (const o of k.tick) o.userData.tick(clock, camera);
     if (shadow) { renderer.shadowMap.needsUpdate = true; shadow = false; }
-    post.final.exposure.value = 0.80;
+    post.final.exposure.value = 0.84;
     post.final.time.value = clock % 10;
     renderer.info.reset();
     post.render(k.scene, camera, null);

@@ -26,14 +26,14 @@ export function createWater(mirror) {
         float fres = 0.03 + 0.97 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
         vec3 r = reflect(-v, n); r.y = abs(r.y);
         float side = dot(normalize(r.xz), normalize(sun.xz)) * 0.5 + 0.5;
-        vec3 sky = mix(mix(vec3(0.60, 0.60, 0.72), vec3(1.2, 0.80, 0.50), side * side), vec3(0.16, 0.30, 0.58), smoothstep(0.02, 0.5, r.y));
+        vec3 sky = mix(mix(vec3(0.42, 0.63, 0.94), vec3(0.78, 0.86, 0.96), side * side), vec3(0.05, 0.27, 0.80), smoothstep(0.02, 0.5, r.y));
         vec3 m = sky;
         if (mirror > 0.5) { vec2 uv = vUvM.xy / vUvM.w; uv += vec2(s.x * 0.022, abs(s.y) * 0.05); m = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb; }
-        vec3 deep = mix(vec3(0.010, 0.055, 0.062), vec3(0.045, 0.12, 0.115), clamp(0.5 + s.x * 0.6 + s.y * 0.5, 0.0, 1.0));
+        vec3 deep = mix(vec3(0.006, 0.060, 0.095), vec3(0.025, 0.14, 0.18), clamp(0.5 + s.x * 0.6 + s.y * 0.5, 0.0, 1.0));
         vec3 c = mix(deep, m, clamp(fres * 1.15 + 0.05, 0.0, 1.0));
         float glint = pow(max(dot(normalize(v + sun), n), 0.0), 420.0);
-        c += vec3(1.0, 0.76, 0.46) * glint * 7.0;
-        c = mix(c, vec3(0.78, 0.73, 0.72), 1.0 - exp(-dist * dist * 0.0000011));
+        c += vec3(1.0, 0.92, 0.76) * glint * 7.0;
+        c = mix(c, vec3(0.50, 0.68, 0.93), 1.0 - exp(-dist * dist * 0.0000008));
         gl_FragColor = vec4(c, 1.0);
       }`,
   };
