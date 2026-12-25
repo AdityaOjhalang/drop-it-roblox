@@ -114,7 +114,7 @@ export function createRun(plan) {
     if (absent[i]) return;
     if (b.kind === 'wall' || b.kind === 'partition') {
       const under = bodies.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && o.nodes.includes(b.nodes[0]) && o.nodes.includes(b.nodes[1]));
-      if (under >= 0) tie(under, i, [b.pos[0], b.storey * H, b.pos[2]], 40, b.storey - 1, -1);
+      if (under >= 0) tie(under, i, [b.pos[0], b.storey * H, b.pos[2]], 150, b.storey - 1, -1);
     }
     if (b.id.startsWith('K1-')) for (const x of [3, 9]) tie(i, bodies.findIndex((o) => o.id === `K2-${b.storey}`), [x, (b.storey + 1) * H, 0], PHYS.bendCore, b.storey, -1);
   });
@@ -147,6 +147,7 @@ export function createRun(plan) {
   function smash(m, how) {
     if (load.gone[m]) return;
     load.gone[m] = 1;
+    if (how !== 'crushed') count(m);
     const i = members[m].body, b = bodies[i];
     log.push({ type: how, tick, member: m, use: load.use[m], drop: load.sink[b.storey * NODES + b.nodes[0]] });
     wake(i);
@@ -167,6 +168,7 @@ export function createRun(plan) {
   function fire(c) {
     const m = members[c.m], i = m.body;
     emit('blast', i, 1, m.id);
+    log.push({ type: 'boom', tick, member: c.m });
     if (load.gone[c.m]) { log.push({ type: 'wasted', tick, member: c.m }); return; }
     hurt[c.m] += 1;
     const need = load.weak[c.m] < 1 ? 1 : m.charges;
@@ -194,8 +196,58 @@ export function createRun(plan) {
   }
 
   // --- one tick -----------------------------------------------------------------------------
+  /** Rule "all at once": a storey whose supports go in the same moment lands flat. Nothing pulls the ends in, so they tear off and fall outwards. */
+  function burst(s) {
+    let k = -1;
+    for (let l = 0; l < S; l++) if (together[l] > LOAD.together && !flat[l] && s > l) k = l;
+    if (k < 0) return;
+    flat[k] = 1;
+    const speed = PHYS.burst * (together[k] - LOAD.together) / (1 - LOAD.together);
+    log.push({ type: 'burst', tick, storey: k, share: together[k] });
+    emit('burst', -1, 1, null, k, [0, (k + 1) * H, 0]);
+    const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[0]) > 11;
+    for (const j of joints) if (j.alive && j.node >= 0 && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
+    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k) { const f = speed * (0.4 + b.storey / S); thrown.push([i, (end(i) ? 1 : 0.2) * (b.pos[0] < 0 ? -f : f), b.pos[2] / 6.3 * f * 0.4]); } });
+  }
+  const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
+  const lost = Array.from({ length: S }, () => []);
+  /** Which share of the supports of a storey went within a quarter second? Only what the plan and the load rules did counts. */
+  function count(m) {
+    const d = members[m], s = d.storey;
+    if (d.kind === 'partition' || d.kind === 'stair' || moving[d.body] && s > released) return;
+    lost[s].push(tick);
+    together[s] = max(together[s], lost[s].filter((t) => t > tick - 15).length / 23);
+  }
+  const was = new Float64Array(B);
+  /** A floor was stopped hard: that wears the columns below it, the more they carry the more. */
+  function land() {
+    const broken = [];
+    for (let m = 0; m < M; m++) {
+      const d = members[m];
+      if (load.gone[m] || d.kind === 'stair' || d.kind === 'partition') continue;
+      let stop = 0, n = 0;
+      for (const l of d.nodes) for (const i of nodeBodies[d.storey * NODES + l]) if (bodies[i].kind === 'slab' && moving[i]) { stop += max(0, vel[i * 3 + 1] - old[i * 3 + 1] - 0.4); n++; }
+      if (!n) continue;
+      const tough = d.kind === 'core' && load.weak[m] === 1 ? LOAD.coreTough : 1;
+      load.harm[m] += stop / n * max(0.12, rest[m]) / LOAD.landing / tough;
+      if (load.harm[m] >= 1) broken.push(m);
+    }
+    const again = new Set();
+    for (const m of broken) {
+      emit('fail', members[m].body, 0.8, members[m].id);
+      smash(m, 'crushed');
+      for (const n of members[m].nodes) for (let s = members[m].storey; s < S; s++) for (const i of nodeBodies[s * NODES + n]) if (moving[i] && !smashed[i]) again.add(i);
+    }
+    if (broken.length) burst(max(...broken.map((m) => members[m].storey)));
+    // the breaking column takes away only a part of the speed
+    for (const i of [...again].sort((a, b) => a - b)) {
+      const v = vel[i * 3 + 1] + (was[i] - vel[i * 3 + 1]) * LOAD.keep;
+      if (v < vel[i * 3 + 1]) rigid[i].setLinvel({ x: vel[i * 3], y: v, z: vel[i * 3 + 2] }, true);
+    }
+    for (const [i, x, z] of thrown.splice(0)) rigid[i].applyImpulse({ x: x * bodies[i].mass, y: 0, z: z * bodies[i].mass }, true);
+  }
   function read() {
-    let quiet = true, downward = 0;
+    let energy = 0, downward = 0;
     for (let i = 0; i < B; i++) {
       const p = P(i), body = rigid[i];
       if (!moving[i]) { if (tick) for (let k = 0; k < POSE_STRIDE; k++) poses[p + k] = poses[p + k - stride]; else { poses.set(bodies[i].pos, p); if (absent[i]) poses[p + 1] = -50; poses[p + 6] = 1; } continue; }
@@ -204,18 +256,37 @@ export function createRun(plan) {
       old[k] = vel[k]; old[k + 1] = vel[k + 1]; old[k + 2] = vel[k + 2];
       vel[k] = v.x; vel[k + 1] = v.y; vel[k + 2] = v.z;
       const speed = v.x * v.x + v.y * v.y + v.z * v.z;
-      if (speed > 0.06) quiet = false;
+      energy += bodies[i].mass * speed;
+      touch(i, p, speed);
       const stop = vel[k + 1] - old[k + 1];
-      downward += bodies[i].mass * stop;
+      downward += bodies[i].mass * (stop + G * DT);
       load.press[i] += ((G + stop / DT) / G - load.press[i]) * 0.25; // a mean over about 4 ticks
       load.press[i] = max(0, min(LOAD.most, load.press[i]));
+      was[i] = min(vel[k + 1], was[i] + 0.5); // the fastest fall of the last moments
       if (stop > 2.5 && tick - (hitAt[i] ?? -99) > 12) { hitAt[i] = tick; emit('impact', i, stop / 12 * sqrt(bodies[i].mass / 27)); }
     }
     knocks.push(downward);
     for (let k = 0; k < stride; k++) hash = imul(hash ^ bits[tick * stride + k], 16777619);
-    return quiet;
+    return energy < 90; // tonnes x (m/s)^2
   }
   const hitAt = {}, knocks = [];
+  const hits = BUILDING.neighbours.map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
+  function touch(i, p, speed) {
+    const [sx, sy, sz] = bodies[i].size;
+    for (const n of hits) {
+      if (poses[p] < n.x0 - 4 || poses[p] > n.x1 + 4 || poses[p + 2] < n.z0 - 4 || poses[p + 2] > n.z1 + 4 || speed < 0.5) continue;
+      for (let c = 0; c < 8; c++) {
+        turn(poses, p + 3, sx * ((c & 1) - 0.5), sy * ((c >> 1 & 1) - 0.5), sz * ((c >> 2) - 0.5), at2);
+        const x = poses[p] + at2.x, y = poses[p + 1] + at2.y, z = poses[p + 2] + at2.z;
+        if (x < n.x0 - 0.2 || x > n.x1 + 0.2 || z < n.z0 - 0.2 || z > n.z1 + 0.2 || y > n.height + 0.2) continue;
+        if (n.by.has(i)) break;
+        n.by.add(i);
+        if (!n.tick) { n.tick = tick; n.first = i; }
+        n.hit = min(1, n.hit + bodies[i].mass * sqrt(speed) / 1000);
+        break;
+      }
+    }
+  }
 
   function lean() {
     // what the load rules must know: how far every node sank, and which columns lean too much
@@ -258,7 +329,7 @@ export function createRun(plan) {
     load.flow();
     for (let m = 0; m < M; m++) {
       const u = load.use[m];
-      if (u > 0.85 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.5, members[m].id); }
+      if (u > 0.7 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.4, members[m].id); }
       if (u > 1 && told[m] < 2) { told[m] = 2; emit('crack', members[m].body, u - 0.6, members[m].id); log.push({ type: 'over', tick, member: m, use: u }); }
     }
     for (const m of load.wear(DT)) { emit('fail', members[m].body, 0.6, members[m].id); smash(m, 'fail'); }
@@ -267,6 +338,7 @@ export function createRun(plan) {
 
   read();
   loads();
+  const rest = Float64Array.from(load.use); // what every member carried before the first charge
   uses.set(load.use, 0);
   let calm = 0, next = 0;
 
@@ -278,6 +350,7 @@ export function createRun(plan) {
     tick++;
     const quiet = read();
     lean();
+    land();
     tear();
     uses.set(load.use, tick * M);
     const over = members.some((_, m) => load.use[m] > 1);
@@ -287,7 +360,7 @@ export function createRun(plan) {
 
   function finish() {
     emit('settled', -1, 0);
-    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, moving, absent, smashed, knocks, LEAD });
+    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, LEAD, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
     done = true;
     dispose();
   }
@@ -302,7 +375,7 @@ export function createRun(plan) {
     fireTick: LEAD,
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, log,
+    events, changes, log, knocks,
     get result() { return result; },
     get hash() { return (hash >>> 0).toString(16).padStart(8, '0'); },
     dispose,

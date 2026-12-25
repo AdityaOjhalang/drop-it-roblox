@@ -4,7 +4,7 @@ import { createLoad } from './load.js';
 import { LOAD } from './tune.js';
 
 export const prices = {
-  remove: { partition: 150, wall: 500, stair: 600 }, weaken: { column: 250, wall: 250, core: 900 }, cut: 1000, push: 1300,
+  remove: { partition: 150, wall: 500, stair: 600 }, weaken: { column: 250, wall: 250, core: 500 }, cut: 1000, push: 1300,
 };
 const index = new Map(BUILDING.members.map((m, i) => [m.id, i]));
 export const memberIndex = (id) => index.get(id);

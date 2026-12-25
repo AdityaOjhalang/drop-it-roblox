@@ -56,14 +56,14 @@ export function createLoad(building) {
           for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') carries[m] += arrive[n] * strength(m) / members[m].nodes.length / sum;
           continue;
         }
-        // 2. the support is gone: over to the neighbours, strong and near ones take more
+        // 2. the support is gone: over to the neighbours, strong ones take more, far ones much less (two bays: a sixteenth)
         const help = [];
         for (const m of floor[s]) {
           if (gone[m]) continue;
           let d = 99, at = 0;
           for (const o of members[m].nodes) if (near(n, o) < d) { d = near(n, o); at = o; }
           if (d > LOAD.reach * LOAD.reach || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;
-          const w = strength(m) / max(d, 0.5);
+          const w = strength(m) / (max(d, 0.5) * max(d, 0.5));
           help.push([m, w]); sum += w;
         }
         lost.push([l, help]);
@@ -89,12 +89,26 @@ export function createLoad(building) {
   const floorsOf = Array.from({ length: S }, () => []);
   bodies.forEach((b, i) => { if (b.kind === 'slab') floorsOf[b.storey].push(i); });
 
+  /** Do all supports that are left in a storey stand in one row? Then the building turns on them like a door on its hinge. */
+  function oneLine(s) {
+    let x = -1, z = -1, sameX = true, sameZ = true, count = 0;
+    for (const m of floor[s]) {
+      if (load.gone[m] || members[m].kind === 'partition') continue;
+      for (const n of members[m].nodes) {
+        if (count++ === 0) { x = floorDiv(n); z = n % nz; }
+        if (floorDiv(n) !== x) sameX = false;
+        if (n % nz !== z) sameZ = false;
+      }
+    }
+    return count > 1 && (sameX || sameZ);
+  }
+
   /** Over 100 % a member wears out. Returns the ones that give way in this step. */
   function wear(dt) {
-    const out = [];
+    const out = [], line = Array.from({ length: S }, (_, s) => oneLine(s));
     for (let i = 0; i < M; i++) {
       if (load.gone[i] || load.use[i] <= 1) continue;
-      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest);
+      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest) / (line[members[i].storey] ? LOAD.hinge : 1);
       if (load.harm[i] >= 1) out.push(i);
     }
     return out;

@@ -49,6 +49,7 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
 /**
  * @typedef {object} Building
  * @property {string} id
+ * @property {string} name
  * @property {{x:number[], z:number[], letters:string[], numbers:string[], storeys:number, height:number}} grid   axes; height is per storey
  * @property {Member[]} members
  * @property {Body[]} bodies
@@ -81,9 +82,9 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  * Sorted by tick.
  * @typedef {object} SimEvent
  * @property {number} tick
- * @property {'blast'|'creak'|'crack'|'fail'|'tear'|'release'|'impact'|'settled'} type
- *   blast: a charge fired. creak: a member went over 85 %. crack: over 100 %, it will fail soon. fail: a member gave way under load.
- *   tear: a floor tore off its column. release: the part above `storey` started to move (slow motion belongs here).
+ * @property {'blast'|'creak'|'crack'|'fail'|'tear'|'burst'|'release'|'impact'|'settled'} type
+ *   blast: a charge fired. creak: a member went over 70 %. crack: over 100 %, it will fail soon. fail: a member gave way under load.
+ *   tear: a floor tore off its column. burst: a storey lost its supports all at once, its ends are thrown out. release: the part above `storey` started to move (slow motion belongs here).
  *   impact: a piece hit something hard. settled: once, at the end
  * @property {number} x
  * @property {number} y
@@ -118,12 +119,14 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  * @property {'x-'|'x+'|'z-'|'z+'|null} side   the side it leaned to, if any
  * @property {number} inZonePct     share of the weight that ended in the zone of the goal (pieces that still stand up do not count)
  * @property {number} fallenPct     share of the weight that came down
+ * @property {number} heightLeftPct height of what is left, pile or ruin, in percent of the old height
  * @property {{id:string, name:string, hit:number}[]} neighbours   hit 0..1
  * @property {number} shock         0..100: hardest knock on the ground
  * @property {string[]} standing    members that still stand at the end
  * @property {boolean} early        it fell before the first charge, because of the preparation
  * @property {number} price
  * @property {number} stars         0..3
+ * @property {string} advice       what is missing for the next star, or ''
  * @property {Cause[]} causes       in order of time: the chain that explains the fall
  */
 
@@ -153,4 +156,5 @@ export const SIM_VERSION = 1; // raise it whenever the same plan gives a new res
  *   checkPlan(plan): Check
  *   prices: {remove:{kind:n}, weaken:{kind:n}, cut:n, push:n}
  *   createRun(plan): Run
+ *   examples: {allAtOnce, middleFirst, foldWell, carpark}   ready plans. The first two have the same charges, only other delays
  */
