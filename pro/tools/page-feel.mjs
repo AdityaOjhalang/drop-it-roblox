@@ -216,11 +216,16 @@ const parts = {
     await up(); await wait(500);
     note('let go: it comes back up', Number(await page.evaluate(at)) < 0.05);
     await page.evaluate(() => { window.quiet = new Promise((ok) => { const look = () => { const u = window.game.ui; if (u.phase === 'playing') { window.t0 ??= performance.now(); if (u.tick >= u.runDamage.blastTick) { ok(Math.round(performance.now() - window.t0)); return; } } requestAnimationFrame(look); }; look(); }); });
-    await down(x, y); await glide([x, y], [x, y + 150], 14); await wait(60); await shot('plunger-down'); await up();
+    await down(x, y); await glide([x, y], [x, y + 100], 14); await up(); // 100 of 112 px, then let go: it snaps in
     const quiet = await page.evaluate(() => window.quiet);
     note('a heartbeat of silence before the blast', quiet > 350 && quiet < 650, `${quiet} ms`);
     await wait(120); await shot('plunger-blast');
     await until(() => window.game.ui.phase === 'done'); await wait(1300); await shot('result-miss');
+    if (!touch) { // Space held from the countdown on fires as soon as the plunger is there
+      await act('change'); await wait(300); await act('step fire'); await wait(300); await act('clear'); await wait(200); await page.keyboard.down('Space');
+      await until(() => window.game.ui.phase === 'playing', null, 9000); await page.keyboard.up('Space'); note('Space held early fires', true);
+      await until(() => window.game.ui.phase === 'done'); await wait(1300);
+    }
     // the second try: one key or one tap
     await act('change'); await wait(300); await act('step fire'); await wait(300); await act('clear'); await wait(500); await shot('plunger-skip');
     const t = Date.now(); if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');

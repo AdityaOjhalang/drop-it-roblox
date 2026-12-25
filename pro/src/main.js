@@ -751,7 +751,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { ui.held = true; render(); } }
   if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
   if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
-  if (e.code === 'Space') { e.preventDefault(); if (skip()) return; if (ui.phase === 'plunger') { if (!e.repeat) plunge.key = true; } else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
+  if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'count' || ui.phase === 'plunger') { plunge.key = true; skip(); } /* held early: the plunger goes down as soon as it is there */ else if (skip()) return; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
   if (e.code === 'Enter') skip();
   if (e.code === 'Escape') { e.preventDefault(); if (ui.preview) actions.cancel(); else if (ui.betting) actions.bet(); else actions.city(); }
   const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
@@ -761,6 +761,8 @@ addEventListener('keyup', (e) => {
   if (e.code === 'Tab') { ui.held = false; render(); }
   if (e.code === 'Space') { e.preventDefault(); plunge.key = false; }
 });
+
+addEventListener('blur', () => { plunge.key = false; }); // the key may come up in another window
 
 // ---------------- the drawer on a phone
 $('#desk').addEventListener('transitionend', (e) => { if (e.target.id === 'desk' && !asleep) render(); }, { signal }); // at rest: the ladder takes the room that is left
@@ -775,7 +777,7 @@ panels.drawer($('#grip'), $('#desk'), signal, (h, speed) => {
 
 // ---------------- firing
 // push: how far the hand pushes; at: where the handle is. The spring takes more and more, and near the bottom it gives way
-const plunge = { push: 0, at: 0, key: false, drag: null, tooth: 0 };
+const plunge = { push: 0, at: 0, key: false, drag: null, tooth: 0, gone: false };
 const plunger = $('#plunger'), dark = $('#dark'), TEETH = 11;
 plunger.addEventListener('pointerdown', (e) => { plunger.setPointerCapture(e.pointerId); plunge.drag = e.clientY - plunge.push * 112; }, { signal });
 plunger.addEventListener('pointermove', (e) => { if (plunge.drag !== null) plunge.push = Math.max(0, Math.min(1, (e.clientY - plunge.drag) / 112)); }, { signal });
@@ -784,7 +786,8 @@ for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () =
 function press(dt) {
   if (plunge.key) plunge.push = Math.min(1, plunge.push + dt * 1.8);
   else if (plunge.drag === null) plunge.push = Math.max(0, plunge.push - dt * 4);
-  const p = plunge.push, want = p > 0.93 ? 1 : 1 - (1 - p) ** 1.45;
+  if (plunge.push > 0.85) plunge.gone = true; // it snaps in, also when the hand lets go now
+  const p = plunge.push, want = plunge.gone ? 1 : 1 - (1 - p) ** 1.45;
   plunge.at += (want - plunge.at) * (1 - Math.exp(-dt * (want === 1 ? 60 : 24)));
   const tooth = Math.floor(plunge.at * TEETH);
   if (tooth !== plunge.tooth) {
@@ -865,7 +868,7 @@ function fire() {
   ui.phase = 'playing';
   plunger.classList.add('down');
   plunger.style.setProperty('--at', 1);
-  plunge.push = plunge.at = plunge.tooth = 0; plunge.key = false; plunge.drag = null;
+  plunge.push = plunge.at = plunge.tooth = 0; plunge.key = plunge.gone = false; plunge.drag = null;
   const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
   ui.runDamage = {
     windows: brokenWindows(ui.fired.charges, protect()),
