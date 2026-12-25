@@ -25,17 +25,21 @@ SCENES.pile = {
 };
 
 SCENES.brick = {
-  'release:still-brick-house': scene(`v.setCamera([44, 18, 66], [0, 18.5, 0])`),
+  'release:still-brick-house': scene(`v.setCamera([44, 14, 66], [0, 18.5, 0])`),
   'brick-house-cut': scene(`v.setCut(5); v.setCamera([16, 30, 24], [0, 14.5, 0])`),
+  'brick-house-foot': scene(`v.jump('foot', 0.001)`),
 };
 
 SCENES.tower = {
-  'release:still-tower': scene(`v.setCamera([68, 22, 138], [0, 44, 0])`),
+  // low-elevation hero shot clear of trees, showing full height from street/lobby to rooftop plant room + layered skyline
+  'release:still-tower': scene(`v.setCamera([54, 15, 122], [0, 44, 0])`),
+  'tower-foot': scene(`v.jump('foot', 0.001)`),
   'office-tower-cut': scene(`v.setCut(10); v.setCamera([16, 48, 22], [0, 33, 0])`),
 };
 
 SCENES.sky50 = {
-  'office-tower-50': scene(`v.setCamera([118, 30, 265], [0, 88, 0])`),
+  'office-tower-50': scene(`v.setCamera([95, 12, 235], [0, 88, 0])`),
+  'sky50-foot': scene(`v.jump('foot', 0.001)`),
 };
 
 Object.assign(SCENES, {

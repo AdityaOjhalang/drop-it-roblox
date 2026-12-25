@@ -284,30 +284,159 @@ export function buildSite(M, { detail = 1 } = {}) {
   return group;
 }
 
-/** two ridges far away, fading into the haze */
-/** the big city far off: a few tall blocks, pale with distance so that the building of the job stands out */
+/** the big city far off: varied architectural silhouettes (setbacks, sloped crowns, rounded towers, spires, mid-rise fabric),
+ *  merged into a few draw calls and tinted pale by atmospheric distance so the demolition target pops in front */
 function city() {
   const out = new THREE.Group(), r = seeded(212);
-  const face = (wall, pane) => canvasTexture(64, 64, (g) => {
-    g.fillStyle = wall; g.fillRect(0, 0, 64, 64);
-    g.fillStyle = pane; g.fillRect(8, 12, 48, 38);
-    g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(8, 12, 48, 9);
-    g.fillStyle = wall; g.fillRect(30, 12, 4, 38);
+  // 4 distinct architectural facade patterns (no identical box grids)
+  const bandTex = (spandrel, glass) => canvasTexture(64, 64, (g) => {
+    g.fillStyle = spandrel; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = glass; g.fillRect(0, 14, 64, 36);
+    g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(0, 14, 64, 9);
+    g.fillStyle = 'rgba(20,30,45,0.35)';
+    for (let x = 0; x < 64; x += 16) g.fillRect(x, 14, 2, 36);
   });
-  const skins = [['#c9ced4', '#54728c'], ['#b9a99a', '#4b5a68'], ['#8fa6b8', '#3d607e'], ['#d8d6d0', '#66808f']]
-    .map(([a, b]) => new THREE.MeshStandardMaterial({ map: face(a, b), color: '#a9bcd6', roughness: 0.55, metalness: 0.15 }));
-  // [x, z, width, depth, height], all behind or beside what the home view shows
-  const towers = [[-190, -150, 26, 22, 96], [-120, -235, 30, 24, 128], [-30, -270, 22, 22, 74], [45, -215, 34, 20, 58], [135, -250, 24, 24, 110],
-    [-260, -40, 24, 30, 82], [-215, 80, 28, 22, 54], [-75, -190, 30, 18, 44], [210, -150, 26, 26, 66], [-300, -160, 34, 26, 62], [90, -320, 28, 28, 150], [230, 30, 24, 24, 50]];
-  towers.forEach(([x, z, w, d, h], i) => {
-    for (const [sw, sd, y0, y1] of [[w, d, 0, h], [w * 0.55, d * 0.55, h, h + 3 + r(9)]]) {
-      const geo = new THREE.BoxGeometry(sw, y1 - y0, sd), uv = geo.attributes.uv, n = geo.attributes.normal;
-      // one picture per window: 3.2 m high, 3 m wide
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * Math.round((Math.abs(n.getX(k)) > 0.5 ? sd : sw) / 3), n.getY(k) ? 0 : uv.getY(k) * Math.round((y1 - y0) / 3.2));
-      const mesh = new THREE.Mesh(geo, skins[i % skins.length]);
-      mesh.position.set(x, (y0 + y1) / 2, z);
-      out.add(mesh);
+  const finTex = (stone, glass) => canvasTexture(64, 64, (g) => {
+    g.fillStyle = stone; g.fillRect(0, 0, 64, 64);
+    for (let x = 4; x < 64; x += 16) {
+      g.fillStyle = glass; g.fillRect(x, 4, 10, 56);
+      g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(x, 4, 10, 12);
     }
+    g.fillStyle = stone; g.fillRect(0, 56, 64, 8);
+  });
+  const decoTex = (stone, pane) => canvasTexture(64, 64, (g) => {
+    g.fillStyle = stone; g.fillRect(0, 0, 64, 64);
+    for (let x = 6; x < 64; x += 20) {
+      g.fillStyle = pane; g.fillRect(x, 8, 12, 46);
+      g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(x, 8, 12, 8);
+    }
+  });
+  const curtainTex = (tint, mull) => canvasTexture(64, 64, (g) => {
+    g.fillStyle = tint; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(0, 0, 64, 24);
+    g.fillStyle = mull;
+    g.fillRect(0, 0, 64, 4); g.fillRect(0, 32, 64, 3);
+    for (let x = 0; x < 64; x += 16) g.fillRect(x, 0, 2, 64);
+  });
+
+  const skins = [
+    new THREE.MeshStandardMaterial({ map: bandTex('#cfd6dc', '#587894'), color: '#b7c7dc', roughness: 0.5, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ map: finTex('#d4cdc4', '#506478'), color: '#c4cad8', roughness: 0.65, metalness: 0.1 }),
+    new THREE.MeshStandardMaterial({ map: decoTex('#c9bfb3', '#495868'), color: '#c0c5d2', roughness: 0.72, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ map: curtainTex('#5b7c96', '#9bb0c2'), color: '#b2c7de', roughness: 0.35, metalness: 0.38 }),
+    new THREE.MeshStandardMaterial({ color: '#8f9eb0', roughness: 0.6, metalness: 0.25 }), // roof / spires / crowns
+  ];
+  const buckets = skins.map(() => []);
+
+  const pushBox = (skin, x, y0, y1, z, w, d, ry = 0) => {
+    const g = new THREE.BoxGeometry(w, y1 - y0, d), uv = g.attributes.uv, n = g.attributes.normal;
+    for (let k = 0; k < uv.count; k++) {
+      const horiz = Math.abs(n.getX(k)) > 0.5 ? d : w;
+      uv.setXY(k, uv.getX(k) * Math.max(1, Math.round(horiz / 4.2)), Math.abs(n.getY(k)) > 0.5 ? 0 : uv.getY(k) * Math.max(1, Math.round((y1 - y0) / 3.5)));
+    }
+    if (ry) g.rotateY(ry);
+    g.translate(x, (y0 + y1) / 2, z);
+    buckets[skin].push(g.index ? g.toNonIndexed() : g);
+  };
+  const pushSlant = (skin, x, y0, y1, z, w, d, slopeH, dir = 1) => {
+    const hw = w / 2, hd = d / 2, topA = y1, topB = y1 - slopeH;
+    const pts = [
+      [x - hw, y0, z - hd], [x + hw, y0, z - hd], [x + hw, y0, z + hd], [x - hw, y0, z + hd],
+      [x - hw, dir > 0 ? topA : topB, z - hd], [x + hw, dir > 0 ? topB : topA, z - hd],
+      [x + hw, dir > 0 ? topB : topA, z + hd], [x - hw, dir > 0 ? topA : topB, z + hd],
+    ];
+    const g = new ConvexGeometry(pts.map((p) => new THREE.Vector3(...p)));
+    const p = g.attributes.position, nn = g.attributes.normal, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const horiz = Math.abs(nn.getX(i)) > 0.5 ? p.getZ(i) : p.getX(i);
+      uv[i * 2] = horiz / 4.2;
+      uv[i * 2 + 1] = Math.abs(nn.getY(i)) > 0.7 ? 0 : p.getY(i) / 3.5;
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    buckets[skin].push(g);
+  };
+  const pushCyl = (skin, x, y0, y1, z, rad, segs = 12) => {
+    const g = new THREE.CylinderGeometry(rad, rad, y1 - y0, segs);
+    const uv = g.attributes.uv, n = g.attributes.normal;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * Math.round((rad * 6.28) / 4), Math.abs(n.getY(k)) > 0.5 ? 0 : uv.getY(k) * Math.max(1, Math.round((y1 - y0) / 3.5)));
+    g.translate(x, (y0 + y1) / 2, z);
+    buckets[skin].push(g.index ? g.toNonIndexed() : g);
+  };
+  const spire = (x, y, z, h) => {
+    const g = new THREE.CylinderGeometry(0.12, 0.85, h, 6);
+    g.translate(x, y + h / 2, z);
+    buckets[4].push(g.index ? g.toNonIndexed() : g);
+  };
+
+  // Hero distant skyline: [x, z, w, d, h, archetype, skin]
+  // Archetypes: 'setback' (Art-Deco tiered + spire), 'slant' (modern chamfered glass crown),
+  //             'round' (cylindrical tower + lantern), 'wing' (clustered multi-height L-tower), 'twin' (paired narrow slabs)
+  const skyline = [
+    [-220, -175, 28, 24, 108, 'setback', 2],
+    [-160, -230, 26, 22, 138, 'slant', 3],
+    [-112, -260, 24, 24, 156, 'setback', 1],
+    [-68, -210, 24, 20, 78, 'wing', 0],
+    [-18, -285, 22, 22, 118, 'round', 3],
+    [48, -225, 30, 22, 84, 'slant', 0],
+    [98, -290, 28, 26, 168, 'setback', 3],
+    [152, -245, 24, 22, 126, 'twin', 0],
+    [205, -195, 26, 24, 96, 'round', 1],
+    [255, -145, 28, 22, 74, 'wing', 2],
+    [-275, -95, 26, 28, 92, 'slant', 0],
+    [-245, 35, 26, 22, 62, 'wing', 2],
+    [-185, -310, 30, 26, 122, 'twin', 1],
+    [20, -340, 32, 28, 146, 'slant', 3],
+    [175, -320, 28, 26, 140, 'setback', 2],
+    [265, 20, 24, 24, 58, 'setback', 1],
+    [-315, -185, 30, 26, 86, 'wing', 0],
+  ];
+
+  for (const [x, z, w, d, h, kind, sk] of skyline) {
+    if (kind === 'setback') {
+      pushBox(sk, x, 0, h * 0.56, z, w, d);
+      pushBox(sk, x, h * 0.56, h * 0.82, z, w * 0.76, d * 0.76);
+      pushBox(sk, x, h * 0.82, h, z, w * 0.5, d * 0.5);
+      pushBox(4, x, h, h + 6, z, w * 0.28, d * 0.28);
+      spire(x, h + 6, z, 14 + r(16));
+    } else if (kind === 'slant') {
+      pushSlant(sk, x, 0, h, z, w, d, Math.min(24, h * 0.18), x < 0 ? 1 : -1);
+      // side podium shoulder
+      pushBox(sk, x + (x < 0 ? w * 0.55 : -w * 0.55), 0, h * 0.34, z + d * 0.15, w * 0.6, d * 0.72);
+    } else if (kind === 'round') {
+      const rad = Math.min(w, d) * 0.52;
+      pushCyl(sk, x, 0, h * 0.88, z, rad, 12);
+      pushCyl(4, x, h * 0.88, h, z, rad * 0.78, 12);
+      spire(x, h, z, 10 + r(10));
+    } else if (kind === 'wing') {
+      pushBox(sk, x - w * 0.15, 0, h, z, w * 0.68, d * 0.78);
+      pushBox(sk, x + w * 0.32, 0, h * 0.66, z + d * 0.2, w * 0.58, d * 0.85);
+      pushBox(4, x - w * 0.15, h, h + 4.5, z, w * 0.42, d * 0.48);
+    } else if (kind === 'twin') {
+      const gap = w * 0.38;
+      pushBox(sk, x - gap, 0, h, z, w * 0.56, d * 0.78);
+      pushBox(sk, x + gap, 0, h * 0.86, z + 5, w * 0.56, d * 0.78);
+      pushBox(4, x, 0, h * 0.2, z + 2, w * 1.4, d * 0.55); // shared skybridge podium
+      spire(x - gap, h, z, 12);
+    }
+  }
+
+  // mid-rise urban fabric (16–44 m) filling the city horizon around the towers so nothing sits isolated on bare earth
+  for (let i = 0; i < 42; i++) {
+    const a = -Math.PI * 0.96 + (i / 41) * Math.PI * 0.92 + r(0.04, -0.04);
+    const dist = r(275, 130);
+    const x = Math.cos(a) * dist * 1.15, z = Math.sin(a) * dist;
+    if (z > -105 && Math.abs(x) < 115) continue;
+    const w = r(26, 12), d = r(24, 12), h = r(44, 16), sk = i % 4;
+    pushBox(sk, x, 0, h, z, w, d, r(0.18, -0.18));
+    if (r() < 0.45) pushBox(4, x, h, h + r(4, 1.8), z, w * 0.45, d * 0.45);
+  }
+
+  buckets.forEach((geos, i) => {
+    if (!geos.length) return;
+    const mesh = new THREE.Mesh(mergeGeometries(geos), skins[i]);
+    mesh.matrixAutoUpdate = false;
+    out.add(mesh);
+    for (const g of geos) g.dispose();
   });
   return out;
 }

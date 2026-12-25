@@ -19,7 +19,9 @@ export function createCameras(camera, canvas, controls) {
       camera.position.copy(s.target).addScaledVector(back(), s.dist * spread());
       if (camera.position.y < 0.6) camera.position.y = 0.6;
       camera.lookAt(s.target);
-      camera.fov = 36;
+      // looking steeply upward from near the foot gets a wider lens so tall towers feel monumental
+      const upLook = Math.max(0, Math.min(1, (-s.pitch - 0.05) / 0.55));
+      camera.fov = 36 + upLook * 12;
     } else {
       camera.position.copy(s.pos);
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
@@ -41,7 +43,7 @@ export function createCameras(camera, canvas, controls) {
 
   function look(dx, dy) {
     s.yaw -= dx * 0.005;
-    s.pitch = Math.max(s.mode === 'orbit' ? -0.05 : -1.3, Math.min(1.45, s.pitch + dy * 0.004));
+    s.pitch = Math.max(s.mode === 'orbit' ? -0.75 : -1.3, Math.min(1.45, s.pitch + dy * 0.004));
   }
   function pan(dx, dy) {
     const k = (s.mode === 'orbit' ? s.dist : 6) * 0.0012;
@@ -91,12 +93,13 @@ export function createCameras(camera, canvas, controls) {
     /** a blast shakes the camera */
     kick(amount) { shake = Math.min(0.42, shake + amount); },
     inside() { const p = camera.position; return Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y; },
-    /** a taller building is seen from further away */
+    /** a taller building is seen from further away, with a lower eye so height reads */
     fit(size) {
       Object.assign(box, { x: size.w / 2 + 0.2, y: size.h, z: size.d / 2 + 1.4 });
-      home.dist = Math.max(HOME.dist, size.h * 2.3);
-      home.target = [0, Math.max(HOME.target[1], size.h * 0.43), HOME.target[2]];
-      s.target.set(...home.target); s.dist = home.dist;
+      home.dist = Math.max(HOME.dist, size.h * 2.15);
+      home.pitch = size.h > 30 ? 0.04 : HOME.pitch;
+      home.target = [0, Math.max(HOME.target[1], size.h * 0.48), HOME.target[2]];
+      s.target.set(...home.target); s.dist = home.dist; s.pitch = home.pitch;
     },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
@@ -113,6 +116,13 @@ export function createCameras(camera, canvas, controls) {
       let goal;
       // close and low by the ground floor: where the charges are seen one by one
       if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
+      // low at the foot of the building looking dramatically up into the sky (keeps ground/street in frame for scale)
+      if (to === 'foot') {
+        const backZ = H.size.d / 2 + Math.max(20, Math.min(44, H.size.h * 0.36));
+        const sideX = H.size.w * 0.9 + Math.min(22, H.size.h * 0.16);
+        this.set([sideX, 1.9, backZ], [0, H.size.h * 0.44, 0]);
+        return;
+      }
       if (to === 'home') goal = { mode: 'orbit', ...home, target: new THREE.Vector3(...home.target) };
       else if (to.floor !== undefined) goal = { mode: 'orbit', target: new THREE.Vector3(0, H.levels[to.floor] + 0.8, 0), yaw: s.mode === 'orbit' ? s.yaw : 0.55, pitch: 0.78, dist: 34 };
       else if (to.column) {
