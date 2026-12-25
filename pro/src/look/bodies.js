@@ -332,6 +332,7 @@ export function createBodies(building) {
   const list = building.bodies, N = list.length;
   const maxStorey = Math.max(1, ...list.map((b) => b.storey));
   const isBrickBuilding = list.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
+  const isSky = !!building.belts || (building.grid.levels?.at(-1) ?? 0) >= 110;
   const isTower = maxStorey >= 12 && !isBrickBuilding;
   const isTall = maxStorey >= 8;
   const data = new Float32Array(N * 2 * 16);
@@ -530,18 +531,22 @@ export function createBodies(building) {
       groups.rust.push({ ...base, src: a.rebar });
       if (isTower) {
         // office tower slabs shatter into thick spandrel-rimmed concrete floor chunks, bent mullions, rebar & office furniture
-        groups.panel.push({ ...base, src: a.towerPanel });
-        groups.alu.push({ ...base, src: a.towerAlu });
+        const spandrelMat = isSky ? 'skySteel' : 'panel';
+        const mullMat = isSky ? 'beltSteel' : 'alu';
+        groups[spandrelMat] = groups[spandrelMat] ?? [];
+        groups[mullMat] = groups[mullMat] ?? [];
+        groups[spandrelMat].push({ ...base, src: a.towerPanel });
+        groups[mullMat].push({ ...base, src: a.towerAlu });
         groups.wood.push({ ...base, src: a.towerFurn });
         groups.dark.push({ ...base, src: a.towerDark });
-        // 2-floor grouped upper tower slabs carry a second crushed floor plate so the fallen tower reads as a massive continuous carcass
+        // 2+ floor grouped upper tower slabs carry a second crushed floor plate so the fallen tower reads as a massive continuous carcass
         if ((b.floors ?? 1) >= 2 || b.size[1] > 4) {
           const a2 = archs[(i * 5 + b.storey + 2) % archs.length];
           const upper = { ...base, by: b.pos[1] - 2.6, flipX: !base.flipX, flipZ: !base.flipZ };
           groups.broken.push({ ...upper, src: a2.concrete });
-          groups.panel.push({ ...upper, src: a2.towerPanel });
+          groups[spandrelMat].push({ ...upper, src: a2.towerPanel });
           groups.rust.push({ ...upper, src: a2.rebar });
-          groups.alu.push({ ...upper, src: a2.towerAlu });
+          groups[mullMat].push({ ...upper, src: a2.towerAlu });
         }
       } else {
         groups[isBrickBuilding ? 'brickHeap' : 'pileBrick'].push({ ...base, src: a.brick });
@@ -615,8 +620,21 @@ export function createBodies(building) {
     });
   }
 
+  // per-storey blast tick map (for belted/multi-cut skyscrapers so glass shatters right where high blasts fire, not prematurely on unblasted storeys)
+  const storeyBlast = new Float32Array(maxStorey + 1).fill(Infinity);
+  function planBlasts() {
+    storeyBlast.fill(Infinity);
+    if (!run) return;
+    for (const e of run.events) {
+      if (e.type !== 'blast') continue;
+      const s = e.storey ?? (e.body >= 0 ? list[e.body]?.storey : -1);
+      if (s >= 0 && s <= maxStorey && e.tick < storeyBlast[s]) storeyBlast[s] = e.tick;
+    }
+  }
+
   function prebuild() {
     clearBroken();
+    planBlasts();
     const state = new Map();
     for (const c of run.changes) {
       if (isSlab[c.body]) continue;
@@ -782,7 +800,12 @@ export function createBodies(building) {
         const evBody = e.body >= 0 ? list[e.body] : null;
         const evLanded = !evBody || isRoofLanded(e.body, pa[e.body * 7 + 1], evBody.pos[1] - pa[e.body * 7 + 1]);
         if (e.body >= 0 && isSlab[e.body] && !shattered[e.body] && land[e.body] < 0 && evLanded) {
-          if (e.type === 'impact' && (e.strength > (isTall ? 0.22 : 0.12) || e.y < 8)) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
+          if (isSky) {
+            // keep falling skyscraper sections crisp & recognizable high in the air; shatter into rubble as they hit the lower crush/pile zone
+            if ((e.type === 'impact' && e.y < 18 && (e.strength > 0.25 || e.y < 9)) || (e.type === 'tear' && pa[e.body * 7 + 1] < 12)) {
+              shattered[e.body] = 1; shatterAt[e.body] = e.tick;
+            }
+          } else if (e.type === 'impact' && (e.strength > (isTall ? 0.22 : 0.12) || e.y < 8)) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
           else if (e.type === 'tear' && (!isTall ? (list[e.body].pos[1] - pa[e.body * 7 + 1] > 0.65 || e.storey === maxStorey) : (pa[e.body * 7 + 1] < 9.5 || (e.storey === maxStorey && pa[e.body * 7 + 1] < 14)))) { shattered[e.body] = 1; shatterAt[e.body] = e.tick; }
         }
         const evVy = e.body >= 0 && a > 0 ? (pa[e.body * 7 + 1] - pPrev[e.body * 7 + 1]) * 60 : 0;
@@ -797,8 +820,11 @@ export function createBodies(building) {
         if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
-        const burst = run.fireTick !== null && glazed.has(i) && tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8));
-        if (!loose[i] && (d > (isTower ? 0.35 : 0.22) || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
+        const nearBlast = isSky
+          ? Math.min(storeyBlast[b.storey] + 2, b.storey > 0 ? storeyBlast[b.storey - 1] + 10 : Infinity, b.storey < maxStorey ? storeyBlast[b.storey + 1] + 10 : Infinity)
+          : Infinity;
+        const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
+        if (!loose[i] && (d > (isSky ? 0.85 : isTower ? 0.35 : 0.22) || burst)) { loose[i] = 1; fx.shatter(i, tick - from > 30, pos, quat, b.pos); }
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const hurt = drop > 0.45 || lean > 0.012;
         const roofLanded = isRoofLanded(i, pos[1], drop);
@@ -810,12 +836,14 @@ export function createBodies(building) {
           else if (!upperTowerHold && (isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
         }
         if (isSlab[i] && !shattered[i] && roofLanded) {
-          const hitLow = isTower
-            ? ((pos[1] < 9.5 && drop > 1.8) || (pos[1] < 13 && lean > 0.35) || (changed.has(i) && pos[1] < 12) || (b.storey === maxStorey && roofLand[i] >= 0 && tick >= roofLand[i] + 6))
-            : isTall
-              ? ((pos[1] < 7.2 && drop > 1.6) || lean > 0.16 || (changed.has(i) && (pos[1] < 10.5 || lean > 0.08)))
-              : land[i] >= 0 ? (tick >= land[i] || lean > 0.4)
-              : (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)));
+          const hitLow = isSky
+            ? ((pos[1] < 11.5 && drop > 2.2) || (pos[1] < 22 && lean > 0.45 && drop > 2.5) || (changed.has(i) && pos[1] < 14) || (b.storey === maxStorey && roofLand[i] >= 0 && tick >= roofLand[i] + 6))
+            : isTower
+              ? ((pos[1] < 9.5 && drop > 1.8) || (pos[1] < 13 && lean > 0.35) || (changed.has(i) && pos[1] < 12) || (b.storey === maxStorey && roofLand[i] >= 0 && tick >= roofLand[i] + 6))
+              : isTall
+                ? ((pos[1] < 7.2 && drop > 1.6) || lean > 0.16 || (changed.has(i) && (pos[1] < 10.5 || lean > 0.08)))
+                : land[i] >= 0 ? (tick >= land[i] || lean > 0.4)
+                : (drop > 1.7 || lean > 0.045 || (changed.has(i) && (drop > 0.7 || lean > 0.022)));
           if (hitLow) {
             shattered[i] = 1;
             shatterAt[i] = tick;

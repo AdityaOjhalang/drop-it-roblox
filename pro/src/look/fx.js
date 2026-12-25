@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './materials.js';
 import { seeded } from './geo.js';
 
-const MAX_DUST = 2600, MAX_GLASS = 3200, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 720, MAX_FLASH = 48, LAMPS = 8;
+const MAX_DUST = 2600, MAX_GLASS = 4200, MAX_ROCK = 1400, MAX_SPARK = 1800, MAX_PAPER = 720, MAX_FLASH = 48, LAMPS = 8;
 
 /** four distinct turbulent billowing cloud tiles: rg = 3D normal, b = crevice AO, a = multi-octave billowing density */
 function puffAtlas() {
@@ -94,6 +94,7 @@ function puffAtlas() {
 export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M }) {
   const halfW = H.size.w / 2, halfD = H.size.d / 2;
   const isBrickBuilding = H.bodies.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
+  const isSky = H.size.h >= 110 || !!H.belts;
   const isTower = H.size.h >= 50;
   const isTall = H.size.h >= 28;
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
@@ -225,7 +226,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const bentBarGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.6, 0, 0), new THREE.Vector3(-0.1, 0.08, 0.05), new THREE.Vector3(0.35, -0.04, -0.06), new THREE.Vector3(0.75, 0.18, 0.08)]), 5, 0.024, 4);
   bentBarGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bentBarGeo.attributes.position.count * 3).fill(1), 3));
   const looseBars = pool(bentBarGeo, M.rust, 240, true);
-  const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: '#a5b5b8', roughness: 0.14, metalness: 0.45, side: THREE.DoubleSide, envMapIntensity: 0.9 }), MAX_GLASS, false);
+  const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: isSky ? '#a8e4ea' : '#a5b5b8', roughness: isSky ? 0.03 : 0.14, metalness: isSky ? 0.94 : 0.45, side: THREE.DoubleSide, envMapIntensity: isSky ? 3.0 : 0.9 }), MAX_GLASS, false);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
   // what cracks off the building keeps its own size and stuff, dusted by the collapse
   const tex = (name, rx, ry, color, more) => {
@@ -412,21 +413,29 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     puff, burst, stones,
     /** the windows of a body burst (uses live body pose when leaning/falling so tower glass waves shatter in place) */
     shatter(body, quiet, pos = null, quat = null, rest = null) {
-      const nShard = quiet ? 2 : isTower ? 7 : 18;
+      const nShard = quiet ? 2 : isSky ? 10 : isTower ? 7 : 18;
       for (const w of H.windows) {
         if (w.b !== body) continue;
         const out = w.side === 'z+' ? [0, 1] : w.side === 'z-' ? [0, -1] : w.side === 'x+' ? [1, 0] : [-1, 0];
         const oDir = quat ? dirv.set(out[0], 0, out[1]).applyQuaternion(quat) : dirv.set(out[0], 0, out[1]);
         for (let i = 0; i < nShard * amount; i++) {
-          const u = rand(w.u1, w.u0), wy = rand(w.y1, w.y0), v = rand(isTower ? 9.5 : 7, 1.5), k = rand(isTower ? 0.44 : 0.34, 0.08);
+          const u = rand(w.u1, w.u0), wy = rand(w.y1, w.y0), v = rand(isSky ? 13.5 : isTower ? 9.5 : 7, isSky ? 2.8 : 1.5), k = rand(isSky ? 0.68 : isTower ? 0.44 : 0.34, isSky ? 0.22 : 0.08);
           let gx = out[0] ? w.at.x : u, gy = wy, gz = out[1] ? w.at.z : u;
           if (pos && quat && rest) {
             p.set(gx - rest[0], gy - rest[1], gz - rest[2]).applyQuaternion(quat);
             gx = pos[0] + p.x; gy = Math.max(0.2, pos[1] + p.y); gz = pos[2] + p.z;
           }
-          glass.take({ x: gx, y: gy, z: gz, vx: oDir.x * v + rand(1.4, -1.4), vz: oDir.z * v + rand(1.4, -1.4), vy: oDir.y * v + rand(2.5, -1.2), sx: k, sy: k * rand(2.2, 0.55), sz: k });
+          glass.take({
+            x: gx, y: gy, z: gz,
+            vx: oDir.x * v + rand(isSky ? 2.8 : 1.4, isSky ? -2.8 : -1.4),
+            vz: oDir.z * v + rand(isSky ? 2.8 : 1.4, isSky ? -2.8 : -1.4),
+            vy: oDir.y * v + rand(isSky ? 3.2 : 2.5, -1.5),
+            g: isSky ? rand(6.4, 3.8) : 9.8,
+            spin: rand(isSky ? 14 : 9, isSky ? -14 : -9),
+            sx: k, sy: k * rand(2.2, 0.55), sz: k,
+          }, isSky ? '#92dce4' : '#ffffff');
         }
-        if (isTower && !quiet && rand() < 0.45) {
+        if (isTower && !quiet && rand() < (isSky ? 0.28 : 0.45)) {
           let px = w.at.x, py = w.at.y, pz = w.at.z;
           if (pos && quat && rest) {
             p.set(px - rest[0], py - rest[1], pz - rest[2]).applyQuaternion(quat);
@@ -495,32 +504,34 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       calm = -1;
       if (water) spraying = 7;
       const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
-      // a tall house is seen from far away: the fire grows with the distance, so that it stays as big in the picture
-      const far = isTower ? Math.max(1, Math.min(2.3, Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z) / 52)) : 1;
+      // a tall house is seen from far away: the fire grows with the distance, so that high blasts (36th, 22nd floor) stay clearly visible from the ground
+      const camDist = Math.hypot(camera.position.x - x, camera.position.y - y, camera.position.z - z);
+      const far = isTower ? Math.max(1, Math.min(isSky ? 3.8 : 2.3, camDist / (isSky ? 54 : 52))) : 1;
       const blastScale = isTower ? 1.48 * far : isBrickBuilding ? 1.18 : 1.06;
       const spawnVisual = (bx, by, bz, nx, nz, sc) => {
         const f = flashes[(fn = (fn + 1) % MAX_FLASH)];
         f.age = 0;
         f.scale = sc;
         f.spin = rand(6.28);
-        f.sprite.position.set(bx, by + 0.12, bz);
-        const ahead = isTower ? 2.2 : 0.25; // the bigger ball stands before the wall, not half in it
+        const ahead = isTower ? (isSky ? 1.8 + far * 0.95 : 2.2) : 0.25; // the bigger ball stands cleanly before the facade, not clipped inside it
+        f.sprite.position.set(bx + nx * (isSky ? ahead * 0.75 : 0), by + 0.12, bz + nz * (isSky ? ahead * 0.75 : 0));
         f.fire.position.set(bx + nx * ahead, by + (isTower ? 1.1 : 0.15), bz + nz * ahead);
         f.fire.material.rotation = f.spin;
         f.ring.position.set(bx, Math.max(0.25, by - 0.5), bz);
-        f.vRing.position.set(bx + nx * 0.45, by + 0.1, bz + nz * 0.45);
+        f.vRing.position.set(bx + nx * (isSky ? ahead * 0.5 : 0.45), by + 0.1, bz + nz * (isSky ? ahead * 0.5 : 0.45));
         f.vRing.rotation.set(0, Math.atan2(nx, nz), 0);
         const lamp = lamps[(ln = (ln + 1) % LAMPS)];
         // further out and stronger at a tower, so that the light climbs the facade over several floors
-        const reach = isTower ? 2.4 : 0.9;
+        const reach = isTower ? (isSky ? 2.4 + far * 1.1 : 2.4) : 0.9;
         lamp.position.set(bx + nx * reach, by + (isTower ? 1.6 : 0.3), bz + nz * reach);
-        lamp.distance = isTower ? 30 : 44;
-        lamp.intensity = 520 * (isTower ? 1.1 : sc);
-        // tight ~0.45 s smoke puff right at the charge point so rings & rows read cleanly
+        lamp.distance = isTower ? (isSky ? 26 + far * 10 : 30) : 44;
+        lamp.intensity = 520 * (isSky ? 0.8 + far * 0.48 : isTower ? 1.1 : sc);
+        // tight brief smoke puff right at the charge point so rings & rows read cleanly without hiding the structure
         const puffCol = isBrickBuilding ? '#b49878' : '#b8b3a8';
+        const puffLife = isSky ? rand(0.65, 0.38) : rand(0.78, 0.48);
         for (let i = 0; i < Math.max(4, Math.round(7 * amount)); i++) {
-          const pv = rand(8.5, 2.5) * sc;
-          puff(bx + rand(0.35, -0.35), Math.max(0.35, by + rand(0.45, -0.35)), bz + rand(0.35, -0.35), nx * pv + rand(2.2, -2.2), rand(2.2, -0.4), nz * pv + rand(2.2, -2.2), rand(0.85, 0.45) * sc, rand(1.9, 1.0) * sc, rand(0.76, 0.56), rand(0.78, 0.48), puffCol, 3.8);
+          const pv = rand(8.5, 2.5) * Math.min(sc, 3.2);
+          puff(bx + rand(0.35, -0.35), Math.max(0.35, by + rand(0.45, -0.35)), bz + rand(0.35, -0.35), nx * pv + rand(2.2, -2.2), rand(2.2, -0.4), nz * pv + rand(2.2, -2.2), rand(0.85, 0.45) * Math.min(sc, 2.6), rand(1.6, 0.8) * Math.min(sc, 2.2), rand(0.72, 0.50), puffLife, puffCol, 3.8);
         }
       };
 
@@ -542,13 +553,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         const vz = useZ ? vDirZ * (halfD + 0.55) : z;
         const nx = useZ ? 0 : vDirX, nz = useZ ? vDirZ : 0;
         spawnVisual(vx, y + 0.15, vz, nx, nz, blastScale * 0.94);
-        for (let i = 0; i < 12 * amount; i++) {
+        for (let i = 0; i < (isSky ? 7 : 12) * amount; i++) {
           const v = rand(18, 6);
-          puff(vx + rand(0.7, -0.7), Math.max(0.4, y + rand(0.5, -0.4)), vz + rand(0.7, -0.7), nx * v + rand(2.8, -2.8), rand(1.8, -0.6), nz * v + rand(2.8, -2.8), rand(0.95, 0.5), rand(1.6, 0.8), rand(0.55, 0.34), rand(2.4, 1.2), isBrickBuilding ? '#a6896b' : '#b2aea6', 2.4);
+          puff(vx + rand(0.7, -0.7), Math.max(0.4, y + rand(0.5, -0.4)), vz + rand(0.7, -0.7), nx * v + rand(2.8, -2.8), rand(1.8, -0.6), nz * v + rand(2.8, -2.8), rand(0.95, 0.5), rand(1.4, 0.7), rand(0.48, 0.28), isSky ? rand(1.1, 0.6) : rand(2.4, 1.2), isBrickBuilding ? '#a6896b' : '#b2aea6', 2.4);
         }
         for (let i = 0; i < 32 * amount; i++) {
-          const a = rand(1.1, -1.1), v = rand(26, 9);
-          sparks.take({ x: vx + rand(0.5, -0.5), y: y + rand(0.4, -0.3), z: vz + rand(0.5, -0.5), vx: (useZ ? Math.sin(a) * 0.55 : nx * Math.cos(a)) * v, vy: rand(6.0, -2), vz: (useZ ? nz * Math.cos(a) : Math.sin(a) * 0.55) * v, life: rand(0.52, 0.16) });
+          const a = rand(1.1, -1.1), v = rand(isSky ? 34 : 26, 9);
+          sparks.take({ x: vx + rand(0.5, -0.5), y: y + rand(0.4, -0.3), z: vz + rand(0.5, -0.5), vx: (useZ ? Math.sin(a) * 0.55 : nx * Math.cos(a)) * v, vy: rand(6.0, -2), vz: (useZ ? nz * Math.cos(a) : Math.sin(a) * 0.55) * v, life: rand(0.62, 0.2) });
         }
         stones(vx, y, vz, 18, 10, isBrickBuilding, 0.42, 0.88);
       }
@@ -559,21 +570,22 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz);
         if (d < 14 && d > 0.1) { o.vx += (dx / d) * (14 - d) * 1.1; o.vz += (dz / d) * (14 - d) * 1.1; }
       }
-      // crisp outward pressure ring of dust around the blast
+      // crisp outward pressure ring of dust around the blast (kept brief on high skyscraper floors so nothing hides the structure)
       const bCol = isBrickBuilding ? '#ad9070' : '#b8b4ab';
-      for (let i = 0; i < 20 * amount; i++) {
-        const a = (i / 20) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.7 : 1);
-        puff(x + Math.cos(a) * 1.1, Math.max(0.3, y - 0.6), z + Math.sin(a) * 1.1, Math.cos(a) * v, rand(0.3, -0.1), Math.sin(a) * v, rand(0.7, 0.4) * blastScale, rand(1.3, 0.7), rand(0.5, 0.3), rand(2.2, 1.2), bCol, 3.4);
+      const ringScale = Math.min(blastScale, 2.4);
+      for (let i = 0; i < (isSky ? 12 : 20) * amount; i++) {
+        const a = (i / (isSky ? 12 : 20)) * Math.PI * 2 + rand(0.18), v = rand(22, 14) * (isTower ? 1.7 : 1);
+        puff(x + Math.cos(a) * 1.1, Math.max(0.3, y - 0.6), z + Math.sin(a) * 1.1, Math.cos(a) * v, rand(0.3, -0.1), Math.sin(a) * v, rand(0.7, 0.4) * ringScale, rand(1.2, 0.6), rand(0.42, 0.24), isSky ? rand(1.0, 0.55) : rand(2.2, 1.2), bCol, 3.4);
       }
       // short-lived directional ejection plume (clears fast so later fall stays crisp)
-      for (let i = 0; i < 14 * amount; i++) {
+      for (let i = 0; i < (isSky ? 8 : 14) * amount; i++) {
         const v = rand(16, 4);
-        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.6, -0.5)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3, -3), rand(2.2, -1.0), oz * v + rand(3, -3), rand(0.85, 0.45) * blastScale, rand(1.6, 0.8), rand(0.55, 0.36), rand(3.4, 1.8), isBrickBuilding ? '#a48768' : '#b0aca3', 2.2);
+        puff(x + ox * 0.5 + rand(0.4, -0.4), Math.max(0.3, y + rand(0.6, -0.5)), z + oz * 0.5 + rand(0.4, -0.4), ox * v + rand(3, -3), rand(2.2, -1.0), oz * v + rand(3, -3), rand(0.85, 0.45) * ringScale, rand(1.4, 0.7), rand(0.45, 0.28), isSky ? rand(1.1, 0.6) : rand(3.4, 1.8), isBrickBuilding ? '#a48768' : '#b0aca3', 2.2);
       }
       stones(x + ox * 0.6, y, z + oz * 0.6, 40, 13, isBrickBuilding, 0.42, isBrickBuilding ? 0.9 : 0.7);
       for (let i = 0; i < 48 * amount; i++) {
-        const a = rand(7), u = rand(0.95, -0.35), v = rand(28, 8) * (isTower ? 1.7 : 1), k = Math.sqrt(1 - u * u);
-        sparks.take({ x: x + ox * 0.6, y, z: z + oz * 0.6, vx: Math.cos(a) * k * v + ox * 9, vy: u * v, vz: Math.sin(a) * k * v + oz * 9, life: rand(0.62, 0.16) });
+        const a = rand(7), u = rand(0.95, -0.35), v = rand(isSky ? 38 : 28, 10) * (isTower ? 1.7 : 1), k = Math.sqrt(1 - u * u);
+        sparks.take({ x: x + ox * 0.6, y, z: z + oz * 0.6, vx: Math.cos(a) * k * v + ox * 9, vy: u * v, vz: Math.sin(a) * k * v + oz * 9, life: rand(isSky ? 0.85 : 0.62, 0.22) });
       }
       for (let i = 0; i < (isTower ? 14 : 6) * amount; i++) paper.take({ x, y: y + 0.5, z, vx: rand(8, -8), vy: rand(6, 0), vz: rand(8, -8), g: 1.1, life: rand(6.0, 3.5) });
     },
@@ -585,18 +597,20 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       if (type === 'impact') {
         const impCol = isBrickBuilding ? (y < 4 ? '#977a5c' : '#a38668') : (y < 4 ? '#8d8981' : '#9a968e');
-        // keep early-fall impact puffs compact & short-lived so the falling structure stays clear before the big landing cloud erupts
-        burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + 6 * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
+        // keep early-fall impact puffs compact & short-lived (on skyscrapers, skip high-altitude puffs so structure stays clear)
+        if (!isSky || y < 12) {
+          burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + (isSky ? 3 : 6) * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
+        }
         stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
         if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.45) calm = 0;
         if (strength > 0.45 && y < 6) {
           // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
-          const nRoll = cloudPuffs.length ? (isTower ? 10 : 8) : (isTower ? 36 : 28);
+          const nRoll = cloudPuffs.length ? (isSky ? 5 : isTower ? 10 : 8) : (isTower ? 36 : 28);
           const rollCol = isBrickBuilding ? '#9c7f60' : '#8b877f';
           for (let i = 0; i < nRoll * amount; i++) {
             const a = Math.atan2(z / halfD, x / halfW) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
-            puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.4, 1.4), rollCol, 1.1);
+            puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.2, 1.2), rollCol, 1.1);
           }
           if (isTower) {
             for (let i = 0; i < 32 * amount; i++) {
@@ -605,15 +619,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        if (y < 14) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#a48768' : '#9c9890', 0.42, 0.3);
+        if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#a48768' : '#9c9890', 0.42, 0.3);
         stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
       } else if (type === 'creak') {
-        if (y < 14) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#a4886a' : '#a8a296', 0.2);
+        if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#a4886a' : '#a8a296', 0.2);
       } else if (type === 'release') {
-        burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#9e8061' : '#96928a', 1.1, 3.5);
+        if (!isSky) burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#9e8061' : '#96928a', 1.1, 3.5);
         for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },
@@ -670,6 +684,165 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       if (energy < 0.04 || !lowImpacts.length) return;
       const strength = Math.min(1, Math.pow(energy, 0.58));
 
+      // grounded natural dust albedos: warm earthy brown for brick and sculpted mid-grey stone for concrete/tower (< 85% brightness)
+      const colMain = new THREE.Color(isBrickBuilding ? '#a07d5d' : '#858077');
+      const colWarm = new THREE.Color(isBrickBuilding ? '#b6906d' : '#a29c8e');
+      const colCore = new THREE.Color(isBrickBuilding ? '#5c4736' : '#44474e');
+      const tmpC = new THREE.Color();
+      const cr = seeded(917);
+
+      const emitWave = ({ peakT, srcs, cx, cz, spanX, spanZ, targetClimb, baseReach, baseSize, totalN, maxLife }) => {
+        const cum = [];
+        let acc = 0;
+        for (const e of srcs) { acc += e.strength; cum.push(acc); }
+        const pickSrc = () => {
+          const target = cr() * acc;
+          let lo = 0, hi = cum.length - 1;
+          while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
+          return srcs[lo];
+        };
+        for (let i = 0; i < totalN; i++) {
+          const rank = (i * 0.61803398875) % 1;
+          const layer = i % 100 < 46 ? 0 : i % 100 < 82 ? 1 : 2;
+          const src = pickSrc();
+          const tSrc = src.tick / 60;
+          const tBase = isTower ? peakT + cr(0.28, -0.14) : Math.max(peakT - 0.5, Math.min(peakT + 0.40, tSrc));
+          let ox, oz, dirX, dirZ, reach, climb, y0, s0, s1, life, alpha, t0, tone;
+          if (layer === 0) {
+            const ang = cr(Math.PI * 2);
+            const edgeX = cx + Math.cos(ang) * spanX * cr(0.95, 0.45);
+            const edgeZ = cz + Math.sin(ang) * spanZ * cr(0.95, 0.45);
+            ox = edgeX * 0.65 + src.x * 0.35 + cr(1.8, -1.8);
+            oz = edgeZ * 0.65 + src.z * 0.35 + cr(1.8, -1.8);
+            const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+            const jitter = cr(0.42, -0.42);
+            dirX = (dx / dl) * Math.cos(jitter) - (dz / dl) * Math.sin(jitter);
+            dirZ = (dx / dl) * Math.sin(jitter) + (dz / dl) * Math.cos(jitter);
+            reach = baseReach * cr(1.42, 0.62);
+            y0 = cr(1.4, 0.45);
+            climb = targetClimb * cr(0.54, 0.22);
+            s0 = baseSize * cr(0.78, 0.48);
+            s1 = baseSize * cr(2.15, 1.32);
+            life = cr(maxLife, maxLife - 0.55);
+            alpha = cr(0.96, 0.82);
+            t0 = tBase + cr(0.24, -0.06);
+            tone = tmpC.copy(colMain).lerp(colWarm, cr(0.55)).multiplyScalar(cr(1.06, 0.78));
+          } else if (layer === 1) {
+            ox = src.x * 0.68 + cx * 0.32 + cr(spanX * 0.46, -spanX * 0.46);
+            oz = src.z * 0.68 + cz * 0.32 + cr(spanZ * 0.46, -spanZ * 0.46);
+            const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+            dirX = dx / dl + cr(0.35, -0.35);
+            dirZ = dz / dl + cr(0.35, -0.35);
+            const dNorm = Math.hypot(dirX, dirZ) || 1;
+            dirX /= dNorm; dirZ /= dNorm;
+            reach = baseReach * cr(0.84, 0.24);
+            y0 = cr(2.0, 0.7);
+            climb = targetClimb * cr(0.88, 0.40);
+            s0 = baseSize * cr(0.95, 0.58);
+            s1 = baseSize * cr(2.40, 1.50);
+            life = cr(maxLife - 0.05, maxLife - 0.60);
+            alpha = cr(0.95, 0.80);
+            t0 = tBase + cr(0.32, 0.04);
+            tone = tmpC.copy(colMain).lerp(colWarm, cr(0.72)).multiplyScalar(cr(1.08, 0.78));
+          } else {
+            ox = src.x * 0.72 + cx * 0.28 + cr(spanX * 0.40, -spanX * 0.40);
+            oz = src.z * 0.72 + cz * 0.28 + cr(spanZ * 0.40, -spanZ * 0.40);
+            const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
+            dirX = dx / dl; dirZ = dz / dl;
+            reach = baseReach * cr(0.55, 0.14);
+            y0 = cr(1.4, 0.5);
+            climb = targetClimb * cr(0.38, 0.12);
+            s0 = baseSize * cr(0.95, 0.62);
+            s1 = baseSize * cr(2.05, 1.32);
+            life = cr(maxLife - 0.60, maxLife - 1.15);
+            alpha = cr(0.96, 0.84);
+            t0 = tBase + cr(0.16, -0.06);
+            tone = tmpC.copy(colCore).multiplyScalar(cr(1.05, 0.78));
+          }
+          cloudPuffs.push({
+            rank, layer, t0, life, ox, y0, oz, dirX, dirZ, reach, climb, s0, s1, alpha,
+            rot0: cr(6.28), spin: (cr() < 0.5 ? 1 : -1) * cr(0.52, 0.18),
+            r: tone.r, g: tone.g, b: tone.b, tex: 4 + ((cr(4)) | 0),
+            x: 0, y: 0, z: 0, size: 0, curAlpha: 0, rot: 0, depth: 0, isCloud: true,
+          });
+        }
+      };
+
+      // multi-section belted buildings: each section landing gets its own crisp ground burst, and the last landing triggers the big cloud (~quarter height, clears in 4 s)
+      if (H.belts?.section) {
+        const nSec = (H.belts.storeys?.length ?? 0) + 1;
+        const rawWaves = [];
+        for (let sec = 0; sec < nSec; sec++) {
+          const lts = [], pts = [];
+          let secDropE = 0;
+          H.bodies.forEach((b, i) => {
+            if (b.kind !== 'slab' || H.belts.section[b.storey] !== sec) return;
+            const ey = end[i * 7 + 1], drop = b.pos[1] - ey;
+            if (drop < 2.5) return;
+            secDropE += (b.mass ?? 1) * drop;
+            let lt = run.ticks;
+            for (let t = 0; t <= run.ticks; t += 4) {
+              if (run.pose(t)[i * 7 + 1] - ey < 3.5) { lt = t; break; }
+            }
+            lts.push(lt / 60);
+            pts.push({ x: end[i * 7], z: end[i * 7 + 2], strength: Math.max(0.5, drop * 0.08), tick: lt });
+          });
+          if (!lts.length) continue;
+          lts.sort((a, b) => a - b);
+          const tHit = lts[Math.floor(lts.length * 0.35)];
+          rawWaves.push({ tHit, pts, secDropE });
+        }
+        rawWaves.sort((a, b) => a.tHit - b.tHit);
+        const waves = [];
+        for (const w of rawWaves) {
+          const prev = waves.at(-1);
+          if (prev && w.tHit - prev.tHit < 1.5) {
+            prev.tHit = (prev.tHit * prev.secDropE + w.tHit * w.secDropE) / (prev.secDropE + w.secDropE);
+            prev.pts.push(...w.pts);
+            prev.secDropE += w.secDropE;
+          } else {
+            waves.push({ ...w, pts: [...w.pts] });
+          }
+        }
+        const totalWaveE = waves.reduce((s, w) => s + w.secDropE, 0) || 1;
+        waves.forEach((w, wi) => {
+          const isLast = wi === waves.length - 1;
+          const nearby = lowImpacts.filter((e) => Math.abs(e.tick / 60 - w.tHit) <= 1.25);
+          const srcs = nearby.length >= 4 ? nearby : w.pts;
+          let wSum = 0, cx = 0, cz = 0, minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (const e of srcs) {
+            wSum += e.strength; cx += e.x * e.strength; cz += e.z * e.strength;
+            if (e.x < minX) minX = e.x; if (e.x > maxX) maxX = e.x;
+            if (e.z < minZ) minZ = e.z; if (e.z > maxZ) maxZ = e.z;
+          }
+          cx /= wSum || 1; cz /= wSum || 1;
+          const spanX = Math.max(halfW * 1.1, (maxX - minX) * 0.55);
+          const spanZ = Math.max(halfD * 1.1, (maxZ - minZ) * 0.55);
+          if (isLast) cloudCenter.set(cx, 0, cz);
+          const frac = Math.max(0.28, w.secDropE / totalWaveE);
+          if (isLast) {
+            emitWave({
+              peakT: w.tHit, srcs, cx, cz, spanX, spanZ,
+              targetClimb: H.size.h * 0.25 * (0.5 + 0.5 * strength),
+              baseReach: 27 * (0.55 + 0.45 * strength),
+              baseSize: 4.9 * (0.72 + 0.28 * strength),
+              totalN: 340,
+              maxLife: 3.45,
+            });
+          } else {
+            emitWave({
+              peakT: w.tHit, srcs, cx, cz, spanX, spanZ,
+              targetClimb: H.size.h * (0.11 + 0.04 * frac) * (0.55 + 0.45 * strength),
+              baseReach: 22 * (0.6 + 0.4 * frac),
+              baseSize: 4.2 * (0.75 + 0.25 * frac),
+              totalN: 130,
+              maxLife: 2.75,
+            });
+          }
+        });
+        return;
+      }
+
       // find the main landing peak (0.25 s bins) so tiny early drops or late settling bumps don't skew the cloud
       const bins = new Map();
       for (const e of lowImpacts) {
@@ -701,99 +874,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       const targetClimb = (H.size.h > 50 ? H.size.h * 0.25 : H.size.h * 0.49) * (0.45 + 0.55 * strength);
       const baseReach = (isTower ? 22 : isTall ? 18 : 14) * (0.45 + 0.55 * strength);
       const baseSize = (isTower ? 4.3 : isTall ? 3.5 : 2.7) * (0.65 + 0.35 * strength);
-      const cr = seeded(917);
-      const totalN = isTower ? 390 : 350;
-      // grounded natural dust albedos: warm earthy brown for brick (no pink shift over blue sky) and sculpted mid-grey stone for concrete/tower (< 85% brightness)
-      const colMain = new THREE.Color(isBrickBuilding ? '#a07d5d' : '#858077');
-      const colWarm = new THREE.Color(isBrickBuilding ? '#b6906d' : '#a29c8e');
-      const colCore = new THREE.Color(isBrickBuilding ? '#5c4736' : '#44474e');
-      const tmpC = new THREE.Color();
-
-      // build cumulative weight table to sample actual landing impact locations
-      const cum = [];
-      let acc = 0;
-      for (const e of srcs) { acc += e.strength; cum.push(acc); }
-      const pickSrc = () => {
-        const target = cr() * acc;
-        let lo = 0, hi = cum.length - 1;
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < target) lo = mid + 1; else hi = mid; }
-        return srcs[lo];
-      };
-
-      for (let i = 0; i < totalN; i++) {
-        // golden-ratio stratified rank so phone (amount = 0.35) picks an evenly distributed subset across all 3 layers
-        const rank = (i * 0.61803398875) % 1;
-        const layer = i % 100 < 46 ? 0 : i % 100 < 82 ? 1 : 2; // 0: rolling ground front, 1: billowing rising plume, 2: grounded dark core
-        const src = pickSrc();
-        const tSrc = src.tick / 60;
-        // anchor start time tightly to the main landing wave so all billows erupt as one cohesive rolling cloud
-        const tBase = isTower ? peakT + cr(0.32, -0.18) : Math.max(peakT - 0.5, Math.min(peakT + 0.40, tSrc));
-        const maxLife = isTower ? 3.55 : 3.80;
-        let ox, oz, dirX, dirZ, reach, climb, y0, s0, s1, life, alpha, t0, tone;
-
-        if (layer === 0) {
-          // Layer 0: continuous rolling collar starting at the foot (including front face) and surging outward along the ground
-          const ang = cr(Math.PI * 2);
-          const edgeX = cx + Math.cos(ang) * spanX * cr(0.95, 0.45);
-          const edgeZ = cz + Math.sin(ang) * spanZ * cr(0.95, 0.45);
-          ox = edgeX * 0.65 + src.x * 0.35 + cr(1.8, -1.8);
-          oz = edgeZ * 0.65 + src.z * 0.35 + cr(1.8, -1.8);
-          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
-          const jitter = cr(0.42, -0.42);
-          dirX = (dx / dl) * Math.cos(jitter) - (dz / dl) * Math.sin(jitter);
-          dirZ = (dx / dl) * Math.sin(jitter) + (dz / dl) * Math.cos(jitter);
-          reach = baseReach * cr(1.42, 0.62);
-          y0 = cr(1.4, 0.45);
-          // rolling front curls upward into round billowing noses
-          climb = targetClimb * cr(0.54, 0.22);
-          s0 = baseSize * cr(0.78, 0.48);
-          s1 = baseSize * cr(2.15, 1.32);
-          life = cr(maxLife, maxLife - 0.55);
-          alpha = cr(0.96, 0.82);
-          t0 = tBase + cr(0.24, -0.06);
-          tone = tmpC.copy(colMain).lerp(colWarm, cr(0.55)).multiplyScalar(cr(1.06, 0.78));
-        } else if (layer === 1) {
-          // Layer 1: rising billowing cumulus plume climbing to ~half house height (tower: ~quarter)
-          ox = src.x * 0.68 + cx * 0.32 + cr(spanX * 0.46, -spanX * 0.46);
-          oz = src.z * 0.68 + cz * 0.32 + cr(spanZ * 0.46, -spanZ * 0.46);
-          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
-          dirX = dx / dl + cr(0.35, -0.35);
-          dirZ = dz / dl + cr(0.35, -0.35);
-          const dNorm = Math.hypot(dirX, dirZ) || 1;
-          dirX /= dNorm; dirZ /= dNorm;
-          reach = baseReach * cr(0.84, 0.24);
-          y0 = cr(2.0, 0.7);
-          climb = targetClimb * cr(0.88, 0.40);
-          s0 = baseSize * cr(0.95, 0.58);
-          s1 = baseSize * cr(2.40, 1.50);
-          life = cr(maxLife - 0.05, maxLife - 0.60);
-          alpha = cr(0.95, 0.80);
-          t0 = tBase + cr(0.38, 0.05);
-          tone = tmpC.copy(colMain).lerp(colWarm, cr(0.72)).multiplyScalar(cr(1.08, 0.78));
-        } else {
-          // Layer 2: dark dense core anchoring the cloud to the foot; clears a beat earlier so the pile emerges cleanly
-          ox = src.x * 0.72 + cx * 0.28 + cr(spanX * 0.40, -spanX * 0.40);
-          oz = src.z * 0.72 + cz * 0.28 + cr(spanZ * 0.40, -spanZ * 0.40);
-          const dx = ox - cx, dz = oz - cz, dl = Math.hypot(dx, dz) || 1;
-          dirX = dx / dl; dirZ = dz / dl;
-          reach = baseReach * cr(0.55, 0.14);
-          y0 = cr(1.4, 0.5);
-          climb = targetClimb * cr(0.38, 0.12);
-          s0 = baseSize * cr(0.95, 0.62);
-          s1 = baseSize * cr(2.05, 1.32);
-          life = cr(maxLife - 0.60, maxLife - 1.15);
-          alpha = cr(0.96, 0.84);
-          t0 = tBase + cr(0.16, -0.06);
-          tone = tmpC.copy(colCore).multiplyScalar(cr(1.05, 0.78));
-        }
-        cloudPuffs.push({
-          rank, layer, t0, life, ox, y0, oz, dirX, dirZ, reach, climb, s0, s1, alpha,
-          rot0: cr(6.28), spin: (cr() < 0.5 ? 1 : -1) * cr(0.52, 0.18),
-          r: tone.r, g: tone.g, b: tone.b, tex: 4 + ((cr(4)) | 0),
-          // scratch fields used during sorting/upload
-          x: 0, y: 0, z: 0, size: 0, curAlpha: 0, rot: 0, depth: 0, isCloud: true,
-        });
-      }
+      emitWave({ peakT, srcs, cx, cz, spanX, spanZ, targetClimb, baseReach, baseSize, totalN: isTower ? 390 : 350, maxLife: isTower ? 3.55 : 3.80 });
     },
     /** sync deterministic cloud clock with run playback / rewind / time-jump */
     setRunTime(tSec, rewound = false) {
@@ -911,31 +992,45 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       quad.instanceCount = order.length;
       for (const a of [iPos, iData, iColor]) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }
 
-      const sparkW = isTower ? 1.8 : 0.72;
+      const sparkW = isSky ? 3.2 : isTower ? 1.8 : 0.72;
+      const glintColor = new THREE.Color();
       for (const set of [...rocks, ...loose, glass, paper, sparks]) {
         let n = 0;
-        const isSpark = set === sparks, isPaper = set === paper;
+        const isSpark = set === sparks, isPaper = set === paper, isGlass = set === glass;
         for (const o of set.items) {
           if (!o.live) continue;
           if ((o.age += dt) > o.life) { o.live = false; continue; }
           if (!o.rest) {
             o.vy -= o.g * dt;
             if (isPaper) { o.vx *= 1 - dt; o.vz *= 1 - dt; o.vy = Math.max(o.vy, -1.1); o.x += Math.sin(o.age * 4 + o.rx) * dt * 0.6; }
+            if (isGlass && isSky) { o.vx *= 1 - dt * 0.25; o.vz *= 1 - dt * 0.25; o.vy = Math.max(o.vy, -16); }
             o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
             o.rx += o.spin * dt; o.rz += o.spin * 0.6 * dt;
             const floor = Math.max(o.floor, o.q0 ? 0.08 : o.sy * 0.3);
             if (o.y < floor) {
               o.y = floor;
-              if (Math.abs(o.vy) < 2 || isPaper || set === glass) {
+              if (Math.abs(o.vy) < 2 || isPaper || isGlass) {
                 // a panel comes to rest on its broad side
-                if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || set === glass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || set === glass ? o.rz : 0; }
+                if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || isGlass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || isGlass ? o.rz : 0; }
               o.vy *= -0.25; o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
             }
           }
-          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(sparkW, sparkW, Math.hypot(o.vx, o.vy, o.vz) * 0.016); }
+          if (isSpark) { q.setFromUnitVectors(Z, dirv.set(o.vx, o.vy, o.vz).normalize()); s.set(sparkW, sparkW, Math.hypot(o.vx, o.vy, o.vz) * (isSky ? 0.028 : 0.016)); }
           else { q.setFromEuler(e.set(o.rx, o.ry, o.rz)); if (o.q0) q.multiply(o.q0); s.set(o.sx, o.sy, o.sz); }
           set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
-          set.mesh.setColorAt(n, o.color);
+          if (isGlass && !o.rest) {
+            // sun-catching specular glints as tumbling glass rains down
+            const gHit = Math.pow(Math.max(0, Math.sin(o.rx * 2.2 + o.ry * 1.7 + o.rz)), 10);
+            glintColor.copy(o.color);
+            if (gHit > 0.04) glintColor.setRGB(glintColor.r + gHit * 4.2, glintColor.g + gHit * 5.2, glintColor.b + gHit * 5.6);
+            set.mesh.setColorAt(n, glintColor);
+          } else if (isGlass && isSky) {
+            // settled glass shards on paving/grass soften into silvery crushed glass instead of bright confetti
+            glintColor.setRGB(0.62, 0.72, 0.76);
+            set.mesh.setColorAt(n, glintColor);
+          } else {
+            set.mesh.setColorAt(n, o.color);
+          }
           n++;
         }
         set.mesh.count = n;
@@ -979,7 +1074,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       if (spraying > 0 && dt > 0) {
         spraying -= dt;
         // from the mouth of the cannon on the site (see site.js) towards the foot of the house
-        const [wx, wz, dx, dz] = isTower ? [11.3, 21.8, -0.55, -0.84] : isBrickBuilding ? [15.9, 18.3, -0.74, -0.67] : [-18, 13.6, 0.87, -0.5];
+        const [wx, wz, dx, dz] = isSky ? [19.0, 21.8, -0.64, -0.77] : isTower ? [11.3, 21.8, -0.55, -0.84] : isBrickBuilding ? [15.9, 18.3, -0.74, -0.67] : [-18, 13.6, 0.87, -0.5];
         for (let i = 0; i < 4 * amount; i++) {
           const v = rand(17, 12);
           puff(wx, 2.15, wz, dx * v + rand(1.1, -1.1), rand(6.2, 4.2), dz * v + rand(1.1, -1.1), rand(0.3, 0.18), rand(1.2, 0.6), rand(0.6, 0.36), rand(2.4, 1.6), '#dfe8ee', 0.5);
