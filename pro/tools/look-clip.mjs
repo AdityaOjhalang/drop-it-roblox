@@ -14,7 +14,7 @@ mkdirSync('out/look', { recursive: true });
 
 const FPS = 60;
 const FRAMES = 600; // exact 10.00 s at 60 fps
-const INSPECT_TIMES = [0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0];
+const INSPECT_TIMES = Array.from({ length: 20 }, (_, k) => k * 0.5); // every 0.5 s: 0.0 .. 9.5 s
 
 const CONFIGS = {
   'harbour-house': {
@@ -119,7 +119,6 @@ async function recordOne(browser, id) {
       document.body.classList.add('shot');
       const L = window.__look, v = L.view;
       v.pause(true);
-      v.setBought?.({ water: true });
       const plan = eval(planExpr);
       const run = await L.run(plan);
       v.setRun(run);
@@ -164,13 +163,12 @@ async function recordOne(browser, id) {
       ff.on('exit', (code) => (code === 0 ? ok() : bad(new Error(`ffmpeg exited ${code}`))));
     });
 
-    // extract inspection frames at 0.2, 0.5, 1, 1.5, 2, 3..9 s
-    for (const tsVal of INSPECT_TIMES) {
+    // extract one inspection frame every 0.5 s (0.0 .. 9.5 s)
+    INSPECT_TIMES.forEach((tsVal, idx) => {
       const ts = tsVal.toFixed(2);
-      const tag = tsVal.toFixed(1).replace('.', 'p');
-      const outPng = `${cfg.frameDir}/t-${tag}s.png`;
+      const outPng = `${cfg.frameDir}/f-${String(idx + 1).padStart(2, '0')}.png`;
       execFileSync(FFMPEG, ['-v', 'error', '-y', '-ss', ts, '-i', cfg.out, '-frames:v', '1', '-vf', 'scale=960:-1', outPng]);
-    }
+    });
 
     const mb = +(statSync(cfg.out).size / 1048576).toFixed(2);
     const elapsed = +((performance.now() - tStart) / 1000).toFixed(1);
