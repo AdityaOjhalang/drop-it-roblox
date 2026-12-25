@@ -1,0 +1,156 @@
+// The interface between the building simulation (src/sim) and the page (look, interface, sound).
+// Import everything from src/sim/index.js. This file only holds constants and types: no code that runs.
+// Metres, tonnes, seconds. y is up, ground y = 0, building centre x = z = 0. The car park is on the +z side.
+
+export const TICK_HZ = 60; // poses per second of game time
+export const POSE_STRIDE = 7; // x, y, z, qx, qy, qz, qw
+export const DELAY_STEP = 0.1; // seconds
+export const MAX_DELAY = 6; // seconds
+export const SIM_VERSION = 1; // raise it whenever the same plan gives a new result
+
+/**
+ * A part of the building the player can name, look at, prepare or charge.
+ * @typedef {object} Member
+ * @property {string} id            'B2-0' column on axes B and 2, ground floor. 'K1-0', 'K2-0' core walls. 'WA-0' gable wall,
+ *                                  'P1-0' partition, 'S-0' stair and lift
+ * @property {'column'|'core'|'wall'|'partition'|'stair'} kind
+ * @property {string} name          'B2, ground floor'
+ * @property {number} storey        0 = ground floor
+ * @property {number} body          index in building.bodies (a stair belongs to the body of a core wall)
+ * @property {number} strength      tonnes it can carry when untouched
+ * @property {('remove'|'weaken')[]} prep   what the preparation can do with it
+ * @property {number} charges       how many charges it needs when untouched (0: takes none). A core wall needs 2, or 1 once weakened
+ * @property {[number,number,number]} pos   centre: for labels and for clicking
+ */
+
+/**
+ * A rigid piece. Its index is its number everywhere (poses, events).
+ * @typedef {object} Body
+ * @property {string} id
+ * @property {'column'|'slab'|'core'|'wall'|'partition'} kind
+ * @property {string|null} member   member id. Slabs have none: they are always there
+ * @property {number} storey        a slab belongs to the storey it is the CEILING of
+ * @property {[number,number,number]} pos     centre at the start (all pieces start unrotated)
+ * @property {[number,number,number]} size
+ * @property {{pos:[number,number,number], size:[number,number,number]}[]} parts   the solid boxes inside, relative to pos.
+ *                                  A slab is one plate that includes the height of its beams. A core wall is a U of three walls
+ * @property {number} mass
+ * @property {'concrete'|'brick'} material
+ * @property {boolean} rebar        broken faces show steel bars
+ * @property {string[]} rooms       room ids this piece belongs to (a slab: the room under it)
+ * @property {{side:'x-'|'x+'|'z-'|'z+', material:'glass'|'brick'}[]} facade   outer skin that hangs under this slab's edge
+ *                                  and falls with it. Only for the look: it has no body
+ * @property {{side:'x-'|'x+'|'z-'|'z+'}[]} beams   beams (part of the slab piece) for the look
+ */
+
+/** @typedef {{id:string, name:string, storey:number, x0:number, x1:number, z0:number, z1:number, y0:number, y1:number}} Room */
+/** @typedef {{id:string, name:string, x0:number, x1:number, z0:number, z1:number, height:number}} Neighbour */
+
+/**
+ * @typedef {object} Building
+ * @property {string} id
+ * @property {{x:number[], z:number[], letters:string[], numbers:string[], storeys:number, height:number}} grid   axes; height is per storey
+ * @property {Member[]} members
+ * @property {Body[]} bodies
+ * @property {Room[]} rooms
+ * @property {Neighbour[]} neighbours
+ * @property {{footprint:Zone, carpark:Zone}} zones   where the rubble should end, per goal
+ * @typedef {{x0:number,x1:number,z0:number,z1:number}} Zone
+ */
+
+/**
+ * @typedef {object} Plan
+ * @property {'footprint'|'carpark'} [goal]           default 'footprint'
+ * @property {{id:string, action:'remove'|'weaken'}[]} prep
+ * @property {{id:string, type:'cut'|'push', delay:number}[]} charges   delay 0 to 6 s in steps of 0.1.
+ *                                  A core wall that needs 2 charges gets two entries with its id
+ */
+
+/**
+ * @typedef {object} Check                            result of checkPlan(plan)
+ * @property {boolean} ok                             false: the plan has errors and createRun would throw
+ * @property {string[]} errors                        readable
+ * @property {number} price
+ * @property {'safe'|'careful'|'danger'|'falls'} warning   the state after the preparation, before anything is fired
+ * @property {string} warningText
+ * @property {Object<string,number>} use              member id -> 0..1 and more, after the preparation
+ * @property {string[]} tight                         the most loaded members, highest first, all above 70 %
+ */
+
+/**
+ * Sorted by tick.
+ * @typedef {object} SimEvent
+ * @property {number} tick
+ * @property {'blast'|'creak'|'crack'|'fail'|'tear'|'release'|'impact'|'settled'} type
+ *   blast: a charge fired. creak: a member went over 85 %. crack: over 100 %, it will fail soon. fail: a member gave way under load.
+ *   tear: a floor tore off its column. release: the part above `storey` started to move (slow motion belongs here).
+ *   impact: a piece hit something hard. settled: once, at the end
+ * @property {number} x
+ * @property {number} y
+ * @property {number} z
+ * @property {number} strength                        0..1
+ * @property {number} body                            -1 if none
+ * @property {string|null} member
+ * @property {number} storey
+ */
+
+/**
+ * What changes on a piece during the run, for the look. Sorted by tick.
+ * @typedef {object} Change
+ * @property {number} tick
+ * @property {number} body
+ * @property {{pos:[number,number,number], size:[number,number,number]}[]|null} parts   new solid boxes: the member is smashed and only
+ *                                  this lump is left. null: the shape stays
+ * @property {string[]} brokenFaces  'x-','x+','y-','y+','z-','z+': faces that are now rough (with bars if body.rebar)
+ */
+
+/**
+ * @typedef {object} Cause
+ * @property {number} tick
+ * @property {string} text          one or two short sentences in game words
+ * @property {string[]} members     ids to light up
+ *
+ * @typedef {object} Result
+ * @property {'stands'|'partly'|'folded'|'dropped'|'laid'|'turned'} how
+ *   stands: nothing big came down. partly: a good part still stands. folded: fell inwards. dropped: straight down in one go.
+ *   laid: lay down to one side. turned: it twisted or leaned around something that still stood
+ * @property {string} title         'It folded inwards.'
+ * @property {'x-'|'x+'|'z-'|'z+'|null} side   the side it leaned to, if any
+ * @property {number} inZonePct     share of the weight that ended in the zone of the goal (pieces that still stand up do not count)
+ * @property {number} fallenPct     share of the weight that came down
+ * @property {{id:string, name:string, hit:number}[]} neighbours   hit 0..1
+ * @property {number} shock         0..100: hardest knock on the ground
+ * @property {string[]} standing    members that still stand at the end
+ * @property {boolean} early        it fell before the first charge, because of the preparation
+ * @property {number} price
+ * @property {number} stars         0..3
+ * @property {Cause[]} causes       in order of time: the chain that explains the fall
+ */
+
+/**
+ * @typedef {object} Run
+ * @property {(maxMs:number)=>void} advance   compute ahead for about maxMs, or until done
+ * @property {boolean} done
+ * @property {number} progress                0..1, for the countdown
+ * @property {number} ticks                   last tick with poses
+ * @property {number} fireTick                the tick where delay 0 is. Before it the prepared building stands
+ * @property {(tick:number)=>Float32Array} pose   all bodies, POSE_STRIDE each. A view: do not write to it
+ * @property {(tick:number)=>Float32Array} use    load of every member (same order as building.members), 0..1 and more. -1: it is gone
+ * @property {SimEvent[]} events
+ * @property {Change[]} changes
+ * @property {Result|null} result             null until done
+ * @property {string} hash                    same plan, same hash
+ * @property {()=>void} dispose               frees the physics memory. Everything else stays valid
+ */
+
+/**
+ * src/sim/index.js exports:
+ *   loadSim(): Promise<void>                 loads the physics once. Only createRun needs it
+ *   getBuilding(): Building
+ *   liveUse(plan?): {use, moved, loose}      load of every member after the preparation. moved: id -> change against the untouched
+ *                                            building. loose: storeys where something would come down
+ *   previewPrep(plan, {id, action}): {use, moved, warning, warningText}   what would happen if this were done as well
+ *   checkPlan(plan): Check
+ *   prices: {remove:{kind:n}, weaken:{kind:n}, cut:n, push:n}
+ *   createRun(plan): Run
+ */

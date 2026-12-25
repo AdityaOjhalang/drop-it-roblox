@@ -1,0 +1,103 @@
+// The load rules. Plain arithmetic: no physics engine, no time, no random numbers. This file goes to Roblox as it is.
+// Storey by storey from the top: every crossing of two axes (a node) receives the weight from above and hands it down.
+import { LOAD } from './tune.js';
+const { abs, max, min } = Math;
+export const G = 9.81;
+
+/**
+ * @param building  building data
+ * state (change it from outside, then call flow()):
+ *   gone[m]     1: the member no longer carries
+ *   weak[m]     share of the strength that is left
+ *   press[b]    how heavy body b presses now: 1 at rest, 0 in free fall, more than 1 while it is being stopped
+ *   sink[l]     how far a node has come down, l = storey * nodes + node (top of that storey)
+ */
+export function createLoad(building) {
+  const { members, bodies, grid } = building;
+  const M = members.length, S = grid.storeys, nz = grid.z.length, N = grid.x.length * nz;
+  const load = {
+    gone: new Uint8Array(M), weak: new Float64Array(M).fill(1), harm: new Float64Array(M),
+    press: new Float64Array(bodies.length).fill(1), sink: new Float64Array(S * N),
+    carries: new Float64Array(M), use: new Float64Array(M),
+    loose: new Uint8Array(S * N), // nothing safe holds this node
+    given: new Map(), // node -> the supports that hold it although its own support is gone
+    strength, flow, wear,
+  };
+  const index = new Map(members.map((m, i) => [m.id, i]));
+  const stair = members.map((m) => (m.kind === 'core' ? index.get(`S-${m.storey}`) : -1));
+  const own = Array.from({ length: S * N }, () => []), floor = Array.from({ length: S }, () => []);
+  members.forEach((m, i) => { for (const n of m.nodes) own[m.storey * N + n].push(i); if (m.nodes.length) floor[m.storey].push(i); });
+  const near = (a, b) => { // squared distance in bays
+    const dx = floorDiv(a) - floorDiv(b), dz = a % nz - b % nz;
+    return dx * dx + dz * dz;
+  };
+  function floorDiv(n) { return (n - n % nz) / nz; }
+
+  function strength(i) {
+    const m = members[i];
+    if (load.gone[i]) return 0;
+    const help = stair[i] >= 0 && !load.gone[stair[i]] ? 1 + LOAD.stairHelp : 1;
+    return m.strength * load.weak[i] * help;
+  }
+
+  function flow() {
+    const { gone, press, sink, carries, use, loose, given } = load;
+    carries.fill(0); loose.fill(0); given.clear();
+    let arrive = new Float64Array(N);
+    for (let s = S - 1; s >= 0; s--) {
+      for (const b of floorsOf[s]) for (const n of bodies[b].nodes) arrive[n] += bodies[b].mass * press[b] / 4;
+      const lost = [];
+      for (let n = 0; n < N; n++) {
+        const l = s * N + n;
+        // 1. straight down, shared by strength
+        let sum = 0;
+        for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') sum += strength(m) / members[m].nodes.length;
+        if (sum > 0) {
+          for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') carries[m] += arrive[n] * strength(m) / members[m].nodes.length / sum;
+          continue;
+        }
+        // 2. the support is gone: over to the neighbours, strong and near ones take more
+        const help = [];
+        for (const m of floor[s]) {
+          if (gone[m]) continue;
+          let d = 99, at = 0;
+          for (const o of members[m].nodes) if (near(n, o) < d) { d = near(n, o); at = o; }
+          if (d > LOAD.reach * LOAD.reach || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;
+          const w = strength(m) / max(d, 0.5);
+          help.push([m, w]); sum += w;
+        }
+        lost.push([l, help]);
+        if (!help.length) { loose[l] = 1; continue; }
+        for (const [m, w] of help) carries[m] += arrive[n] * w / sum;
+        given.set(l, help.map((h) => h[0]));
+      }
+      // 3. what a member carries, and its own weight, goes on to the storey below
+      arrive = new Float64Array(N);
+      for (const m of floor[s]) {
+        if (gone[m]) { use[m] = -1; continue; }
+        const b = members[m].body;
+        const all = carries[m] + bodies[b].mass * press[b];
+        use[m] = carries[m] / strength(m);
+        for (const n of members[m].nodes) arrive[n] += all / members[m].nodes.length;
+      }
+      // a gap next to an overloaded support is not safe either
+      for (const [l, help] of lost) if (help.some(([m]) => use[m] > 1)) loose[l] = 1;
+    }
+    for (let i = 0; i < M; i++) if (stair[i] >= 0) use[stair[i]] = gone[stair[i]] ? -1 : min(1, max(0, use[i]) * 0.5);
+    return load;
+  }
+  const floorsOf = Array.from({ length: S }, () => []);
+  bodies.forEach((b, i) => { if (b.kind === 'slab') floorsOf[b.storey].push(i); });
+
+  /** Over 100 % a member wears out. Returns the ones that give way in this step. */
+  function wear(dt) {
+    const out = [];
+    for (let i = 0; i < M; i++) {
+      if (load.gone[i] || load.use[i] <= 1) continue;
+      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest);
+      if (load.harm[i] >= 1) out.push(i);
+    }
+    return out;
+  }
+  return load;
+}

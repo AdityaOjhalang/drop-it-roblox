@@ -1,0 +1,321 @@
+// The demolition site around Harbour House: street, car park, neighbours, fence, machines, trees and the town behind.
+import * as THREE from 'three';
+import { ConvexGeometry } from 'three/examples/jsm/geometries/ConvexGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { box, bar, raw, merge, seeded } from './geo.js';
+import { canvasTexture } from './materials.js';
+
+export function buildSite(M, { detail = 1 } = {}) {
+  const r = seeded(7), parts = [];
+  const add = (p) => { parts.push(p); return p; };
+  const group = new THREE.Group();
+  const shade = (k = 0.1) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
+  const slab = (x0, z0, x1, z1, y, m, extra) => add(box(x0, y - 0.3, z0, x1, y, z1, m, { skip: [3], ...extra }));
+  /** a solid from corner points */
+  const hull = (pts, m, t) => {
+    const g = new ConvexGeometry(pts.map((p) => new THREE.Vector3(...p)));
+    const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
+    for (let i = 0; i < p.count; i++) {
+      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i)), az = Math.abs(n.getZ(i));
+      uv[i * 2] = ax > ay && ax > az ? p.getZ(i) : p.getX(i);
+      uv[i * 2 + 1] = ay > ax && ay > az ? p.getZ(i) : p.getY(i);
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    add(raw(g, m, { t }));
+  };
+
+  // ---------------- ground
+  slab(-400, -400, 400, 400, -0.06, 'earth');
+  slab(-24, -20, 19, 13, 0, 'gravel');
+  slab(19, -20, 45, 13, 0.012, 'lot');
+  for (let i = 0; i < 9; i++) for (const z of [-17, -4]) slab(21 + i * 2.7, z, 21.1 + i * 2.7, z + 5.2, 0.02, 'line');
+  slab(-200, 13, 200, 16.6, 0.13, 'paving');
+  slab(-200, 16.6, 200, 16.9, 0.16, 'paving', { t: 0x9a958c });
+  slab(-200, 16.9, 200, 26.4, 0.02, 'asphalt');
+  slab(-200, 26.4, 200, 26.7, 0.16, 'paving', { t: 0x9a958c });
+  slab(-200, 26.7, 200, 31, 0.13, 'paving');
+  for (let x = -120; x < 120; x += 5) slab(x, 21.55, x + 2.4, 21.7, 0.028, 'line', { t: shade(0.2) });
+  slab(-200, 31, 200, 80, 0.005, 'lot', { t: 0xb9b4a8 });
+  for (const x of [-12, 8, 30]) add(box(x, 0.02, 25.6, x + 0.7, 0.03, 26.2, 'dark'));
+  // loose stones on the site
+  for (let i = 0; i < 700 * detail; i++) {
+    const x = r(40, -23), z = r(32, -19), s = r(0.2, 0.05);
+    if (Math.abs(x) < 15.6 && Math.abs(z) < 9.6) continue;
+    add({ k: 'box', c: [x, s * 0.2, z], s: [s * r(1.8, 0.7), s * 0.6, s], ry: r(7), rz: r(0.4, -0.4), m: r() < 0.3 ? 'brick' : 'gravel', t: shade(0.35) });
+  }
+
+  // ---------------- temporary fence with a gate, cones, barriers
+  const fence = (ax, az, bx, bz) => {
+    const len = Math.hypot(bx - ax, bz - az), n = Math.round(len / 3), ry = Math.atan2(-(bz - az), bx - ax);
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, x = ax + (bx - ax) * t, z = az + (bz - az) * t, w = len / n - 0.12;
+      add({ k: 'box', c: [x, 1.15, z], s: [w, 1.8, 0.004], ry, m: 'mesh', skip: [0, 1, 2, 3] });
+      for (const y of [0.25, 2.05]) add({ k: 'box', c: [x, y, z], s: [w, 0.045, 0.045], ry, m: 'galv' });
+      for (const s of [-1, 1]) {
+        const px = x + Math.cos(ry) * s * w / 2, pz = z - Math.sin(ry) * s * w / 2;
+        add(bar([px, 0, pz], [px, 2.1, pz], 0.028, 'galv'));
+        add({ k: 'box', c: [px, 0.07, pz], s: [0.2, 0.14, 0.7], ry, m: 'paving', t: 0x8b867d });
+      }
+      if (i % 5 === 2) add({ k: 'box', c: [x - Math.sin(ry) * 0.04, 1.25, z - Math.cos(ry) * -0.04], s: [2.2, 0.55, 0.02], ry, m: 'siteSign', fit: 'u' });
+    }
+  };
+  fence(-24, 13.3, 20, 13.3); fence(27, 13.3, 45, 13.3); fence(-24, -20, -24, 13.3); fence(45, -20, 45, 13.3); fence(-24, -20, 45, -20);
+  const cone = (x, z, y = 0) => {
+    add(box(x - 0.22, y, z - 0.22, x + 0.22, y + 0.05, z + 0.22, 'dark'));
+    add({ ...bar([x, y + 0.04, z], [x, y + 0.72, z], 0.15, 'paintflat', { t: 0xe4571b }), r1: 0.035, seg: 12 });
+    add({ ...bar([x, y + 0.3, z], [x, y + 0.45, z], 0.112, 'paintflat', { t: 0xf0ede4 }), r1: 0.085, seg: 12, open: true });
+  };
+  for (let x = 20.6; x < 27; x += 1.5) cone(x, 13.3);
+  for (let i = 0; i < 9; i++) cone(-22 + i * 5.2 + r(0.5), 17.4 + r(0.3), 0.02);
+  for (let i = 0; i < 7; i++) {
+    const x = -20 + i * 2.1;
+    hull([[x, 0, 11.3], [x + 1.9, 0, 11.3], [x, 0, 11.9], [x + 1.9, 0, 11.9], [x, 0.8, 11.5], [x + 1.9, 0.8, 11.5], [x, 0.8, 11.7], [x + 1.9, 0.8, 11.7]], 'paving', i % 2 ? 0xffffff : 0xd9a08c);
+  }
+
+  // ---------------- excavator with a long arm
+  excavator(26, 4.5, -2.6);
+  function excavator(x, z, yaw) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const w = (lx, ly, lz) => [x + lx * c + lz * s, ly, z - lx * s + lz * c];
+    const b = (lx, ly, lz, sx, sy, sz, m, t) => add({ k: 'box', c: w(lx, ly, lz), s: [sx, sy, sz], ry: yaw, m, t });
+    const rod = (a, bb, rad, m, t) => add(bar(w(...a), w(...bb), rad, m, { t }));
+    for (const side of [-1.25, 1.25]) {
+      b(0, 0.45, side, 3.9, 0.55, 0.55, 'rubber');
+      for (const end of [-1.95, 1.95]) rod([end, 0.45, side - 0.3], [end, 0.45, side + 0.3], 0.45, 'rubber');
+      for (let k = -1.5; k <= 1.5; k += 0.75) rod([k, 0.4, side - 0.31], [k, 0.4, side + 0.31], 0.2, 'steel');
+      for (let k = -2.1; k <= 2.1; k += 0.28) b(k, 0.9, side, 0.14, 0.06, 0.62, 'dark');
+    }
+    b(0, 0.75, 0, 2.4, 0.4, 2, 'dark');
+    b(-0.45, 1.45, -0.45, 3.2, 0.95, 1.75, 'yellow');
+    b(-1.55, 2.0, -0.45, 1.0, 0.25, 1.75, 'yellow');
+    b(-2.2, 1.45, -0.45, 0.45, 1.05, 1.9, 'dark');
+    for (let k = -1.3; k < 0; k += 0.18) b(k, 1.95, -0.45, 0.07, 0.03, 1.3, 'dark');
+    // cab
+    b(0.55, 1.2, 0.85, 1.7, 0.4, 0.95, 'yellow');
+    b(0.55, 2.05, 0.85, 1.55, 1.3, 0.88, 'glass');
+    for (const px of [-0.22, 0.62, 1.32]) for (const pz of [0.4, 1.3]) b(px, 2.05, pz, 0.07, 1.35, 0.07, 'yellow');
+    b(0.55, 2.78, 0.85, 1.75, 0.16, 1.05, 'yellow');
+    b(0.45, 1.75, 0.8, 0.4, 0.7, 0.45, 'dark');
+    rod([0.55, 2.86, 0.85], [0.55, 3.05, 0.85], 0.09, 'lamp');
+    // boom, stick, crusher
+    const arm = (a, bb, t0, t1) => {
+      const dx = bb[0] - a[0], dy = bb[1] - a[1], L = Math.hypot(dx, dy), nx = -dy / L, ny = dx / L, pts = [];
+      for (const lz of [-0.22, 0.22]) for (const [p, t] of [[a, t0], [bb, t1]]) for (const k of [-1, 1]) pts.push(w(p[0] + nx * t * k, p[1] + ny * t * k, -0.1 + lz));
+      hull(pts, 'yellow', 0xffffff);
+    };
+    arm([0.6, 1.6], [3.2, 6.6], 0.34, 0.3); arm([3.2, 6.6], [6.4, 8.4], 0.3, 0.2); arm([6.4, 8.4], [9.2, 5.6], 0.24, 0.13);
+    rod([1.6, 1.5, 0.2], [2.9, 5.0, 0.2], 0.09, 'galv'); rod([1.1, 1.3, 0.2], [2.1, 3.2, 0.2], 0.14, 'dark');
+    rod([3.5, 7.3, 0.2], [5.4, 8.5, 0.2], 0.07, 'galv'); rod([6.5, 9.0, 0.2], [8.4, 7.0, 0.2], 0.06, 'galv');
+    for (const [p, q2] of [[[0.7, 1.9], [3.0, 6.9]], [[3.3, 7.0], [6.4, 8.7]], [[6.5, 8.6], [9.1, 5.9]]]) rod([p[0], p[1], -0.38], [q2[0], q2[1], -0.38], 0.022, 'dark');
+    for (const p of [[0.6, 1.6], [3.2, 6.6], [6.4, 8.4], [9.2, 5.6]]) rod([p[0], p[1], -0.45], [p[0], p[1], 0.25], 0.16, 'steel');
+    for (const lz of [-0.45, 0.25]) {
+      hull([[9.0, 5.75], [9.7, 5.6], [10.0, 4.6], [9.6, 3.9], [9.45, 4.5]].flatMap(([px, py]) => [w(px, py, lz), w(px, py, lz + 0.1)]), 'rust');
+      hull([[9.0, 5.45], [8.5, 5.0], [8.6, 4.1], [9.1, 3.9], [8.95, 4.7]].flatMap(([px, py]) => [w(px, py, lz), w(px, py, lz + 0.1)]), 'rust');
+    }
+  }
+
+  // ---------------- water cannon on a trailer
+  {
+    const x = -19, z = 6;
+    add(box(x - 1.1, 0.5, z - 0.6, x + 1.1, 0.8, z + 0.6, 'paintflat', { t: 0x2f6c8f }));
+    for (const dx of [-0.6, 0.6]) for (const dz of [-0.75, 0.6]) add(bar([x + dx, 0.38, z + dz], [x + dx, 0.38, z + dz + 0.18], 0.38, 'rubber'));
+    add(bar([x, 0.8, z], [x, 1.45, z], 0.18, 'steel'));
+    add({ ...bar([x - 0.85, 1.6, z + 0.3], [x + 0.85, 2.15, z - 0.3], 0.62, 'paintflat', { t: 0xd8d5c8 }), r1: 0.5, seg: 22, open: true });
+    add(bar([x - 0.6, 1.68, z + 0.21], [x - 0.5, 1.71, z + 0.18], 0.55, 'dark'));
+    for (let k = 0; k < 5; k++) add(bar([x - 1.1 - k * 0.5, 0.12, z + Math.sin(k) * 0.3], [x - 1.6 - k * 0.5, 0.12, z + Math.sin(k + 1) * 0.3], 0.08, 'dark'));
+  }
+
+  // ---------------- site hut, skip, pallets
+  add(box(29, 0.15, -17, 35.2, 2.75, -14.6, 'paintflat', { t: 0x3f6d74 }));
+  for (let x = 29.1; x < 35.2; x += 0.3) add(box(x, 0.2, -14.6, x + 0.1, 2.7, -14.57, 'paintflat', { t: 0x39646b }));
+  add(box(30, 0.15, -14.58, 31, 2.2, -14.52, 'enamel')); add(box(32, 1.2, -14.58, 34.4, 2.2, -14.52, 'glass'));
+  for (const [dx, col] of [[37, 0x9b3b2c], [41, 0x3d5b3c]]) {
+    hull([[dx, 0.2, -1], [dx + 2.4, 0.2, -1], [dx, 0.2, -4], [dx + 2.4, 0.2, -4], [dx - 0.4, 1.5, -0.7], [dx + 2.8, 1.5, -0.7], [dx - 0.4, 1.5, -4.3], [dx + 2.8, 1.5, -4.3]], 'paintflat', col);
+    for (let k = 0; k < 60 * detail; k++) add({ k: 'box', c: [dx + r(2.4), 1.55 + r(0.25), -1 - r(3)], s: [r(0.6, 0.15), r(0.18, 0.05), r(0.4, 0.1)], ry: r(7), rz: r(0.5, -0.5), m: ['brick', 'paving', 'wood', 'rust'][(r() * 4) | 0], t: shade(0.3) });
+  }
+  for (let k = 0; k < 5; k++) add({ k: 'box', c: [19.5 + r(0.1), 0.09 + k * 0.15, -12 + r(0.1)], s: [1.2, 0.12, 0.9], ry: r(0.1), m: 'wood', t: shade(0.3) });
+  // a stack of stripped radiators and doors
+  for (let k = 0; k < 9; k++) add({ k: 'box', c: [18 + k * 0.02, 0.6 + k * 0.02, 9 + k * 0.09], s: [0.9, 1.2, 0.06], rx: -0.25, m: k % 2 ? 'wood' : 'enamel', t: shade(0.4) });
+
+  // ---------------- lamp posts and wires
+  for (const x of [-42, -14, 14, 42]) {
+    add(bar([x, 0.1, 27.4], [x, 6.4, 27.4], 0.09, 'steel'));
+    add(bar([x, 6.4, 27.4], [x, 6.8, 26], 0.05, 'steel'));
+    add(box(x - 0.18, 6.68, 25.6, x + 0.18, 6.86, 26.2, 'dark'));
+  }
+
+  // ---------------- the neighbours
+  const win = (x, y, z, w, h, face, frame = 'enamel') => {
+    // face: 'z' looks towards +z, 'x' towards +x
+    const b = (du, dv, su, sv, out, m, t) => add(face === 'z' ? box(x + du, y + dv, z + out - 0.06, x + du + su, y + dv + sv, z + out, m, { t }) : box(x + out - 0.06, y + dv, z - du - su, x + out, y + dv + sv, z - du, m, { t }));
+    b(0, 0, w, h, 0.03, 'dark', 0x777777);
+    b(0.06, 0.06, w - 0.12, h - 0.12, 0.05, 'glass');
+    for (const u of [0, w / 2 - 0.03, w - 0.06]) b(u, 0, 0.06, h, 0.09, frame);
+    for (const v of [0, h * 0.6, h - 0.06]) b(0, v, w, 0.06, 0.09, frame);
+    b(-0.1, -0.12, w + 0.2, 0.12, 0.16, 'stone');
+    b(-0.1, h, w + 0.2, 0.2, 0.08, 'stone');
+  };
+  const gable = (x0, z0, x1, z1, eaves, ridge, m, along) => {
+    const o = 0.35;
+    if (along === 'x') {
+      const zm = (z0 + z1) / 2;
+      hull([[x0 - o, eaves, z0 - o], [x1 + o, eaves, z0 - o], [x0 - o, eaves, z1 + o], [x1 + o, eaves, z1 + o], [x0 - o, ridge, zm], [x1 + o, ridge, zm]], m);
+    } else {
+      const xm = (x0 + x1) / 2;
+      hull([[x0 - o, eaves, z0 - o], [x0 - o, eaves, z1 + o], [x1 + o, eaves, z0 - o], [x1 + o, eaves, z1 + o], [xm, ridge, z0 - o], [xm, ridge, z1 + o]], m);
+    }
+  };
+  // bakery
+  {
+    const x0 = -36, x1 = -26.5, z0 = -1, z1 = 9;
+    add(box(x0, 0, z0, x1, 6.4, z1, 'brick', { t: 0xd9a48e }));
+    gable(x0, z0, x1, z1, 6.4, 9.3, 'clay', 'x');
+    add(box(x0 + 1.5, 7.5, z0 + 2, x0 + 2.4, 10.2, z0 + 2.9, 'brick', { t: 0x9c6a58 }));
+    for (let i = 0; i < 3; i++) { win(x0 + 0.9 + i * 3, 3.9, z1, 1.6, 1.6, 'z'); win(x1, 3.9, z1 - 1.2 - i * 3, 1.6, 1.6, 'x'); }
+    add(box(x0 + 0.6, 0.2, z1, x0 + 6, 2.7, z1 + 0.08, 'paint', { t: 0x506b60 }));
+    win(x0 + 0.9, 0.7, z1 + 0.05, 3.2, 1.8, 'z', 'paint');
+    add(box(x0 + 4.5, 0.15, z1 + 0.04, x0 + 5.7, 2.5, z1 + 0.14, 'wood', { t: 0x8a5a3c }));
+    add(box(x0 + 1.4, 2.85, z1 + 0.05, x0 + 5.8, 3.55, z1 + 0.13, 'bakerySign', { fit: 'u' }));
+    for (let k = 0; k < 12; k++) hull([[x0 + 0.6 + k * 0.45, 2.75, z1], [x0 + 1.05 + k * 0.45, 2.75, z1], [x0 + 0.6 + k * 0.45, 2.35, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.35, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.3, z1 + 1.1], [x0 + 1.05 + k * 0.45, 2.3, z1 + 1.1], [x0 + 0.6 + k * 0.45, 2.7, z1], [x0 + 1.05 + k * 0.45, 2.7, z1]], 'cloth', k % 2 ? 0xe8dfc8 : 0x8f3b32);
+    for (const x of [x0, x1 - 0.18]) add(bar([x + 0.09, 0, z1 + 0.14], [x + 0.09, 6.4, z1 + 0.14], 0.07, 'dark'));
+  }
+  // church
+  {
+    const x0 = -38, x1 = -27, z0 = -30, z1 = -12, xm = (x0 + x1) / 2;
+    add(box(x0, 0, z0, x1, 8, z1, 'stone'));
+    gable(x0, z0, x1, z1, 8, 13.6, 'slate', 'z');
+    hull([[x0, 8, z1 + 0.02], [x1, 8, z1 + 0.02], [xm, 13.2, z1 + 0.02], [x0, 8, z1 - 0.4], [x1, 8, z1 - 0.4], [xm, 13.2, z1 - 0.4]], 'stone');
+    const rose = new THREE.CircleGeometry(1.7, 40);
+    rose.translate(xm, 8.6, z1 + 0.42);
+    add(raw(rose, 'stained'));
+    const ring = new THREE.TorusGeometry(1.8, 0.2, 8, 40);
+    ring.translate(xm, 8.6, z1 + 0.42);
+    add(raw(ring, 'stone', { t: 0xd9d2c4 }));
+    add(box(xm - 2, 0, z1, xm + 2, 4.4, z1 + 0.35, 'stone', { t: 0xd5cebf }));
+    add(box(xm - 1.1, 0, z1 + 0.33, xm + 1.1, 3.2, z1 + 0.42, 'wood', { t: 0x6b4330 }));
+    for (let i = 0; i < 4; i++) {
+      const z = z0 + 2.2 + i * 4;
+      add(box(x1, 2.5, z, x1 + 0.06, 5.8, z + 1.1, 'stained', { fit: 'u' }));
+      add(box(x1, 0, z + 2.3, x1 + 0.8, 6, z + 2.9, 'stone', { t: 0xc9c1b2 }));
+    }
+    add(box(x0 - 3.6, 0, z1 - 5, x0 + 0.4, 15, z1 - 1, 'stone', { t: 0xe6dfd0 }));
+    hull([[x0 - 3.9, 15, z1 - 5.3], [x0 + 0.7, 15, z1 - 5.3], [x0 - 3.9, 15, z1 - 0.7], [x0 + 0.7, 15, z1 - 0.7], [x0 - 1.6, 21, z1 - 3]], 'slate');
+    for (const [a, b] of [[x0 - 2.3, z1 - 0.95], [x0 - 2.3, z1 - 5.1]]) add(box(a, 12.2, b, a + 1.4, 14, b + 0.08, 'dark'));
+  }
+  // houses and blocks across the street and behind
+  const block = (x, z, w, d, h, tint, roofM) => {
+    add(box(x, 0, z, x + w, h, z + d, r() < 0.5 ? 'brick' : 'render', { t: tint }));
+    if (roofM) gable(x, z, x + w, z + d, h, h + 2.6, roofM, w > d ? 'x' : 'z');
+    else add(box(x - 0.2, h, z - 0.2, x + w + 0.2, h + 0.4, z + d + 0.2, 'paving'));
+    for (let y = 1.2; y < h - 1.8; y += 3.1) {
+      for (let k = 1; k + 1.2 < w; k += 2.6) win(x + k, y, z + d, 1.3, 1.6, 'z');
+      for (let k = 1; k + 1.2 < d; k += 2.8) win(x + w, y, z + d - k, 1.3, 1.6, 'x');
+    }
+  };
+  const tints = [0xd9a48e, 0xcdbfa5, 0xb9c0bd, 0xd9c29a, 0xbf8a78, 0xa9a49a];
+  for (let i = 0; i < 9; i++) block(-90 + i * 21 + r(3), 62 + r(8), r(16, 10), r(12, 8), r(10, 6), tints[i % 6], i % 3 ? 'clay' : null);
+  for (let i = 0; i < 10; i++) block(-95 + i * 20 + r(4), -62 - r(22), r(15, 9), r(12, 8), r(14, 6), tints[(i + 2) % 6], i % 2 ? 'slate' : null);
+  for (let i = 0; i < 4; i++) block(58 + r(12), -48 + i * 22, r(14, 9), r(12, 9), r(11, 6), tints[(i + 4) % 6], i % 2 ? 'clay' : null);
+  for (let i = 0; i < 3; i++) block(-72 - r(10), -34 + i * 24, r(14, 9), r(12, 9), r(10, 6), tints[(i + 1) % 6], 'clay');
+
+  // merged per material
+  const byMat = new Map();
+  for (const p of parts) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
+  for (const [name, list] of byMat) {
+    for (const p of list) if (p.fit) p.fitUV = true;
+    const geo = merge(list);
+    if (list[0].fit || name === 'stained') fitUVs(geo, list);
+    const mesh = new THREE.Mesh(geo, M[name]);
+    mesh.castShadow = name !== 'glass' && name !== 'line' && name !== 'earth';
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
+  }
+
+  group.add(trees(r, detail));
+  return group;
+}
+
+/** signs and painted windows: the picture fills the face once */
+export function fitUVs(geo, list) {
+  const p = geo.attributes.position, uv = geo.attributes.uv, n = geo.attributes.normal, idx = geo.index;
+  for (const [t0, t1, part] of geo.userData.ranges) {
+    if (part.k === 'raw') continue;
+    const b = new THREE.Box3();
+    const ids = new Set();
+    for (let i = t0 * 3; i < t1 * 3; i++) ids.add(idx.getX(i));
+    for (const i of ids) b.expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i));
+    const s = b.getSize(new THREE.Vector3()), flatX = s.x < s.z;
+    for (const i of ids) {
+      const facing = flatX ? n.getX(i) : n.getZ(i);
+      let u = flatX ? (b.max.z - p.getZ(i)) / s.z : (p.getX(i) - b.min.x) / s.x;
+      if (facing < -0.5) u = 1 - u;
+      uv.setXY(i, u, (p.getY(i) - b.min.y) / s.y);
+    }
+  }
+  uv.needsUpdate = true;
+}
+
+function trees(r, detail) {
+  const leaf = canvasTexture(256, 256, (g) => {
+    const rr = seeded(5);
+    for (let i = 0; i < 170; i++) {
+      const a = rr(7), d = Math.sqrt(rr()) * 110;
+      const x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d;
+      g.save(); g.translate(x, y); g.rotate(rr(7));
+      const l = 150 + rr(105);
+      g.fillStyle = `rgb(${l},${l},${l})`;
+      g.beginPath(); g.ellipse(0, 0, 13, 6, 0, 0, 7); g.fill();
+      g.restore();
+    }
+  }, { repeat: false });
+  const spots = [
+    [-30, 14.8, 1], [-9, 29, 1.05], [9, 29, 0.9], [-27, 29, 1.15], [27, 29, 1], [43, 29, 0.95], [-22.5, -17, 1.2], [-44, 4, 1.4], [-45, -6, 1.2], [49, -12, 1.3], [49, 1, 1.1], [49, 11, 0.9],
+    [-52, -30, 1.6], [-22, -36, 1.4], [-10, -40, 1.7], [6, -34, 1.3], [20, -38, 1.5], [36, -34, 1.2], [55, -30, 1.5], [70, 20, 1.6], [-62, 18, 1.7],
+  ];
+  for (let i = 0; i < 70; i++) { const a = r(6.283), d = r(150, 85); spots.push([Math.cos(a) * d, Math.sin(a) * d, r(2.2, 1.2)]); }
+  const trunkGeos = [], cards = [];
+  for (const [x, z, s] of spots) {
+    const trunk = new THREE.CylinderGeometry(0.11 * s, 0.22 * s, 3 * s, 7);
+    trunk.translate(x, 1.5 * s, z);
+    trunkGeos.push(trunk);
+    for (let k = 0; k < 5; k++) {
+      const a = k * 1.3 + r(1), l = 1.8 * s, br = new THREE.CylinderGeometry(0.03 * s, 0.08 * s, l, 5);
+      br.translate(0, l / 2, 0); br.rotateZ(r(1.0, 0.4)); br.rotateY(a); br.translate(x, (2.1 + k * 0.25) * s, z);
+      trunkGeos.push(br);
+    }
+    const far = Math.hypot(x, z) > 70;
+    const hue = r(0.19, 0.11), lum = r(0.26, 0.19);
+    for (let i = 0; i < (far ? 60 : 320) * detail; i++) {
+      const u = r(1, -1), a = r(6.283), d = Math.pow(r(), 0.35), f = Math.sqrt(1 - u * u);
+      const lobe = 1 + Math.sin(a * 3 + s * 7) * 0.18 + Math.sin(u * 5 + a * 2) * 0.12;
+      const dir = new THREE.Vector3(f * Math.cos(a), u, f * Math.sin(a));
+      cards.push({ p: new THREE.Vector3(x, 4.1 * s, z).addScaledVector(dir, d * lobe * 2.2 * s).setY(4.1 * s + u * d * 1.7 * s), dir, size: (far ? 1.3 : 0.62) * s * r(1.3, 0.8), color: new THREE.Color().setHSL(hue + r(0.03, -0.03), 0.42, lum * (0.7 + 0.5 * Math.max(0, u * 0.5 + 0.5))) });
+    }
+  }
+  const out = new THREE.Group();
+  const trunks = new THREE.Mesh(mergeGeometries(trunkGeos), new THREE.MeshStandardMaterial({ color: '#4a3b30', roughness: 0.9 }));
+  trunks.castShadow = trunks.receiveShadow = true;
+  out.add(trunks);
+  const quad = new THREE.PlaneGeometry(1, 1);
+  const mat = new THREE.MeshStandardMaterial({ map: leaf, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.75 });
+  // light every leaf as part of its round crown, from both sides
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 crown;').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * crown;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.12;');
+  };
+  const leaves = new THREE.InstancedMesh(quad, mat, cards.length);
+  const crown = new Float32Array(cards.length * 3);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
+  cards.forEach((c, i) => {
+    q.setFromEuler(e.set(r(3.14, -3.14), r(3.14, -3.14), r(3.14, -3.14)));
+    leaves.setMatrixAt(i, m.compose(c.p, q, sc.setScalar(c.size)));
+    leaves.setColorAt(i, c.color);
+    c.dir.clone().setY(c.dir.y * 0.7 + 0.35).normalize().toArray(crown, i * 3);
+  });
+  quad.setAttribute('crown', new THREE.InstancedBufferAttribute(crown, 3));
+  leaves.castShadow = leaves.receiveShadow = true;
+  out.add(leaves);
+  return out;
+}

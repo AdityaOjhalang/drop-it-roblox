@@ -1,0 +1,310 @@
+import RAPIER from '@dimforge/rapier3d-deterministic-compat';
+import { POSE_STRIDE, TICK_HZ } from '../contract.js';
+import { BUILDING, NODES } from './building.js';
+import { explain } from './explain.js';
+import { G } from './load.js';
+import { checkPlan, memberIndex, prepared } from './plan.js';
+import { LOAD, PHYS } from './tune.js';
+
+// Everything stands still (fixed bodies) until the load rules say that something is loose. Then all pieces above that
+// storey become moving bodies, tied together by joints that bend at a set force and tear at a set angle.
+// The physics only tells the load rules three things back: how hard floors are being stopped, how far they sank,
+// and which columns lean too much.
+
+const DT = 1 / TICK_HZ, LEAD = 30; // half a second of standing before delay 0
+const MAX_TICKS = 17 * TICK_HZ;
+const { abs, imul, max, min, sqrt, floor } = Math;
+const ANG = [RAPIER.JointAxis.AngX, RAPIER.JointAxis.AngY, RAPIER.JointAxis.AngZ];
+const halfCos = { 40: 0.93969262, 45: 0.92387953, 50: 0.90630779, 60: 0.8660254, 70: 0.81915204, 80: 0.76604444, 90: 0.70710678 };
+
+let loading = null, ready = false;
+export function loadSim() {
+  loading ??= RAPIER.init().then(() => { ready = true; });
+  return loading;
+}
+
+function turn(q, k, x, y, z, out) { // rotate a vector by the quaternion stored at q[k..k+3]
+  const qx = q[k], qy = q[k + 1], qz = q[k + 2], qw = q[k + 3];
+  const tx = 2 * (qy * z - qz * y), ty = 2 * (qz * x - qx * z), tz = 2 * (qx * y - qy * x);
+  out.x = x + qw * tx + qy * tz - qz * ty;
+  out.y = y + qw * ty + qz * tx - qx * tz;
+  out.z = z + qw * tz + qx * ty - qy * tx;
+  return out;
+}
+
+export function createRun(plan) {
+  if (!ready) throw new Error('call loadSim() first');
+  const check = checkPlan(plan);
+  if (!check.ok) throw new Error(check.errors.join(' '));
+  const { members, bodies, grid } = BUILDING;
+  const B = bodies.length, M = members.length, S = grid.storeys, H = grid.height, stride = B * POSE_STRIDE;
+  const load = prepared(plan.prep);
+
+  // the order of the entries in the plan must not matter
+  const charges = (plan.charges ?? []).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
+    .sort((a, b) => a.tick - b.tick || a.m - b.m || (a.type < b.type ? -1 : 1));
+  const lastCharge = charges.length ? charges[charges.length - 1].tick : LEAD;
+
+  const poses = new Float32Array((MAX_TICKS + 1) * stride), bits = new Uint32Array(poses.buffer);
+  const uses = new Float32Array((MAX_TICKS + 1) * M);
+  const events = [], changes = [], log = []; // log: raw facts for the explanation
+  let tick = 0, done = false, result = null, hash = 0x811c9dc5 | 0;
+
+  const world = new RAPIER.World({ x: 0, y: -G, z: 0 });
+  world.timestep = DT;
+  world.numSolverIterations = PHYS.iterations;
+  const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  world.createCollider(RAPIER.ColliderDesc.cuboid(200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
+  for (const n of BUILDING.neighbours) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
+
+  // --- pieces -------------------------------------------------------------------------------
+  const moving = new Uint8Array(B), absent = new Uint8Array(B);
+  const vel = new Float64Array(B * 3), old = new Float64Array(B * 3), spin = new Float64Array(B);
+  const rigid = [], shells = [];
+  const box = (p, size) => RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setTranslation(p[0], p[1], p[2]).setFriction(PHYS.friction).setRestitution(0);
+  bodies.forEach((b, i) => {
+    const m = b.member === null ? -1 : memberIndex(b.member);
+    const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(b.pos[0], b.pos[1], b.pos[2]).setAngularDamping(0.15));
+    rigid.push(body);
+    if (m >= 0 && b.kind !== 'core' && load.gone[m]) { absent[i] = 1; shells.push([]); body.setTranslation({ x: b.pos[0], y: -50, z: b.pos[2] }, false); changes.push({ tick: 0, body: i, parts: [], brokenFaces: [] }); return; }
+    const volume = b.parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
+    shells.push(b.parts.map((p) => world.createCollider(box(p.pos, b.kind === 'column' ? [p.size[0], p.size[1] - 0.1, p.size[2]] : p.size).setDensity(b.mass / volume), body)));
+  });
+
+  // --- joints -------------------------------------------------------------------------------
+  const joints = []; // {a, b, at, joint, alive, node, storey}
+  const jointsOf = Array.from({ length: B }, () => []);
+  const local = (i, at) => ({ x: at[0] - bodies[i].pos[0], y: at[1] - bodies[i].pos[1], z: at[2] - bodies[i].pos[2] });
+  function tie(a, b, at, limit, storey, node) {
+    const joint = world.createImpulseJoint(RAPIER.JointData.spherical(local(a, at), local(b, at)), rigid[a], rigid[b], false);
+    joint.setContactsEnabled(false);
+    for (const axis of ANG) {
+      joint.rawSet.jointConfigureMotorVelocity(joint.handle, axis, 0, PHYS.stiff); // Rapier 0.21 returns a joint class without motors
+      joint.rawSet.jointSetMotorMaxForce(joint.handle, axis, limit);
+    }
+    const j = { a, b, at, joint, alive: true, storey, node, la: local(a, at), lb: local(b, at), cos: halfCos[bodies[a].kind === 'slab' || bodies[b].kind === 'slab' ? PHYS.tearAngle : PHYS.tearColumn], bent: false };
+    joints.push(j); jointsOf[a].push(j); jointsOf[b].push(j);
+    return j;
+  }
+  const nodeAt = (l) => { const n = l % NODES, s = (l - n) / NODES; return [grid.x[(n - n % 4) / 4], (s + 1) * H, grid.z[n % 4]]; };
+  const nodeBodies = Array.from({ length: S * NODES }, () => []); // pieces that meet at the top of a storey
+  bodies.forEach((b, i) => {
+    if (absent[i]) return;
+    if (b.kind === 'column' || b.kind === 'core') for (const n of b.nodes) {
+      nodeBodies[b.storey * NODES + n].push(i);
+      if (b.storey) nodeBodies[(b.storey - 1) * NODES + n].push(i);
+    }
+    if (b.kind === 'slab') for (const n of b.nodes) nodeBodies[b.storey * NODES + n].push(i);
+  });
+  const rank = (i) => ({ core: 0, column: 1, slab: 2 })[bodies[i].kind];
+  /** Tie all pieces at a node to one of them. Called again when that one is smashed: floors and the columns above hold on to each other. */
+  function tieNode(l, without = -1) {
+    const s = (l - l % NODES) / NODES, list = nodeBodies[l].filter((i) => i !== without && !smashed[i] && (without < 0 || !cutOff.has(i * 1000 + l)));
+    if (list.length < 2) return;
+    list.sort((a, b) => rank(a) - rank(b) || bodies[a].storey - bodies[b].storey || a - b);
+    const [master] = list;
+    for (const i of list.slice(1)) {
+      const both = bodies[i].kind === 'core' && bodies[master].kind === 'core';
+      tie(master, i, nodeAt(l), both ? PHYS.bendCore : bodies[i].kind === 'column' ? PHYS.bendColumn : PHYS.bend, s, l);
+    }
+  }
+  const smashed = new Uint8Array(B), cutOff = new Set();
+  for (let l = 0; l < S * NODES; l++) tieNode(l);
+  bodies.forEach((b, i) => { // feet, walls and the two halves of the core
+    if (absent[i]) return;
+    if (b.kind === 'wall' || b.kind === 'partition') {
+      const under = bodies.findIndex((o) => o.kind === 'slab' && o.storey === b.storey - 1 && o.nodes.includes(b.nodes[0]) && o.nodes.includes(b.nodes[1]));
+      if (under >= 0) tie(under, i, [b.pos[0], b.storey * H, b.pos[2]], 40, b.storey - 1, -1);
+    }
+    if (b.id.startsWith('K1-')) for (const x of [3, 9]) tie(i, bodies.findIndex((o) => o.id === `K2-${b.storey}`), [x, (b.storey + 1) * H, 0], PHYS.bendCore, b.storey, -1);
+  });
+
+  const at = { x: 0, y: 0, z: 0 }, at2 = { x: 0, y: 0, z: 0 };
+  const P = (i) => tick * stride + i * POSE_STRIDE;
+  const emit = (type, i, strength, member = null, storey = i >= 0 ? bodies[i].storey : 0, pos = null) => {
+    const p = pos ?? (i >= 0 ? [poses[P(i)], poses[P(i) + 1], poses[P(i) + 2]] : [0, 0, 0]);
+    events.push({ tick, type, x: p[0], y: p[1], z: p[2], strength: max(0, min(1, strength)), body: i, member, storey });
+  };
+
+  // --- things that happen -------------------------------------------------------------------
+  const wake = (i) => { if (!moving[i] && !absent[i]) { moving[i] = 1; rigid[i].setBodyType(RAPIER.RigidBodyType.Dynamic, true); } };
+  let released = S; // everything above this storey moves
+  function release(s) {
+    if (s >= released) return;
+    bodies.forEach((b, i) => { if (b.storey > s || (b.storey === s && b.kind === 'slab')) wake(i); });
+    released = s;
+    emit('release', -1, 1, null, s, [0, (s + 1) * H, 0]);
+    log.push({ type: 'release', tick, storey: s });
+  }
+
+  function drop(j) {
+    if (!j.alive) return;
+    j.alive = false;
+    world.removeImpulseJoint(j.joint, true);
+  }
+
+  /** A member is out: only a lump is left, and what met at its ends holds on to each other. */
+  function smash(m, how) {
+    if (load.gone[m]) return;
+    load.gone[m] = 1;
+    const i = members[m].body, b = bodies[i];
+    log.push({ type: how, tick, member: m, use: load.use[m], drop: load.sink[b.storey * NODES + b.nodes[0]] });
+    wake(i);
+    smashed[i] = 1;
+    for (const j of jointsOf[i]) drop(j);
+    if (b.kind === 'column' || b.kind === 'core') for (const n of b.nodes) {
+      tieNode(b.storey * NODES + n, i);
+      if (b.storey) tieNode((b.storey - 1) * NODES + n, i);
+    }
+    const parts = b.parts.map((p) => ({ pos: [p.pos[0], p.pos[1] - p.size[1] * (1 - PHYS.lump) * 0.3, p.pos[2]], size: [p.size[0] * 0.95, p.size[1] * PHYS.lump, p.size[2] * 0.95] }));
+    for (const c of shells[i]) world.removeCollider(c, true);
+    const volume = parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
+    shells[i] = parts.map((p) => world.createCollider(box(p.pos, p.size).setDensity(b.mass / volume), rigid[i]));
+    changes.push({ tick, body: i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
+  }
+
+  const hurt = new Float64Array(M);
+  function fire(c) {
+    const m = members[c.m], i = m.body;
+    emit('blast', i, 1, m.id);
+    if (load.gone[c.m]) { log.push({ type: 'wasted', tick, member: c.m }); return; }
+    hurt[c.m] += 1;
+    const need = load.weak[c.m] < 1 ? 1 : m.charges;
+    if (hurt[c.m] >= need) smash(c.m, 'blast');
+    else { load.weak[c.m] *= 0.75; log.push({ type: 'held', tick, member: c.m }); }
+    if (c.type !== 'push') return;
+    // the push shakes the neighbours and shoves the floors above away from itself
+    const x = m.pos[0], z = m.pos[2];
+    members.forEach((o, k) => {
+      const d = (o.pos[0] - x) * (o.pos[0] - x) + (o.pos[2] - z) * (o.pos[2] - z);
+      if (o.storey === m.storey && k !== c.m && d < 50) load.weak[k] *= 1 - LOAD.shake;
+    });
+    pushes.push({ x, z, storey: m.storey, until: tick + 60, done: new Uint8Array(B) });
+  }
+  const pushes = [];
+  function shove() {
+    for (const p of pushes) if (tick <= p.until) bodies.forEach((b, i) => {
+      if (!moving[i] || p.done[i] || b.kind !== 'slab' || b.storey < p.storey || b.storey > p.storey + 1) return;
+      const dx = b.pos[0] - p.x, dz = b.pos[2] - p.z, d = sqrt(dx * dx + dz * dz);
+      if (d > 7) return;
+      p.done[i] = 1;
+      const v = PHYS.push * b.mass / d;
+      rigid[i].applyImpulse({ x: dx * v, y: 0, z: dz * v }, true);
+    });
+  }
+
+  // --- one tick -----------------------------------------------------------------------------
+  function read() {
+    let quiet = true, downward = 0;
+    for (let i = 0; i < B; i++) {
+      const p = P(i), body = rigid[i];
+      if (!moving[i]) { if (tick) for (let k = 0; k < POSE_STRIDE; k++) poses[p + k] = poses[p + k - stride]; else { poses.set(bodies[i].pos, p); if (absent[i]) poses[p + 1] = -50; poses[p + 6] = 1; } continue; }
+      const t = body.translation(at), q = body.rotation(), v = body.linvel(at2), k = i * 3;
+      poses[p] = t.x; poses[p + 1] = t.y; poses[p + 2] = t.z; poses[p + 3] = q.x; poses[p + 4] = q.y; poses[p + 5] = q.z; poses[p + 6] = q.w;
+      old[k] = vel[k]; old[k + 1] = vel[k + 1]; old[k + 2] = vel[k + 2];
+      vel[k] = v.x; vel[k + 1] = v.y; vel[k + 2] = v.z;
+      const speed = v.x * v.x + v.y * v.y + v.z * v.z;
+      if (speed > 0.06) quiet = false;
+      const stop = vel[k + 1] - old[k + 1];
+      downward += bodies[i].mass * stop;
+      load.press[i] += ((G + stop / DT) / G - load.press[i]) * 0.25; // a mean over about 4 ticks
+      load.press[i] = max(0, min(LOAD.most, load.press[i]));
+      if (stop > 2.5 && tick - (hitAt[i] ?? -99) > 12) { hitAt[i] = tick; emit('impact', i, stop / 12 * sqrt(bodies[i].mass / 27)); }
+    }
+    knocks.push(downward);
+    for (let k = 0; k < stride; k++) hash = imul(hash ^ bits[tick * stride + k], 16777619);
+    return quiet;
+  }
+  const hitAt = {}, knocks = [];
+
+  function lean() {
+    // what the load rules must know: how far every node sank, and which columns lean too much
+    for (let l = 0; l < S * NODES; l++) {
+      let y = null;
+      for (const i of nodeBodies[l]) if (!smashed[i] && bodies[i].kind === 'slab') {
+        const p = P(i), a = nodeAt(l);
+        if (moving[i]) { turn(poses, p + 3, a[0] - bodies[i].pos[0], a[1] - bodies[i].pos[1], a[2] - bodies[i].pos[2], at); y = max(y ?? -99, poses[p + 1] + at.y); } else y = a[1];
+      }
+      if (y !== null) load.sink[l] = nodeAt(l)[1] - y;
+    }
+    for (let m = 0; m < M; m++) {
+      const i = members[m].body, p = P(i);
+      if (load.gone[m] || members[m].kind === 'stair' || !moving[i]) continue;
+      const up = 1 - 2 * (poses[p + 3] * poses[p + 3] + poses[p + 5] * poses[p + 5]);
+      if (up < 0.766) { load.gone[m] = 1; log.push({ type: 'toppled', tick, member: m }); }
+    }
+  }
+
+  function tear() {
+    for (const j of joints) {
+      if (!j.alive || (!moving[j.a] && !moving[j.b])) continue;
+      const a = P(j.a), b = P(j.b);
+      const w = abs(poses[a + 3] * poses[b + 3] + poses[a + 4] * poses[b + 4] + poses[a + 5] * poses[b + 5] + poses[a + 6] * poses[b + 6]);
+      if (!j.bent && w < 0.9962) { j.bent = true; log.push({ type: 'hinge', tick, joint: j }); }
+      turn(poses, a + 3, j.la.x, j.la.y, j.la.z, at); turn(poses, b + 3, j.lb.x, j.lb.y, j.lb.z, at2);
+      const dx = poses[a] + at.x - poses[b] - at2.x, dy = poses[a + 1] + at.y - poses[b + 1] - at2.y, dz = poses[a + 2] + at.z - poses[b + 2] - at2.z;
+      if (w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
+        drop(j);
+        if (j.node >= 0) { cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
+        log.push({ type: 'tear', tick, joint: j });
+        emit('tear', j.b, 0.4, null, j.storey, [poses[b] + at2.x, poses[b + 1] + at2.y, poses[b + 2] + at2.z]);
+        for (const i of [j.a, j.b]) if (bodies[i].kind === 'slab') changes.push({ tick, body: i, parts: null, brokenFaces: [j.at[0] < bodies[i].pos[0] ? 'x-' : 'x+', j.at[2] < bodies[i].pos[2] ? 'z-' : 'z+'] });
+      }
+    }
+  }
+
+  const told = new Uint8Array(M);
+  function loads() {
+    load.flow();
+    for (let m = 0; m < M; m++) {
+      const u = load.use[m];
+      if (u > 0.85 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.5, members[m].id); }
+      if (u > 1 && told[m] < 2) { told[m] = 2; emit('crack', members[m].body, u - 0.6, members[m].id); log.push({ type: 'over', tick, member: m, use: u }); }
+    }
+    for (const m of load.wear(DT)) { emit('fail', members[m].body, 0.6, members[m].id); smash(m, 'fail'); }
+    for (let s = 0; s < released; s++) for (let n = 0; n < NODES; n++) if (load.loose[s * NODES + n]) { release(s); break; }
+  }
+
+  read();
+  loads();
+  uses.set(load.use, 0);
+  let calm = 0, next = 0;
+
+  function step() {
+    while (next < charges.length && charges[next].tick <= tick) fire(charges[next++]);
+    loads();
+    shove();
+    world.step();
+    tick++;
+    const quiet = read();
+    lean();
+    tear();
+    uses.set(load.use, tick * M);
+    const over = members.some((_, m) => load.use[m] > 1);
+    calm = quiet && !over && tick > lastCharge + 1 ? calm + 1 : 0;
+    if (calm > 50 || tick === MAX_TICKS) finish();
+  }
+
+  function finish() {
+    emit('settled', -1, 0);
+    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, moving, absent, smashed, knocks, LEAD });
+    done = true;
+    dispose();
+  }
+  let freed = false;
+  function dispose() { if (!freed) { freed = true; done = true; world.free(); } }
+
+  return {
+    advance(maxMs) { const end = performance.now() + maxMs; while (!done && performance.now() < end) step(); },
+    get done() { return done; },
+    get progress() { return done ? 1 : min(0.99, tick / max(lastCharge + 420, tick + 30)); },
+    get ticks() { return tick; },
+    fireTick: LEAD,
+    pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
+    use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
+    events, changes, log,
+    get result() { return result; },
+    get hash() { return (hash >>> 0).toString(16).padStart(8, '0'); },
+    dispose,
+  };
+}

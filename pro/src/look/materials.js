@@ -1,0 +1,187 @@
+// Surfaces: CC0 photo textures (assets/SOURCES.md) plus a little weathering added in the shader in world space,
+// so that no two walls look the same. Painted by canvas: everything that has a shape of its own.
+import * as THREE from 'three';
+import { seeded } from './geo.js';
+
+const files = {};
+import cD from '../../assets/concrete_diff.jpg'; import cN from '../../assets/concrete_nor.jpg'; import cR from '../../assets/concrete_rough.jpg';
+import bD from '../../assets/brick_diff.jpg'; import bN from '../../assets/brick_nor.jpg'; import bR from '../../assets/brick_rough.jpg';
+import pD from '../../assets/plaster_diff.jpg'; import pN from '../../assets/plaster_nor.jpg'; import pR from '../../assets/plaster_rough.jpg';
+import aD from '../../assets/asphalt_diff.jpg'; import aN from '../../assets/asphalt_nor.jpg'; import aR from '../../assets/asphalt_rough.jpg';
+import uD from '../../assets/rubble_diff.jpg'; import uN from '../../assets/rubble_nor.jpg'; import uR from '../../assets/rubble_rough.jpg';
+import mD from '../../assets/metal_diff.jpg'; import mN from '../../assets/metal_nor.jpg'; import mR from '../../assets/metal_rough.jpg';
+import wD from '../../assets/wood_diff.jpg'; import wN from '../../assets/wood_nor.jpg'; import wR from '../../assets/wood_rough.jpg';
+Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR] });
+
+export function canvasTexture(w, h, draw, { srgb = true, repeat = true } = {}) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 8;
+  return t;
+}
+
+const NOISE = /* glsl */`
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p){ return vnoise(p) * 0.55 + vnoise(p * 2.7) * 0.3 + vnoise(p * 7.1) * 0.15; }
+`;
+
+/** stains, faded patches, rain streaks on walls, dirt creeping up from the ground */
+function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null }) {
+  mat.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\n  { vec4 wp = vec4(transformed, 1.0); vec3 wn = objectNormal;\n  #ifdef USE_INSTANCING\n  wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n  #endif\n  vWPos = (modelMatrix * wp).xyz; vWNorm = normalize(mat3(modelMatrix) * wn); }');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\n${NOISE}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  {
+    float wall = 1.0 - abs(vWNorm.y);
+    vec2 wp = vec2(vWPos.x + vWPos.z, vWPos.y);
+    vec2 q = wall > 0.5 ? wp : vWPos.xz;
+    float big = fbm(q * 0.23 + 3.1), small = fbm(q * 1.7);
+    diffuseColor.rgb *= 1.0 + (big - 0.5) * ${(blotch * 2).toFixed(3)} + (small - 0.5) * ${blotch.toFixed(3)};
+    ${chip ? `float ch = smoothstep(0.70, 0.73, fbm(q * 0.55 + 11.0) + (small - 0.5) * 0.25);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${chip}) * (0.8 + small * 0.4), ch);` : ''}
+    float st = vnoise(vec2(wp.x * 5.0, wp.y * 0.22)) * vnoise(vec2(wp.x * 1.3 + 7.0, wp.y * 0.6));
+    diffuseColor.rgb *= 1.0 - wall * ${streak.toFixed(3)} * smoothstep(0.18, 0.7, st);
+    float gr = (1.0 - smoothstep(0.0, 1.6 + small * 1.4, vWPos.y)) * wall;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), gr * ${grime.toFixed(3)});
+  }`);
+  };
+  mat.customProgramCacheKey = () => `w${blotch}-${streak}-${grime}-${chip}`;
+  return mat;
+}
+
+export async function loadMaterials(renderer) {
+  const loader = new THREE.TextureLoader();
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const sets = {};
+  await Promise.all(Object.entries(files).map(async ([name, urls]) => {
+    const [map, normalMap, roughnessMap] = await Promise.all(urls.map((u) => loader.loadAsync(u)));
+    map.colorSpace = THREE.SRGBColorSpace;
+    for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
+    sets[name] = { map, normalMap, roughnessMap };
+  }));
+
+  /** metres covered by one tile of the texture */
+  const pbr = (set, metres, { color = '#ffffff', rough = 1, metal = 0, normal = 1, env = 1, flat = false, ...w } = {}) => {
+    const t = {};
+    for (const [k, tex] of Object.entries(sets[set])) {
+      if (flat && k === 'map') continue;
+      t[k] = tex.clone();
+      t[k].repeat.set(1 / metres, 1 / metres);
+    }
+    const m = new THREE.MeshStandardMaterial({ ...t, color, roughness: rough, metalness: metal, vertexColors: true, envMapIntensity: env });
+    m.normalScale.set(normal, normal);
+    return weather(m, w);
+  };
+  const plain = (color, rough = 0.7, metal = 0, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, vertexColors: true, ...more });
+
+  const M = {
+    // outside
+    frame: pbr('concrete', 3, { color: '#e9e0cc', streak: 0.42, grime: 0.7, blotch: 0.22, chip: '0.20, 0.17, 0.14' }),
+    brick: pbr('brick', 2.2, { color: '#e2c4b4', streak: 0.3, grime: 0.65, blotch: 0.3, normal: 1.3 }),
+    render: pbr('plaster', 2.4, { color: '#d8d2c2', streak: 0.45, grime: 0.7, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
+    paint: pbr('metal', 1.4, { color: '#8fa6a3', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
+    roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),
+    // inside: less of the sky reaches these
+    column: pbr('concrete', 2, { color: '#cfcac1', env: 0.55, blotch: 0.3, streak: 0.18, grime: 0.25, chip: '0.16, 0.14, 0.12', normal: 1.4 }),
+    ceiling: pbr('concrete', 3.2, { color: '#bfbab0', env: 0.6, blotch: 0.35 }),
+    partition: pbr('plaster', 2.4, { color: '#e6dfcd', env: 0.55, blotch: 0.18, chip: '0.35, 0.22, 0.14' }),
+    floor: pbr('wood', 2.6, { color: '#b9a894', env: 0.5, rough: 0.85, blotch: 0.5 }),
+    screed: pbr('concrete', 3, { color: '#9a958c', env: 0.5, blotch: 0.5 }),
+    wood: pbr('wood', 1.2, { color: '#c99a6a', env: 0.6, rough: 0.7, blotch: 0.2 }),
+    rust: pbr('metal', 0.9, { color: '#d9b59c', metal: 0.45, env: 0.7, blotch: 0.3 }),
+    steel: pbr('metal', 1.6, { color: '#56605f', metal: 0.55, rough: 0.8, env: 0.7, blotch: 0.3 }),
+    galv: plain('#b9bfc2', 0.45, 0.75),
+    enamel: plain('#d9d5c8', 0.42, 0.05, { envMapIntensity: 0.6 }),
+    dark: plain('#22211f', 0.75, 0.1),
+    rubber: plain('#1b1b1c', 0.9),
+    glass: new THREE.MeshStandardMaterial({ color: '#27353a', roughness: 0.04, metalness: 0.9, transparent: true, opacity: 0.55, vertexColors: true, depthWrite: false, envMapIntensity: 1.5 }),
+    // ground
+    asphalt: pbr('asphalt', 5, { color: '#a7a5a2', blotch: 0.35 }),
+    lot: pbr('asphalt', 6, { color: '#c4bfb4', blotch: 0.5 }),
+    gravel: pbr('rubble', 4, { color: '#d9c7a8', blotch: 0.45, normal: 1.4 }),
+    paving: pbr('concrete', 2, { color: '#b7b0a2', blotch: 0.4 }),
+    earth: pbr('rubble', 9, { color: '#9c8f70', blotch: 0.6 }),
+    line: plain('#d8d3bd', 0.85),
+    // things
+    yellow: pbr('metal', 2.4, { color: '#ffffff', flat: true, rough: 0.8, metal: 0.2, blotch: 0.3, streak: 0.35, grime: 0.6 }),
+    paintflat: plain('#ffffff', 0.55, 0.15),
+    cloth: plain('#ffffff', 0.92, 0, { side: THREE.DoubleSide }),
+    lamp: plain('#fff2cf', 0.4, 0, { emissive: '#ffd58a', emissiveIntensity: 0.9 }),
+    sheet: null,
+  };
+  M.yellow.color.set('#d99a1e');
+
+  // roofs of the neighbours
+  const tiles = (base, seed) => canvasTexture(512, 512, (g) => {
+    const r = seeded(seed);
+    g.fillStyle = base; g.fillRect(0, 0, 512, 512);
+    for (let row = 0; row < 16; row++) {
+      for (let i = -1; i < 12; i++) {
+        const x = i * 46 + (row % 2) * 23, y = row * 32;
+        g.fillStyle = `rgba(${r() < 0.5 ? '0,0,0' : '255,235,210'},${r(0.22)})`;
+        g.fillRect(x + 1, y + 1, 44, 30);
+      }
+      g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(0, row * 32 + 28, 512, 4);
+    }
+  });
+  const tileMat = (base, seed) => { const t = tiles(base, seed); t.repeat.set(1 / 3, 1 / 3); return weather(new THREE.MeshStandardMaterial({ map: t, roughness: 0.78, vertexColors: true }), { blotch: 0.3, streak: 0.2 }); };
+  M.clay = tileMat('#8c4a35', 3);
+  M.slate = tileMat('#454a52', 5);
+  M.stone = pbr('plaster', 1.7, { color: '#b7a98c', blotch: 0.55, streak: 0.35, grime: 0.6, normal: 2 });
+
+  // chain-link fence with a printed banner is two materials
+  M.mesh = new THREE.MeshStandardMaterial({
+    map: canvasTexture(128, 128, (g) => {
+      g.strokeStyle = '#c3c8ca'; g.lineWidth = 5;
+      for (let i = -128; i <= 256; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 128, 128); g.stroke(); g.beginPath(); g.moveTo(i, 0); g.lineTo(i - 128, 128); g.stroke(); }
+    }),
+    alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5, vertexColors: true,
+  });
+  M.mesh.map.repeat.set(3, 3);
+
+  M.stained = new THREE.MeshStandardMaterial({
+    map: canvasTexture(256, 256, (g) => {
+      const r = seeded(9), cols = ['#b3262e', '#1e5fae', '#e0a11c', '#2d7d4f', '#7a3c91', '#d96a2b'];
+      g.fillStyle = '#17130f'; g.fillRect(0, 0, 256, 256);
+      for (let ring = 0; ring < 3; ring++) {
+        const n = [1, 8, 16][ring], r0 = [0, 34, 78][ring], r1 = [30, 74, 120][ring];
+        for (let i = 0; i < n; i++) {
+          g.fillStyle = cols[(i + ring * 2) % cols.length];
+          g.beginPath();
+          g.arc(128, 128, r1, (i / n) * 6.283 + 0.04, ((i + 1) / n) * 6.283 - 0.04);
+          g.arc(128, 128, r0, ((i + 1) / n) * 6.283 - 0.04, (i / n) * 6.283 + 0.04, true);
+          g.closePath(); g.fill();
+          g.fillStyle = `rgba(255,255,255,${r(0.25)})`; g.fill();
+        }
+      }
+    }, { repeat: false }),
+    roughness: 0.15, vertexColors: true,
+  });
+  M.stained.emissiveMap = M.stained.map; M.stained.emissive.set('#ffffff'); M.stained.emissiveIntensity = 0.35;
+
+  const sign = (text, bg, fg) => new THREE.MeshStandardMaterial({
+    map: canvasTexture(512, 128, (g) => {
+      g.fillStyle = bg; g.fillRect(0, 0, 512, 128);
+      g.fillStyle = fg; g.font = '600 74px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(text, 256, 68, 470);
+      const r = seeded(text.length);
+      for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(60,45,30,${r(0.25)})`; g.fillRect(r(512), r(128), r(6, 1), r(14, 1)); }
+    }, { repeat: false }),
+    roughness: 0.7, vertexColors: true,
+  });
+  M.bakerySign = sign('BAKERY', '#243b35', '#e8d9ae');
+  M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
+  M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
+
+  M.textures = sets;
+  return M;
+}
