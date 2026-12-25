@@ -197,7 +197,6 @@ export async function loadMaterials(renderer) {
   });
   M.broken = new THREE.MeshStandardMaterial({ map: stones, normalMap: sets.rubble.normalMap, roughness: 0.95, vertexColors: true, color: '#d6d2cb' });
   M.brickCore = pbr('brick', 1.1, { color: '#d98f70', blotch: 0.4, normal: 2.5 });
-  M.glass.userData.glass = true;
   M.textures = sets;
   return M;
 }

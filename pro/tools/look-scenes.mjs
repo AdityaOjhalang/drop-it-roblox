@@ -8,3 +8,28 @@ export const SCENES = {
     'release:still-inside': scene(`v.setCamera([-13.4, 8.15, 1.9], [0, 7.6, -0.9])`),
   },
 };
+
+const HOME = `v.setCamera([35, 17, 46], [0, 8, 3])`;
+/** a run of the demo plan, shown `after` seconds after the first charge */
+const fired = (after, camera, extra = '', plan = 'wedge') => `(async () => { const L = window.__look, v = L.view; v.setCut(null); v.setXray(false); v.setUse(null); const r = (window.__runs ??= {})['${plan}'] ??= await L.run(L.demoPlan('${plan}')); v.setRun(null); v.setRun(r); ${camera}; ${extra};
+  const from = r.fireTick - 30, to = Math.min(r.ticks, Math.round(r.fireTick + ${after} * 60));
+  v.setPose(from); for (let t = from; t <= to; t += 2) { v.setPose(t); v.render(1 / 30); }
+  return 'tick ' + to + '/' + r.ticks + ' ' + (r.result?.how ?? '') + ' ' + v.stats.calls + ' draws ' + Math.round(v.stats.triangles / 1000) + 'k'; })()`;
+
+Object.assign(SCENES, {
+  views: {
+    'outside': scene(HOME),
+    'inside': scene(`v.inside(2, 0.01)`),
+    'cut3': scene(`v.setCut(3); v.setCamera([17, 30, 24], [0, 9.5, 0])`),
+    'xray': scene(`v.setXray(true); v.setUse(window.__look.usePercent()); v.setCamera([28, 15, 34], [0, 8.5, 0])`),
+    'xraycut': scene(`v.setCut(0); v.setXray(true); v.setUse(window.__look.usePercent()); v.setCamera([13, 17, 21], [0, 1, 0])`),
+    'marks': scene(`v.setCut(0); v.mark('C4-0', 'charged', { delay: 0.6 }); v.mark('D4-0', 'weakened'); v.mark('E4-0', 'wrapped'); v.mark('B4-0', 'chosen'); v.mark('F4-0', 'charged', { delay: 1.2, type: 'push' }); v.setCamera([3, 6, 18], [0, 0.6, 6])`),
+  },
+  run: {
+    'blast': fired(0.12, `v.setCamera([26, 8, 36], [0, 6, 4])`),
+    'falling': fired(2.2, `v.setCamera([38, 15, 46], [0, 7, 6])`),
+    'dust': fired(4.5, `v.setCamera([38, 14, 48], [0, 5, 8])`),
+    'settled': fired(14, `v.setCamera([30, 16, 38], [0, 3, 8])`),
+    'close': fired(14, `v.setCamera([13, 5.5, 23], [1, 1.5, 9])`),
+  },
+});

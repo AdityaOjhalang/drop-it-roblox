@@ -1,6 +1,6 @@
 // The rigid pieces of a run. The whole house stays merged in a few meshes: each vertex knows its body, and the vertex
 // shader moves it by that body's pose, read from a small texture. Broken faces are added as the run reports them.
-// Texture, one row per body: position + glass visible | rotation | rest position + visible.
+// Texture, one row per body: position + glass visible | rotation | rest position + visible | outer skin visible.
 // The second half of the rows holds the same poses for the broken faces and smashed lumps.
 import * as THREE from 'three';
 import { seeded, merge, box, raw } from './geo.js';
@@ -11,18 +11,19 @@ vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w 
 
 export function createBodies(building) {
   const list = building.bodies, N = list.length;
-  const data = new Float32Array(N * 2 * 12);
-  const tex = new THREE.DataTexture(data, 3, N * 2, THREE.RGBAFormat, THREE.FloatType);
+  const data = new Float32Array(N * 2 * 16);
+  const tex = new THREE.DataTexture(data, 4, N * 2, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
   let applied = 0, evented = 0, moving = false, brokenDirty = false;
   const changed = new Map(); // body -> {parts, faces}
-  const loose = new Uint8Array(N);
+  const loose = new Uint8Array(N), burst = new Uint8Array(N);
   const meshes = [];
 
   const row = (i, pos, quat, glass, visible, rest) => {
     for (const [r, v] of [[i, visible], [i + N, 1]]) {
-      const o = r * 12;
+      const o = r * 16;
+      data.set([1, 0, 0, 0], o + 12);
       data.set([pos[0], pos[1], pos[2], glass], o);
       data.set(quat, o + 4);
       data.set([rest[0], rest[1], rest[2], v], o + 8);
@@ -34,25 +35,27 @@ export function createBodies(building) {
     applied = 0; evented = 0; moving = false;
     changed.clear();
     loose.fill(0);
+    burst.fill(0);
     brokenDirty = true;
   }
 
-  function patch(material, glass = !!material.userData.glass) {
+  function patch(material) {
     const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
     material.onBeforeCompile = (s, r) => {
       prev?.call(material, s, r);
       s.uniforms.bodyTex = uniforms.bodyTex;
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${PARS}`)
-        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  if (aBody >= 0.0) objectNormal = qrot(texelFetch(bodyTex, ivec2(1, int(aBody)), 0), objectNormal);')
+        .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  if (aBody >= 0.0) objectNormal = qrot(texelFetch(bodyTex, ivec2(1, int(aBody + 0.01)), 0), objectNormal);')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
   if (aBody >= 0.0) {
-    int row = int(aBody);
+    int row = int(aBody + 0.01);
+    float kind = aBody - float(row);
     vec4 at = texelFetch(bodyTex, ivec2(0, row), 0), q = texelFetch(bodyTex, ivec2(1, row), 0), rest = texelFetch(bodyTex, ivec2(2, row), 0);
-    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w${glass ? ' * at.w' : ''};
+    transformed = at.xyz + qrot(q, transformed - rest.xyz) * rest.w * (kind > 0.4 ? texelFetch(bodyTex, ivec2(3, row), 0).x : kind > 0.1 ? at.w : 1.0);
   }`);
     };
-    material.customProgramCacheKey = () => `body${glass}-${key.call(material)}`;
+    material.customProgramCacheKey = () => `body-${key.call(material)}`;
     return material;
   }
 
@@ -86,7 +89,7 @@ export function createBodies(building) {
     const flat = geo.toNonIndexed();
     flat.computeVertexNormals();
     geo.dispose();
-    out.face.push(raw(flat, b.material, { b: out.row }));
+    out.face.push(raw(flat, b.material, { bd: out.row }));
     if (!b.rebar) return;
     const bars = Math.min(14, Math.max(4, Math.round((part.size[au] + part.size[av]) * 3)));
     for (let k = 0; k < bars; k++) {
@@ -98,7 +101,7 @@ export function createBodies(building) {
       mid[axis] += sign * len * 0.6; end[axis] += sign * len;
       mid[au] += r(0.08, -0.08); end[au] += r(0.3, -0.3); end[av] += r(0.3, -0.3);
       const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 6, 0.016, 5);
-      out.bars.push(raw(tube, 'rust', { b: out.row }));
+      out.bars.push(raw(tube, 'rust', { bd: out.row }));
     }
   }
 
@@ -112,7 +115,7 @@ export function createBodies(building) {
       for (const part of parts) {
         if (c.parts) {
           const [x, y, z] = part.pos.map((v, k) => v + b.pos[k]), [sx, sy, sz] = part.size;
-          out.lumps.push(box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, b.material === 'brick' ? 'brick' : 'column', { b: i + N }));
+          out.lumps.push(box(x - sx / 2, y - sy / 2, z - sz / 2, x + sx / 2, y + sy / 2, z + sz / 2, b.material === 'brick' ? 'brick' : 'column', { bd: i + N }));
         }
         out.row = i + N;
         for (const face of c.faces) broken(b, part, face, out);
@@ -150,7 +153,6 @@ export function createBodies(building) {
       if (tick < from) reset();
       const a = Math.floor(tick), bTick = Math.min(run.ticks, a + 1), k = tick - a;
       const pa = run.pose(a), pb = k > 0.001 ? run.pose(bTick) : pa;
-      const before = data.slice(0, 3);
       moving = false;
       for (let i = 0; i < N; i++) {
         const o = i * 7, b = list[i];
@@ -158,25 +160,27 @@ export function createBodies(building) {
         quat.set(pa[o + 3], pa[o + 4], pa[o + 5], pa[o + 6]);
         if (pb !== pa) quat.slerp(new THREE.Quaternion(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
-        if (Math.abs(pos[0] - data[i * 12]) + Math.abs(pos[1] - data[i * 12 + 1]) + Math.abs(pos[2] - data[i * 12 + 2]) > 0.001) moving = true;
+        if (Math.abs(pos[0] - data[i * 16]) + Math.abs(pos[1] - data[i * 16 + 1]) + Math.abs(pos[2] - data[i * 16 + 2]) > 0.001) moving = true;
         // a piece that has moved this far has lost its windows
         if (!loose[i] && d > 0.22) { loose[i] = 1; fx.shatter(i, tick - from > 30); }
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], loose[i] ? 0 : 1, changed.get(i)?.parts ? 0 : 1, b.pos);
+        // the brick skin does not survive a long drop
+        if (!burst[i] && b.facade.length && b.pos[1] - pos[1] > 1.7) { burst[i] = 1; fx.crumble(b, pos, tick - from > 30); }
+        if (burst[i]) data[i * 16 + 12] = data[(i + N) * 16 + 12] = 0;
       }
       while (applied < run.changes.length && run.changes[applied].tick <= tick) {
         const c = run.changes[applied++], old = changed.get(c.body);
         changed.set(c.body, { parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
-        if (c.parts) { data[c.body * 12 + 11] = 0; data[c.body * 12 + 3] = 0; }
+        if (c.parts) { data[c.body * 16 + 11] = 0; data[c.body * 16 + 3] = 0; }
         brokenDirty = true;
       }
       if (brokenDirty) rebuildBroken();
       while (evented < run.events.length && run.events[evented].tick <= tick) onEvent(run.events[evented++]);
       tex.needsUpdate = true;
-      void before;
     },
     /** where a point of a body is now */
     where(i, rest, out) {
-      const o = i * 12, b = list[i];
+      const o = i * 16, b = list[i];
       out.set(rest.x - b.pos[0], rest.y - b.pos[1], rest.z - b.pos[2]).applyQuaternion(quat.set(data[o + 4], data[o + 5], data[o + 6], data[o + 7]));
       return out.add(v.set(data[o], data[o + 1], data[o + 2]));
     },

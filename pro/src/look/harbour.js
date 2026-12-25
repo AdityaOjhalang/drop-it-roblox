@@ -4,15 +4,16 @@
 import * as THREE from 'three';
 import { box, bar, raw, seeded } from './geo.js';
 
-const PLATE = 0.42, SLAB = 0.18, OUT = 7.78 - 7.5;
+const PLATE = 0.42, SLAB = 0.18, OUT = 0.28;
 
 export function harbourHouse(building) {
   const { x: xs, z: zs, storeys: F, height: H, letters, numbers } = building.grid;
   const r = seeded(1964);
+  const HB = (zs[1] - zs[0]) / 2; // half a bay in z
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = F * H;
   const parts = [], windows = [], labels = [], members = new Map();
-  let id = null, f = 0, b = -1;
-  const add = (p) => { parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, b: p.b ?? b }); return p; };
+  let id = null, f = 0, b = -1, skin = 0;
+  const add = (p) => { parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin }); return p; };
   const shade = (k = 0.08) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
   const bodyOf = new Map(building.bodies.map((o, i) => [o.id, i]));
   const use = (bid) => { id = bid; b = bodyOf.get(bid) ?? -1; return building.bodies[b]; };
@@ -25,7 +26,7 @@ export function harbourHouse(building) {
     return bodyOf.get(k) ?? -1;
   };
   const core = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
-  const coreX = [3, 9], coreZ = [zs[1], zs[2]];
+  const coreX = [3, 9], coreZ = [zs[1], zs[2]], mid = coreZ[1] - 1.1;
   const inCore = (i, j) => !bodyOf.has(slabId(i, j, 0));
 
   // facade coordinates: u along the wall, d inwards from the outer face
@@ -91,14 +92,14 @@ export function harbourHouse(building) {
     const name = m.id.split('-')[0];
     for (const [dx, dz, ry] of [[0, 1, 0], [1, 0, Math.PI / 2], [0, -1, Math.PI], [-1, 0, -Math.PI / 2]]) {
       if ((dx === 1 && x === x1) || (dx === -1 && x === x0) || (dz === 1 && z === z1) || (dz === -1 && z === z0)) continue;
-      labels.push({ id, f, b, name, w: Math.min(w, 0.5), pos: [x + dx * (w / 2 + 0.006), y + 1.6, z + dz * (w / 2 + 0.006)], ry });
+      labels.push({ id, f, b, name, w: Math.min(w, 0.5), pos: [x + dx * (w / 2 + 0.006), y + 1.2, z + dz * (w / 2 + 0.006)], ry });
     }
   }
 
   // ---------------- slabs with their beams
   for (const o of slabs) {
     use(o.id); f = o.storey;
-    const [cx, , cz] = o.pos, ax = cx - 3, bx = cx + 3, az = cz - 2.5, bz = cz + 2.5, yt = f * H + H, under = yt - SLAB, low = yt - PLATE;
+    const [cx, , cz] = o.pos, ax = cx - 3, bx = cx + 3, az = cz - HB, bz = cz + HB, yt = f * H + H, under = yt - SLAB, low = yt - PLATE;
     const tint = shade(0.1);
     const eX0 = ax === x0, eX1 = bx === x1, eZ0 = az === z0, eZ1 = bz === z1;
     add(box(ax - (eX0 ? 0.2 : 0), under, az - (eZ0 ? 0.2 : 0), bx + (eX1 ? 0.2 : 0), yt, bz + (eZ1 ? 0.2 : 0), 'ceiling', { t: tint, st: 'slab' }));
@@ -115,7 +116,9 @@ export function harbourHouse(building) {
     if (eX1) band(bx + 0.17, bx + 0.34, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
     if (eX0) band(ax - 0.34, ax - 0.17, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
     // piers of the frame's face, where a column is set back from the band
+    skin = 1;
     for (const sk of o.facade) facade(o, sk, ax, bx, az, bz);
+    skin = 0;
   }
 
   function facade(o, sk, ax, bx, az, bz) {
@@ -189,22 +192,22 @@ export function harbourHouse(building) {
       } else add(box(px - sx / 2, y, pz - sz / 2, px + sx / 2, y + H, pz + sz / 2, 'column', { t: shade(0.08), st: 'core' }));
     });
     // spray mark on the core
-    labels.push({ id, f, b, name: front ? 'K2' : 'K1', w: 0.6, pos: [cx - 2.3, y + 1.6, cz + (front ? 1.256 : -1.256)], ry: front ? 0 : Math.PI });
+    labels.push({ id, f, b, name: front ? 'K2' : 'K1', w: 0.6, pos: [cx - 2.3, y + 1.6, cz + (front ? 1 : -1) * (o.size[2] / 2 + 0.006)], ry: front ? 0 : Math.PI });
     if (!front) stairs.set(f, b);
   }
   for (const m of building.members.filter((o) => o.kind === 'stair')) {
     f = m.storey; id = m.id; b = stairs.get(f) ?? -1;
     if (f >= F - 1) continue;
-    const y = f * H, n = 9, rise = H / 2 / n, run = 0.28, zf = 1.0;
+    const y = f * H, n = 9, rise = H / 2 / n, run = 0.26, zf = mid;
     for (let k = 0; k < n; k++) {
       add(box(3.45, y + k * rise, zf - (k + 1) * run, 4.65, y + (k + 1) * rise, zf - k * run, 'screed'));
       add(box(4.8, y + H / 2 + k * rise, zf - n * run + k * run, 6.0, y + H / 2 + (k + 1) * rise, zf - n * run + (k + 1) * run, 'screed'));
     }
-    add(box(3.4, y + H / 2 - 0.18, -2.2, 6.1, y + H / 2, zf - n * run, 'screed'));
+    add(box(3.4, y + H / 2 - 0.18, coreZ[0] + 0.3, 6.1, y + H / 2, zf - n * run, 'screed'));
     for (const x of [4.68, 4.77]) add(bar([x, y + 0.95, zf], [x, y + H / 2 + 0.95, zf - n * run], 0.025, 'paint'));
   }
   // the lift shaft's side towards the stair
-  for (f = 0; f < F; f++) { id = null; b = stairs.get(f) ?? -1; add(box(6.15, f * H, -2.2, 6.3, f * H + H, 0.9, 'column', { t: 0xcccccc })); }
+  for (f = 0; f < F; f++) { id = null; b = stairs.get(f) ?? -1; add(box(6.15, f * H, coreZ[0] + 0.3, 6.3, f * H + H, mid, 'column', { t: 0xcccccc })); }
 
   interior();
   roof();
@@ -284,7 +287,7 @@ export function harbourHouse(building) {
         for (let x = a + 0.15; x < c; x += 0.3) add(box(x, py + 0.02, z + 0.55, x + 0.04, py + 0.04, z + 0.93, 'galv', { d: 1 }));
         add(bar([a, py + 0.07, z + 0.65], [c, py + 0.07, z + 0.65], 0.022, 'dark'));
         add(bar([a, py + 0.06, z + 0.8], [c, py + 0.06, z + 0.8], 0.018, 'dark'));
-        for (const zl of [-5, 5]) {
+        for (const zl of [zs[0] + HB, zs[2] + HB]) {
           if (r() < 0.45) continue;
           id = slabId(i, zl < 0 ? 0 : 2, f); b = bodyOf.get(id);
           const x = a + 3 + r(1, -1), drop = r() < 0.3;
@@ -293,9 +296,9 @@ export function harbourHouse(building) {
         }
       }
       // riser pipes by two columns
-      id = null; b = slabAt(xs[2] + 0.4, -2, f);
-      add(bar([xs[2] + 0.45, y, -2.2], [xs[2] + 0.45, y + H, -2.2], 0.08, 'rust'));
-      add(bar([xs[4] - 0.45, y, -2.75], [xs[4] - 0.45, y + H, -2.75], 0.06, 'galv'));
+      id = null; b = slabAt(xs[2] + 0.4, coreZ[0] + 0.3, f);
+      add(bar([xs[2] + 0.45, y, coreZ[0] + 0.3], [xs[2] + 0.45, y + H, coreZ[0] + 0.3], 0.08, 'rust'));
+      add(bar([xs[4] - 0.45, y, coreZ[0] - 0.25], [xs[4] - 0.45, y + H, coreZ[0] - 0.25], 0.06, 'galv'));
     }
   }
 
@@ -304,7 +307,7 @@ export function harbourHouse(building) {
     f = F - 1;
     for (const o of slabs.filter((s) => s.storey === f)) {
       use(o.id);
-      const [cx, , cz] = o.pos, ax = cx - 3, bx = cx + 3, az = cz - 2.5, bz = cz + 2.5;
+      const [cx, , cz] = o.pos, ax = cx - 3, bx = cx + 3, az = cz - HB, bz = cz + HB;
       add(box(ax - (ax === x0 ? 0.25 : 0), top, az - (az === z0 ? 0.25 : 0), bx + (bx === x1 ? 0.25 : 0), top + 0.05, bz + (bz === z1 ? 0.25 : 0), 'roof', { skip: [3] }));
       for (const { side } of o.facade) {
         const along = SIDES[side].axis === 'x';
@@ -321,13 +324,13 @@ export function harbourHouse(building) {
     add(box(3, top + 2.5, coreZ[0], 9, top + 2.7, coreZ[1] + 0.1, 'frame'));
     add(box(4, top, coreZ[1] - 0.12, 5, top + 2.0, coreZ[1] - 0.06, 'paint'));
     // water tank on a steel stand
-    const tx = -4, tz = -4.5;
+    const tx = -4, tz = zs[0] + HB;
     use(slabId(1, 0, f));
     for (const [dx, dz] of [[-1.3, -1.1], [1.3, -1.1], [-1.3, 1.1], [1.3, 1.1]]) add(box(tx + dx - 0.07, top, tz + dz - 0.07, tx + dx + 0.07, top + 1.2, tz + dz + 0.07, 'rust'));
     add(box(tx - 1.6, top + 1.2, tz - 1.35, tx + 1.6, top + 2.7, tz + 1.35, 'steel', { t: 0xb7b2a6 }));
     for (const hy of [1.6, 2.3]) add(box(tx - 1.63, top + hy, tz - 1.38, tx + 1.63, top + hy + 0.07, tz + 1.38, 'rust'));
     for (let k = 0; k < 9; k++) {
-      const vx = x0 + 2 + r(x1 - x0 - 4), vz = 3.5 + r(3);
+      const vx = x0 + 2 + r(x1 - x0 - 4), vz = zs[2] + 0.8 + r(2.6);
       id = null; b = slabAt(vx, vz, f);
       add(bar([vx, top, vz], [vx, top + r(0.8, 0.4), vz], 0.14, 'galv'));
       add(bar([vx, top + 0.8, vz], [vx, top + 0.92, vz], 0.24, 'galv'));

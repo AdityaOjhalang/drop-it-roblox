@@ -120,7 +120,8 @@ export function merge(parts, yMax) {
   const buf = new Buf(), ranges = [];
   for (const part of parts) {
     const before = buf.i.length;
-    buf.body = part.b ?? -1;
+    // the body it moves with, plus a fraction that says what can break off it: glass, or the outer skin
+    buf.body = part.bd >= 0 ? part.bd + (part.glass ? 0.25 : part.skin ? 0.5 : 0) : -1;
     if (part.k === 'box') addBox(buf, part, yMax);
     else if (part.k === 'cyl') addCyl(buf, part, yMax);
     else addGeometry(buf, part.geo, part.t, yMax);

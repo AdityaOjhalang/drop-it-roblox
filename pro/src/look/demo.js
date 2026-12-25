@@ -1,6 +1,7 @@
 // look.html: the view alone, with the load model's building and a ready plan, to look at and to photograph.
 import { createView } from './view.js';
 import * as sim from '../sim/index.js';
+import { plans } from '../../tools/load-plans.mjs';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.querySelector('canvas');
@@ -14,14 +15,8 @@ function choose(id) {
   document.querySelector('#chosen').textContent = id ?? '';
 }
 
-/** every column and core wall of the two lowest floors, front row last: a first plan to look at */
-export function demoPlan() {
-  const members = sim.getBuilding().members.filter((m) => m.storey < 2 && (m.kind === 'column' || m.kind === 'core'));
-  return {
-    goal: 'carpark', prep: [],
-    charges: members.flatMap((m) => Array.from({ length: m.charges }, () => ({ id: m.id, type: 'cut', delay: Math.round((3 - Math.round((m.pos[2] + 7.5) / 5)) * 6) / 10 }))),
-  };
-}
+/** one of the load table's plans: a wedge towards the car park */
+export const demoPlan = (name = 'wedge') => plans[name];
 
 async function run(plan = demoPlan()) {
   await sim.loadSim();

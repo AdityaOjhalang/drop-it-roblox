@@ -18,7 +18,7 @@ try {
   await page.goto(`${pathToFileURL('release/look.html').href}${phone ? '?q=phone' : '?q=pc'}`);
   await page.waitForFunction(() => window.__look, null, { timeout: 90000 });
   await page.evaluate(() => { document.body.classList.add('shot'); window.__look.view.pause(true); });
-  for (const [name, scene] of Object.entries(SCENES[set])) {
+  for (const [name, scene] of Object.entries(SCENES[set]).filter(([n]) => !process.env.ONLY || process.env.ONLY.split(",").includes(n))) {
     const info = await page.evaluate(scene);
     await page.waitForTimeout(100);
     const file = name.startsWith('release:') ? `release/${name.slice(8)}.png` : `out/look/${name}${Number(width) === 1600 ? '' : `-${width}`}.png`;

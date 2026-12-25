@@ -229,11 +229,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       puff(x + rand(spread, -spread), Math.max(0.3, y + rand(spread, -spread) * 0.5), z + rand(spread, -spread), Math.cos(a) * v, rand(speed * 0.25, -speed * 0.08), Math.sin(a) * v, rand(sizeNow, sizeNow * 0.55), rand(sizeNow * 1.1, sizeNow * 0.4), rand(0.75, 0.45), rand(14, 8), color);
     }
   }
+  /** where rubble comes to rest: a mound over the footprint, flat ground outside */
+  const heap = (x, z) => Math.max(0.02, rand(1.2, -0.3) * Math.max(0, 1 - Math.max(Math.abs(x) / 17, Math.abs(z) / 9)) * 2);
   function stones(x, y, z, n, speed, brick) {
     for (let i = 0; i < n * amount; i++) {
       const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = Math.pow(rand(), 3) * 0.75 + 0.07;
       const k = brick && rand() < 0.7 ? 1 : rand() < 0.5 ? 0 : 2;
-      rocks[k].take({ x: x + rand(1, -1), y, z: z + rand(1, -1), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(speed * 0.8, -speed * 0.2), sx: sizeNow * rand(1.7, 0.8), sy: sizeNow * rand(1, 0.45), sz: sizeNow }, new THREE.Color().setScalar(rand(1, 0.65)));
+      rocks[k].take({ x: x + rand(1, -1), y, z: z + rand(1, -1), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rand(speed * 0.8, -speed * 0.2), floor: heap(x, z), sx: sizeNow * rand(1.7, 0.8), sy: sizeNow * rand(1, 0.45), sz: sizeNow }, new THREE.Color().setScalar(rand(1, 0.65)));
     }
   }
 
@@ -251,6 +253,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           const u = rand(w.u1, w.u0), y = rand(w.y1, w.y0), v = rand(4, 0.5), k = rand(0.22, 0.04);
           glass.take({ x: out[0] ? w.at.x : u, y, z: out[1] ? w.at.z : u, vx: out[0] * v + rand(1, -1), vz: out[1] * v + rand(1, -1), vy: rand(2, -1), sx: k, sy: k * rand(2, 0.5), sz: k });
         }
+      }
+    },
+    /** the outer skin of a slab breaks up into bricks */
+    crumble(body, pos, quiet) {
+      for (const { side } of body.facade) {
+        const along = side[0] === 'z', sign = side[1] === '+' ? 1 : -1, len = body.size[along ? 0 : 2], out = body.size[along ? 2 : 0] / 2 + 0.3;
+        for (let i = 0; i < (quiet ? 40 : 70) * amount; i++) {
+          const u = rand(len / 2, -len / 2), x = pos[0] + (along ? u : sign * out), z = pos[2] + (along ? sign * out : u), k = rand(0.3, 0.08), v = rand(4, 0.3);
+          rocks[1].take({ x, y: Math.max(0.3, pos[1] - rand(2.6, -0.2)), z, vx: (along ? rand(1, -1) : sign * v), vz: (along ? sign * v : rand(1, -1)), vy: rand(1, -2), floor: heap(x, z), sx: k * 1.9, sy: k * 0.7, sz: k }, new THREE.Color().setScalar(rand(1, 0.7)));
+        }
+        burst(pos[0] + (along ? 0 : sign * out), Math.max(1, pos[1] - 1.5), pos[2] + (along ? sign * out : 0), Math.round(8 * amount), 6, '#b59a86', 1.6, 2);
       }
     },
     /** an event of the run */
