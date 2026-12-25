@@ -1,5 +1,5 @@
 -- The hidden run. The load rules (shared/Load) decide what breaks and when. Roblox physics only does the falling and
--- tells the rules how hard the floors land. Same rules as pro/src/sim/run.js (commit 4a67d1f), on joints that were
+-- tells the rules how hard the floors land. Based on pro/src/sim/run.js (commit 15f5a85), on joints that were
 -- tried in the gate (GATE.md). Metres, tonnes and seconds here, studs only where parts are touched.
 -- SPEED: the hidden building falls faster than a real one (gravity x SPEED^2). The recording is played at true speed.
 
@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
 local Building = require(Shared.Building)
 local Explain = require(Shared.Explain)
 local Plan = require(Shared.Plan)
+local Rules = require(Shared.Rules)
 local Tune = require(Shared.Tune)
 
 local LOAD, PHYS = Tune.LOAD, Tune.PHYS
@@ -46,13 +47,26 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		error(table.concat(check.errors, " "))
 	end
 	local B0 = Building.getBuilding(plan.building)
+	local ties = {
+		bend = PHYS.bend,
+		bendColumn = PHYS.bendColumn,
+		bendCore = PHYS.bendCore,
+		rubble = 1,
+		thud = 0,
+	}
+	if B0.ties then
+		for k, v in B0.ties do
+			ties[k] = v
+		end
+	end
 	local members, bodies, grid = B0.members, B0.bodies, B0.grid
 	local B, M, S, levels, NZ = #bodies, #members, grid.storeys, grid.levels, #grid.z
 	local NODES = #grid.x * NZ
-	local MAX_TICKS = (15 + levels[S + 1] // 8) * 60
+	local MAX_TICKS = (18 + levels[S + 1] // 6) * 60
 	local wide = { grid.x[#grid.x] - grid.x[1], grid.z[NZ] - grid.z[1] }
 	local bay = { wide[1] / (#grid.x - 1), wide[2] / (NZ - 1) }
 	local load = Plan.prepared(plan)
+	local neighbours = Rules.activeNeighbours(B0, plan.goal or B0.goalOrder[1])
 
 	local charges = {}
 	for _, c in plan.charges do
@@ -62,7 +76,10 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		if a.tick ~= b.tick then
 			return a.tick < b.tick
 		end
-		return a.m < b.m
+		if a.m ~= b.m then
+			return a.m < b.m
+		end
+		return a.type < b.type
 	end)
 	local lastCharge = if #charges > 0 then charges[#charges].tick else LEAD
 
@@ -90,7 +107,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		p.Parent = hidden
 	end
 	ground(V(0, -5, 0), V(400, 10, 400))
-	for _, n in B0.neighbours do
+	for _, n in neighbours do
 		ground(V((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), V(n.x1 - n.x0, n.height, n.z1 - n.z0))
 	end
 
@@ -231,7 +248,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		for k = 2, #list do
 			local i = list[k]
 			local both = bodies[i].kind == "core" and bodies[list[1]].kind == "core"
-			tie(list[1], i, nodeAt(l), if both then PHYS.bendCore elseif bodies[i].kind == "column" then PHYS.bendColumn else PHYS.bend, l)
+			tie(list[1], i, nodeAt(l), if both then ties.bendCore elseif bodies[i].kind == "column" then ties.bendColumn else ties.bend, l)
 		end
 	end
 	for l = 0, S * NODES - 1 do
@@ -251,7 +268,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		end
 		if b.mate then
 			for _, n in b.nodes do
-				tie(b.mate, i, V(nodeAt(n).X, levels[b.storey + 2], (b.pos[3] + bodies[b.mate].pos[3]) / 2), PHYS.bendCore, -1)
+				tie(b.mate, i, V(nodeAt(n).X, levels[b.storey + 2], (b.pos[3] + bodies[b.mate].pos[3]) / 2), ties.bendCore, -1)
 			end
 		end
 	end
@@ -417,7 +434,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		end)
 	end
 
-	local hurt = table.create(M, 0)
+	local hurt, pushes = table.create(M, 0), {}
 	local function fire(c)
 		local m = members[c.m]
 		say("blast", m.body)
@@ -433,7 +450,35 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			load.weak[c.m] *= 0.75
 			table.insert(log, { type = "held", tick = tick, member = c.m })
 		end
-		-- Not here yet: "push" charges. No fixed plan uses them.
+		if c.type ~= "push" then
+			return
+		end
+		-- the push shakes the neighbours and shoves the floors above away from itself
+		local x, z = m.pos[1], m.pos[3]
+		for k, o in members do
+			local dx, dz = (o.pos[1] - x) / bay[1], (o.pos[3] - z) / bay[2]
+			local d = dx * dx + dz * dz
+			if o.storey == m.storey and k ~= c.m and d < 2.2 then
+				load.weak[k] *= 1 - LOAD.shake
+			end
+		end
+		table.insert(pushes, { x = x, z = z, storey = m.storey, untilTick = tick + 60, done = {} })
+	end
+	local function shove()
+		for _, p in pushes do
+			if tick <= p.untilTick then
+				for i, b in bodies do
+					if moving[i] and not p.done[i] and b.kind == "slab" and b.storey >= p.storey and b.storey <= p.storey + 1 then
+						local dx, dz = b.pos[1] - p.x, b.pos[3] - p.z
+						local d = math.sqrt(dx * dx + dz * dz)
+						if d <= 0.9 * (bay[1] + bay[2]) and d >= 0.1 then
+							p.done[i] = true
+							root[i].AssemblyLinearVelocity += V(dx / d * PHYS.push, 0, dz / d * PHYS.push) * toStuds
+						end
+					end
+				end
+			end
+		end
 	end
 
 	-- a storey whose supports go in the same moment lands flat: the ends tear off and fall outwards
@@ -528,7 +573,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	end
 
 	local hits, hitAt, knocks = {}, table.create(B, -99), {}
-	for _, n in B0.neighbours do
+	for _, n in neighbours do
 		table.insert(hits, { id = n.id, name = n.name, hit = 0, tick = 0, first = 0, by = {}, n = n })
 	end
 	local function touch(i, fast)
@@ -546,7 +591,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 					if h.first == 0 then
 						h.first, h.tick = i, tick
 					end
-					h.hit = math.min(1, h.hit + bodies[i].mass * fast / 1000)
+					h.hit = math.min(1, h.hit + bodies[i].mass * (if smashed[i] ~= 0 then ties.rubble else 1) * fast / 1000 / (n.tough or 1))
 					break
 				end
 			end
@@ -613,6 +658,9 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		end
 	end
 
+	local function stands(i)
+		return bodies[i].kind ~= "slab" and smashed[i] == 0 and pose[i].UpVector.Y > 0.94
+	end
 	local tornOff = {}
 	local function tear()
 		local torn = {}
@@ -623,12 +671,18 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 			local a, b = pose[j.a], pose[j.b]
 			local turn = (a.XVector:Dot(b.XVector) + a.YVector:Dot(b.YVector) + a.ZVector:Dot(b.ZVector) - 1) / 2
 			if not j.bent and turn < COS10 then -- the concrete is broken, only the bars still hold
-				j.bent = true
+				j.bent = tick
 				j.socket.MaxFrictionTorque = j.limit * unitTorque * PHYS.bars
 				table.insert(log, { type = "hinge", tick = tick, joint = j })
 			end
 			local pa, pb = a * (j.la / K), b * (j.lb / K)
-			if j.slabs and math.max(stop[j.a], stop[j.b]) > PHYS.tearHit or turn < j.cos or (pa - pb).Magnitude > PHYS.tearGap then
+			local tired = type(j.bent) == "number"
+				and j.node >= 0
+				and tick - j.bent > PHYS.barTime * 60
+				and (bodies[j.a].kind == "slab" or bodies[j.b].kind == "slab")
+				and not stands(j.a)
+				and not stands(j.b)
+			if tired or j.slabs and math.max(stop[j.a], stop[j.b]) > PHYS.tearHit or turn < j.cos or (pa - pb).Magnitude > PHYS.tearGap then
 				tornOff[j] = true
 				table.insert(torn, j)
 				table.insert(log, { type = "tear", tick = tick, joint = j })
@@ -725,6 +779,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 				local quiet = read(ticks)
 				lean()
 				land()
+				shove()
 				tear()
 				local target = tick
 				for t = before, target - 1 do
@@ -802,6 +857,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	local result = Explain.explain({
 		plan = plan, check = check, BUILDING = B0, load = load, log = log, poses = poses, tick = tick, stride = B * 7,
 		absent = absent, smashed = smashed, knocks = knocks, hits = hits, early = early, LEAD = LEAD, mass = mass,
+		joints = joints,
 	})
 	local pushed = 0
 	for _, h in hits do

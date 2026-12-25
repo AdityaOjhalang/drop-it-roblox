@@ -7,7 +7,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("DropIt")
-local Building = require(Shared.Building)
 local Examples = require(Shared.Examples)
 local Jobs = require(Shared.Jobs)
 local Recording = require(Shared.Recording)
@@ -32,7 +31,8 @@ net.Name, ask.Name, tell.Name = "DropItNet", "Ask", "Tell"
 ask.Parent, tell.Parent = net, net
 net.Parent = ReplicatedStorage
 
-local building = Building.getBuilding()
+local level = Jobs.findLevel()
+local building = level.building()
 local restPoses = {}
 for _, b in building.bodies do
 	for _, v in { b.pos[1], b.pos[2], b.pos[3], 0, 0, 0, 1 } do
@@ -62,14 +62,14 @@ local function tellAll(...)
 end
 
 local function judge(number, plan, run)
-	local level = Jobs.findLevel("harbour")
 	local job
 	for _, j in level.jobs do
 		job = if j.goal == plan.goal then j else job
 	end
 	local r = run.result
 	local score = Rules.score(job, Jobs.fromSim(plan, building.grid.storeys), plan.charges, {}, {
-		inZonePct = r.inZonePct, fallenPct = r.fallenPct, neighbours = run.neighbours, betPct = 0, betPays = false, price = run.price,
+		inZonePct = r.inZonePct, fallenPct = r.fallenPct, heightLeftPct = r.heightLeftPct, early = r.early,
+		neighbours = run.neighbours, betPct = 0, betPays = false, price = run.price,
 	}, level.prices)
 	return {
 		plan = number, how = r.how, title = r.title, advice = r.advice, cause = if r.causes[1] then r.causes[1].text else "",
@@ -85,6 +85,7 @@ local function fire(number, by)
 	last = take
 	tellAll("prepare", id, number, by)
 	local plan = PLANS[number]()
+	plan.building = building.id
 	local writer = Recording.writer(restPoses)
 	local clock, pictures = os.clock(), 0
 	local function push(done)

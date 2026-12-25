@@ -37,7 +37,7 @@ local function with(r, props)
 	return props
 end
 
-function Screen.new(plans, act)
+function Screen.new(plans, act, titleText)
 	local gui = make("ScreenGui", game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui"), { Name = "DropIt", ResetOnSpawn = false, IgnoreGuiInset = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local self = {}
 
@@ -45,7 +45,7 @@ function Screen.new(plans, act)
 
 	-- plans in a strip at the top, Fire and Again under them ---------------------------------
 	local side = make("Frame", gui, with(L.strip, { BackgroundColor3 = INK, BackgroundTransparency = 0.08 }), { round(10) })
-	text(side, with(L.title, { Text = "Harbour House: choose a plan", Font = BOLD, TextSize = 17 }))
+	text(side, with(L.title, { Text = titleText or "Choose a plan", Font = BOLD, TextSize = 17 }))
 	local chosen, buttons = 1, {}
 	local function button(parent, props)
 		local base = { AutoButtonColor = true, Font = BOLD, TextSize = 18, TextColor3 = PAPER, BackgroundColor3 = LINE, BorderSizePixel = 0 }

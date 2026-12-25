@@ -5,15 +5,18 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 
+local Shared = ReplicatedStorage:WaitForChild("DropIt")
+local Jobs = require(Shared:WaitForChild("Jobs"))
 local House = require(script.Parent:WaitForChild("House"))
 local Playback = require(script.Parent:WaitForChild("Playback"))
 local Screen = require(script.Parent:WaitForChild("Screen"))
 local net = ReplicatedStorage:WaitForChild("DropItNet")
 local ask, tell = net:WaitForChild("Ask"), net:WaitForChild("Tell")
 
+local level = Jobs.findLevel()
 local PLANS = {
 	{ name = "Middle first", about = "The middle goes first and pulls the sides in." },
-	{ name = "Front first", about = "It leans over the front and lies down in the car park." },
+	{ name = "Front first", about = `It leans over the front and lies down in the {level.front}.` },
 	{ name = "Core forgotten", about = "All columns, but nobody touched the stair core." },
 }
 local site = House.site()
@@ -22,7 +25,7 @@ local effects = House.effects()
 local film = Playback.new(house, effects)
 local screen = Screen.new(PLANS, function(...)
 	ask:FireServer(...)
-end)
+end, `{level.name}: choose a plan`)
 
 local id, starts, waiting = nil, nil, false -- waiting: a fall is coming, the siren is on
 local measure = nil

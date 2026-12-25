@@ -1,7 +1,7 @@
--- What the player sees: Harbour House from shared/HarbourHouse, the street around it, dust and light.
+-- What the player sees: the active building from shared/Jobs, the street around it, dust and light.
 -- Everything here is made on this device only. The server never sees it, and nothing of it decides anything.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DropIt")
-local Building = require(Shared.Building)
+local Jobs = require(Shared.Jobs)
 local Tune = require(Shared.Tune)
 
 local K = 3.5 -- studs per metre
@@ -32,7 +32,7 @@ end
 
 -- The street ----------------------------------------------------------------------------------
 function House.site()
-	local b = Building.getBuilding()
+	local b = Jobs.findLevel().building()
 	local site = Instance.new("Folder")
 	site.Name = "Street"
 	local function box(x0, x1, y0, y1, z0, z1, material, color, solid)
@@ -40,14 +40,14 @@ function House.site()
 	end
 	local M = Enum.Material
 	box(-22, 22, 0, 0.03, -14, 9, M.Pavement, rgb(186, 184, 178)) -- yard
-	box(-20, 20, 0, 0.04, 10, 34, M.Asphalt, rgb(78, 80, 84)) -- car park
+	box(-20, 20, 0, 0.04, 10, 34, M.Asphalt, rgb(78, 80, 84)) -- front yard / lot
 	for k = -6, 6 do
 		for _, z in { 12, 27 } do
 			box(k * 2.8 - 0.06, k * 2.8 + 0.06, 0.04, 0.06, z, z + 5, M.SmoothPlastic, rgb(238, 238, 232))
 		end
 	end
-	for _, n in b.neighbours do
-		local brick = n.id == "bakery"
+	for idx, n in b.neighbours do
+		local brick = idx == 1
 		box(n.x0, n.x1, 0, n.height - 0.3, n.z0, n.z1, if brick then M.Brick else M.Concrete, if brick then rgb(186, 110, 82) else rgb(176, 186, 190), true)
 		box(n.x0 - 0.3, n.x1 + 0.3, n.height - 0.3, n.height, n.z0 - 0.3, n.z1 + 0.3, M.Slate, rgb(88, 92, 98), true)
 		for x = n.x0 + 1.5, n.x1 - 2.5, 3 do
@@ -85,9 +85,9 @@ end
 -- The house -----------------------------------------------------------------------------------
 -- One entry per piece: its parts with their place in the piece. Glass and brick bands hang on the outer floors.
 function House.build()
-	local b = Building.getBuilding()
+	local b = Jobs.findLevel().building()
 	local model = Instance.new("Model")
-	model.Name = "HarbourHouse"
+	model.Name = b.id
 	local pieces, all = {}, 0
 	local PLATE = b.grid.plate
 	for i, body in b.bodies do
