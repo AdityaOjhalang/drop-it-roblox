@@ -47,7 +47,7 @@ export function createCameras(camera, canvas, controls) {
       const yaw = was.yaw + (f.end.yaw - was.yaw) * soft;
       let pitch = was.pitch + (f.end.pitch - was.pitch) * soft, fit = null;
       for (let round = 0; round < 3; round++) {
-        fit = frame(points, n, yaw, pitch, f);
+        fit = frame(points, n, yaw, pitch, f, top, soft);
         // the eye stays above the houses it started behind
         const low = (f.eye - fit.y) / Math.max(1, fit.dist * spread());
         if (Math.sin(pitch) >= low - 0.002) break;
@@ -67,16 +67,18 @@ export function createCameras(camera, canvas, controls) {
     s.target.set(x, y, z); s.yaw = yaw; s.pitch = pitch; s.dist = dist;
   }
   /** target and distance at which all points are inside the free part (fx, fy) of the picture, seen from this direction */
-  function frame(points, n, yaw, pitch, { fx, fy, near }) {
+  function frame(points, n, yaw, pitch, { fx, fy, near, roofHead = 3 }, top = 0, soft = 0) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const v0 = Math.tan((lens(pitch) * Math.PI) / 360), hx = v0 * aspect * fx, hy = v0 * fy;
     const lo = [], hi = [];
     let up0 = Infinity, up1 = -Infinity, depth = 0;
+    const crownPad = Math.max(3, roofHead * (1 - soft * 0.85));
     for (let i = 0; i < n; i++) {
       const x = points[i * 3], y = points[i * 3 + 1], z = points[i * 3 + 2];
       const a = x * cy - z * sy, b = -x * sy * sp + y * cp - z * cy * sp, c = x * sy * cp + y * sp + z * cy * cp;
       lo.push(a - c * hx); hi.push(a + c * hx); depth += c / n;
-      up0 = Math.min(up0, b - c * hy); up1 = Math.max(up1, b + 3 * cp + c * hy); // what stands on the roof
+      const head = y > top - 12 ? crownPad : 3;
+      up0 = Math.min(up0, b - c * hy); up1 = Math.max(up1, b + head * cp + c * hy); // what stands on the roof
     }
     // a few pieces that flew far to the side do not count
     lo.sort((a, b) => a - b); hi.sort((a, b) => b - a);
@@ -185,7 +187,8 @@ export function createCameras(camera, canvas, controls) {
         const p = new THREE.Vector3(...to.position), t = new THREE.Vector3(...to.target), d = p.clone().sub(t), len = d.length();
         const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
         // to.follow: from here on the picture goes with the falling mass (see chase)
-        const chasing = to.follow && { ...to.follow, high: box.y, eye: p.y, at: p, near: len * 0.55, from: { target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(d.y / len), dist: len / spread() } };
+        const roofHead = Math.max(3, (H.size.roofTop ?? H.size.h + 3) - H.size.h);
+        const chasing = to.follow && { ...to.follow, high: box.y, roofHead, eye: p.y, at: p, near: Math.min(len * 0.55, 78), from: { target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(d.y / len), dist: len / spread() } };
         if (seconds <= 0.05 || inside || len < 0.001) { this.set(to.position, to.target); follow = chasing || null; return; }
         follow = chasing || null;
         goal = { mode: 'orbit', target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-0.99, Math.min(0.99, d.y / len))), dist: len / spread() };

@@ -138,23 +138,32 @@ function camera(name, seconds = 0.9) {
   const portrait = innerWidth / innerHeight < 1;
   const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
+  const floorScale = Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
+  const roofTop = TALL > 100 ? (view.building?.size?.roofTop ?? TALL + 38) + 2 : TALL + 3;
   const at = (from, to, scale = size) => view.jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
   // a tower: the data says how high it is and how far its zone reaches
   if (TALL > TOWER) {
     if (name === 'home') {
       if (phone() && !sideways()) {
         // on portrait phone, fit the tower tightly to fill the height of the free picture above the drawer (44% drawer + top bar)
-        const fy = 0.41;
+        const fy = TALL > 100 ? 0.34 : 0.41;
         const blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
+        const side = TALL > 100 ? (blocks.length ? -46 : -22) : -5;
         let d = 40, eye = 4, mid = 0;
-        for (; d < 600; d += 3) {
-          eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
-          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3 - eye) / near), down = Math.atan(-eye / near);
+        for (; d < 650; d += 3) {
+          const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+          const inWay = blocks.filter((n) => {
+            if (n.z0 >= flatD) return false;
+            const rx = side * (n.z0 - zs.at(-1)) / Math.max(1, flatD - zs.at(-1));
+            return rx > n.x0 - 2 && rx < n.x1 + 2;
+          });
+          eye = Math.max(4, ...inWay.map((n) => (n.height * (flatD - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
+          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((roofTop - eye) / near), down = Math.atan(-eye / near);
           mid = (up + down) / 2;
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
         }
-        const side = -5, flat = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
+        const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+        view.jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
       } else {
         lookUp(seconds);
       }
@@ -164,21 +173,63 @@ function camera(name, seconds = 0.9) {
       // low street-side camera beside the strip: the tower passes across the picture and lands along it.
       // From there the picture goes with the falling mass, and ends above the pile
       const [fx, fy] = freeArea('street'), tight = phone() && !sideways();
-      const follow = { fx: tight ? 0.9 : fx, fy, back: tight, end: tight ? { yaw: 0.12, pitch: 0.62 } : { yaw: 0.3, pitch: 0.36 } };
+      const follow = { fx: tight ? 0.9 : fx, fy, back: tight || TALL > 100, end: tight ? { yaw: 0.14, pitch: 0.6 } : { yaw: TALL > 100 ? 0.34 : 0.3, pitch: TALL > 100 ? 0.42 : 0.36 } };
       const zone = building.zones[state.job.goal];
       const blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
       if (phone() && !sideways()) {
+        if (TALL > 100 && ui.step === 'inspect' && ui.run && ui.tick >= ui.run.ticks - 5) {
+          const rb = ui.result?.rubble ?? zone;
+          const cx = ((rb?.x0 ?? -20) + (rb?.x1 ?? 20)) / 2, cz = ((rb?.z0 ?? -20) + (rb?.z1 ?? 20)) / 2;
+          const span = Math.max(48, (rb?.x1 ?? 20) - (rb?.x0 ?? -20), (rb?.z1 ?? 20) - (rb?.z0 ?? -20));
+          const dist = Math.max(115, span * 1.6);
+          view.jump({ position: [cx + dist * 0.2, Math.max(54, dist * 0.65), cz + dist * 0.85], target: [cx, 6, cz] }, seconds);
+          return;
+        }
         // fill the height of the free phone picture during fire/fall while keeping the strip & street unobstructed
-        const fy = 0.64;
+        const fy = TALL > 100 ? 0.56 : 0.64;
+        const side = TALL > 100 ? (blocks.length ? 46 : 30) : 13.5;
         let d = 48, eye = 4.6, mid = 0;
-        for (; d < 600; d += 3) {
-          eye = Math.max(4.6, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.6));
-          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3.5 - eye) / near), down = Math.atan(-eye / near);
+        for (; d < 650; d += 3) {
+          const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+          const inWay = blocks.filter((n) => {
+            if (n.z0 >= flatD) return false;
+            const rx = side * (n.z0 - zs.at(-1)) / Math.max(1, flatD - zs.at(-1));
+            return rx > n.x0 - 2 && rx < n.x1 + 2;
+          });
+          eye = Math.max(4.6, ...inWay.map((n) => (n.height * (flatD - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.6));
+          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((roofTop + 0.5 - eye) / near), down = Math.atan(-eye / near);
           mid = (up + down) / 2;
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
         }
-        const side = 13.5, flat = Math.sqrt(Math.max(1, d * d - side * side));
-        view.jump({ position: [side, eye, flat], target: [-0.5, eye + d * Math.tan(mid), 6], follow }, seconds);
+        const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+        view.jump({ position: [side, eye, flatD], target: [-0.5, eye + d * Math.tan(mid), 6], follow }, seconds);
+      } else if (TALL > 100) {
+        // skyscraper: when inspecting the finished pile, keep the landing & pile centered cleanly in the free picture
+        if (ui.step === 'inspect' && ui.run && ui.tick >= ui.run.ticks - 5) {
+          const rb = ui.result?.rubble ?? zone;
+          const cx = ((rb?.x0 ?? -20) + (rb?.x1 ?? 20)) / 2, cz = ((rb?.z0 ?? -20) + (rb?.z1 ?? 20)) / 2;
+          const span = Math.max(48, (rb?.x1 ?? 20) - (rb?.x0 ?? -20), (rb?.z1 ?? 20) - (rb?.z0 ?? -20));
+          const dist = Math.max(108, span * 1.45);
+          view.jump({ position: [cx + dist * 0.42, Math.max(42, dist * 0.42), cz + dist * 0.88], target: [cx, 8, cz] }, seconds);
+          return;
+        }
+        // stand low and far enough back to frame the full 150 m tower + crown/mast and the drop zone cleanly
+        const side = blocks.length ? 52 : 36;
+        let d = Math.max(160, (zone?.z1 ?? 78) + 85), eye = 5.2, mid = 0;
+        for (; d < 650; d += 3) {
+          const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+          const inWay = blocks.filter((n) => {
+            if (n.z0 >= flatD) return false;
+            const rx = side * (n.z0 - zs.at(-1)) / Math.max(1, flatD - zs.at(-1));
+            return rx > n.x0 - 2 && rx < n.x1 + 2;
+          });
+          eye = Math.max(5.2, ...inWay.map((n) => (n.height * (flatD - zs.at(-1))) / Math.max(1, n.z0 - zs.at(-1)) + 1.5));
+          const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((roofTop - eye) / near), down = Math.atan(-eye / near);
+          mid = (up + down) / 2;
+          if (Math.tan((up - down) / 2) <= lens(-mid) * 0.78) break;
+        }
+        const flatD = Math.sqrt(Math.max(1, d * d - side * side));
+        view.jump({ position: [side, eye, flatD], target: [0, eye + d * Math.tan(mid), (zone?.z1 ?? 27) * 0.12], follow }, seconds);
       } else {
         const camZ = Math.max(118, (zone?.z1 ?? 78) + 40);
         const eye = blocks.length ? Math.max(4.6, ...blocks.map((n) => (n.height * (camZ - zs.at(-1))) / Math.max(1, n.z0 - zs.at(-1)) + 1.5)) : 4.6;
@@ -199,8 +250,8 @@ function camera(name, seconds = 0.9) {
     else view.jump({ position: [-4 * size, TALL * 0.74, 46.5 * size], target: [0, TALL * 0.46, 0] }, seconds);
   }
   if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
-  if (name === 'drone') at([0.1, 80, 17], [0, 0, 7]);
-  if (name === 'inside') view.jump({ position: [xs[0] + 1, 1.7, 0.6], target: [xs[0] + WIDE * 0.7, 1.6, 0.4] }, seconds);
+  if (name === 'drone') at([0.1, 80, 17], [0, 0, 7], Math.min(size, 4.2));
+  if (name === 'inside') { const fy = LEVEL[ui.floor ?? 0]; view.jump({ position: [xs[0] + 1.2, fy + 1.7, 0.6], target: [xs[0] + WIDE * 0.7, fy + 1.6, 0.4] }, seconds); }
   if (name === 'both') { camera('home', seconds); }
   if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
   if (name === 'bet') {
@@ -213,7 +264,7 @@ function camera(name, seconds = 0.9) {
     const h = Math.max(((z1 - z0) / 2) / tanV, ((x1 - x0) / 2) / (tanV * aspect)) * 1.18;
     view.jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
-  if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], flat);
+  if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], floorScale);
   if (name === 'bakery' || name === 'neighbour') {
     const nb = activeNeighbours(building, state.job.goal)[0];
     if (nb) {
@@ -252,16 +303,24 @@ const lens = (pitch) => Math.tan(((36 + 12 * Math.max(0, Math.min(1, (-pitch - 0
 /** low and near at the far end of the zone, looking up: foot and roof both in the picture */
 function lookUp(seconds) {
   const [, fy] = freeArea('home'), blocks = activeNeighbours(building, state.job.goal).filter((n) => n.z0 > zs.at(-1) && n.x0 < xs.at(-1) && n.x1 > xs[0]);
+  const roofTop = TALL > 100 ? (view.building?.size?.roofTop ?? TALL + 38) + 2 : TALL + 3;
+  // a little off the middle, past any front building so a low street eye still sees the lit lobby and whole tower
+  const side = TALL > 100 ? (blocks.length ? -50 : -24) : -6;
   let d = 40, eye = 4, mid = 0;
-  for (; d < 600; d += 3) {
-    // over what stands in front, so that the ground floor is not hidden
-    eye = Math.max(4, ...blocks.filter((n) => n.z0 < d).map((n) => (n.height * (d - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
-    const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((TALL + 3 - eye) / near), down = Math.atan(-eye / near);
+  for (; d < 650; d += 3) {
+    const flat = Math.sqrt(Math.max(1, d * d - side * side));
+    const inWay = blocks.filter((n) => {
+      if (n.z0 >= flat) return false;
+      const rx = side * (n.z0 - zs.at(-1)) / Math.max(1, flat - zs.at(-1));
+      return rx > n.x0 - 2 && rx < n.x1 + 2;
+    });
+    // over what stands directly in the sightline, so that the ground floor is not hidden
+    eye = Math.max(4, ...inWay.map((n) => (n.height * (flat - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.5));
+    const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((roofTop - eye) / near), down = Math.atan(-eye / near);
     mid = (up + down) / 2;
     if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
   }
-  // a little off the middle, between the two rows of houses and past the trees in front
-  const side = -6, flat = Math.sqrt(d * d - side * side);
+  const flat = Math.sqrt(Math.max(1, d * d - side * side));
   view.jump({ position: [side, eye, flat], target: [0, eye + d * Math.tan(mid), 0] }, seconds);
 }
 /** from the side and above: the standing tower, the whole length it takes on the ground and the end of the zone */
