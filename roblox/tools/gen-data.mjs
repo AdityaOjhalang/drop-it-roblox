@@ -220,5 +220,7 @@ return {
   }
 }
 
-if (target === 'data' || target === 'all') await generateData();
-if (target === 'jobs' || target === 'all') await generateJobs();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (target === 'data' || target === 'all') await generateData();
+  if (target === 'jobs' || target === 'all') await generateJobs();
+}
