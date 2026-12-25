@@ -1,0 +1,87 @@
+// Turns a building table (plain data, see buildings/) into members, pieces and rooms. Plain arithmetic, no special cases per building.
+import harbourHouse from './buildings/harbour-house.js';
+
+export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
+
+export function expand(table) {
+  const { x: X, z: Z, letters: LX, numbers: LZ, storeys: floors, height: one, plate: PLATE } = table.grid;
+  // high up, several floors may be one piece (floorsPerPiece, from the ground up; the last number repeats)
+  const per = table.grid.floorsPerPiece ?? [1], group = [];
+  for (let f = 0; f < floors;) { const n = Math.min(floors - f, per[Math.min(group.length, per.length - 1)]); group.push({ first: f, n }); f += n; }
+  const S = group.length, levels = [...group.map((g) => g.first * one), floors * one];
+  const names = group.map((g) => (g.n === 1 ? floorName(g.first) : `${floorName(g.first)} to ${floorName(g.first + g.n - 1)}`));
+  const nx = X.length, nz = Z.length;
+  const node = (i, j) => i * nz + j; // a node is a crossing of two axes
+  const members = [], bodies = [], rooms = [];
+  const cores = table.cores ?? [], walls = table.walls ?? [], partitions = table.partitions ?? [];
+  const roomId = (i, j, s) => `R${s}-${LX[i]}${LZ[j]}`;
+  const coreAt = (i, j) => cores.find((c) => c.bay[0] === i && c.bay[1] === j);
+  const inCore = new Set(cores.flatMap(({ bay: [i, j] }) => [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)]));
+  const addBody = (b) => bodies.push({ parts: [{ pos: [0, 0, 0], size: b.size }], rebar: b.material === 'concrete', facade: [], beams: [], member: null, ...b }) - 1;
+  const add = (m, b) => { m.body = addBody({ ...b, id: m.id, member: m.id, kind: m.kind, storey: m.storey, pos: m.pos, nodes: m.nodes }); members.push(m); };
+  const inside = (i, j) => i >= 0 && i < nx - 1 && j >= 0 && j < nz - 1;
+
+  for (let s = 0; s < S; s++) {
+    const n = group[s].n, H = n * one, tall = H - PLATE, y0 = levels[s], mid = y0 + tall / 2, down = table.taper + (1 - table.taper) * (floors - group[s].first) / floors;
+    for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
+      const name = coreAt(i, j) ? 'Stairs and lift' : s === 0 && j === nz - 2 ? table.hall : table.rooms[(i + 2 * j + s) % table.rooms.length];
+      rooms.push({ id: roomId(i, j, s), name, storey: s, x0: X[i], x1: X[i + 1], z0: Z[j], z1: Z[j + 1], y0, y1: y0 + tall });
+    }
+    const roomsAt = (bays) => bays.filter(([a, b]) => inside(a, b)).map(([a, b]) => roomId(a, b, s));
+    if (table.columns) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (inCore.has(node(i, j))) continue;
+      const sides = (i === 0 || i === nx - 1 ? 1 : 0) + (j === 0 || j === nz - 1 ? 1 : 0), c = table.columns[['inner', 'edge', 'corner'][sides]];
+      add({ id: `${LX[i]}${LZ[j]}-${s}`, kind: 'column', name: `${LX[i]}${LZ[j]}, ${names[s]}`, storey: s, nodes: [node(i, j)], strength: c.strength * down, prep: ['weaken'], charges: 1, pos: [X[i], mid, Z[j]] },
+        { size: [c.size, tall, c.size], mass: table.columns.mass * n, material: 'concrete', rooms: roomsAt([[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) });
+    }
+    // a core is two U-shaped halves, back (1) and front (2), and a stair that ties them
+    for (const c of cores) {
+      const [i, j] = c.bay, w = X[i + 1] - X[i], D = (Z[j + 1] - Z[j]) / 2, t = c.thick, cx = (X[i] + X[i + 1]) / 2;
+      [j, j + 1].forEach((row, k) => {
+        const dir = k ? -1 : 1;
+        add({ id: `${c.id}${k + 1}-${s}`, kind: 'core', name: `${c.name} ${k ? 'front' : 'back'} wall, ${names[s]}`, storey: s, nodes: [node(i, row), node(i + 1, row)], strength: c.strength * down, prep: ['weaken'], charges: 2, stair: `${c.stair}-${s}`, pos: [cx, y0 + H / 2, Z[row] + dir * D / 2] }, {
+          size: [w, H, D], mass: c.mass * n, material: 'concrete', rooms: [roomId(i, j, s)],
+          parts: [{ pos: [0, 0, -dir * (D - t) / 2], size: [w, H - 0.02, t] }, { pos: [-(w - t) / 2, 0, dir * t / 2], size: [t, H - 0.02, D - t] }, { pos: [(w - t) / 2, 0, dir * t / 2], size: [t, H - 0.02, D - t] }],
+        });
+      });
+      const front = members[members.length - 1].body;
+      bodies[front].mate = front - 1;
+      members.push({ id: `${c.stair}-${s}`, kind: 'stair', name: `Stairs and lift, ${names[s]}`, storey: s, nodes: [], strength: 0, prep: ['remove'], charges: 0, pos: [cx, y0 + H / 2, (Z[j] + Z[j + 1]) / 2], body: front });
+    }
+    const wall = (w, spot, kind, prep, charges, strength) => {
+      const [[a, b], [c, d]] = [spot.from, spot.to], alongX = a !== c, free = table.columns ? 0.7 : 0.1;
+      const long = (alongX ? X[c] - X[a] : Z[d] - Z[b]) - free;
+      add({ id: `${w.id}-${s}`, kind, name: `${w.name}, ${names[s]}`, storey: s, nodes: [node(a, b), node(c, d)], strength, prep, charges, pos: [(X[a] + X[c]) / 2, mid, (Z[b] + Z[d]) / 2] },
+        { size: alongX ? [long, tall - 0.06, w.thick] : [w.thick, tall - 0.06, long], mass: w.mass * n, material: 'brick', rooms: roomsAt(alongX ? [[a, b - 1], [a, b]] : [[a - 1, b], [a, b]]) });
+    };
+    for (const w of walls) wall(w, w, 'wall', ['remove', 'weaken'], 1, w.strength * down);
+    for (const p of partitions) wall(p, p.spots[s % p.spots.length], 'partition', ['remove'], 0, p.strength);
+    for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
+      if (coreAt(i, j)) continue;
+      const w = X[i + 1] - X[i], d = Z[j + 1] - Z[j], skin = table.facade.upper, facade = [];
+      if (i === 0) facade.push({ side: 'x-', material: skin });
+      if (i === nx - 2) facade.push({ side: 'x+', material: skin });
+      if (j === 0) facade.push({ side: 'z-', material: skin });
+      if (j === nz - 2) facade.push({ side: 'z+', material: s === 0 ? table.facade.ground : skin });
+      addBody({ id: `F${s + 1}-${LX[i]}${LZ[j]}`, kind: 'slab', storey: s, pos: [(X[i] + X[i + 1]) / 2, y0 + H - PLATE / 2, (Z[j] + Z[j + 1]) / 2], size: [w - 0.06, PLATE, d - 0.06],
+        mass: Math.round((w - 0.06) * (d - 0.06) * table.floorMass * n), floors: n, material: 'concrete', rooms: [roomId(i, j, s)], facade, beams: ['x-', 'x+', 'z-', 'z+'].map((side) => ({ side })), nodes: [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)] });
+    }
+  }
+  // a wall holds the floors at its ends if no column or core does (brick houses)
+  const taken = new Set(members.filter((m) => m.kind === 'column' || m.kind === 'core').flatMap((m) => m.nodes));
+  for (const b of bodies) b.holds = b.kind === 'column' || b.kind === 'core' || (b.kind === 'wall' && b.nodes.some((n) => !taken.has(n)));
+  const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
+  const { id, name, neighbours, zones, goals, prices } = table;
+  return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, index: new Map(members.map((m, i) => [m.id, i])) };
+}
+
+const tables = new Map(), made = new Map();
+export const addBuilding = (table) => { tables.set(table.id, table); made.delete(table.id); return getBuilding(table.id); };
+export function getBuilding(id = harbourHouse.id) {
+  if (!made.has(id)) {
+    if (!tables.has(id)) throw new Error(`There is no building called ${id}.`);
+    made.set(id, expand(tables.get(id)));
+  }
+  return made.get(id);
+}
+addBuilding(harbourHouse);
