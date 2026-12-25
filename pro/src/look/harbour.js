@@ -27,13 +27,14 @@ export const STYLES = {
     bands: null,
     frameMat: 'frame',
     wallMat: 'brick',
-    wallTint: 0xe6c8b6,
+    wallTint: 0xf4dbd0,
     mullionMat: 'enamel',
     glassMat: 'glass',
     windowStyle: 'punched',
     bandHeight: 0.24,
     brokenPanes: 0.03,
-    balconies: { depth: 1.25, railH: 1.0, sides: ['z+', 'z-'], mat: 'frame', railMat: 'steel' },
+    sameWalls: true,
+    balconies: { depth: 1.5, railH: 1.0, mat: 'frame', railMat: 'steel' },
     interior: { floorMat: 'parquet', tileMat: 'tile', wallFinish: 'wallpaper', mode: 'flat', pipes: false, labels: false },
     roof: { parapetH: 0.95, parapetMat: 'brick', copingMat: 'stone', waterTank: false, liftHouse: true, plantRoom: null, chimneys: true, vents: 5, antenna: true, drains: false },
   },
@@ -53,6 +54,7 @@ export const STYLES = {
     roof: { parapetH: 1.35, parapetMat: 'panel', copingMat: 'alu', waterTank: false, liftHouse: false, plantRoom: { wFrac: 0.58, dFrac: 0.56, h: 4.4, mat: 'panel', louvreMat: 'louvre', chillers: true }, chimneys: false, vents: 2, antenna: true, drains: false },
   },
 };
+STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
 
 export function harbourHouse(building) {
@@ -61,6 +63,7 @@ export function harbourHouse(building) {
   const PLATE = building.grid.plate ?? 0.42;
   const r = seeded(1964);
   const style = STYLES[building.style] ?? STYLES[building.id] ?? STYLES.default;
+  const hasColumns = building.members.some((m) => m.kind === 'column');
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = levels[F];
   const parts = [], windows = [], labels = [], members = new Map();
   let id = null, f = 0, b = -1, skin = 0, loose = 0;
@@ -189,7 +192,7 @@ export function harbourHouse(building) {
       const fy0 = y0 + k * subH, yt = fy0 + subH, under = yt - SLAB, low = yt - PLATE;
       const tint = shade(0.1);
       add(box(ax - (eX0 ? 0.2 : 0), under, az - (eZ0 ? 0.2 : 0), bx + (eX1 ? 0.2 : 0), yt, bz + (eZ1 ? 0.2 : 0), 'ceiling', { t: tint, st: 'slab' }));
-      if (building.members.some((m) => m.kind === 'column')) {
+      if (hasColumns) {
         const beamX = (z, edge) => add(box(ax + 0.22, low, z - 0.17, bx - 0.22, under, z + 0.17, edge ? style.frameMat : 'ceiling', { t: shade(0.08), st: 'beam' }));
         const beamZ = (x, edge) => add(box(x - 0.17, low, az + 0.22, x + 0.17, under, bz - 0.22, edge ? style.frameMat : 'ceiling', { t: shade(0.08), st: 'beam' }));
         beamX(az + (eZ0 ? 0 : 0.01), eZ0); beamZ(ax + (eX0 ? 0 : 0.01), eX0);
@@ -200,10 +203,38 @@ export function harbourHouse(building) {
       const bh = style.bandHeight;
       const bandLo = yt - bh + 0.02, bandHi = yt + 0.02;
       const band = (a, c, d, e) => add(box(a, bandLo, d, c, bandHi, e, style.frameMat, { t: mulTint(style.wallTint, 0.07), st: 'slab' }));
-      if (eZ1) band(ax - (eX0 ? 0.3 : 0), bx + (eX1 ? 0.3 : 0), bz + 0.17, bz + 0.34);
-      if (eZ0) band(ax - (eX0 ? 0.3 : 0), bx + (eX1 ? 0.3 : 0), az - 0.34, az - 0.17);
+      const cornerPad = hasColumns ? 0.3 : 0.34;
+      if (eZ1) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), bz + 0.17, bz + 0.34);
+      if (eZ0) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), az - 0.34, az - 0.17);
       if (eX1) band(bx + 0.17, bx + 0.34, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
       if (eX0) band(ax - 0.34, ax - 0.17, az - (eZ0 ? 0.17 : 0), bz + (eZ1 ? 0.17 : 0));
+
+      // data-driven balcony attached to this slab body (body.balcony = { side, depth })
+      if (o.balcony && k === nSub - 1) {
+        const bSide = o.balcony.side, bd = o.balcony.depth;
+        const bCfg = style.balconies ?? { railH: 1.0, mat: 'frame', railMat: 'steel' };
+        const alongB = SIDES[bSide].axis === 'x';
+        const ba = (alongB ? ax : az) + 0.2, bc = (alongB ? bx : bz) - 0.2;
+        if (f < F - 1) {
+          // concrete deck (matches body.parts[1]: w - 0.4 x 0.2 x depth)
+          fbox(bSide, ba, bc, yt - 0.18, yt + 0.02, -bd, 0.08, bCfg.mat, { t: shade(0.08), st: 'slab' });
+          // railing & kick-panel (detachable skin on collapse)
+          skin = 0.28;
+          const rh = bCfg.railH;
+          fbox(bSide, ba + 0.04, bc - 0.04, yt + 0.02, yt + 0.30, -bd + 0.02, -bd + 0.07, bCfg.mat, { t: shade(0.1) });
+          fbox(bSide, ba, bc, yt + rh - 0.05, yt + rh, -bd, -bd + 0.06, bCfg.railMat);
+          fbox(bSide, ba, ba + 0.05, yt + rh - 0.05, yt + rh, -bd, 0.04, bCfg.railMat);
+          fbox(bSide, bc - 0.05, bc, yt + rh - 0.05, yt + rh, -bd, 0.04, bCfg.railMat);
+          fbox(bSide, ba + 0.01, ba + 0.06, yt + 0.02, yt + 0.30, -bd + 0.02, 0.04, bCfg.mat, { t: shade(0.1) });
+          fbox(bSide, bc - 0.06, bc - 0.01, yt + 0.02, yt + 0.30, -bd + 0.02, 0.04, bCfg.mat, { t: shade(0.1) });
+          const step = (bc - ba) / 8;
+          for (let bk = 0; bk <= 8; bk++) fbox(bSide, ba + bk * step - 0.02, ba + bk * step + 0.02, yt + 0.02, yt + rh, -bd + 0.01, -bd + 0.05, bCfg.railMat, { d: bk % 2 });
+          skin = 0;
+        } else {
+          // top-floor weather canopy/eaves matching roof balcony overhang
+          fbox(bSide, ba, bc, yt - 0.16, yt + 0.04, -bd * 0.72, 0.08, bCfg.mat, { t: shade(0.08), st: 'slab' });
+        }
+      }
 
       skin = 0.3;
       for (const sk of o.facade) facade(o, sk, ax, bx, az, bz, fy0, subH, i, j, k === 0 && f === 0);
@@ -214,13 +245,20 @@ export function harbourHouse(building) {
   function facade(o, sk, ax, bx, az, bz, y, subH, bi, bj, isGround) {
     const side = sk.side, along = SIDES[side].axis === 'x', bayNo = along ? bi : bj;
     if (outerWallEdges.has(`${side}|${bayNo}`)) return;
-    const head = y + subH - Math.max(PLATE, style.bandHeight - 0.02);
-    const inset = style.windowStyle === 'band' ? 0.02 : 0.24;
-    const a = (along ? ax : az) + inset, c = (along ? bx : bz) - inset, midU = (a + c) / 2;
+    const nBays = along ? NX : NZ;
+    const head = style.windowStyle === 'punched'
+      ? y + subH - style.bandHeight + 0.03
+      : y + subH - Math.max(PLATE, style.bandHeight - 0.02);
+    const inset = style.windowStyle === 'band' ? 0.02 : hasColumns ? 0.24 : 0;
+    const cornerWrap = !hasColumns && style.windowStyle !== 'band' ? 0.24 : 0;
+    const a = (along ? ax : az) + inset - (bayNo === 0 ? cornerWrap : 0);
+    const c = (along ? bx : bz) - inset + (bayNo === nBays - 1 ? cornerWrap : 0);
+    const midU = (a + c) / 2;
     const wm = style.wallMat, wt = style.wallTint, wf = style.interior.wallFinish;
 
+    const bayA = along ? ax : az, bayC = along ? bx : bz;
     const both = (u0, u1, v0, v1) => {
-      if (u1 - u0 < 0.05 || v1 - v0 < 0.05) return;
+      if (u1 - u0 < 0.04 || v1 - v0 < 0.04) return;
       const stepU = F > 10 ? 2.2 : 1.1, stepV = F > 10 ? 1.1 : 0.55;
       const nu = Math.max(1, Math.ceil((u1 - u0) / stepU)), nv = Math.max(1, Math.ceil((v1 - v0) / stepV));
       for (let ii = 0; ii < nu; ii++) {
@@ -228,8 +266,9 @@ export function harbourHouse(building) {
           const p0 = u0 + ((u1 - u0) / nu) * ii, p1 = u0 + ((u1 - u0) / nu) * (ii + 1);
           const q0 = v0 + ((v1 - v0) / nv) * jj, q1 = v0 + ((v1 - v0) / nv) * (jj + 1);
           loose = r(0.95, 0.12);
-          fbox(side, p0, p1, q0, q1, 0.04, 0.24, wm, { t: mulTint(wt, 0.18) });
-          fbox(side, p0, p1, q0, q1, 0.24, 0.28, wf, { t: shade(0.08) });
+          fbox(side, p0, p1, q0, q1, 0.04, 0.24, wm, { t: mulTint(wt, hasColumns ? 0.18 : 0.1) });
+          const wp0 = Math.max(bayA, p0), wp1 = Math.min(bayC, p1);
+          if (wp1 - wp0 > 0.04) fbox(side, wp0, wp1, q0, q1, 0.24, 0.28, wf, { t: shade(0.08) });
           loose = 0;
         }
       }
@@ -257,43 +296,34 @@ export function harbourHouse(building) {
       return;
     }
 
-    // style 2: domestic punched small windows + balconies (brick apartment block)
+    // style 2: domestic punched small windows + balcony doors (brick apartment block)
     if (style.windowStyle === 'punched') {
-      const bal = style.balconies && !isGround && style.balconies.sides.includes(side) && ((bayNo % 2 === 0 && side === 'z+') || (bayNo % 2 === 1 && side === 'z-'));
+      const hasBal = !isGround && !!o.balcony && o.balcony.side === side;
       if (isGround && side === 'z+' && bayNo === Math.floor(NX / 2)) {
         // brick residential entrance
         both(a, midU - 1.1, y, head); both(midU + 1.1, c, y, head);
         both(midU - 1.1, midU + 1.1, y + 2.2, head);
         fbox(side, midU - 1.25, midU + 1.25, y + 2.2, y + 2.42, -0.9, 0.24, style.frameMat);
         fbox(side, midU - 0.95, midU + 0.95, y, y + 2.2, 0.16, 0.24, 'wood', { t: 0x6b4730 });
+        both(midU - 1.1, midU - 0.95, y, y + 2.2);
+        both(midU + 0.95, midU + 1.1, y, y + 2.2);
         return;
       }
       const sill = y + 0.92, lintel = y + subH - PLATE - 0.26;
-      const wW = Math.min(1.18, (c - a) * 0.24);
-      const uA = a + (c - a) * 0.24 - wW / 2, uB = a + (c - a) * 0.76 - wW / 2;
-      const doorLo = bal ? y + 0.04 : sill;
-      // masonry around the two small domestic openings
+      const wW = Math.min(1.18, (bayC - bayA) * 0.24);
+      const uA = bayA + (bayC - bayA) * 0.26 - wW / 2, uB = bayA + (bayC - bayA) * 0.74 - wW / 2;
+      const doorLo = hasBal ? y + 0.04 : sill;
+      // masonry around the two small domestic openings (tight against floor band & corners)
       both(a, c, lintel + 0.12, head);
       both(a, uA, y, lintel + 0.12);
       both(uA + wW, uB, y, lintel + 0.12);
       both(uB + wW, c, y, lintel + 0.12);
-      if (!bal) both(uA, uA + wW, y, sill - 0.09);
+      if (hasBal) fbox(side, uA - 0.04, uA + wW + 0.04, y - 0.02, y + 0.05, 0.02, 0.28, style.frameMat, { t: shade(0.08) });
+      else both(uA, uA + wW, y, sill - 0.09);
       both(uB, uB + wW, y, sill - 0.09);
       for (const [u, lo] of [[uA, doorLo], [uB, sill]]) {
         fbox(side, u - 0.1, u + wW + 0.1, lintel, lintel + 0.12, -0.02, 0.26, style.frameMat, { t: shade(0.08) });
         window_(side, u, u + wW, lo, lintel, 2, { sill: lo > y + 0.2, transom: true });
-      }
-      if (bal) {
-        const bd = style.balconies.depth, rh = style.balconies.railH, ba = a + 0.25, bc = c - 0.25;
-        // concrete balcony slab + metal railing & balusters
-        fbox(side, ba, bc, y - 0.18, y + 0.02, -bd, 0.08, style.balconies.mat, { t: shade(0.08) });
-        fbox(side, ba, bc, y + rh - 0.05, y + rh, -bd, -bd + 0.06, style.balconies.railMat);
-        fbox(side, ba, ba + 0.05, y + rh - 0.05, y + rh, -bd, 0.02, style.balconies.railMat);
-        fbox(side, bc - 0.05, bc, y + rh - 0.05, y + rh, -bd, 0.02, style.balconies.railMat);
-        // solid lower kick-panel + crisp balusters
-        fbox(side, ba + 0.04, bc - 0.04, y + 0.02, y + 0.32, -bd + 0.02, -bd + 0.06, style.balconies.mat, { t: shade(0.1) });
-        const step = (bc - ba) / 8;
-        for (let k = 0; k <= 8; k++) fbox(side, ba + k * step - 0.02, ba + k * step + 0.02, y + 0.02, y + rh, -bd + 0.01, -bd + 0.05, style.balconies.railMat, { d: k % 2 });
       }
       return;
     }
@@ -344,12 +374,16 @@ export function harbourHouse(building) {
   // ---------------- structural walls and partitions (handles both x-running and z-running, outer & interior walls)
   for (const m of building.members.filter((o) => o.kind === 'wall' || o.kind === 'partition')) {
     const o = use(m.id); f = m.storey;
-    const y = levels[f], y1 = levels[f + 1], head = y1 - PLATE - 0.03, [x, , z] = o.pos;
+    const y = levels[f], y1 = levels[f + 1], [x, , z] = o.pos;
     const alongX = o.size[0] > o.size[2];
     const len = alongX ? o.size[0] : o.size[2], th = alongX ? o.size[2] : o.size[0];
     const outerX0 = !alongX && Math.abs(x - x0) < 0.25, outerX1 = !alongX && Math.abs(x - x1) < 0.25;
     const outerZ0 = alongX && Math.abs(z - z0) < 0.25, outerZ1 = alongX && Math.abs(z - z1) < 0.25;
     const isOuter = outerX0 || outerX1 || outerZ0 || outerZ1;
+    const head = isOuter && !hasColumns
+      ? y1 - style.bandHeight + 0.03
+      : !hasColumns ? y1 - SLAB : y1 - PLATE - 0.03;
+    const wallSt = style.sameWalls ? 'wall' : 'core';
 
     if (m.kind === 'wall') {
       if (isOuter && style.windowStyle === 'industrial' && outerX0) {
@@ -358,19 +392,21 @@ export function harbourHouse(building) {
         add(box(x0 - 0.27, y + 0.9, z - 0.8, x0 - 0.24, y + 2.3, z + 0.8, 'render', { t: 0xd6cbb4 }));
         add(box(x0 - 0.32, y + 0.8, z - 0.9, x0 - 0.2, y + 0.9, z + 0.9, style.frameMat));
       } else if (alongX) {
-        add(box(x - len / 2, y, z - th / 2, x + len / 2, head, z + th / 2, 'brick', { t: mulTint(style.wallTint, 0.12), st: 'core' }));
-        // interior wallpaper/plaster faces
-        if (!outerZ0) add(box(x - len / 2 + 0.04, y, z - th / 2 - 0.02, x + len / 2 - 0.04, head, z - th / 2, style.interior.wallFinish, { t: shade(0.1) }));
-        if (!outerZ1) add(box(x - len / 2 + 0.04, y, z + th / 2, x + len / 2 - 0.04, head, z + th / 2 + 0.02, style.interior.wallFinish, { t: shade(0.1) }));
+        add(box(x - len / 2, y, z - th / 2, x + len / 2, head, z + th / 2, 'brick', { t: mulTint(style.wallTint, 0.1), st: wallSt }));
+        if (!outerZ0) add(box(x - len / 2 + 0.02, y, z - th / 2 - 0.02, x + len / 2 - 0.02, head, z - th / 2, style.interior.wallFinish, { t: shade(0.08) }));
+        if (!outerZ1) add(box(x - len / 2 + 0.02, y, z + th / 2, x + len / 2 - 0.02, head, z + th / 2 + 0.02, style.interior.wallFinish, { t: shade(0.08) }));
       } else {
-        const ox = outerX0 ? -0.08 : outerX1 ? 0.08 : 0;
-        add(box(x + ox - th / 2, y, z - len / 2 - (isOuter ? 0.08 : 0), x + ox + th / 2, head, z + len / 2 + (isOuter ? 0.08 : 0), 'brick', { t: mulTint(style.wallTint, 0.12), st: 'core' }));
-        if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, z - len / 2 + 0.04, x + ox - th / 2, head, z + len / 2 - 0.04, style.interior.wallFinish, { t: shade(0.1) }));
-        if (!outerX1) add(box(x + ox + th / 2, y, z - len / 2 + 0.04, x + ox + th / 2 + 0.02, head, z + len / 2 - 0.04, style.interior.wallFinish, { t: shade(0.1) }));
+        // flush outer face at x0 - 0.24 / x1 + 0.24 so corners meet the z+/z- brick facade cleanly with zero gap
+        const ox = outerX0 ? -(0.24 - th / 2) : outerX1 ? (0.24 - th / 2) : 0;
+        const zLo = isOuter ? Math.max(z0 - 0.08, z - len / 2 - 0.12) : z - len / 2 - 0.04;
+        const zHi = isOuter ? Math.min(z1 + 0.08, z + len / 2 + 0.12) : z + len / 2 + 0.04;
+        add(box(x + ox - th / 2, y, zLo, x + ox + th / 2, head, zHi, 'brick', { t: mulTint(style.wallTint, 0.1), st: wallSt }));
+        const wzLo = Math.max(z0 + 0.02, zLo + 0.04), wzHi = Math.min(z1 - 0.02, zHi - 0.04);
+        if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, wzLo, x + ox - th / 2, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
+        if (!outerX1) add(box(x + ox + th / 2, y, wzLo, x + ox + th / 2 + 0.02, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
         // small gable window on outer brick walls for residential style (proud of outer brick face with recessed dark glass)
         if (isOuter && style.windowStyle === 'punched' && len > 2.5) {
           const faceX = x + ox + (outerX0 ? -th / 2 : th / 2), dir = outerX0 ? -1 : 1;
-          // dark interior backing, outer glass pane, cream frame surround, stone sill & lintel
           add(box(faceX, y + 1.02, z - 0.48, faceX + dir * 0.02, y + 2.11, z + 0.48, 'dark'));
           add(box(faceX + dir * 0.02, y + 1.03, z - 0.46, faceX + dir * 0.035, y + 2.10, z + 0.46, style.glassMat, { glass: 1 }));
           for (const [ya, yb, za, zb] of [[0.98, 1.04, -0.54, 0.54], [2.09, 2.15, -0.54, 0.54], [0.98, 2.15, -0.54, -0.46], [0.98, 2.15, 0.46, 0.54], [0.98, 2.15, -0.025, 0.025], [1.74, 1.79, -0.46, 0.46]]) {
@@ -379,6 +415,17 @@ export function harbourHouse(building) {
           add(box(faceX - dir * 0.02, y + 0.89, z - 0.64, faceX + dir * 0.1, y + 0.98, z + 0.64, style.frameMat));
           add(box(faceX - dir * 0.02, y + 2.15, z - 0.64, faceX + dir * 0.07, y + 2.27, z + 0.64, style.frameMat));
         }
+      }
+    } else if (style.sameWalls) {
+      // thin dividing walls inside Brick House: visually match carrying walls (brick core + wallpaper faces, no giveaway doorway)
+      if (alongX) {
+        add(box(x - len / 2 - 0.04, y, z - th / 2, x + len / 2 + 0.04, head, z + th / 2, 'brick', { t: mulTint(style.wallTint, 0.1) }));
+        add(box(x - len / 2, y, z - th / 2 - 0.02, x + len / 2, head, z - th / 2, style.interior.wallFinish, { t: shade(0.08) }));
+        add(box(x - len / 2, y, z + th / 2, x + len / 2, head, z + th / 2 + 0.02, style.interior.wallFinish, { t: shade(0.08) }));
+      } else {
+        add(box(x - th / 2, y, z - len / 2 - 0.04, x + th / 2, head, z + len / 2 + 0.04, 'brick', { t: mulTint(style.wallTint, 0.1) }));
+        add(box(x - th / 2 - 0.02, y, z - len / 2, x - th / 2, head, z + len / 2, style.interior.wallFinish, { t: shade(0.08) }));
+        add(box(x + th / 2, y, z - len / 2, x + th / 2 + 0.02, head, z + len / 2, style.interior.wallFinish, { t: shade(0.08) }));
       }
     } else {
       // partition with doorway
@@ -424,6 +471,21 @@ export function harbourHouse(building) {
           skin = 0;
         } else add(box(px - sx / 2, y, pz - sz / 2, px + sx / 2, y1, pz + sz / 2, 'column', { t: shade(0.08), st: 'core' }));
       });
+      // if the core sits on the outer z- edge (Brick House), seal its exterior face flush with the brick facade
+      if (!front && !hasColumns && Math.abs(coreZ[0] - z0) < 0.25) {
+        const bh = style.bandHeight;
+        add(box(coreX[0], y, z0 - 0.24, coreX[1], y1 - bh + 0.03, z0, style.wallMat, { t: mulTint(style.wallTint, 0.1) }));
+        add(box(coreX[0], y1 - bh + 0.02, z0 - 0.34, coreX[1], y1 + 0.02, z0 - 0.17, style.frameMat, { t: mulTint(style.wallTint, 0.07), st: 'slab' }));
+        // small stairwell landing window on the back face
+        const cxm = (coreX[0] + coreX[1]) / 2;
+        add(box(cxm - 0.55, y + 1.0, z0 - 0.26, cxm + 0.55, y + 2.25, z0 - 0.24, 'dark'));
+        add(box(cxm - 0.52, y + 1.03, z0 - 0.275, cxm + 0.52, y + 2.22, z0 - 0.26, style.glassMat, { glass: 1 }));
+        for (const [xa, xb, ya, yb] of [[-0.58, 0.58, 0.98, 1.04], [-0.58, 0.58, 2.21, 2.27], [-0.58, -0.52, 0.98, 2.27], [0.52, 0.58, 0.98, 2.27], [-0.025, 0.025, 0.98, 2.27]]) {
+          add(box(cxm + xa, y + ya, z0 - 0.295, cxm + xb, y + yb, z0 - 0.24, style.mullionMat));
+        }
+        add(box(cxm - 0.66, y + 0.9, z0 - 0.34, cxm + 0.66, y + 0.98, z0 - 0.22, style.frameMat));
+        add(box(cxm - 0.66, y + 2.27, z0 - 0.31, cxm + 0.66, y + 2.38, z0 - 0.22, style.frameMat));
+      }
       if (style.interior.labels) {
         labels.push({ id, f, b, name: front ? 'K2' : 'K1', w: 0.6, pos: [cx - coreW * 0.38, y + 1.6, cz + (front ? 1 : -1) * (o.size[2] / 2 + 0.006)], ry: front ? 0 : Math.PI });
       }
@@ -523,8 +585,34 @@ export function harbourHouse(building) {
               add(bar([a - 0.3, y, z], [a - 0.3, y + 0.25, z], 0.02, 'rust'));
             }
           } else if (mode === 'flat') {
-            // apartment flats: kitchen counters in tiled rooms, light domestic table/wardrobe & radiators
-            if (isTiled) {
+            const belowSlab = f ? building.bodies[bodyOf.get(slabId(i, j, f - 1))] : null;
+            if (belowSlab?.heavy) {
+              // heavy upper-floor laundry and indoor water tank rooms (body.heavy)
+              add(box(xs[i], y + 0.005, zs[j], xs[i + 1], y + fy + 0.005, zs[j + 1], style.interior.tileMat ?? 'screed', { t: shade(0.08), skip: [3] }));
+              if (j === NZ - 1) {
+                // communal laundry: row of heavy industrial washers/dryers + exhaust duct + sorting table
+                const wz = zs[j] + 0.52;
+                for (let wk = 0; wk < 4; wk++) {
+                  const wx = xs[i] + 0.72 + wk * 1.05;
+                  add(box(wx - 0.42, y + fy, wz - 0.4, wx + 0.42, y + 1.15, wz + 0.4, 'enamel', { t: 0xd8dce0 }));
+                  add(box(wx - 0.44, y + 1.05, wz - 0.41, wx + 0.44, y + 1.16, wz + 0.42, 'galv'));
+                  add(bar([wx, y + 0.62, wz + 0.4], [wx, y + 0.62, wz + 0.46], 0.26, 'dark'));
+                  add(bar([wx, y + 0.62, wz + 0.42], [wx, y + 0.62, wz + 0.47], 0.21, 'glass'));
+                }
+                add(bar([xs[i] + 0.4, y + 2.3, wz - 0.15], [xs[i + 1] - 0.4, y + 2.3, wz - 0.15], 0.14, 'galv'));
+                add(box(cx - 1.1, y + fy + 0.75, cz + 0.7, cx + 1.1, y + fy + 0.82, cz + 1.4, 'wood', { t: 0x9c7b5a }));
+                for (const lx of [cx - 1.0, cx + 1.0]) for (const lz of [cz + 0.76, cz + 1.34]) add(box(lx - 0.04, y + fy, lz - 0.04, lx + 0.04, y + fy + 0.75, lz + 0.04, 'steel'));
+              } else {
+                // indoor water storage tanks & boiler manifold on heavy steel cradles
+                for (const dz of [-0.95, 0.95]) {
+                  for (const dx of [-1.2, 0, 1.2]) add(box(cx + dx - 0.08, y + fy, cz + dz - 0.55, cx + dx + 0.08, y + 0.55, cz + dz + 0.55, 'steel'));
+                  add(bar([cx - 1.55, y + 1.18, cz + dz], [cx + 1.55, y + 1.18, cz + dz], 0.62, 'galv', { t: 0x9ba2a6 }));
+                  for (const dx of [-1.0, 1.0]) add(bar([cx + dx - 0.04, y + 1.18, cz + dz], [cx + dx + 0.04, y + 1.18, cz + dz], 0.64, 'rust'));
+                }
+                add(bar([cx + 1.75, y + fy, cz - 1.1], [cx + 1.75, y + 2.4, cz - 1.1], 0.09, 'rust'));
+                add(bar([cx + 1.75, y + 1.9, cz - 1.1], [cx + 1.75, y + 1.9, cz + 1.1], 0.08, 'galv'));
+              }
+            } else if (isTiled) {
               const kz = j === 0 ? zs[j] + 0.4 : zs[j + 1] - 0.4;
               add(box(cx - 1.3, y + fy, kz - 0.32, cx + 1.3, y + 0.88, kz + 0.32, 'enamel', { t: 0xddd9ce }));
               add(box(cx - 1.32, y + 0.88, kz - 0.34, cx + 1.32, y + 0.93, kz + 0.34, 'wood', { t: 0x8f7458 }));
@@ -533,7 +621,7 @@ export function harbourHouse(building) {
               desk(px, y + fy, pz, ry, r() < 0.15);
               if (r() < 0.6) chair(px + Math.sin(ry) * 0.85, y + fy, pz + Math.cos(ry) * 0.85, ry + 3.14, false);
             }
-            if (f && (j === 0 || j === NZ - 1)) {
+            if (f && (j === 0 || j === NZ - 1) && !belowSlab?.heavy) {
               const z = j ? z1 - 0.14 : z0 + 0.14;
               add(box(cx - 0.6, y + 0.2, z - 0.06, cx + 0.6, y + 0.78, z + 0.06, 'enamel'));
             }
@@ -612,6 +700,10 @@ export function harbourHouse(building) {
       id = `K1-${f}`; b = bodyOf.get(id) ?? back?.body ?? -1;
       skin = 0.3;
       add(box(coreAt, top - PLATE, coreZ[0], coreAt + coreW, top + 0.05, czMid, 'ceiling', { st: 'slab' }));
+      if (!hasColumns && Math.abs(coreZ[0] - z0) < 0.25) {
+        fbox('z-', coreX[0], coreX[1], top, top + R.parapetH, 0.02, 0.3, R.parapetMat, { t: mulTint(style.wallTint, 0.1) });
+        fbox('z-', coreX[0], coreX[1], top + R.parapetH, top + R.parapetH + 0.14, -0.06, 0.38, R.copingMat);
+      }
       if (R.liftHouse) {
         add(box(coreAt + 0.2, top, coreZ[0] + 0.2, coreAt + coreW - 0.2, top + 2.5, czMid, R.parapetMat));
         add(box(coreAt, top + 2.5, coreZ[0], coreAt + coreW, top + 2.7, czMid, R.copingMat));
@@ -622,6 +714,39 @@ export function harbourHouse(building) {
         add(box(coreAt + 0.2, top, czMid, coreAt + coreW - 0.2, top + 2.5, coreZ[1] - 0.1, R.parapetMat));
         add(box(coreAt, top + 2.5, czMid, coreAt + coreW, top + 2.7, coreZ[1] + 0.1, R.copingMat));
         add(box(coreAt + 1, top, coreZ[1] - 0.12, coreAt + 2, top + 2.0, coreZ[1] - 0.06, style.mullionMat));
+      }
+      skin = 0;
+    }
+
+    // data-driven heavy rooftop loads (body.heavy: water tanks and rooftop laundry house, visible from outside)
+    const heavyRoofBays = new Set();
+    for (const o of slabs.filter((s) => s.storey === f && s.heavy > 0)) {
+      use(o.id);
+      const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz);
+      const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
+      heavyRoofBays.add(`${i},${j}`);
+      skin = 0.22;
+      if (j === 0) {
+        // twin elevated galvanized steel water tanks on structural trestle frame (clearly readable from street & skyline)
+        const tw = (bx - ax) * 0.76, td = (bz - az) * 0.72;
+        for (const dx of [-tw * 0.42, 0, tw * 0.42]) for (const dz of [-td * 0.42, td * 0.42]) {
+          add(box(cx + dx - 0.09, top, cz + dz - 0.09, cx + dx + 0.09, top + 1.6, cz + dz + 0.09, 'rust'));
+        }
+        add(box(cx - tw * 0.46, top + 1.5, cz - td * 0.46, cx + tw * 0.46, top + 1.68, cz + td * 0.46, 'steel'));
+        for (const dx of [-tw * 0.24, tw * 0.24]) {
+          add(box(cx + dx - tw * 0.21, top + 1.68, cz - td * 0.42, cx + dx + tw * 0.21, top + 3.65, cz + td * 0.42, 'galv', { t: 0xb2b8ba }));
+          for (const hy of [2.15, 2.75, 3.35]) add(box(cx + dx - tw * 0.225, top + hy, cz - td * 0.435, cx + dx + tw * 0.225, top + hy + 0.08, cz + td * 0.435, 'rust'));
+          add(bar([cx + dx, top, cz + td * 0.3], [cx + dx, top + 1.7, cz + td * 0.3], 0.09, 'galv'));
+        }
+        add(bar([cx - tw * 0.24, top + 3.76, cz], [cx + tw * 0.24, top + 3.76, cz], 0.08, 'rust'));
+      } else {
+        // rooftop laundry & pump penthouse with louvered vent and steel header cylinder
+        add(box(ax + 0.5, top, az + 0.35, bx - 0.5, top + 2.75, bz - 0.45, R.parapetMat, { t: mulTint(style.wallTint, 0.08) }));
+        add(box(ax + 0.38, top + 2.75, az + 0.22, bx - 0.38, top + 2.95, bz - 0.32, R.copingMat));
+        add(box(ax + 1.05, top + 1.0, bz - 0.47, bx - 1.05, top + 2.2, bz - 0.39, 'louvre'));
+        add(bar([cx - 0.95, top + 3.48, cz - 0.1], [cx + 0.95, top + 3.48, cz - 0.1], 0.48, 'galv', { t: 0xbcc2c4 }));
+        for (const dx of [-0.65, 0.65]) add(box(cx + dx - 0.07, top + 2.95, cz - 0.4, cx + dx + 0.07, top + 3.35, cz + 0.2, 'rust'));
+        add(bar([cx, top + 2.95, az + 0.4], [cx, top + 3.85, az + 0.4], 0.14, 'steel'));
       }
       skin = 0;
     }
@@ -654,10 +779,11 @@ export function harbourHouse(building) {
       skin = 0;
     }
 
-    // residential brick chimney stacks (brick apartment block)
+    // residential brick chimney stacks (brick apartment block, skipping bays with heavy rooftop plant)
     if (R.chimneys) {
       skin = 0.22;
       for (const [cx, cz] of [[x0 + 2.2, z0 + 2.0], [x1 - 2.2, z0 + 2.0], [x0 + 2.2, z1 - 2.0], [x1 - 2.2, z1 - 2.0]]) {
+        if (heavyRoofBays.has(`${findIdx(xs, cx)},${findIdx(zs, cz)}`)) continue;
         id = null; b = slabAt(cx, cz, f);
         add(box(cx - 0.55, top, cz - 0.45, cx + 0.55, top + 1.9, cz + 0.45, 'brick', { t: mulTint(style.wallTint, 0.12) }));
         add(box(cx - 0.62, top + 1.9, cz - 0.52, cx + 0.62, top + 2.04, cz + 0.52, 'stone'));

@@ -8,15 +8,18 @@ const params = new URLSearchParams(location.search);
 const canvas = document.querySelector('canvas');
 const floorsAsked = Number(params.get('floors'));
 const buildingAsked = params.get('building');
+const goalAsked = params.get('goal');
 function pickBuilding() {
   if (buildingAsked === 'brick-house') {
-    const t = floorsAsked ? { ...BRICK_HOUSE_TABLE, grid: { ...BRICK_HOUSE_TABLE.grid, storeys: floorsAsked } } : BRICK_HOUSE_TABLE;
-    return sim.addBuilding(t);
+    const b = sim.getBuilding('brick-house');
+    return floorsAsked && floorsAsked !== b.grid.storeys ? standIn(b, floorsAsked) : b;
   }
+  if (buildingAsked === 'pencil-office') return sim.getBuilding('pencil-office');
   if (buildingAsked === 'office-tower') return sim.addBuilding(officeTowerTable(floorsAsked || 24));
   return floorsAsked ? standIn(sim.getBuilding(), floorsAsked) : sim.getBuilding();
 }
-const view = createView(canvas, pickBuilding(), { quality: params.get('q') ?? 'auto', onPick: (id) => choose(id) });
+const activeBuilding = pickBuilding();
+const view = createView(canvas, activeBuilding, { quality: params.get('q') ?? 'auto', goal: goalAsked ?? undefined, onPick: (id) => choose(id) });
 let chosen = null, xray = false, floor = null, slow = false;
 
 function choose(id) {
@@ -26,8 +29,13 @@ function choose(id) {
   document.querySelector('#chosen').textContent = id ?? '';
 }
 
-/** one of the load table's plans: a wedge towards the car park */
-export const demoPlan = (name = 'wedge') => plans[name];
+/** ready plan for the current building */
+export const demoPlan = (name = 'wedge') => {
+  const le = sim.levelExamples[activeBuilding.id];
+  if (le) return le[name]?.good ?? le[goalAsked ?? 'footprint']?.good ?? Object.values(le)[0].good;
+  if (name === 'foldWell') return sim.examples.foldWell;
+  return plans[name];
+};
 
 async function run(plan = demoPlan()) {
   await sim.loadSim();

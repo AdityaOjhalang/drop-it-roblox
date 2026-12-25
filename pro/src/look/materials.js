@@ -183,6 +183,8 @@ export async function loadMaterials(renderer) {
   M.bakerySign = sign('BAKERY', '#243b35', '#e8d9ae');
   M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
+  M.schoolSign = sign('MUSIC SCHOOL', '#263a4e', '#f4ebd4');
+  M.shopSign = sign('CORNER SHOP', '#264d3e', '#f5ecda');
 
   const stones = canvasTexture(512, 512, (g) => {
     const r = seeded(21);

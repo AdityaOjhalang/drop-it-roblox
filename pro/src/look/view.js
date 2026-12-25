@@ -47,6 +47,7 @@ export function createView(canvas, building, options = {}) {
 
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
+  let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null;
   let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.94, photo = false;
   const sound = createSound(options.sound !== false);
@@ -65,17 +66,18 @@ export function createView(canvas, building, options = {}) {
     const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Object3D.DEFAULT_UP.constructor(0, 1, 0)).setPosition(sun.position).invert();
     const box = new THREE.Box3(), v = new THREE.Vector3(), shift = [-h * SUN_DIR.x / SUN_DIR.y, -h * SUN_DIR.z / SUN_DIR.y];
     const corners = [];
-    for (const x of [-42, 42]) for (const z of [-24, 36]) corners.push([x, 0, z]);
+    for (const x of [-42, h > 24 ? 48 : 42]) for (const z of [-24, 36]) corners.push([x, 0, z]);
     for (const x of [-18, 18]) for (const z of [-10, 10]) corners.push([x, h + 5, z], [x + shift[0], 0, z + shift[1]]);
     for (const c of corners) box.expandByPoint(v.set(...c).applyMatrix4(view));
     Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: Math.max(1, -box.max.z - 5), far: -box.min.z + 5 });
     sun.shadow.camera.updateProjectionMatrix();
   }
 
+  const isCarrier = (st) => st === 'column' || st === 'core' || st === 'wall';
   function chunkMaterial(c) {
     if (betGhost) return ghost.skin;
     if (!xray) return M[c.mat];
-    if (c.st === 'column' || c.st === 'core') return M[c.mat];
+    if (isCarrier(c.st)) return M[c.mat];
     return ghost[c.st === 'slab' ? 'slab' : c.st === 'beam' ? 'beam' : 'skin'];
   }
 
@@ -88,7 +90,7 @@ export function createView(canvas, building, options = {}) {
     if (!geo.index.count) { geo.dispose(); return; }
     if (list[0].fit) fitUVs(geo, list);
     const mesh = new THREE.Mesh(geo, chunkMaterial(c));
-    mesh.castShadow = !casts.has(c.mat) && !(xray && c.st !== 'column' && c.st !== 'core');
+    mesh.castShadow = !casts.has(c.mat) && !(xray && !isCarrier(c.st));
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = bodies.depth;
     mesh.frustumCulled = !run;
@@ -177,7 +179,7 @@ export function createView(canvas, building, options = {}) {
     chunks = [...map.values()];
     rebuildAll();
     floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
-    site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35 });
+    site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35, building, goal });
     scene.add(site);
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
@@ -298,16 +300,23 @@ export function createView(canvas, building, options = {}) {
     setXray(on) {
       if (xray === !!on) return;
       xray = !!on;
-      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && c.st !== 'column' && c.st !== 'core'); }
+      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && !isCarrier(c.st)); }
       for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
       marks.setXray(xray);
+      dirtyShadow = true;
+    },
+    /** switch active job goal so goal-gated neighbours (e.g. corner shop vs empty lot) update */
+    setGoal(next) {
+      if (!next || next === goal) return;
+      goal = next;
+      site?.userData?.setGoal?.(goal);
       dirtyShadow = true;
     },
     /** thin glass outline of the whole house (used while drawing the bet from above) */
     setGhost(on) {
       if (betGhost === !!on) return;
       betGhost = !!on;
-      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && c.st !== 'column' && c.st !== 'core'); }
+      for (const c of chunks) if (c.mesh) { c.mesh.material = chunkMaterial(c); c.mesh.castShadow = !casts.has(c.mat) && !betGhost && !(xray && !isCarrier(c.st)); }
       for (const g of floors) if (g.userData.labels) g.userData.labels.visible = !xray && !betGhost;
       if (ghost.outline) ghost.outline.visible = betGhost;
       dirtyShadow = true;
@@ -331,7 +340,7 @@ export function createView(canvas, building, options = {}) {
       for (const c of chunks) {
         if (!c.mesh || !floors[c.floor].visible || (cut !== null && c.floor > cut)) continue;
         // with x-ray on, one looks through everything that is not load bearing
-        if (xray && c.st !== 'column' && c.st !== 'core') continue;
+        if (xray && !isCarrier(c.st)) continue;
         const hit = ray.intersectObject(c.mesh, false)[0];
         if (!hit || hit.distance >= dist) continue;
         const part = partAt(c.mesh.geometry, hit.faceIndex);

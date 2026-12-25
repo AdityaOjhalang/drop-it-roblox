@@ -49,8 +49,16 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
     const m = H.members.get(id);
     if (!m) return [];
     const body = H.bodies[m.body];
-    if (m.kind === 'stair') return [{ c: [4.75, m.floor * H.storey + H.storey / 2, -0.6], s: [2.8, H.storey, 3.4] }];
-    if (m.kind === 'wall') return [{ c: [body.pos[0] - 0.07, body.pos[1], body.pos[2]], s: [0.44, body.size[1], body.size[2]] }];
+    if (m.kind === 'stair') {
+      const cx = (H.core.x[0] + H.core.x[1]) / 2, cz = (H.core.z[0] + H.core.z[1]) / 2;
+      const y0 = H.levels[m.floor], h = H.levels[m.floor + 1] - y0;
+      return [{ c: [cx - 0.4, y0 + h / 2, cz - 0.3], s: [Math.min(2.8, H.core.x[1] - H.core.x[0] - 0.8), h, Math.min(3.4, H.core.z[1] - H.core.z[0] - 0.6)] }];
+    }
+    if (m.kind === 'wall') {
+      const alongZ = body.size[2] > body.size[0];
+      const ox = alongZ && Math.abs(body.pos[0] - H.xs[0]) < 0.25 ? -0.07 : alongZ && Math.abs(body.pos[0] - H.xs.at(-1)) < 0.25 ? 0.07 : 0;
+      return [{ c: [body.pos[0] + ox, body.pos[1], body.pos[2]], s: [alongZ ? Math.max(0.42, body.size[0] + 0.06) : body.size[0], body.size[1], alongZ ? body.size[2] : Math.max(0.42, body.size[2] + 0.06)] }];
+    }
     return body.parts.map((p) => ({ c: [body.pos[0] + p.pos[0], body.pos[1] + p.pos[1], body.pos[2] + p.pos[2]], s: p.size }));
   }
   const shell = (b, grow, mat, into) => {
