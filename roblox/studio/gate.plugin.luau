@@ -307,8 +307,8 @@ local function play(job)
 		end end
 		slow = fast < 0.25
 		table.insert(script, (clock() - s0) * 1000)
-		if t >= #frames * 0.1 then
-			if job.frames then shot(t) else table.insert(frames, { t = t, p = "" }) end
+		if t >= #speeds * 0.1 then
+			if job.frames and (not job.house or #speeds % 5 == 0) then shot(t) end -- a tall house: 2 a second is enough
 			table.insert(speeds, math.round(fast * 10) / 10)
 			table.insert(series, math.round(tenth * 10) / 10) tenth = 0
 			contacts = math.max(contacts, Stats.ContactsCount) maxMoving = math.max(maxMoving, Stats.MovingPrimitivesCount)

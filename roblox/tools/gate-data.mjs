@@ -1,3 +1,4 @@
+// Careful: the results in GATE.md belong to the committed gate-data.luau. A new run replaces it.
 // Runs the three plans in the web version (pro/src/sim, read only) and writes
 //   studio/gate-data.luau      the building and, per plan, what breaks when. Roblox only does the falling
 //   studio/raw/web.json        the same, plus the web version's own poses 10 times a second
@@ -11,7 +12,7 @@ import { ROBLOX, RAW, encode, lua, measure, toRun } from './gate-lib.mjs';
 await loadSim();
 const B = getBuilding(), LEAD = 30, r = (v) => Math.round(v * 1e4) / 1e4;
 const sim = path.join(ROBLOX, '../pro/src/sim');
-const simHash = createHash('sha1').update(fs.readdirSync(sim).sort().map((f) => fs.readFileSync(path.join(sim, f))).join('')).digest('hex').slice(0, 10);
+const simHash = createHash('sha1').update(fs.readdirSync(sim, { recursive: true }).filter((f) => f.endsWith('.js')).sort().map((f) => fs.readFileSync(path.join(sim, f))).join('')).digest('hex').slice(0, 10);
 const rest = liveUse().use;
 const house = {
   height: 19.2, zones: B.zones, neighbours: B.neighbours, gridX: B.grid.x, gridZ: B.grid.z,

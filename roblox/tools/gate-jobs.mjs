@@ -20,5 +20,6 @@ export const JOBS = {
   repeat2: { minutes: 14, jobs: PLANS.flatMap((plan) => Array.from({ length: 5 }, () => ({ plan }))) },
   adaptive: { stepping: 'Adaptive', jobs: [...all({}), ...all({ method: 'weldsocket' }), ...costs] },
   cost: { jobs: [...costs, { plan: 'middle', name: 'released 10 per frame', perFrame: 10, frames: true }, { plan: 'middle', name: 'released 1 per frame', perFrame: 1, frames: true }] },
+  soft: { jobs: [0.3, 0.1].flatMap((torque) => all({ torque, name: `corners bend at ${torque * 100} %` })) },
   tall: { minutes: 25, jobs: tall },
 };
