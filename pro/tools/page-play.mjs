@@ -91,7 +91,13 @@ try {
   await act('rewind');
   await page.waitForFunction(() => window.game.ui.step === 'look', null, { timeout: 20000 });
   await shot('again-standing');
-  await click('#floors [data-act="floor 0"]');
+  const ground = async (floor = 0) => {
+    const tower = page.locator('#floors .tower');
+    if (!(await tower.count())) return click(`#floors [data-act="floor ${floor}"]`);
+    const t = await tower.boundingBox();
+    await tap(t.x + t.width / 2, t.y + t.height * (1 - (floor + 0.5) / 6));
+  };
+  await ground();
   await wait(900);
   await shot('floors-lifted');
   await act('xray');
@@ -119,19 +125,13 @@ try {
   await dragPts([[s.x + 10, s.y + s.height / 2], [s.x + s.width * 0.3, s.y + s.height / 2]]);
   await shot('scrub');
 
-  // the floor ladder of a tall house: 24 floors, drawn by hand as no such building exists yet
-  await act('step job');
-  await page.evaluate(() => window.game.floorsWidget(24));
-  { const t = await page.locator('#floors .tower').boundingBox();
-    await dragPts([[t.x + t.width / 2, t.y + t.height * 0.8], [t.x + t.width / 2, t.y + t.height * 0.3]]);
-    await page.evaluate(() => window.game.floorsWidget(24));
-    await page.screenshot({ path: `${dir}/tall-floors.png` });
-    await act('floor all'); }
-
   if (!quick) {
     // ---------------------------------------------------------------- own charges, fewer
     await act('own');
     await shot('own-empty');
+    await act('step prepare');
+    for (const id of ['K1-0', 'K2-0']) { await act(`preview ${id}:weaken`); await act('doit'); }
+    await act('step charges');
     const cols = [];
     for (const x of [-15, -9, -3, 3, 9, 15]) for (const z of [-6.3, -2.1, 2.1, 6.3]) if (!((x === 3 || x === 9) && Math.abs(z) < 3)) cols.push([x, z]);
     for (const [x, z] of cols.slice(0, 3)) await onPlan(x, z);
@@ -191,13 +191,22 @@ try {
     await act('step look');
     await act('outside');
     const r = await page.evaluate(() => window.game.toScreen([-9, 3.4, 0]));
-    await click('#floors [data-act="floor 1"]');
+    await ground(1);
     await wait(1000);
     if (!touch) { await page.mouse.dblclick(...await page.evaluate(() => window.game.toScreen([-6, 3.4, 4]))); await wait(1500); await shot('room'); }
     await page.reload();
     await page.waitForFunction(() => window.game && !document.querySelector('#loading'), null, { timeout: 60000 });
     await shot('reloaded');
   }
+  // the floor ladder of a tall house: 24 floors, drawn by hand as no such building exists yet
+  await act('step job');
+  await page.evaluate(() => window.game.floorsWidget(24));
+  { const t = await page.locator('#floors .tower').boundingBox();
+    await dragPts([[t.x + t.width / 2, t.y + t.height * 0.8], [t.x + t.width / 2, t.y + t.height * 0.3]]);
+    await page.evaluate(() => window.game.floorsWidget(24));
+    await page.screenshot({ path: `${dir}/tall-floors.png` });
+    await act('floor all'); }
+
 } catch (e) {
   errors.push(`stopped: ${e.message.slice(0, 600)}`);
   const page = browser.contexts()[0]?.pages()[0];

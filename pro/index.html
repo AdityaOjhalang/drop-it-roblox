@@ -54,6 +54,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 #floors .tower i{flex:1;background:var(--paper) linear-gradient(90deg,transparent 14%,#41586b 14% 30%,transparent 30% 70%,#41586b 70% 86%,transparent 86%)}
 #floors .tower i.now{background:#ffd23f}
 #floors .tower i.lifted{opacity:.35}
+#floors button[data-act^=floorstep]::before,#floors button[data-act^=floorstep]::after{display:none}
 .btn.small{min-height:36px;padding:4px 9px;font-size:13px}
 /* tray */
 #tray{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);padding:12px 16px 14px;z-index:2;max-width:min(860px,calc(100vw - 560px));min-width:420px}
@@ -172,12 +173,13 @@ body.inspect #cams{left:470px;bottom:80px}
   #grip{display:none}
   #top{right:calc(var(--side,340px) + 6px)}
   #floors{right:calc(var(--side,340px) + 8px);top:62px;width:48px}
-  #floors button,#floors .roof,#floors .ground{height:44px}
+  #floors button,#floors .roof,#floors .ground{height:48px}
   #hint{right:auto;max-width:calc(100vw - var(--side,340px) - 80px);top:auto;bottom:6px}
   #cams,body.inspect #cams{bottom:6px}
   body:has(#hint:not([hidden])) #cams{bottom:74px}
   #plunger{left:calc((100vw - var(--side,340px))/2 - 110px);bottom:6px;transform:scale(.7)}
   #count{left:calc((100vw - var(--side,340px))/2)}
+  body:has(#plunger:not([hidden])) #hint{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>

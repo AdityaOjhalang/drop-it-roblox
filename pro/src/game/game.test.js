@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRun, getBuilding, loadSim, checkPlan } from '../sim/index.js';
-import { LEVELS, emptyPlan } from './levels.js';
+import { createRun, examples, getBuilding, loadSim, checkPlan } from '../sim/index.js';
+import { LEVELS, fromSim } from './levels.js';
 const level = LEVELS[0], prices = level.prices, floors = level.floors;
 const JOBS = Object.fromEntries(level.jobs.map((j) => [j.id, j]));
 import { brokenWindows, fitPct, protectPrice, score, simPlan } from './rules.js';
@@ -77,28 +77,38 @@ test('save: round trip, undo, and a storage that throws', () => {
   assert.equal(createState(null).level.id, 'harbour');
 });
 
-test('first job: the same charges with one stroke from the middle fold it, with three stars', async () => {
+test('first job: the same charges with one stroke from the middle fold it, with two stars (too dear for the wish)', async () => {
   const job = JOBS.footprint, plan = job.taught.plan();
-  plan.floorExtra[2] = 0.3;
-  plan.charges = paint(plan.charges, pos, [[0, 0], [14, 0]], 'start', 0.12);
+  plan.charges = paint(plan.charges, pos, [[0, 0], [14, 0]], 'start', 0.1);
   const fired = simPlan(plan, B), check = checkPlan(fired);
   assert.deepEqual(check.errors, []);
   assert.notEqual(check.warning, 'falls');
   const protect = { ...newProtect(), wrap: true, screen: true, water: true };
+  assert.ok(!job.wishMet({ spent: checkPlan(simPlan(plan, B)).price + protectPrice(plan, protect, prices) }));
   assert.ok(check.price + protectPrice(plan, protect, prices) <= job.budget);
   const r = await run(fired), m = measure(B, r, 'footprint');
   assert.ok(m.inZonePct >= job.need && m.fallenPct >= 75, JSON.stringify(m));
-  assert.equal(score(job, plan, fired.charges, protect, { ...m, betPct: 0, price: check.price }, prices).stars, 3, JSON.stringify(m));
+  assert.ok(brokenWindows(fired.charges, newProtect()) < brokenWindows(job.taught.plan().charges.map((c) => ({ ...c, delay: 0 })), newProtect()));
+  assert.equal(score(job, plan, fired.charges, protect, { ...m, betPct: 0, price: check.price }, prices).stars, 2, JSON.stringify(m));
   const rep = report(B, r, fired, m, floors);
   assert.ok(rep.title && rep.causes.length >= 2);
 });
 
+test('own charges with a weakened core: fewer of them, three stars', async () => {
+  const job = JOBS.footprint, plan = job.taught.plan();
+  plan.prep = ['K1-0', 'K2-0'].map((id) => ({ id, action: 'weaken' }));
+  const once = plan.charges.filter((c, i, all) => all.findIndex((o) => o.id === c.id) === i);
+  plan.charges = paint(once, pos, [[0, 0], [14, 0]], 'start', 0.1);
+  const protect = { ...newProtect(), wrap: true, screen: true, water: true };
+  const fired = simPlan(plan, B), price = checkPlan(fired).price;
+  const r = await run(fired), m = measure(B, r, 'footprint');
+  assert.equal(score(job, plan, fired.charges, protect, { ...m, betPct: 0, price }, prices).stars, 3, JSON.stringify(m));
+});
+
 test('second job: rows from front to back lay it into the car park', async () => {
-  const job = JOBS.carpark, plan = emptyPlan(job.goal, B.grid.storeys);
-  const ids = ['A', 'B', 'C', 'D', 'E', 'F'].flatMap((x) => [`${x}4-0`, `${x}3-0`]).filter((id) => !/^[DE]3/.test(id)).concat('K1-0', 'K2-0');
-  plan.prep = [{ id: 'S-0', action: 'remove' }, { id: 'K1-0', action: 'weaken' }, { id: 'K2-0', action: 'weaken' }];
-  plan.charges = paint(ids.map((id) => ({ id, type: 'cut' })), pos, [[0, 6.3], [0, -6.3]], 'along', 0.15);
+  const job = JOBS.carpark, plan = fromSim(examples.carpark, B.grid.storeys);
   const r = await run(simPlan(plan, B)), m = measure(B, r, 'carpark');
   assert.ok(m.inZonePct >= job.need && m.fallenPct >= 75, JSON.stringify(m));
   assert.ok(checkPlan(simPlan(plan, B)).price <= job.budget);
+  assert.ok(job.wishMet({ charges: plan.charges.length }));
 });

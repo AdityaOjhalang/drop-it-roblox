@@ -35,7 +35,7 @@ const loaded = sim.loadSim();
 // ---------------- what the screen is doing (not saved)
 const ui = {
   step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
-  type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.12, stroke: null, box: null,
+  type: 'cut', scope: 'one', mode: 'place', waveMode: 'start', per: 0.1, stroke: null, box: null,
   phase: 'idle', run: null, last: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
   result: null, cause: -1, loads: true, beside: true, play: null, betting: false, drawer: 'mid', shake: 0, message: '',
 };
@@ -52,6 +52,8 @@ const plan = () => state.plan;
 const protect = () => state.protect;
 const budget = () => state.job.budget;
 const fired = () => simPlan(plan(), building);
+const liveUse = () => sim.liveUse(fired());
+const preview = () => sim.previewPrep(fired(), ui.preview);
 const price = () => sim.checkPlan(fired()).price + protectPrice(plan(), protect(), prices) + surcharge;
 const planFloor = () => ui.floor ?? 0;
 const countOf = (id) => plan().charges.filter((c) => c.id === id).length;
@@ -89,7 +91,7 @@ function setPrep(id, action) {
   });
   ui.preview = null;
   sound.crack(0.5);
-  setTimeout(() => sound.groan(Math.max(...Object.values(sim.liveUse(plan()).use))), 250);
+  setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
   render();
 }
 function paintStroke(points) {
@@ -116,7 +118,10 @@ function camera(name, seconds = 0.9) {
   if (name === 'roof') at([30, 28, 30], [0, TALL * 0.3, 0]);
   if (name === 'drone') at([0.1, 80, 17], [0, 0, 7]);
   if (name === 'inside') view.jump({ position: [xs[0] + 1, 1.7, 0.6], target: [xs[0] + WIDE * 0.7, 1.6, 0.4] }, seconds);
-  if (name === 'both') at([0, 29, 106], [ground.beside_at / 2, TALL * 0.36, 0]);
+  if (name === 'both') {
+    const [x, z] = ground.middle(), high = x === 0;
+    view.jump({ position: [x, TALL * 0.36 + (high ? 92 : 29) * size, z + (high ? 108 : 106) * size], target: [x, high ? 2 : TALL * 0.36, z] }, seconds);
+  }
   if (name === 'plan') at([0.1, 76, 22], [0, 0, 8]);
   if (name === 'floor') at([22, 30, 35], [0, planFloor() * H, 1], flat);
 }
@@ -483,7 +488,7 @@ function syncMarks(flash) {
 const structure = () => ui.xray || ui.held;
 function syncLoads() {
   const on = ui.phase === 'idle' && (structure() || (ui.step === 'prepare'));
-  const live = ui.preview ? sim.previewPrep(plan(), ui.preview) : sim.liveUse(plan());
+  const live = ui.preview ? preview() : liveUse();
   view.setXray(ui.phase === 'idle' && structure());
   view.setUse(on ? Object.fromEntries(Object.entries(live.use).map(([id, u]) => [id, u * 100])) : null);
 }
@@ -497,7 +502,7 @@ const starText = (n) => `<span class="stars">${'★'.repeat(n)}${'☆'.repeat(3 
 
 function loadWords(u) { return u > 1 ? 'too much: it will give way' : u > 0.9 ? 'close to its limit' : u > 0.7 ? 'working hard' : u > 0.4 ? 'working' : 'taking it easy'; }
 function memberInfo(id) {
-  const m = member.get(id), use = sim.liveUse(plan()).use[id];
+  const m = member.get(id), use = liveUse().use[id];
   if (m.kind === 'stair') return `<div class="info"><b>${m.name}</b><br>It stiffens the core. Cut out, the core walls carry less.</div>`;
   if (prepOf(id) === 'remove') return `<div class="info"><b>${m.name}</b><br>Taken out.</div>`;
   const above = FLOORS - m.storey;
@@ -522,7 +527,7 @@ function trayLook() {
 }
 function prepButtons() {
   const f = planFloor(), out = [];
-  const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(sim.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
+  const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(building.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
   const sel = member.get(ui.selected);
   let core = 0;
   for (const m of building.members) {
@@ -539,7 +544,7 @@ function prepButtons() {
 function trayPrepare() {
   let foot = '<p class="note">Loads move at once. A click shows what would change, before you do it.</p>';
   if (ui.preview) {
-    const p = sim.previewPrep(plan(), ui.preview);
+    const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
       .map(([id]) => `${id.split('-')[0]} ${Math.round((p.use[id] - p.moved[id]) * 100)} → <b>${Math.round(p.use[id] * 100)} %</b>`);
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${p.warning === 'safe' ? 'Still calm.' : p.warningText}
@@ -549,7 +554,7 @@ function trayPrepare() {
 }
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
-  const tools = `<div class="row">${btn('type cut', `Cut · ${money(sim.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(sim.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
+  const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? '<b>Cut</b> takes a column out cleanly.' : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a column, or drag a box. A core wall needs two, one if weakened.</p>
     <div class="row">${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>`;
@@ -606,6 +611,7 @@ function render() {
   // clipboard
   const done = { look: ui.xray, prepare: plan().prep.length, charges: plan().charges.length, protect: protect().street };
   $('#steps').innerHTML = STEPS.filter(([id]) => id !== 'inspect' || ui.result).map(([id, name]) => `<li><button class="${id === step ? 'now' : ''} ${done[id] ? 'done' : ''}" data-act="step ${id}"><i></i>${phone() ? SHORT[id] ?? name : name}</button></li>`).join('');
+  if (phone()) { const tab = $('#steps .now'), list = $('#steps'); if (tab) list.scrollLeft = tab.offsetLeft - list.offsetLeft - (list.clientWidth - tab.clientWidth) / 2; }
   $('#tools').innerHTML = `${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${btn('reset', 'Restart', 'steel')}`;
   // tray
   const tray = $('#tray');
@@ -647,7 +653,7 @@ function render() {
   $('#top').hidden = ui.phase === 'playing' || ui.phase === 'plunger' || ui.phase === 'count';
   tray.hidden = ui.phase === 'plunger' || ui.phase === 'count';
   // cameras
-  const cams = ui.phase === 'playing' || ui.phase === 'plunger' || step === 'inspect';
+  const cams = ui.phase === 'playing' || (ui.phase === 'plunger' && !phone()) || step === 'inspect';
   $('#cams').hidden = !cams;
   if (cams) $('#cams').innerHTML = ['street', 'roof', 'drone', 'inside'].map((c, i) => btn(`cam ${c}`, phone() ? c : `${i + 1} ${c}`, 'steel')).join('');
   // scrubber
@@ -669,11 +675,11 @@ function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
   const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();
-  if (count <= 8) {
+  if (count <= 8 && !sideways()) {
     $('#floors').innerHTML = all + floors.map((f) => `<button class="${f === 0 ? 'ground' : ''} ${cls(f)}" data-act="floor ${f}">${f === 0 ? 'G' : f}</button>`).join('');
     return;
   }
-  const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 220 : 340);
+  const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 250 : 340);
   $('#floors').innerHTML = `${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
     <div class="tower" data-n="${count}" style="height:${Math.max(110, Math.min(440, room))}px">${floors.map((f) => `<i class="${cls(f)}"></i>`).join('')}</div>
     <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : ui.floor || 'G'}</b>`;
@@ -709,7 +715,7 @@ const at = (selector) => () => {
   return e.closest('#steps') && !phone() ? [r.right - 14, r.top + r.height / 2, 'side'] : [r.left + r.width / 2, Math.max(60, r.top + 4)];
 };
 function hottest() {
-  const f = planFloor(), use = sim.liveUse(plan()).use;
+  const f = planFloor(), use = liveUse().use;
   return building.members.filter((o) => o.kind === 'column' && o.storey === f).sort((a, b) => use[b.id] - use[a.id])[0].id;
 }
 function hint() {
@@ -729,7 +735,7 @@ function hint() {
       if (!protect().street) return { text: 'Close the street first.', at: at('[data-act="toggle street"]') ?? at('[data-act="step protect"]') };
       return { text: 'That is your order. Fire it.', at: at('[data-act="step fire"]') };
     }
-    if (!ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]') };
+    if (!ui.sawFloors) return { text: say_.floors, at: at('#floors button[data-act="floor 0"]') ?? at('#floors .tower') };
     if (!ui.sawXray) return { text: say_.loads, at: at('[data-act="xray"]') ?? at('[data-act="step look"]') };
     if (!ui.sawColumn) return { text: say_.column, at: step === 'look' ? () => toScreen(member.get(hottest()).pos) : at('[data-act="step look"]') };
     if (step !== 'charges') return { text: say_.order, at: at('[data-act="step charges"]') };
@@ -738,6 +744,7 @@ function hint() {
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
   if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
+  if (plan().prep.filter((p) => p.action === 'weaken').length < 2) return { text: say_.weaken, at: at('[data-act^="preview K1"]') ?? at('[data-act="step prepare"]') };
   if (!plan().stroke) return { text: 'Paint the order: middle first.', at: at('[data-act="brush"]') ?? at('[data-act="step charges"]') };
   if (!protect().street) return { text: 'Close the street.', at: at('[data-act="toggle street"]') ?? at('[data-act="step protect"]') };
   return { text: 'Ready. Fire it.', at: at('[data-act="clear"]') ?? at('[data-act="step fire"]') };
@@ -825,7 +832,7 @@ function frame(now) {
     const s = plan(), f = planFloor();
     const charges = new Map();
     for (const c of s.charges) charges.set(c.id, { delay: delayOf(c, s.floorExtra, member.get(c.id).storey), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
-    const live = ui.preview ? sim.previewPrep(s, ui.preview) : sim.liveUse(s);
+    const live = ui.preview ? preview() : liveUse();
     planView.draw({
       floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? s.stroke?.pts : null), box: ui.box, selected: ui.selected,
       removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
@@ -836,7 +843,7 @@ function frame(now) {
   const W = innerWidth, Hh = innerHeight;
   let dx = 0, dy = 0;
   if (sideways()) dx = -Math.min(360, W * 0.44) / 2;
-  else if (phone()) dy = ($('#desk').offsetHeight || 0) / 2 - 20;
+  else if (phone()) dy = ($('#desk').offsetHeight || 0) / 2 - (ui.step === 'inspect' ? 70 : 20);
   else if (ui.step === 'inspect') dx = 215;
   else if (ui.phase === 'idle') { dx = 40; dy = Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
   view.offset ??= { x: 0, y: 0 };
@@ -850,9 +857,11 @@ function frame(now) {
   if (ui.message && now > toast) ui.message = '';
 }
 
-addEventListener('resize', () => { lastTray = ''; render(); });
+let ready = false;
+addEventListener('resize', () => { if (ready) { lastTray = ''; render(); } });
 view.ready.then(() => {
   $('#loading').remove();
+  ready = true;
   camera('home', 0.01);
   render();
   requestAnimationFrame(frame);

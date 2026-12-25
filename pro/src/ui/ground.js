@@ -61,11 +61,11 @@ export function createGround(view, building) {
   const glow = instanced(boxes.length, flat('#ffffff', 0.9, { depthTest: false })), calm = instanced(boxes.length, flat(BAND[0][1], 0.4));
   const bandColor = BAND.map(([, c]) => new THREE.Color(c)), white = new THREE.Color('#ffffff'), color = new THREE.Color();
   const M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), O = new THREE.Vector3();
-  const place = (mesh, k, pose, body, part, grow, dx) => {
+  const place = (mesh, k, pose, body, part, grow, dx, dz = 0) => {
     const a = body * 7;
     Q.set(pose[a + 3], pose[a + 4], pose[a + 5], pose[a + 6]);
     O.set(...part.pos).applyQuaternion(Q);
-    P.set(pose[a] + O.x + dx, pose[a + 1] + O.y, pose[a + 2] + O.z);
+    P.set(pose[a] + O.x + dx, pose[a + 1] + O.y, pose[a + 2] + O.z + dz);
     S.set(part.size[0] + grow, part.size[1], part.size[2] + grow);
     mesh.setMatrixAt(k, M.compose(P, Q, S));
   };
@@ -75,12 +75,15 @@ export function createGround(view, building) {
   const solid = building.bodies.flatMap((b, i) => b.parts.map((p) => ({ i, p })));
   const ghost = instanced(solid.length, new THREE.MeshLambertMaterial({ color: '#e9e4d8' }));
   const ghostTag = words('last time', '#ffffff'), nowTag = words('this time', '#ffd23f');
-  ghostTag.position.set(BESIDE, high, 0); nowTag.position.set(0, high, 0);
+  nowTag.position.set(0, high, 0);
+  // on a tall screen the last fall stands behind the building, so both fit on top of each other
+  const BEHIND = 40, tall = () => innerWidth < innerHeight;
   root.add(ghostTag, nowTag);
   ghostTag.visible = nowTag.visible = false;
 
   return {
-    beside_at: BESIDE,
+    /** where the camera has to look to see both */
+    middle: () => (tall() ? [0, -BEHIND / 2] : [BESIDE / 2, 0]),
     zone: (r, text) => zone.set(r, text),
     bet: (r, text) => bet.set(r, text, true),
     /** run null: hide. tick may be fractional. lit: member ids that shine white */
@@ -107,8 +110,9 @@ export function createGround(view, building) {
     beside(run, tick) {
       ghost.visible = ghostTag.visible = nowTag.visible = !!run;
       if (!run) return;
-      const pose = run.pose(tick);
-      solid.forEach((o, k) => (pose[o.i * 7 + 1] < -20 ? ghost.setMatrixAt(k, nothing) : place(ghost, k, pose, o.i, o.p, 0, BESIDE)));
+      const pose = run.pose(tick), dx = tall() ? 0 : BESIDE, dz = tall() ? -BEHIND : 0;
+      ghostTag.position.set(dx, high, dz);
+      solid.forEach((o, k) => (pose[o.i * 7 + 1] < -20 ? ghost.setMatrixAt(k, nothing) : place(ghost, k, pose, o.i, o.p, 0, dx, dz)));
       ghost.instanceMatrix.needsUpdate = true;
     },
   };

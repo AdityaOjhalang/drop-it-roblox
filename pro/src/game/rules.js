@@ -10,6 +10,7 @@ import { delayOf } from './wave.js';
 export function simPlan(plan, building) {
   const storey = new Map(building.members.map((m) => [m.id, m.storey]));
   return {
+    building: building.id,
     goal: plan.goal,
     prep: plan.prep,
     charges: plan.charges.map((c) => ({ id: c.id, type: c.type, delay: delayOf(c, plan.floorExtra, storey.get(c.id)) })),
