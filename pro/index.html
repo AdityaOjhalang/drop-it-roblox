@@ -51,7 +51,7 @@ button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 #floors .ground{height:46px;border-bottom:8px solid #55524e}
 #floors>b{font:700 15px var(--type);text-align:center;background:var(--paper);padding:2px 0;border-radius:0 0 4px 4px}
 #floors .tower{display:flex;flex-direction:column;gap:1px;background:#6f6a60;border:3px solid var(--paper);touch-action:none;cursor:ns-resize}
-#floors .tower i{flex:1;background:var(--paper) linear-gradient(90deg,transparent 14%,#41586b 14% 30%,transparent 30% 70%,#41586b 70% 86%,transparent 86%)}
+#floors .tower i{flex:1;display:grid;place-items:center;font:700 13px var(--type);background:var(--paper) linear-gradient(90deg,transparent 14%,#41586b 14% 30%,transparent 30% 70%,#41586b 70% 86%,transparent 86%)}
 #floors .tower i.now{background:#ffd23f}
 #floors .tower i.lifted{opacity:.35}
 #floors button[data-act^=floorstep]::before,#floors button[data-act^=floorstep]::after{display:none}
@@ -102,6 +102,13 @@ input[type=range]{width:150px;height:32px;accent-color:var(--brass-d)}
 .switch i{flex:none;width:42px;height:22px;border-radius:11px;background:#4a453c;box-shadow:inset 0 2px 4px rgba(0,0,0,.6);position:relative}
 .switch i::after{content:"";position:absolute;left:2px;top:2px;width:18px;height:18px;border-radius:50%;background:linear-gradient(#fff,#999);transition:left .15s}
 .switch.on i{background:#4d7a35}.switch.on i::after{left:22px}
+/* the job: at the left below the clipboard, the house stays free */
+@media (min-width:901px) and (min-height:700px){
+  #tray.job{left:16px;transform:none;width:440px;min-width:0;max-height:calc(100vh - 414px)}
+  #tray.job .cards{gap:8px}
+  #tray.job .card{padding:8px 9px}
+  #tray.job .card b{font-size:14px}
+}
 /* inspection */
 #tray.inspect{left:16px;transform:none;bottom:14px;width:420px;min-width:0;max-width:none;max-height:calc(100vh - 110px);overflow:auto}
 body.inspect #clip{width:236px}

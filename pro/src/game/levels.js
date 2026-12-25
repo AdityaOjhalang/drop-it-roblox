@@ -69,13 +69,13 @@ export const LEVELS = [
     jobs: [
       {
         id: 'footprint', goal: 'footprint', title: 'Between two neighbours',
-        client: 'Mrs. Okafor, head of the music school on the left. Lessons go on next door.',
+        client: 'Mrs. Okafor, head of the music school',
         place: 'Brick House, twelve floors of flats',
-        brief: 'Bring it down on its own ground. The school and the corner shop stay whole.',
+        brief: 'Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.',
         wish: 'Use at most 24 charges.', wishMaxCharges: 24, wishMet: (m) => m.charges <= 24,
         budget: 52000, fee: 15000, need: need(brick(), 'footprint'), maxHeightPct: brick().goals.footprint.pile * 100,
         start: () => fromSim(levelExamples['brick-house'].footprint.bad, brick().grid.storeys),
-        startNote: 'Six charges, and it did not even notice.',
+        startNote: 'On the desk lies the plan of the firm before you. They fired it: six charges, and the house did not even notice. Find out why, and do it better.',
         intro: 'No columns in here. So who does the work?',
         hintNotes: [
           'Not every wall carries. Switch on the load view and look which walls glow.',
@@ -86,9 +86,9 @@ export const LEVELS = [
       },
       {
         id: 'away', goal: 'away', title: 'Lean away from the school',
-        client: 'Mrs. Okafor again. The corner shop has moved out, its lot is empty.',
+        client: 'Mrs. Okafor again',
         place: 'The same house, empty lot on the right',
-        brief: 'Lay the house to the right, onto the empty lot. Nothing may fall towards the school.',
+        brief: 'The corner shop has moved out. Lay the house to the right, onto its empty lot. Nothing may fall towards the school.',
         wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
         budget: 30000, fee: 18000, need: need(brick(), 'away'),
         intro: 'Last time the middle went first. Is that still what you want?',
