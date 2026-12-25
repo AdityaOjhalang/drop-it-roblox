@@ -131,11 +131,11 @@ local rawLevels = {
         client = "Mrs. Okafor, head of the music school",
         place = "Brick House, twelve floors of flats",
         brief = "Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.",
-        wish = "Use at most 24 charges.",
+        wish = "Spend no more than 22,500.",
         budget = 52000,
         fee = 15000,
         need = 80,
-        wishMaxCharges = 24,
+        wishMaxSpent = 22500,
         maxHeightPct = 26,
         start = {
           goal = "footprint",
@@ -159,7 +159,7 @@ local rawLevels = {
         hintNotes = {
           "Not every wall carries. Switch on the load view and look which walls glow.",
           "The walls across the house carry the floors. The long ones only divide rooms.",
-          "Middle first, ends last. Weaken the core on every floor, or it stays a tall block.",
+          "Middle first, ends last. A strong core stays up as a tall block. But every core you weaken costs money: which floors get crushed anyway?",
         },
         waveMode = "start",
       },
@@ -422,7 +422,7 @@ local rawLevels = {
 local wishRules = {
   ["harbour:footprint"] = { kind = "spent", max = 24000 },
   ["harbour:carpark"] = { kind = "charges", max = 12 },
-  ["brick:footprint"] = { kind = "charges", max = 24 },
+  ["brick:footprint"] = { kind = "spent", max = 22500 },
   ["brick:away"] = { kind = "charges", max = 10 },
   ["pencil:strip"] = { kind = "charges", max = 10 },
   ["pencil:sections"] = { kind = "charges", max = 22 },

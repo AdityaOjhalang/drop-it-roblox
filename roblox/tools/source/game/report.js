@@ -1,7 +1,7 @@
 // What the inspection reads out. The simulation's own result is used as far as it has one; anything it does not
 // give is measured here from the final poses and the log, so it only says what really happened.
 import { activeNeighbours, money, windowCauses } from './rules.js';
-import { chargeFloor } from './floor.js';
+import { notch } from './floor.js';
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
 const SIDE_END = { 'z+': 'front', 'z-': 'back', 'x+': 'right end', 'x-': 'left end' };
@@ -360,11 +360,21 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
 
     // Building is down, but too much stayed up in one piece (core not weakened on every floor)
     if (s.pileOk === false && m.inZonePct >= job.need) {
+      const topHalf = coreUnweakenedAny.filter((o) => o.storey >= building.grid.storeys / 2);
+      if (topHalf.length > 0) {
+        return {
+          text: `Too much stayed up in one piece. Weaken the core on the upper floors, from the ${building.grid.names[building.grid.storeys / 2]} up, so they break when they land.`,
+          step: 'prepare',
+          kind: 'weaken_core_upper',
+          meta: { cores: topHalf.map((o) => o.id) },
+        };
+      }
       if (coreUnweakenedAny.length > 0) {
         return {
           text: 'Too much stayed up in one piece. Weaken the core on every floor so it breaks down flat.',
           step: 'prepare',
           kind: 'weaken_core_all_floors',
+          meta: { cores: coreUnweakenedAny.map((o) => o.id) },
         };
       }
       return {
@@ -570,6 +580,19 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
           meta: { cores: coreUnweakenedDouble.map((o) => o.id), over },
         };
       }
+      // floors without a charge in the lower half are crushed by what lands on them, core or not
+      const loaded = new Set(charges.map((c) => memberMap.get(c.id).storey));
+      const crushed = building.members.filter((o) => o.kind === 'core' && prepMap.get(o.id) === 'weaken' && o.storey < building.grid.storeys / 2 && !loaded.has(o.storey));
+      if (crushed.length > 0) {
+        const names = building.grid.names, at = [...new Set(crushed.map((o) => o.storey))].sort((a, b) => a - b);
+        const which = at.length > 1 ? `from the ${names[at[0]]} to the ${names[at.at(-1)]}` : `on the ${names[at[0]]}`;
+        return {
+          text: `You spent ${money(have)}, the client wants at most ${money(want)}. The lower floors get crushed anyway: leave the core whole ${which}.`,
+          step: 'prepare',
+          kind: 'wish_keep_core',
+          meta: { cores: crushed.map((o) => o.id), over },
+        };
+      }
       if (pushCount > 0) {
         return {
           text: `You spent ${money(have)}, the client wants at most ${money(want)}. Swap Push charges for cheaper Cut charges.`,
@@ -622,20 +645,23 @@ function towerTip({ building, job, plan, fired, res, m, s }) {
   const needed = upper === null ? [job.cuts[0]] : [upper, job.cuts.at(-1)];
   const extra = charged.filter((f) => !needed.includes(f));
   const clear = () => `Take the charges off the ${extra.map((f) => names[f]).join(' and the ')} (“Clear this floor”)`;
-  const hingeWords = 'front row first, and the back row stays as the hinge the tower turns on';
 
   if (s.goal && s.clean && (s.wish || !extra.length)) return null;
   if (s.goal && s.clean) return { text: `${clear()}: the other cuts do the work.`, step: 'charges', kind: 'tower_clear', meta: { clear: extra } };
 
-  /** the notch is right: enough on every support, nothing on the far row, the front clearly before the last row */
-  const right = (f) => {
-    const want = chargeFloor(building, job.goal, f, prep), have = on(f);
+  /** what the notch lacks: enough on every support, nothing on the far row, the front clearly before the last row */
+  const lacks = (f) => {
+    const want = notch(building, job.goal, f, prep), have = on(f);
     const count = (list, id) => list.filter((c) => c.id === id).length;
-    if (want.charges.some((c) => count(have, c.id) < count(want.charges, c.id)) || want.hinge.some((id) => count(have, id))) return false;
+    const out = [];
+    if (want.charges.some((c) => count(have, c.id) < count(want.charges, c.id))) out.push('charge every support (“Charge this floor”)');
+    if (out.length || want.hinge.some((id) => count(have, id))) out.push('take the charges off the back row, the hinge the tower turns on');
     const last = Math.max(...want.charges.map((c) => c.base));
     const at = (base) => have.filter((c) => want.charges.some((w) => w.id === c.id && w.base === base)).map((c) => c.delay);
-    return Math.max(...at(0)) < Math.min(...at(last)) - 0.3;
+    if (out[0]?.startsWith('charge') || Math.max(...at(0)) >= Math.min(...at(last)) - 0.3) out.push('brush the order from the front row to the back');
+    return out;
   };
+  const steps = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')}, then ${list.at(-1)}` : list[0]);
   const start = (f) => Math.min(...on(f).map((c) => c.delay));
   const gap = upper === null || !on(upper).length || !on(0).length ? null : start(0) - start(upper);
   const waitTip = (by) => {
@@ -649,13 +675,14 @@ function towerTip({ building, job, plan, fired, res, m, s }) {
   }
   if (res.early) return null;
   if (extra.length) {
-    return { text: `${clear()}, then press “Charge this floor” on the ${names[needed[0]]}: ${hingeWords}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storey: needed[0] } };
+    const rest = lacks(needed[0]);
+    return { text: rest.length ? `${clear()}. Then on the ${names[needed[0]]}: ${steps(rest)}.` : `${clear()}.`, step: 'charges', kind: 'tower_floor', meta: { clear: extra, storey: needed[0] } };
   }
-  const wrong = needed.find((f) => !right(f));
+  const wrong = needed.find((f) => lacks(f).length);
   if (wrong !== undefined) {
     const text = upper !== null && wrong === upper
-      ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long. Go to the ${names[wrong]} and press “Charge this floor” for a second hinge.`
-      : `Press “Charge this floor” on the ${names[wrong]}: ${hingeWords}.`;
+      ? `One hinge lays all ${Math.round(levels.at(-1))} m on the ground: too long. Make a second hinge. On the ${names[wrong]}, ${steps(lacks(wrong))}.`
+      : `On the ${names[wrong]}, ${steps(lacks(wrong))}.`;
     return { text, step: 'charges', kind: 'tower_floor', meta: { clear: [], storey: wrong } };
   }
   if (gap !== null && gap < job.wait - 0.5) return waitTip(job.wait - gap);

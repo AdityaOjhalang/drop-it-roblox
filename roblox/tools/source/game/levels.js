@@ -74,7 +74,7 @@ export const LEVELS = [
         client: 'Mrs. Okafor, head of the music school',
         place: 'Brick House, twelve floors of flats',
         brief: 'Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.',
-        wish: 'Use at most 24 charges.', wishMaxCharges: 24, wishMet: (m) => m.charges <= 24,
+        wish: 'Spend no more than 22,500.', wishMaxSpent: 22500, wishMet: (m) => m.spent <= 22500,
         budget: 52000, fee: 15000, need: need(brick(), 'footprint'), maxHeightPct: brick().goals.footprint.pile * 100,
         start: () => fromSim(levelExamples['brick-house'].footprint.bad, brick().grid.storeys),
         startNote: 'On the desk lies the plan of the firm before you. They fired it: six charges, and the house did not even notice. Find out why, and do it better.',
@@ -82,7 +82,7 @@ export const LEVELS = [
         hintNotes: [
           'Not every wall carries. Switch on the load view and look which walls glow.',
           'The walls across the house carry the floors. The long ones only divide rooms.',
-          'Middle first, ends last. Weaken the core on every floor, or it stays a tall block.',
+          'Middle first, ends last. A strong core stays up as a tall block. But every core you weaken costs money: which floors get crushed anyway?',
         ],
         waveMode: 'start',
       },
