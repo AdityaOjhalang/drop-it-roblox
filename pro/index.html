@@ -7,7 +7,7 @@
 <style>
 :root{--paper:#efe6cf;--ink:#2a241c;--marker:#c63d22;--brass:#c79c4a;--brass-d:#7c5a22;--steel:#3b4044;--blue:#173a5e;--hand:"Segoe Print","Bradley Hand","Comic Sans MS",cursive;--type:"Courier New",ui-monospace,monospace}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{width:100%;height:100%;overflow:hidden;background:#20242a;color:var(--ink);font:15px/1.35 "Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#20242a;color:var(--ink);font:15px/1.35 "Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
 [hidden]{display:none!important}
@@ -309,8 +309,11 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   .causes button:hover{background-color:rgba(255,214,60,.3)}
   #floors button:not(.now):hover{background-color:#fff6da}
 }
-.btn:not(:disabled):active{transform:translateY(2px)!important;filter:brightness(.96);transition-duration:.04s}
-.card:active{transform:translateY(1px) rotate(0)!important;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.btn:not(:disabled).press,.btn:not(:disabled):active{transform:translateY(2px)!important;filter:brightness(.96);transition-duration:.04s}
+.card.press,.card:active{transform:translateY(1px) rotate(0)!important;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+#steps button.press{background-color:rgba(255,190,40,.55);transform:translateX(3px);transition-duration:.03s}
+#floors button.press{filter:brightness(.88);transform:translateX(-3px);transition-duration:.03s}
+.causes button.press,summary.press{background-color:rgba(255,190,40,.55)}
 .btn:disabled{cursor:not-allowed}
 :focus{outline:none}
 :focus-visible,.switch:focus-visible{outline:3px solid #ffd23f;outline-offset:2px;box-shadow:0 0 0 2px #14181c,0 0 0 7px #14181c}

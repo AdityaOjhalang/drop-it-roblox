@@ -1224,7 +1224,8 @@ function render() {
   timeline();
   // money and needle
   const total = price();
-  $('#money b').textContent = `${money(total)} / ${money(budget())}`;
+  const purse = $('#money b'), sum = `${money(total)} / ${money(budget())}`;
+  if (purse.textContent !== sum) { if (purse.textContent && !reduced) purse.animate([{ scale: 1.09 }, { scale: 1 }], { duration: 160 }); purse.textContent = sum; }
   $('#money').classList.toggle('over', total > budget());
   const check = sim.checkPlan(ui.preview ? { ...fired(), prep: [...fired().prep.filter((p) => p.id !== ui.preview.id), ui.preview] } : fired());
   const top = Math.max(...Object.entries(check.use).filter(([id]) => id[0] !== 'S').map(([, u]) => u));

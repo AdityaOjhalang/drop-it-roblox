@@ -229,7 +229,7 @@ const parts = {
   // ------------------------------------------------------------ 5: the result
   async result() {
     const cases = {
-      three: () => { const s = window.game.state; s.protect.street = true; s.plan.prep = ['K1-0', 'K2-0'].map((id) => ({ id, action: 'weaken' })); const seen = new Set(); s.plan.charges = s.plan.charges.filter((c) => !/^[AF][14]-/.test(c.id) && !seen.has(c.id) && seen.add(c.id)); },
+      three: () => { const s = window.game.state; s.protect.street = true; s.plan.prep = ['K1-0', 'K2-0'].map((id) => ({ id, action: 'weaken' })); const seen = new Set(); s.plan.charges = s.plan.charges.filter((c) => !/^F[14]-/.test(c.id) && !seen.has(c.id) && seen.add(c.id)); },
       up: () => { const s = window.game.state; s.protect.street = true; s.plan.charges = s.plan.charges.slice(0, 2); },
     };
     for (const [name, set] of Object.entries(cases)) {
@@ -250,6 +250,36 @@ const parts = {
       await wait(600); await shot(`result-${name}`);
       await measured(`${name}: go on at once`, 'window.game.ui.step', () => act('change'), ['pointerup']);
     }
+  },
+  // ------------------------------------------------------------ 6: every button of every sheet: over it, down, up
+  async buttons() {
+    await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: {} } });
+    const worst = { over: [0, ''], down: [0, ''], 'down, heard': [0, ''], up: [0, ''] }, bad = [];
+    let count = 0;
+    const look = (sel) => `(() => { const e = [...document.querySelectorAll('${sel}')].find((o) => o.getClientRects().length), c = e && getComputedStyle(e); return c && [c.transform, c.filter, c.boxShadow, c.backgroundColor, c.translate].join(); })()`;
+    for (const sheet of ['job', 'look', 'prepare', 'charges', 'protect', 'fire']) {
+      await act(`step ${sheet}`); await wait(700);
+      const acts = await page.evaluate(() => [...document.querySelectorAll('#desk button[data-act],#top button[data-act],#floors button[data-act]')].filter((b) => !b.disabled && b.getClientRects().length).map((b) => b.dataset.act));
+      for (const a of new Set(acts)) {
+        const sel = `[data-act="${a}"]`, [x, y] = await middle(sel).catch(() => []);
+        if (x === undefined || x < 2 || y < 2 || x > width - 2 || y > height - 2 || !await page.evaluate(([s, px, py]) => !!document.elementFromPoint(px, py)?.closest(s), [sel, x, y])) continue;
+        count++;
+        const ask = async (what, types, doing, seen = true) => {
+          const answer = page.evaluate(([l, t]) => window.probe(l, t), [look(sel), types]); await wait(12); await doing();
+          const r = await answer;
+          for (const [k, v] of seen ? [[what, r.seen], ...(what === 'down' ? [['down, heard', r.heard]] : [])] : [[what, r.heard]]) { if (v === null || v > 100) bad.push(`${sheet}/${a} ${k}: ${v}`); else if (v > worst[k][0]) worst[k] = [v, `${sheet}/${a}`]; }
+        };
+        const now = await page.evaluate((s) => /now|on/.test(document.querySelector(s).className), sel);
+        if (!touch) { await move(4, height / 2); await wait(140); if (!now) await ask('over', ['pointerover'], () => move(x, y)); else await move(x, y); await wait(130); }
+        await ask('down', ['pointerdown'], () => (touch ? down(x, y) : page.mouse.down()));
+        // off the button before letting go: nothing is done
+        if (touch) await move(x, y > 400 ? y - 120 : y + 160); else await move(x > width / 2 ? 3 : width - 3, height / 2); await up(); await wait(30);
+      }
+    }
+    for (const a of ['step charges', 'type push', 'brush', 'wavemode along', 'step protect', 'toggle screen', 'step look', 'xray']) { const r = page.evaluate(([l, t]) => window.probe(l, t), ['1', ['pointerup']]); await wait(12); await act(a); const v = (await r).heard; if (v === null || v > 100) bad.push(`${a} up: ${v}`); else if (v > worst.up[0]) worst.up = [v, a]; }
+    for (const [k, [v, at]] of Object.entries(worst)) if (!touch || k !== 'over') console.log(`     slowest answer, ${k}: ${v} ms (${at})`);
+    note(`${count} buttons answer within 100 ms`, !bad.length && count > 30, bad.join('; ').slice(0, 900));
+    await act('step charges'); await wait(700); if (!touch) { const [x, y] = await middle('[data-act="type push"]'); await move(x, y); await wait(200); await shot('buttons-hover'); await page.mouse.down(); await wait(120); await shot('buttons-press'); await page.mouse.up(); }
   },
 };
 

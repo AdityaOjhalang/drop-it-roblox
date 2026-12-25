@@ -5,7 +5,7 @@ const LIVE = 'button:not(:disabled),input:not(:disabled),summary';
 
 /** snap: (height, speed, start) → the game puts the drawer where it belongs */
 export function createPanels({ sounds, reduced }) {
-  let pressed = -1e9;
+  let pressed = -1e9, held = null, over = null;
   const menuOpen = () => document.body.classList.contains('menu');
   addEventListener('pointerdown', (e) => {
     document.body.classList.remove('keys');
@@ -13,7 +13,28 @@ export function createPanels({ sounds, reduced }) {
     if (!b || !b.closest(PANELS)) return;
     pressed = performance.now();
     if (b.disabled) { refuse(b); return; }
+    held?.classList.remove('press');
+    held = b; b.classList.add('press'); // at once, also under a finger
     sounds.play(b.closest('#steps') || b.matches('.card,summary,.causes button') ? 'paper' : b.matches('.switch') ? 'switch' : b.matches('.steel') || b.closest('#floors') ? 'steel' : 'brass');
+  }, true);
+  // the mouse comes over a button: the faintest tick
+  addEventListener('pointerover', (e) => {
+    const b = e.pointerType === 'mouse' && !e.buttons ? e.target.closest?.('button,summary') : null;
+    if (b === over) return;
+    // the sheet is written again under a mouse that does not move: the same button is not a new one
+    const again = b && over && !over.isConnected && b.dataset.act === over.dataset.act;
+    over = b;
+    if (b && !again && !b.disabled && b.closest(PANELS)) sounds.play('hover');
+  }, true);
+  // and lets go: it springs back, also when the sheet has been written again
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => {
+    if (!held) return;
+    const act = held.dataset.act, b = held;
+    held = null;
+    b.classList.remove('press');
+    if (type === 'pointercancel' || !b.contains(e.target)) return;
+    sounds.work('up');
+    if (!reduced) requestAnimationFrame(() => { const now = b.isConnected || !act ? b : [...document.querySelectorAll(`[data-act="${CSS.escape(act)}"]`)].find((o) => o.getClientRects().length); now?.animate([{ scale: 0.965 }, { scale: 1.025, offset: 0.5 }, { scale: 1 }], { duration: 150 }); });
   }, true);
   /** a dull knock and a short shake: not now */
   function refuse(b) {
