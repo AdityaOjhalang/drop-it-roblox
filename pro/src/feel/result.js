@@ -1,0 +1,78 @@
+// The inspection as a small ceremony: stars are stamped on one by one, the money is counted, crumbs fall from the sheet,
+// and a miss gets a marker drawing. Only decoration: every word and number of the result is on the sheet from the start.
+import { step } from './voices.js';
+
+const RED = 'stroke="#c63d22"', HOUSE = 'M20 54V18h32v36z', HEAP = 'M8 54l8-10 6 3 7-12 8 8 6-6 6 10 7-3 8 10z';
+// [what it is about, the words, the lines of the marker]
+const MISS = {
+  early: ['It could not wait for you.', `<path d="M14 52l8-35 31 7-8 34z"/><path d="M27 28l5 1M40 31l5 1M30 42q7-5 11 3"/><path ${RED} d="M60 12v12M60 30v1M8 20l4 5M4 32l6 2"/>`],
+  ball: ['The crane had to finish it.', `<path d="M8 6h50M46 6v20M10 56l7-9 8 4 6-9 8 8 6-4 7 10"/><circle cx="46" cy="34" r="8"/><path ${RED} d="M28 26l5 4M26 35h6M29 44l5-3"/>`],
+  up: ['Still standing. It says hello.', `<path d="${HOUSE}"/><path d="M28 28v4M43 28v4M28 40q8 7 15 0"/><path ${RED} d="M52 34q9-3 10-15M58 20l4-5 4 6M20 36q-8 4-9 11"/>`],
+  next: ['', `<path d="M14 54V26l19-13 19 13v28z"/><path d="M23 28l8 4M43 28l-8 4M25 36v2M41 36v2M25 48q8-7 16 0"/><path ${RED} d="M60 10l-3 9 7 1-4 9M9 14l-4 5"/>`],
+  hill: ['The town has a new hill.', `<path d="M4 54l13-20 6 5 11-25 10 17 6-4 16 27z"/><path ${RED} d="M34 14V2l13 5-13 4"/>`],
+  walk: ['It is down. It just went for a walk.', `<path d="${HEAP}" transform="translate(4 -10)"/><path d="M28 44v10h6M46 44v10h6M31 34v2M41 34v2"/><path ${RED} d="M4 14h16M14 8l7 6-7 6"/>`],
+  wish: ['So close. The client sighs.', `<circle cx="34" cy="32" r="21"/><path d="M22 27q4-4 8 0M38 27q4-4 8 0M27 43h14"/><path ${RED} d="M58 22q7-3 5-9M60 32q9-1 9-9"/>`],
+};
+function miss(r, neighbour) {
+  if (r.early) return 'early';
+  if (r.ball) return 'ball';
+  if (!r.down) return 'up';
+  if (!r.goal) return r.pileOk === false ? 'hill' : 'walk';
+  if (!r.clean) { MISS.next[0] = `The ${neighbour} would like a word.`; return 'next'; }
+  return r.wish ? null : 'wish';
+}
+
+export function createResult({ sounds, crowd, money, reduced }) {
+  let show = null; // { t0, stars, pay, n: stamped, coin, done }
+  const crumbs = (x, y, n) => {
+    for (let i = 0; i < n; i++) {
+      const c = document.createElement('i'), s = 2 + Math.random() * 5, dx = (Math.random() - 0.5) * 90;
+      c.className = 'crumb';
+      c.style.cssText = `left:${x + (Math.random() - 0.5) * 36}px;top:${y}px;width:${s}px;height:${s * 0.8}px;rotate:${Math.random() * 90}deg`;
+      document.body.append(c);
+      c.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * 0.6}px,-14px)`, offset: 0.25, easing: 'cubic-bezier(.5,0,1,.7)' }, { transform: `translate(${dx}px,${110 + Math.random() * 90}px) rotate(200deg)`, opacity: 0.2 }], { duration: 480 + Math.random() * 260, easing: 'ease-out' }).onfinish = () => c.remove();
+    }
+  };
+  return {
+    html(r, neighbour) {
+      const n = r.ball ? 0 : r.stars, kind = miss(r, neighbour);
+      return `<div class="score">${kind ? `<svg viewBox="0 0 72 60" aria-hidden="true">${MISS[kind][1]}</svg>` : ''}<div><span class="stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'got' : ''}">${i < n ? '★' : '☆'}</i>`).join('')}</span>${kind ? `<em>${MISS[kind][0]}</em>` : ''}</div><b class="pay ${r.pay < 0 ? 'red' : ''}">${money(r.pay)}</b></div>`;
+    },
+    /** the first time the sheet is seen */
+    begin(r) {
+      show = null;
+      if (reduced) { sounds.work(r.stars ? 'till' : 'slip'); return; }
+      show = { t0: performance.now(), stars: r.stars, pay: r.pay, n: 0, coin: 0, row: document.querySelector('.score') };
+      document.querySelector('#tray').classList.add('landed');
+    },
+    frame(now) {
+      if (!show) return;
+      const { row, stars, pay } = show, t = (now - show.t0) / 1000;
+      if (!row?.isConnected) { show = null; return; } // the player has gone on: nothing is left over
+      const all = row.querySelectorAll('.stars i');
+      if (!show.hid) { show.hid = true; all.forEach((s) => { s.style.opacity = 0; }); }
+      while (show.n < 3 && t > 0.1 + show.n * 0.17) {
+        const i = show.n++, s = all[i], r = s.getBoundingClientRect();
+        s.style.opacity = '';
+        if (i < stars) {
+          s.animate([{ scale: 3.4, rotate: '-34deg', opacity: 0 }, { scale: 0.86, rotate: '3deg', opacity: 1, offset: 0.62 }, { scale: 1.08, rotate: '-2deg', offset: 0.82 }, { scale: 1, rotate: '0deg' }], { duration: 200, easing: 'cubic-bezier(.5,0,.8,.6)' });
+          row.animate([{ translate: '0' }, { translate: '0 3px' }, { translate: '0' }], { duration: 110, delay: 110 });
+          sounds.work('star', { pitch: step(i * 2), at: 0.1 });
+          crumbs(r.left + r.width / 2, r.top + r.height * 0.6, 7);
+        } else {
+          // it hangs on one corner, thinks about it, and stays an empty outline
+          s.animate([{ translate: '0 -16px', rotate: '0deg', opacity: 0 }, { translate: '0', rotate: '26deg', opacity: 1, offset: 0.3 }, { rotate: '-20deg', offset: 0.55 }, { rotate: '12deg', offset: 0.78 }, { rotate: '0deg' }], { duration: 420 });
+          if (i === stars) sounds.work('slip', { at: 0.05 });
+        }
+      }
+      const k = Math.min(1, Math.max(0, (t - 0.12) / 0.55)), b = row.querySelector('.pay');
+      b.textContent = money(k < 1 ? Math.round((pay * (1 - (1 - k) ** 2.2)) / 10) * 10 : pay);
+      if (k < 1 && t - show.coin > 0.055 && pay) { show.coin = t; sounds.work('coin', { pitch: 0.9 + k * 0.5 }); }
+      if (k === 1 && show.n === 3) {
+        if (pay > 0) { b.animate([{ scale: 1.22 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' }); sounds.work('till'); }
+        if (stars === 3) crowd(true, 0.05); else if (!stars) crowd(false, 0.05);
+        show = null;
+      }
+    },
+  };
+}

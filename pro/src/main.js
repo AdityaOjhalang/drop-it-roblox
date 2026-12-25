@@ -18,6 +18,7 @@ import { createPanels } from './menu/panels.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
+import { createResult } from './feel/result.js';
 import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
@@ -81,6 +82,7 @@ const ui = {
 };
 const runsByJob = new Map();
 const visitedByJob = new Map();
+const award = createResult({ sounds, crowd: sound.crowd, money, reduced });
 const visited = () => {
   let set = visitedByJob.get(state.key);
   if (!set) visitedByJob.set(state.key, (set = new Set(['job'])));
@@ -922,8 +924,8 @@ function inspect() {
   if (demo) camera('neighbour', 1.2);
   else if (laySideOf(building, job.goal)) camera('lay-result', 1.2);
   else camera(ui.last ? 'home' : 'street', 1.2);
-  if (s.stars) for (let i = 0; i < s.stars; i++) setTimeout(() => sound.ding(i), 500 + i * 350);
   render();
+  if (!demo) award.begin(ui.result);
 }
 /** back to the standing building, the plan untouched */
 function leaveFall() {
@@ -1155,11 +1157,12 @@ function trayInspect() {
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
+    ${award.html(r, level.neighbour)}
     ${tipBlock}
     ${teach}
     <div class="row">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
     <div class="row">${whyBtn}</div>${whyList}
-    <div class="row">${starText(r.ball ? 0 : r.stars)}</div>${starNote}
+    ${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
     ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
 }
@@ -1195,7 +1198,7 @@ function render() {
   const tray = $('#tray');
   const html = { job: trayJob, look: trayLook, prepare: trayPrepare, charges: trayCharges, protect: trayProtect, fire: trayFire, inspect: trayInspect }[step]()
     + (phone() && step !== 'inspect' && step !== 'fire' ? `<div class="row">${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${step === 'job' ? btn('reset', 'Restart', 'steel') : ''}</div>` : '');
-  tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? 'inspect' : ''} ${ui.phase === 'playing' ? 'watch' : ''} ${step === 'job' && ui.phase === 'idle' && !(teaching() && tutor === 0) ? 'job' : ''}`;
+  tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? `inspect ${tray.classList.contains('landed') ? 'landed' : ''}` : ''} ${ui.phase === 'playing' ? 'watch' : ''} ${step === 'job' && ui.phase === 'idle' && !(teaching() && tutor === 0) ? 'job' : ''}`;
   if (html !== lastTray) {
     const scroll = tray.scrollTop;
     // the slider must survive being dragged
@@ -1533,6 +1536,7 @@ function frame(now) {
   }
   // the order: flashes, never the fall
   const order = runOrder(now), flash = order && new Set([...order.times].filter(([, d]) => order.at >= d && order.at < d + 0.25).map(([id]) => id));
+  award.frame(now);
   syncMarks();
   rigs.pulse(order ? order.at : null, order?.live ? order.times : undefined);
   const secs = now / 1000;

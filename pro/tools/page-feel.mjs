@@ -226,6 +226,31 @@ const parts = {
     const t = Date.now(); if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');
     await until(() => window.game.ui.phase === 'plunger'); note('the second time one key or tap skips the countdown', Date.now() - t < 1500, `${Date.now() - t} ms`);
   },
+  // ------------------------------------------------------------ 5: the result
+  async result() {
+    const cases = {
+      three: () => { const s = window.game.state; s.protect.street = true; s.plan.prep = ['K1-0', 'K2-0'].map((id) => ({ id, action: 'weaken' })); const seen = new Set(); s.plan.charges = s.plan.charges.filter((c) => !/^[AF][14]-/.test(c.id) && !seen.has(c.id) && seen.add(c.id)); },
+      up: () => { const s = window.game.state; s.protect.street = true; s.plan.charges = s.plan.charges.slice(0, 2); },
+    };
+    for (const [name, set] of Object.entries(cases)) {
+      await open('?level=harbour', { 'dropit-pro-story': { tutor: 3, shots: { 'harbour:footprint': 1 } } });
+      await page.evaluate(set); await page.evaluate(() => window.game.state.save());
+      if (name === 'three') { await act('step charges'); await wait(900); await act('brush'); await wait(400); const [a, b] = [await plan('C2-0'), await plan('F2-0')]; await down(a[0] + 12, a[1] + 12); await glide([a[0] + 12, a[1] + 12], b, 10); await up(); await wait(200); await act('step protect'); await wait(200); if (await page.evaluate(() => !window.game.state.protect.wrap)) await act('toggle wrap'); }
+      await act('step fire'); await wait(200); await act('clear'); await wait(400);
+      if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');
+      await until(() => window.game.ui.phase === 'plunger'); await wait(300);
+      const b = await page.locator('#handle').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      await page.evaluate(() => { window.seen = new Promise((ok) => { const f = () => { if (window.game.ui.phase !== 'done') return requestAnimationFrame(f); const t = performance.now(), v = document.querySelector('.verdict'), r = v?.getBoundingClientRect(); ok({ text: v?.textContent, on: !!r && r.top > 0 && r.bottom < innerHeight, red: !!document.querySelector('#tray .btn.red') }); }; f(); }); });
+      await down(x, y); await glide([x, y], [x, y + 150], 12); await up();
+      const seen = await page.evaluate(() => window.seen);
+      note(`${name}: the sentence is there in the first picture`, seen.text?.length > 8 && seen.on && seen.red, seen.text);
+      await wait(240); await shot(`result-${name}-stars`);
+      const t = Date.now(); await until(() => document.querySelector('.score .pay').textContent === document.querySelector('tr.total td:last-child').textContent && document.querySelectorAll('.score .stars i')[2].style.opacity === '');
+      note(`${name}: stars and money are done within a second`, Date.now() - t + 240 < 1300, `${Date.now() - t + 240} ms, ${await page.evaluate(() => window.game.ui.result.stars)} stars`);
+      await wait(600); await shot(`result-${name}`);
+      await measured(`${name}: go on at once`, 'window.game.ui.step', () => act('change'), ['pointerup']);
+    }
+  },
 };
 
 try {
