@@ -92,7 +92,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float keep = vData.z, cover = smoothstep((1.0 - keep) * 0.75, (1.0 - keep) * 0.75 + 0.25 + 0.75 * keep, fire.g) * min(1.0, keep * 1.6) * soft;
         float side = vSun.x > 0.0 ? lit.r * vSun.x : lit.g * -vSun.x;
         float direct = side * 0.95 + lit.b * max(0.0, vSun.y) * 1.1 + fire.b * max(0.0, vSun.z) * 0.7 + (1.0 - fire.g) * max(0.0, -vSun.z) * 0.4;
-        vec3 light = vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + vec3(0.43, 0.46, 0.5) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b);
+        vec3 light = vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + mix(vec3(0.6, 0.52, 0.44), vec3(0.43, 0.46, 0.5), smoothstep(0.15, 0.85, fire.g)) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b);
         for (int i = 0; i < 4; i++) {
           float reach = max(1.0, uBlastPos[i].w), d = max(0.0, 1.0 - distance(uBlastPos[i].xyz, vW) / reach);
           light += uBlastCol[i] * d * d * d * (0.4 + 0.6 * fire.b);
@@ -101,7 +101,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         heat /= 1.0 + heat * 0.24;
         heat *= smoothstep(0.0, 0.32, heat);
         vec3 glow = vec3(heat * 1.9, pow(heat, 1.4) * 0.56, pow(heat, 2.2) * 0.085);
-        gl_FragColor = vec4(vTint.rgb * light * mix(vec3(1.12, 1.34, 1.2), vec3(1.0), smoothstep(0.0, 0.7, cover)) * cover + glow * soft * min(1.0, keep * 2.0), cover);
+        gl_FragColor = vec4(vTint.rgb * light * mix(vec3(1.5, 1.36, 1.08), vec3(1.0), smoothstep(0.0, 0.7, cover)) * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,
   });
   const mesh = new THREE.Mesh(quad, material);
