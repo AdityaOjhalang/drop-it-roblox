@@ -1,6 +1,6 @@
 --!strict
 -- What a fall is worth. Small rules that fit on a card, and each protection does exactly one thing.
--- Ported from pro/src/game/rules.js.
+-- Ported from pro/src/game/rules.js (commit 15f5a85).
 
 local Building = require("./Building")
 local Examples = require("./Examples")
@@ -13,10 +13,19 @@ export type Protect = {
 	water: boolean?,
 }
 
+export type WindowCauses = {
+	bits: number,
+	bang: number,
+	total: number,
+	maxTogether: number,
+}
+
 export type ScoreFacts = {
 	inZonePct: number,
 	fallenPct: number,
 	top: number?,
+	heightLeftPct: number?,
+	early: boolean?,
 	neighbours: number,
 	betPct: number,
 	betPays: boolean,
@@ -33,7 +42,9 @@ export type ScoreResult = {
 	goal: boolean,
 	clean: boolean,
 	wish: boolean,
+	wishRaw: boolean,
 	down: boolean,
+	pileOk: boolean,
 	windows: number,
 	spent: number,
 	betPaid: number,
@@ -51,6 +62,28 @@ export type Rect = {
 
 local function jsRound(x: number): number
 	return math.floor(x + 0.5)
+end
+
+-- Neighbours that exist in this job's goal (a neighbour without `goals` is always there).
+local function activeNeighbours(building: Building.Building, goal: string?): { Building.Neighbour }
+	local out: { Building.Neighbour } = {}
+	for _, n in building.neighbours do
+		local active = false
+		if n.goals == nil or goal == nil or goal == "" then
+			active = true
+		else
+			for _, g in n.goals do
+				if g == goal then
+					active = true
+					break
+				end
+			end
+		end
+		if active then
+			table.insert(out, n)
+		end
+	end
+	return out
 end
 
 -- The plan as the simulation wants it: final delays.
@@ -106,8 +139,8 @@ local function protectPrice(plan: Jobs.GamePlan, protect: Protect, prices: Jobs.
 	return w + s + wt
 end
 
--- fired: the charges with their final delays.
-local function brokenWindows(fired: { Examples.ChargeStep }, protect: Protect): number
+-- Breakdown of how many windows broke from flying bits vs simultaneous bang.
+local function windowCauses(fired: { Examples.ChargeStep }, protect: Protect): WindowCauses
 	local together: { [number]: number } = {}
 	local bits = 0
 	local maxTogether = 0
@@ -121,9 +154,19 @@ local function brokenWindows(fired: { Examples.ChargeStep }, protect: Protect): 
 		end
 	end
 	local bang = maxTogether - 6
-	local wrapLoss = if protect.wrap then 0 else math.floor(bits / 4)
-	local bangLoss = if protect.screen or bang <= 0 then 0 else math.ceil(bang / 4)
-	return wrapLoss + bangLoss
+	local fromBits = if protect.wrap then 0 else math.floor(bits / 4)
+	local fromBang = if protect.screen or bang <= 0 then 0 else math.ceil(bang / 4)
+	return {
+		bits = fromBits,
+		bang = fromBang,
+		total = fromBits + fromBang,
+		maxTogether = maxTogether,
+	}
+end
+
+-- fired: the charges with their final delays.
+local function brokenWindows(fired: { Examples.ChargeStep }, protect: Protect): number
+	return windowCauses(fired, protect).total
 end
 
 -- Where the rubble lies, as a rectangle on the ground. The outermost 3 % of the weight do not count.
@@ -236,12 +279,15 @@ local function score(
 	local windows = brokenWindows(fired, protect)
 	local dust = if protect.water then 0 else jsRound((prices.dust * m.fallenPct) / 100 / 100) * 100
 	local down = m.fallenPct >= 75
-	local goal = down and m.inZonePct >= job.need
-	local clean = down and windows == 0 and m.neighbours == 0
+	local pileOk = job.maxHeightPct == nil or (m.heightLeftPct or 0) <= job.maxHeightPct
+	local early = m.early == true
+	local goal = down and not early and m.inZonePct >= job.need and pileOk -- fell during the preparation: the contract is lost
+	local clean = down and not early and windows == 0 and m.neighbours == 0
 	local protCost = protectPrice(plan, protect, prices)
 	local surcharge = m.surcharge or 0
 	local spent = m.price + protCost + surcharge
-	local wish = goal and job.wishMet({ spent = spent, charges = #plan.charges })
+	local wishRaw = job.wishMet({ spent = spent, charges = #plan.charges }) == true
+	local wish = goal and wishRaw
 	local betPaid = if goal and m.betPays then m.betPct * prices.bet else 0
 
 	local rawLines: { ScoreLine } = {
@@ -251,6 +297,7 @@ local function score(
 		{ label = "Extra round", amount = -surcharge },
 		{ label = "Fee for the job", amount = if goal then job.fee else 0 },
 		{ label = "Your bet", amount = betPaid },
+		{ label = "Unused budget goes back", amount = if goal then 0 else -math.max(0, job.budget - spent) },
 		{ label = "Broken windows", amount = -windows * prices.window },
 		{ label = "Dust cleaning", amount = -dust },
 		{ label = "Damage next door", amount = -m.neighbours * prices.damage },
@@ -270,7 +317,9 @@ local function score(
 		goal = goal,
 		clean = clean,
 		wish = wish,
+		wishRaw = wishRaw,
 		down = down,
+		pileOk = pileOk,
 		windows = windows,
 		spent = spent,
 		betPaid = betPaid,
@@ -300,9 +349,11 @@ local function money(n: number): string
 end
 
 return {
+	activeNeighbours = activeNeighbours,
 	simPlan = simPlan,
 	wrapped = wrapped,
 	protectPrice = protectPrice,
+	windowCauses = windowCauses,
 	brokenWindows = brokenWindows,
 	rubbleBox = rubbleBox,
 	fitPct = fitPct,

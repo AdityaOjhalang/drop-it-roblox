@@ -36,6 +36,12 @@ export type TaughtSpec = {
 	ownCharges: number,
 }
 
+export type UnlockSpec = {
+	key: string,
+	minStars: number,
+	text: string,
+}
+
 export type Job = {
 	id: string,
 	goal: string,
@@ -44,11 +50,22 @@ export type Job = {
 	place: string,
 	brief: string,
 	wish: string,
+	wishMaxSpent: number?,
+	wishMaxCharges: number?,
 	wishMet: (m: WishStats) -> boolean,
 	budget: number,
 	fee: number,
 	need: number,
+	maxHeightPct: number?,
 	taught: TaughtSpec?,
+	start: (() -> GamePlan)?,
+	startNote: string?,
+	intro: string?,
+	hintNotes: { string }?,
+	waveMode: string?,
+	rowStep: number?,
+	cuts: { number }?,
+	wait: number?,
 	hints: { [string]: string }?,
 }
 
@@ -61,6 +78,7 @@ export type Level = {
 	neighbour: string,
 	front: string,
 	mentor: string,
+	unlock: UnlockSpec?,
 	prices: LevelPrices,
 	jobs: { Job },
 }
@@ -110,6 +128,24 @@ local LEVELS: { Level } = {}
 local rawLevels: { any } = JobsData.LEVELS
 local wishRules: { [string]: { kind: string, max: number } } = JobsData.wishRules :: any
 
+local function clonePlan(src: any): GamePlan
+	local prep: { Examples.PrepStep } = {}
+	for _, o in src.prep do
+		table.insert(prep, { id = o.id, action = o.action })
+	end
+	local charges: { Wave.WaveCharge } = {}
+	for _, c in src.charges do
+		table.insert(charges, { id = c.id, type = c.type, base = c.base })
+	end
+	local floorExtra: { number } = table.clone(src.floorExtra)
+	return {
+		goal = src.goal,
+		prep = prep,
+		charges = charges,
+		floorExtra = floorExtra,
+	}
+end
+
 for _, raw in rawLevels do
 	local buildingId: string = raw.buildingId
 	local function getB(): Building.Building
@@ -117,22 +153,28 @@ for _, raw in rawLevels do
 	end
 	local jobs: { Job } = {}
 	for _, rj in raw.jobs do
-		local rule = wishRules[rj.id]
+		local ruleKey = raw.id .. ":" .. rj.id
+		local rule = wishRules[ruleKey]
 		if not rule then
-			error("Missing wish rule for job " .. tostring(rj.id))
+			error("Missing wish rule for job " .. ruleKey)
 		end
 		local taught: TaughtSpec? = nil
 		if rj.taught ~= nil then
-			local planKey: string = rj.taught.planKey
+			local srcPlan = rj.taught.plan
 			local ownCharges: number = rj.taught.ownCharges
-			local examplesMap: { [string]: Examples.SimPlan } = Examples.examples :: any
-			local srcPlan = examplesMap[planKey]
 			taught = {
 				plan = function(): GamePlan
-					return fromSim(srcPlan, getB().grid.storeys)
+					return clonePlan(srcPlan)
 				end,
 				ownCharges = ownCharges,
 			}
+		end
+		local startFn: (() -> GamePlan)? = nil
+		if rj.start ~= nil then
+			local srcPlan = rj.start
+			startFn = function(): GamePlan
+				return clonePlan(srcPlan)
+			end
 		end
 		table.insert(jobs, {
 			id = rj.id,
@@ -142,11 +184,22 @@ for _, raw in rawLevels do
 			place = rj.place,
 			brief = rj.brief,
 			wish = rj.wish,
+			wishMaxSpent = rj.wishMaxSpent,
+			wishMaxCharges = rj.wishMaxCharges,
 			wishMet = makeWishFn(rule),
 			budget = rj.budget,
 			fee = rj.fee,
 			need = rj.need,
+			maxHeightPct = rj.maxHeightPct,
 			taught = taught,
+			start = startFn,
+			startNote = rj.startNote,
+			intro = rj.intro,
+			hintNotes = rj.hintNotes,
+			waveMode = rj.waveMode,
+			rowStep = rj.rowStep,
+			cuts = rj.cuts,
+			wait = rj.wait,
 			hints = rj.hints,
 		})
 	end
@@ -159,6 +212,7 @@ for _, raw in rawLevels do
 		neighbour = raw.neighbour,
 		front = raw.front,
 		mentor = raw.mentor,
+		unlock = raw.unlock,
 		prices = raw.prices,
 		jobs = jobs,
 	})
