@@ -11,7 +11,7 @@ local Plans = {}
 -- line: how far the yellow line is from the outer walls, in studs: { sides, back, front }
 Plans.HOUSES = {
 	{ id = "harbour-house", bombs = 15, line = { 80, 90, 95 } },
-	{ id = "brick-house", bombs = 8, line = { 100, 125, 125 } },
+	{ id = "brick-house", bombs = 8, line = { 100, 125, 130 } },
 }
 Plans.MOST = 30 -- bombs in one round: the last bang has to come within 6 s
 local STEP = 0.2 -- as Phases.STEP
