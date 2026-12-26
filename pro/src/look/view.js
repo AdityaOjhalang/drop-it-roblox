@@ -452,13 +452,13 @@ export function createView(canvas, building, options = {}) {
   /** the kick and the boom of an event; the sound travels slower than the light */
   let lastGust = -9;
   const at = new THREE.Vector3(), side = new THREE.Vector3();
-  function feel({ type, x, y, z, strength = 1 }, power = 1) {
+  function feel({ type, x, y, z, strength = 1, body = -1 }, power = 1) {
     if (type === 'settled') return;
     const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
     const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
     at.set(x, y, z);
     if (type === 'blast') { cameras.kickBlast(power, d, reach, at); sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
-    else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower }); } }
+    else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower, floor: H.bodies[body]?.kind === 'slab' }); } }
     else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });
     else if (type === 'creak') sound.groan({ dist: d, pan });

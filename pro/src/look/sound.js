@@ -344,7 +344,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     },
 
     /** Heavy mass landing in the belly: visceral sub-bass thump + seismic ground roll */
-    impact({ dist = 40, strength = 1, isTower = false, pan = 0, at = ctx.currentTime } = {}) {
+    impact({ dist = 40, strength = 1, isTower = false, floor = false, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
       const refDist = isTower ? 70 : 40;
       const distGain = Math.min(1.15, Math.pow(refDist / Math.max(14, dist), 0.52));
@@ -368,6 +368,11 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       // Heavy crushing rubble thud + low seismic tail
       noiseBurst({ buf: brown, type: 'lowpass', freq: 340 + s * 220, to: 52, gain: 0.82 * lvl, at: t, attack: 0.008, decay: (isTower ? 1.85 : 1.15) * tight, pan: pan * 0.3 });
       noiseBurst({ buf: pink, type: 'lowpass', freq: 1200, to: 180, gain: 0.42 * lvl, at: t + 0.01, attack: 0.006, decay: 0.48, pan });
+      // a floor lands flat: a hard slap, so that one can count floors that land one after another
+      if (floor) {
+        noiseBurst({ buf: white, type: 'bandpass', freq: 1250, to: 480, q: 1.1, gain: 1.6 * lvl, at: t, attack: 0.001, decay: 0.07, pan });
+        pitchTone({ type: 'triangle', freq: 320, to: 150, gain: 0.8 * lvl, at: t, attack: 0.001, decay: 0.08, pan });
+      }
     },
   };
   return api;
