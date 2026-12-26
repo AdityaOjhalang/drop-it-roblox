@@ -154,10 +154,13 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             vec3 s = (q + bend.gba * 2.0) / fine;
             float big = texture(noise, s * 0.062).r, small = texture(noise, s * 0.17 + bend.bga * 0.12).r;
             float lumps = big * 0.76 + small * 0.24;
+            // thin dust is soft: fine lumps cut into it would stand as grain
+            float thick = smoothstep(0.15, 1.1, g.r * 2.4);
+            lumps = mix(texture(noise, s * 0.062).g * 0.8 + 0.1, lumps, thick);
             // lumps cut into the mass from outside: thick places stay full, thin places break into wisps
             float body = g.r * 2.4;
             float high = smoothstep(roll * 0.7, roll * 1.6 + 0.01, p.y + (bend.r - 0.4) * 5.0);
-            float d = clamp((body - (1.0 - lumps) * 1.45) * mix(5.5, 2.6, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
+            float d = clamp((body - (1.0 - lumps) * 1.45) * mix(mix(2.4, 5.5, thick), 2.6, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
             if (d > 0.003) {
               vec3 toSun = sun * (1.3 * fine);
               vec3 sSun = s + sun * 1.1;
