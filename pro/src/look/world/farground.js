@@ -1,6 +1,7 @@
 // The ground between the near town and the horizon, as one sees it from above: streets, blocks of low houses, parks and
 // trees, paler and bluer with the distance like the towers that stand on it. Three draws, no shadows.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../geo.js';
 import { HAZE } from '../sky.js';
 
@@ -106,7 +107,25 @@ export function buildFarGround(near) {
   const WALLS = ['#c9bda6', '#a96a52', '#d8d2c4', '#8e8a84', '#b9996f', '#9aa3ab'];
   many(box, hazed(new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), 'far-houses'), houses,
     ([x, z, w, h, d]) => { M.makeScale(w, h, d).setPosition(x, 0, z); tint.set(WALLS[(r() * WALLS.length) | 0]).multiplyScalar(0.85 + r() * 0.3); });
-  many(new THREE.IcosahedronGeometry(1, 0), hazed(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 'far-trees'), trees,
-    ([x, z, s]) => { M.makeScale(s, s * 1.25, s).setPosition(x, s, z); tint.setRGB(0.07, 0.13 + r() * 0.05, 0.04); });
+  // a tree: five uneven lumps, rough all over, dark below and between
+  const lump = ([x, y, z, s]) => {
+    const g = new THREE.IcosahedronGeometry(s, 2), p = g.attributes.position, c = new Float32Array(p.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      const h = Math.sin(Math.round(v.x * 90) * 12.9 + Math.round(v.y * 90) * 78.2 + Math.round(v.z * 90) * 37.7) * 43758.5453, k = h - Math.floor(h);
+      v.multiplyScalar(0.8 + 0.38 * k);
+      p.setXYZ(i, v.x + x, v.y + y, v.z + z);
+      c.fill((0.35 + 0.65 * THREE.MathUtils.smoothstep(v.y + y, -0.9, 0.8)) * (0.7 + 0.5 * k), i * 3, i * 3 + 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+    return g;
+  };
+  many(mergeGeometries([[0, 0.25, 0, 0.62], [0.5, -0.1, 0.15, 0.5], [-0.42, -0.02, 0.32, 0.52], [-0.12, -0.2, -0.5, 0.5], [0.2, 0.62, -0.1, 0.4]].map(lump)),
+    hazed(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true, vertexColors: true }), 'far-trees-2', (s) => { // leaves: light and dark specks a hand wide
+      s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
+  { vec3 q = vGW * 4.5 + 0.35 * sin(vGW.zxy * 7.0), c = floor(q); float k = fract(sin(dot(c, vec3(12.9, 78.2, 37.7))) * 43758.5453);
+    diffuseColor.rgb *= mix(0.45 + 1.1 * k, 1.0, clamp(length(fwidth(q)) * 0.8, 0.0, 1.0)); }`);
+    }), trees,
+    ([x, z, s]) => { M.makeRotationY(r() * 6.28).scale(new THREE.Vector3(s, s * (1 + r() * 0.35), s)).setPosition(x, s * 0.95, z); tint.setRGB(0.055 + r() * 0.03, 0.095 + r() * 0.03, 0.03); });
   return out;
 }

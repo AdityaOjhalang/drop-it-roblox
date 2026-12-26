@@ -3,6 +3,7 @@
 // 8-10 cm photographic CC0 leaves, grey-brown bark, wind sway, radial blast shock & full-fall sightline checks.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { seeded } from '../geo.js';
 import { SUN_DIR } from '../sky.js';
 
 /**
@@ -10,28 +11,95 @@ import { SUN_DIR } from '../sky.js';
  * limbs: main branches; droop: how far the twigs hang; clump: size of a leaf mass; leaves: [hue, saturation, light] greens.
  */
 const SPECIES = {
-  lime: { trunk: [0.30, 0.42], fork: [2.6, 3.3], rad: [2.6, 3.4], half: [2.7, 3.4], mid: [5.4, 6.2], limbs: 5, droop: 0.0, clump: 0.95, card: 0.72, cards: 520, bark: 0x8d857a,
-    leaves: [[0.21, 0.52, 0.37], [0.19, 0.46, 0.40], [0.26, 0.42, 0.30], [0.30, 0.34, 0.27]] },
-  plane: { trunk: [0.38, 0.54], fork: [3.0, 3.8], rad: [3.2, 4.2], half: [2.5, 3.2], mid: [6.0, 7.0], limbs: 5, droop: 0.0, clump: 1.05, card: 0.80, cards: 540, bark: 0xaea690, mottle: 0x746b56,
-    leaves: [[0.23, 0.40, 0.34], [0.26, 0.36, 0.31], [0.20, 0.44, 0.35]] },
-  maple: { trunk: [0.26, 0.36], fork: [2.2, 2.8], rad: [2.5, 3.1], half: [2.2, 2.8], mid: [4.6, 5.4], limbs: 6, droop: 0.0, clump: 0.85, card: 0.70, cards: 500, bark: 0x6e655c,
-    leaves: [[0.30, 0.45, 0.25], [0.33, 0.36, 0.23], [0.28, 0.50, 0.28]], autumn: 0.16 },
-  birch: { trunk: [0.17, 0.24], fork: [3.0, 3.8], rad: [1.8, 2.4], half: [2.6, 3.4], mid: [5.6, 6.6], limbs: 4, droop: 0.55, clump: 0.62, card: 0.58, cards: 380, bark: 0xe6e2d8, pale: true, mottle: 0x3b3a36,
-    leaves: [[0.21, 0.48, 0.40], [0.19, 0.42, 0.42]], autumn: 0.12 },
-  poplar: { trunk: [0.24, 0.32], fork: [1.6, 2.2], rad: [1.3, 1.7], half: [3.6, 4.6], mid: [5.8, 6.8], limbs: 7, droop: -0.7, clump: 0.78, card: 0.66, cards: 440, bark: 0x7d7468,
-    leaves: [[0.27, 0.42, 0.29], [0.30, 0.36, 0.26]] },
-  pine: { trunk: [0.24, 0.34], fork: [4.4, 5.4], rad: [2.6, 3.4], half: [1.1, 1.5], mid: [6.6, 7.6], limbs: 6, droop: -0.1, clump: 0.95, card: 0.76, cards: 400, bark: 0x8a5f46, mottle: 0x5a3e30, needle: true,
-    leaves: [[0.38, 0.30, 0.24], [0.36, 0.34, 0.27]] },
-  spruce: { trunk: [0.22, 0.30], fork: [5.0, 6.5], rad: [1.9, 2.5], half: [3.4, 4.4], mid: [4.6, 5.6], limbs: 0, droop: 0.3, clump: 0.62, card: 0.82, cards: 420, bark: 0x6a5a4c, needle: true,
-    leaves: [[0.39, 0.32, 0.21], [0.36, 0.36, 0.23]] },
-  young: { trunk: [0.11, 0.15], fork: [1.9, 2.3], rad: [1.3, 1.7], half: [1.3, 1.8], mid: [3.3, 3.9], limbs: 4, droop: -0.2, clump: 0.55, card: 0.55, cards: 240, bark: 0x97897a,
-    leaves: [[0.23, 0.52, 0.38], [0.26, 0.46, 0.35]] },
-  shrub: { trunk: [0.04, 0.06], fork: [0.2, 0.3], rad: [0.8, 1.3], half: [0.5, 0.75], mid: [0.6, 0.85], limbs: 3, droop: 0, clump: 0.45, card: 0.46, cards: 90, bark: 0x6e6254,
-    leaves: [[0.28, 0.40, 0.27], [0.23, 0.44, 0.31], [0.33, 0.34, 0.24], [0.18, 0.36, 0.33]] },
+  // shape: how wide the crown is from its foot (0) to its top (1); limbs, open: how steep they rise at the foot and at the top; flat: height of a leaf mass
+  lime: { trunk: [0.30, 0.42], fork: [2.3, 3.0], rad: [2.5, 3.3], half: [2.9, 3.7], mid: [5.4, 6.4], limbs: 8, droop: 0.1, clump: 0.92, flat: 0.8, card: 0.86, cards: 1350, bark: 0x8d857a,
+    shape: [0.85, 1.0, 0.95, 0.75, 0.45], leaves: [[0.243, 0.50, 0.29], [0.235, 0.50, 0.30], [0.254, 0.46, 0.26]] },
+  plane: { trunk: [0.40, 0.56], fork: [3.0, 3.8], rad: [3.4, 4.5], half: [2.3, 3.0], mid: [6.0, 7.0], limbs: 7, droop: 0.0, clump: 1.12, flat: 0.62, card: 0.95, cards: 1400, bark: 0xaea690, mottle: 0x746b56,
+    shape: [0.6, 0.9, 1.0, 0.9, 0.6], leaves: [[0.249, 0.40, 0.30], [0.238, 0.42, 0.31], [0.257, 0.38, 0.27]] },
+  maple: { trunk: [0.26, 0.36], fork: [2.0, 2.6], rad: [2.3, 3.0], half: [2.0, 2.6], mid: [4.4, 5.3], limbs: 7, droop: 0.0, clump: 0.86, flat: 0.72, card: 0.82, cards: 1250, bark: 0x6e655c,
+    shape: [0.9, 1.0, 0.9, 0.7, 0.4], leaves: [[0.270, 0.42, 0.25], [0.285, 0.38, 0.23], [0.250, 0.46, 0.27]], autumn: 0.16 },
+  birch: { trunk: [0.17, 0.24], fork: [2.8, 3.6], rad: [1.6, 2.2], half: [2.9, 3.7], mid: [5.8, 6.9], limbs: 9, droop: 0.9, clump: 0.58, flat: 1.25, card: 0.62, cards: 1000, bark: 0xe6e2d8, pale: true, mottle: 0x3b3a36,
+    shape: [0.8, 1.0, 0.85, 0.6, 0.3], leaves: [[0.238, 0.50, 0.33], [0.232, 0.46, 0.34]], autumn: 0.12 },
+  poplar: { trunk: [0.24, 0.32], fork: [1.3, 1.9], rad: [1.1, 1.5], half: [3.9, 4.9], mid: [6.0, 7.0], limbs: 15, droop: -1.0, clump: 0.62, flat: 1.5, card: 0.70, cards: 1150, bark: 0x7d7468,
+    shape: [0.75, 1.0, 0.95, 0.8, 0.35], leaves: [[0.260, 0.40, 0.24], [0.260, 0.38, 0.27]] },
+  pine: { trunk: [0.24, 0.34], fork: [4.2, 5.4], rad: [2.5, 3.4], half: [1.2, 1.7], mid: [6.6, 7.8], limbs: 7, droop: -0.1, clump: 0.86, flat: 0.42, card: 0.86, cards: 560, bark: 0x8a5f46, mottle: 0x5a3e30, needle: true,
+    shape: [0.8, 1.0, 1.0, 0.8, 0.5], leaves: [[0.360, 0.26, 0.30], [0.340, 0.30, 0.32]] },
+  spruce: { trunk: [0.22, 0.30], fork: [5.0, 6.5], rad: [1.8, 2.5], half: [3.6, 4.7], mid: [4.8, 5.9], limbs: 0, droop: 0.3, clump: 0.62, flat: 0.4, card: 0.92, cards: 620, bark: 0x6a5a4c, needle: true,
+    shape: [1], leaves: [[0.380, 0.26, 0.26], [0.350, 0.30, 0.28]] },
+  young: { trunk: [0.09, 0.13], fork: [1.8, 2.2], rad: [1.0, 1.5], half: [1.3, 1.9], mid: [3.2, 3.9], limbs: 6, droop: -0.2, clump: 0.46, flat: 0.8, card: 0.58, cards: 480, bark: 0x97897a,
+    shape: [0.8, 1.0, 0.9, 0.7, 0.4], leaves: [[0.243, 0.50, 0.31], [0.257, 0.46, 0.29]] },
+  shrub: { trunk: [0.04, 0.06], fork: [0.2, 0.3], rad: [0.8, 1.3], half: [0.5, 0.75], mid: [0.6, 0.85], limbs: 5, droop: 0, clump: 0.42, flat: 0.8, card: 0.5, cards: 200, bark: 0x6e6254,
+    shape: [1, 1, 0.9, 0.7], leaves: [[0.260, 0.40, 0.28], [0.246, 0.42, 0.26], [0.300, 0.34, 0.26], [0.230, 0.36, 0.28]] },
 };
+/** four sprays of leaves on their twigs, drawn here: the tone of each leaf only, the tree gives the colour. Smaller pictures keep
+ * as much leaf as the big one, so that a tree does not get thin far away. */
+let sprays = null;
+function sprayTexture() {
+  if (sprays) return sprays;
+  const S = 1024, C = S / 2, c = document.createElement('canvas'), r = seeded(404);
+  c.width = c.height = S;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  for (let k = 0; k < 4; k++) {
+    g.save(); g.translate((k % 2) * C, (k >> 1) * C); g.beginPath(); g.rect(3, 3, C - 6, C - 6); g.clip();
+    const leaves = [];
+    const twig = (x, y, a, len, w, deep) => {
+      const n = 10, step = len / n;
+      for (let i = 0; i < n; i++) {
+        const x1 = x + Math.cos(a) * step, y1 = y + Math.sin(a) * step;
+        g.strokeStyle = 'rgb(120,96,74)'; g.lineWidth = w * (1 - i / n * 0.7); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke();
+        if (deep && i < 9) twig(x1, y1, a + (i % 2 ? 1 : -1) * r(1.05, 0.5), len * r(0.56, 0.34) * (1 - i * 0.055), w * 0.5, 0);
+        if (!deep || i > 5) for (const s of [-1, 1]) if (r() < 0.9) leaves.push([x1, y1, a + s * r(1.15, 0.45), r(47, 30)]);
+        x = x1; y = y1; a += r(0.16, -0.16);
+      }
+      leaves.push([x, y, a, 42]);
+    };
+    twig(C / 2, C - 4, -Math.PI / 2 + r(0.14, -0.14), C * r(0.80, 0.70), 6, 1);
+    leaves.sort(() => r() - 0.5);
+    for (const [x, y, a, l] of leaves) {
+      const v = r(1.02, 0.62) * (0.86 + 0.14 * (1 - y / C)), warm = r(0.12, -0.03), w = l * r(0.42, 0.28);
+      g.save(); g.translate(x, y); g.rotate(a);
+      const col = (q) => `rgb(${Math.min(255, 224 * v * q * (1 + warm)) | 0},${Math.min(255, 236 * v * q) | 0},${Math.min(255, 205 * v * q * (1 - warm)) | 0})`;
+      for (const s of [-1, 1]) { // two halves of the blade, one turned more to the light
+        g.fillStyle = col(s > 0 ? 1.06 : 0.82); g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(l * 0.25, s * w * 1.3, l * 0.7, s * w, l, 0); g.closePath(); g.fill();
+      }
+      g.restore();
+    }
+    g.restore();
+  }
+  // the pictures for the distance
+  const cut_ = 0.44 * 255, mipmaps = [];
+  let data = new Uint8ClampedArray(g.getImageData(0, 0, S, S).data), size = S, goal = 0;
+  const cover = (d, m) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] * m > cut_) n++; return n / (d.length / 4); };
+  goal = cover(data, 1);
+  for (;;) {
+    mipmaps.push({ data: new Uint8Array(data.buffer), width: size, height: size });
+    if (size === 1) break;
+    const half = size >> 1, next = new Uint8ClampedArray(half * half * 4);
+    for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) {
+      let a = 0, cr = 0, cg = 0, cb = 0;
+      for (const o of [0, 4, size * 4, size * 4 + 4]) { const i = (y * 2 * size + x * 2) * 4 + o, w = data[i + 3] + 0.5; a += data[i + 3]; cr += data[i] * w; cg += data[i + 1] * w; cb += data[i + 2] * w; }
+      next.set([cr / (a + 2), cg / (a + 2), cb / (a + 2), a / 4], (y * half + x) * 4);
+    }
+    data = next; size = half;
+    if (size >= 8) {
+      let lo = 0.5, hi = 4;
+      for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; if (cover(data, m) < goal) lo = m; else hi = m; }
+      const shown = new Uint8ClampedArray(data);
+      for (let i = 3; i < shown.length; i += 4) shown[i] = data[i] * hi;
+      data = shown;
+    }
+  }
+  sprays = new THREE.DataTexture(mipmaps[0].data, S, S);
+  sprays.mipmaps = mipmaps;
+  sprays.colorSpace = THREE.SRGBColorSpace;
+  sprays.minFilter = THREE.LinearMipmapLinearFilter; sprays.magFilter = THREE.LinearFilter;
+  sprays.anisotropy = 4;
+  sprays.needsUpdate = true;
+  return sprays;
+}
 // what the old names of the site mean now
-const KINDS = { broad: ['lime', 'plane', 'maple', 'lime', 'maple'], tall: ['poplar', 'birch'], conifer: ['spruce', 'spruce', 'pine'], young: ['young'], shrub: ['shrub'] };
-const ANY = ['lime', 'plane', 'maple', 'birch', 'lime', 'maple', 'poplar', 'spruce', 'pine', 'young'];
+const KINDS = { broad: ['lime', 'plane', 'maple', 'birch'], tall: ['poplar', 'birch'], conifer: ['spruce', 'pine'], young: ['young'], shrub: ['shrub'] };
+const ANY = ['lime', 'plane', 'maple', 'birch', 'lime', 'poplar', 'spruce', 'pine', 'young'];
 
 /** 2D distance from point (px, pz) to segment (ax, az)-(bx, bz). */
 export function pointSegDist2D(px, pz, ax, az, bx, bz) {
@@ -139,10 +207,11 @@ export function buildSightlines(building) {
 }
 
 /** Shared foliage material: volumetric crown-sphere shading, deep dark interior core AO, sunlit translucency, wind & blast shock. */
-function makeFoliageMaterial(map, uniforms, key) {
+function makeFoliageMaterial(map, uniforms, key, atlas) {
   const mat = new THREE.MeshStandardMaterial({
     map,
     alphaTest: 0.44,
+    alphaToCoverage: true, // fine leaves without steps at their edges
     side: THREE.DoubleSide,
     roughness: 0.74,
     metalness: 0.0,
@@ -157,7 +226,7 @@ function makeFoliageMaterial(map, uniforms, key) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', /* glsl */`#include <common>
 attribute vec4 aCrown;    // xyz = crown-sphere normal, w = radial depth [0=dark inner core .. 1=bright outer shell]
-attribute vec4 aLeafInfo; // xy = tree root xz, z = height factor [0..1], w = autumn [0..1]
+attribute vec4 aLeafInfo; // xy = tree root xz, z = height factor [0..1], w = which spray of the picture + autumn [0..1)
 uniform float uTime;
 uniform vec2 uShockOrigin;
 uniform vec4 uShockParam;
@@ -172,13 +241,15 @@ varying float vOuter;`)
   vec4 instW = instanceMatrix * vec4(transformed, 1.0);
   vec2 rootXZ = aLeafInfo.xy;
   float hFac = aLeafInfo.z;
-  vAutumn = aLeafInfo.w;
+  vAutumn = fract(aLeafInfo.w);
   vOuter = aCrown.w;
+  ${atlas ? 'vMapUv = (vec2(uv.x, 1.0 - uv.y) + vec2(mod(floor(aLeafInfo.w), 2.0), floor(aLeafInfo.w / 2.0))) * 0.5;' : ''}
   // Multi-frequency breeze sway + fine leaf flutter
   float phase = rootXZ.x * 0.17 + rootXZ.y * 0.13;
   float gust = sin(uTime * 1.15 + phase) * 0.55 + sin(uTime * 2.3 + phase * 1.9) * 0.28;
   float flutter = sin(uTime * 4.8 + phase * 3.1 + position.x * 6.0 + position.y * 5.0) * 0.04;
   vec2 sway = vec2(gust * 0.14 + flutter, gust * 0.08 - flutter * 0.7) * (0.20 + hFac * 0.85) * (0.4 + 0.6 * vOuter);
+  sway *= 0.55 + 0.45 * position.y; // the end of a twig moves more than its foot
   // Radial blast shock wave pushing canopies outward + damped spring rebound
   vec2 fromBlast = rootXZ - uShockOrigin;
   float bDist = max(2.0, length(fromBlast));
@@ -201,7 +272,7 @@ varying float vOuter;`)
   vCrownW = normalize(mat3(modelMatrix) * aCrown.xyz);
   // Deep realistic crown depth: dark shady interior core + bright sunlit upper outer mantle
   float skyExpose = clamp(aCrown.y * 0.55 + 0.55, 0.0, 1.0);
-  vLeafAO = mix(0.24, 1.05, vOuter * (0.42 + 0.58 * skyExpose));
+  vLeafAO = mix(0.20, 1.12, vOuter * (0.42 + 0.58 * skyExpose));
   // Dust only reaches trees inside the expanding landing cloud radius (uShockParam.w encodes cloud reach & density)
   float cloudReach = max(1.0, uShockParam.w * 72.0);
   float inCloud = 1.0 - smoothstep(cloudReach * 0.45, cloudReach, bDist);
@@ -234,12 +305,14 @@ varying float vOuter;`)
       .replace('#include <emissivemap_fragment>', /* glsl */`#include <emissivemap_fragment>
   // Sunlit subsurface translucency on outer sun-kissed leaves (interior stays dark for crisp 3D depth)
   vec3 viewD = normalize(cameraPosition - vWorldP);
-  float backLight = pow(max(0.0, dot(-viewD, uSunDir)), 2.8) * vOuter;
+  float backLight = pow(max(0.0, 0.25 + 0.75 * dot(-viewD, uSunDir)), 2.0) * vOuter;
   float sunWrap = max(0.0, dot(normalize(vCrownW), uSunDir)) * vOuter;
   vec3 sssTint = mix(vec3(0.36, 0.52, 0.10), vec3(0.70, 0.40, 0.06), clamp(vAutumn, 0.0, 1.0));
-  totalEmissiveRadiance += diffuseColor.rgb * (0.04 + sunWrap * 0.14 + backLight * 0.34) * (1.0 - vDustAmt * 0.7) + sssTint * diffuseColor.rgb * backLight * 0.22;`);
+  // light that comes through: yellow-green, on the side away from the sun and where one looks towards it
+  float through = max(0.0, -dot(normalize(vCrownW), uSunDir)) * 0.35 + backLight;
+  totalEmissiveRadiance += diffuseColor.rgb * (0.03 + sunWrap * 0.10) * (1.0 - vDustAmt * 0.7) + (sssTint * 1.6 + 0.35) * diffuseColor.rgb * through * vOuter * (1.0 - vDustAmt * 0.7);`);
   };
-  mat.customProgramCacheKey = () => `foliage-v3-${key}`;
+  mat.customProgramCacheKey = () => `foliage-v4-${key}`;
   return mat;
 }
 
@@ -247,13 +320,13 @@ varying float vOuter;`)
  * Builds realistic multi-species trees and shrubs with full closed volumetric summer crowns,
  * warm grey-brown bark, distance LOD, wind sway, radial blast shock & strict obstacle/sightline avoidance.
  */
-export function buildTrees(M, r, {
+export function buildTrees(M, rSite, {
   detail = 1,
   spots = [],
   shrubSpots = [],
   obstacles = {},
 } = {}) {
-  const out = new THREE.Group();
+  const out = new THREE.Group(), r = seeded(1 + ((rSite() * 1e6) | 0));
   const trunkGeos = [];
   const broadCards = [];
   const coniferCards = [];
@@ -267,7 +340,7 @@ export function buildTrees(M, r, {
   const wood = (a, b, rBot, rTop, segs, sp) => {
     const dir = new THREE.Vector3().subVectors(b, a), len = dir.length();
     if (len < 0.04) return;
-    const g = new THREE.CylinderGeometry(rTop, rBot, len, segs, sp.mottle && rBot > 0.08 ? 3 : 1, true);
+    const g = new THREE.CylinderGeometry(rTop, rBot, len + Math.min(0.08, len * 0.1), segs, sp.mottle && rBot > 0.08 ? 3 : 1, true); // a little longer: no slit where two pieces meet
     g.translate(0, len / 2, 0);
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize()));
     g.translate(a.x, a.y, a.z);
@@ -275,9 +348,11 @@ export function buildTrees(M, r, {
     for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * Math.max(1, len * 0.75));
     const n = g.toNonIndexed(); g.dispose();
     const c = new THREE.Color(sp.bark), m = new THREE.Color(sp.mottle ?? sp.bark), p = n.attributes.position.count, col = new Float32Array(p * 3);
-    for (let i = 0; i < p; i += 3) {
-      const k = sp.mottle && r() < 0.28 ? m : c, v = (0.85 + r() * 0.3) * (sp.pale ? 0.9 : 0.45); // street bark is dark; birch stays pale
-      for (let j = i; j < i + 3; j++) { col[j * 3] = k.r * v; col[j * 3 + 1] = k.g * v; col[j * 3 + 2] = k.b * v; }
+    const at = n.attributes.position, hash = (x) => { const h = Math.sin(x) * 43758.5453; return h - Math.floor(h); };
+    for (let i = 0; i < p; i++) { // one tone per corner, so that no triangle shows
+      const h = hash(Math.round(at.getX(i) * 40) * 12.9 + Math.round(at.getY(i) * 40) * 78.2 + Math.round(at.getZ(i) * 40) * 37.7);
+      const k = sp.mottle && h < 0.3 ? m : c, v = (0.85 + hash(h * 91) * 0.3) * (sp.pale ? 0.9 : 0.5); // street bark is dark; birch stays pale
+      col[i * 3] = k.r * v; col[i * 3 + 1] = k.g * v; col[i * 3 + 2] = k.b * v;
     }
     n.setAttribute('color', new THREE.BufferAttribute(col, 3));
     trunkGeos.push(n);
@@ -285,117 +360,114 @@ export function buildTrees(M, r, {
   const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
   const emitTree = (x, z, scale = 1, kind = null, forceKeep = false) => {
-    const list = KINDS[kind] ?? (SPECIES[kind] ? [kind] : ANY);
+    // no two alike beside each other: neither the kind nor the size of the nearest one
+    const all = KINDS[kind] ?? (SPECIES[kind] ? [kind] : ANY);
+    let beside = null, nearest = 18;
+    for (const p of placed) { const d = Math.hypot(p.x - x, p.z - z); if (p.kind !== 'shrub' && d < nearest) { nearest = d; beside = p; } }
+    const others = all.filter((n) => n !== beside?.kind), list = others.length ? others : all;
     const spName = list[(r() * list.length) | 0];
     const sp = SPECIES[spName];
-    const s = scale * lerp(0.86, 1.14, r());
+    const big = beside ? beside.big < 0.5 : r() < 0.5, k0 = r() * 0.5 + (big ? 0.5 : 0);
+    const s = scale * lerp(0.78, 1.2, k0);
     const rad = pickRange(sp.rad) * s, half = pickRange(sp.half) * s, mid = pickRange(sp.mid) * s;
-    const fork = pickRange(sp.fork) * s, trunk = pickRange(sp.trunk) * s * (spName === 'shrub' ? 1 : 0.68);
+    const fork = pickRange(sp.fork) * s, trunk = pickRange(sp.trunk) * s * (spName === 'shrub' ? 1 : 0.6);
     const totalH = mid + half * 1.1;
     if (!forceKeep && !isSpotClear(x, z, spName === 'shrub' ? rad * 0.65 : rad * 0.85, totalH, obstacles)) return false;
 
     const distOrig = Math.hypot(x, z);
     const lod = distOrig > 110 ? 2 : distOrig > 62 ? 1 : 0;
     const segs = lod ? 5 : detail < 1 ? 6 : 9;
-    const clumps = []; // [centre, radius]
-    const leanX = lerp(-0.3, 0.3, r()) * s, leanZ = lerp(-0.3, 0.3, r()) * s;
-    const base = v3(x, -0.1, z), knee = v3(x + leanX * 0.3, fork * 0.5, z + leanZ * 0.3), top = v3(x + leanX * 0.6, fork, z + leanZ * 0.6);
-    const lead = v3(x + leanX, spName === 'spruce' ? mid + half : mid + half * 0.35, z + leanZ);
+    const masses = []; // [centre, radius, share of its leaves]
+    const leanX = lerp(-0.45, 0.45, r()) * s, leanZ = lerp(-0.45, 0.45, r()) * s;
+    // the stem: not straight, thinner after every limb
+    const stemTop = spName === 'spruce' ? mid + half : spName === 'pine' ? mid + half * 0.4 : mid + half * 0.72;
+    const wob = [r() * 6.3, r() * 6.3];
+    const stem = (y) => { const k = y / stemTop; return v3(x + leanX * k * k + Math.sin(k * 5 + wob[0]) * 0.09 * s * k, y, z + leanZ * k * k + Math.sin(k * 4.3 + wob[1]) * 0.09 * s * k); };
 
     if (spName !== 'shrub') {
-      // flared foot, roots showing, then the bole up to the fork and a leader into the crown
-      wood(base, v3(x, 0.32 * s, z), trunk * 1.75, trunk * 1.12, segs, sp);
+      wood(v3(x, -0.1, z), stem(0.32 * s), trunk * 1.75, trunk * 1.12, segs, sp);
       if (!lod) for (let k = 0, a = r() * 6.3; k < 4; k++, a += 1.6) wood(v3(x, 0.24 * s, z), v3(x + Math.cos(a) * trunk * 2.6, -0.04, z + Math.sin(a) * trunk * 2.6), trunk * 0.4, trunk * 0.12, 4, sp);
-      wood(v3(x, 0.32 * s, z), knee, trunk * 1.12, trunk * 0.95, segs, sp);
-      wood(knee, top, trunk * 0.95, trunk * 0.82, segs, sp);
-      wood(top, lead, trunk * 0.72, trunk * 0.12, segs - 2, sp);
+      const n = lod ? 3 : 7, wide = (y) => trunk * (y < fork ? 1.12 - 0.22 * (y / fork) : 0.9 * Math.pow(Math.max(0, 1 - (y - fork) / (stemTop - fork + 0.01)), 0.8) + 0.05);
+      for (let i = 0; i < n; i++) { const a = 0.32 * s + ((stemTop - 0.32 * s) * i) / n, b = 0.32 * s + ((stemTop - 0.32 * s) * (i + 1)) / n; wood(stem(a), stem(b), wide(a), wide(b), segs, sp); }
     }
 
     if (spName === 'spruce') {
-      // tiers of hanging boughs, wide at the foot, a spire on top
-      const tiers = lod ? 6 : 11, foot = 1.1 * s, height = mid + half - foot;
+      // tiers of hanging boughs of unequal length, wide at the foot, a spire on top
+      const tiers = lod ? 6 : 12, foot = 1.0 * s, height = mid + half - foot;
       for (let t = 0; t < tiers; t++) {
-        const k = t / tiers, y = foot + k * height, reach = rad * (1 - k * 0.86);
-        const n = lod ? 4 : 6;
+        const k = (t + r() * 0.5) / tiers, y = foot + k * height, n = lod ? 4 : 6;
         for (let b = 0, a = r() * 6.3; b < n; b++, a += (Math.PI * 2) / n) {
-          const tip = v3(x + leanX * k + Math.cos(a) * reach, y - reach * 0.2, z + leanZ * k + Math.sin(a) * reach);
-          if (!lod) wood(v3(x + leanX * k, y + reach * 0.1, z + leanZ * k), tip, trunk * 0.2 * (1 - k * 0.6), 0.015, 3, sp);
-          for (const f of [0.45, 0.82]) clumps.push([v3(lerp(x, tip.x, f), lerp(y + reach * 0.1, tip.y, f) - 0.1, lerp(z, tip.z, f)), Math.max(0.28, reach * 0.3) * (1.15 - f * 0.4)]);
+          const reach = rad * (1 - k * 0.88) * lerp(0.7, 1.12, r()), at = stem(y), aa = a + lerp(-0.25, 0.25, r());
+          const tip = v3(at.x + Math.cos(aa) * reach, y - reach * lerp(0.12, 0.34, r()), at.z + Math.sin(aa) * reach);
+          if (!lod) wood(v3(at.x, y + reach * 0.08, at.z), tip, trunk * 0.18 * (1 - k * 0.6), 0.012, 3, sp);
+          for (const f of [0.4, 0.8]) masses.push([v3(lerp(at.x, tip.x, f), lerp(y + reach * 0.08, tip.y, f) - 0.05, lerp(at.z, tip.z, f)), Math.max(0.24, reach * 0.3) * (1.15 - f * 0.4), 1]);
         }
       }
-      clumps.push([v3(lead.x, mid + half - 0.3, lead.z), 0.45 * s]);
+      masses.push([stem(stemTop), 0.34 * s, 1]);
     } else {
-      // limbs from the fork and along the leader, each parting again; leaf masses sit at the twig ends
-      const limbs = Math.max(2, sp.limbs - (lod === 2 ? 2 : 0)), a0 = r() * 6.3;
+      // limbs go off all the way up, each parting into boughs; the leaves sit in uneven masses at their ends, with air between them
+      const limbs = Math.max(3, Math.round(sp.limbs * (lod === 2 ? 0.6 : 1) * lerp(0.85, 1.2, r()))), a0 = r() * 6.3, bare = r() * 6.3;
+      const low = spName === 'shrub' ? 0.05 : fork, high = spName === 'shrub' ? 0.1 : stemTop * 0.96;
+      const shape = (u) => { const q = Math.min(0.999, Math.max(0, u)) * (sp.shape.length - 1), i = q | 0; return lerp(sp.shape[i], sp.shape[i + 1] ?? sp.shape[i], q - i); };
       for (let i = 0; i < limbs; i++) {
-        const a = a0 + i * 2.39996 + lerp(-0.3, 0.3, r()), up = i / Math.max(1, limbs - 1);
-        const from = spName === 'shrub' ? v3(x, 0.05, z) : v3().lerpVectors(top, lead, spName === 'pine' ? up * 0.55 : up * 0.7).add(v3(0, -0.35 * s * (1 - up), 0));
-        const reach = rad * (spName === 'pine' ? 0.92 : lerp(0.62, 0.95, r())) * (1 - up * 0.3);
-        const rise = spName === 'pine' ? mid - half * 0.3 + up * half * 0.7 - from.y : lerp(-half * 0.55, half * 0.75, up) + mid - from.y;
-        const end = v3(from.x + Math.cos(a) * reach, from.y + rise, from.z + Math.sin(a) * reach);
-        const bend = v3().lerpVectors(from, end, 0.5); bend.y += reach * (0.22 - sp.droop * 0.1);
-        const w = trunk * (spName === 'shrub' ? 0.6 : 0.46) * (1 - up * 0.35);
+        const up = (i + r() * 0.7) / limbs, a = a0 + i * 2.39996 + lerp(-0.35, 0.35, r());
+        const from = spName === 'shrub' ? v3(x, 0.05, z) : stem(lerp(low, high, up * 0.92));
+        const thin = Math.abs(Math.atan2(Math.sin(a - bare), Math.cos(a - bare))) < 0.7 ? 0.62 : 1; // one side is poorer
+        const reach = rad * shape(up) * lerp(0.62, 1.12, r()) * thin * 0.86;
+        const topY = lerp(mid - half * 0.62, mid + half * 0.8, up) + lerp(-0.14, 0.14, r()) * half - sp.droop * 0.25 * s;
+        const end = v3(from.x + Math.cos(a) * reach, Math.max(from.y - reach * 0.35, topY), from.z + Math.sin(a) * reach);
+        const bend = v3().lerpVectors(from, end, 0.5); bend.y += reach * 0.16; bend.x += lerp(-0.12, 0.12, r()) * reach; bend.z += lerp(-0.12, 0.12, r()) * reach;
+        const w = trunk * (spName === 'shrub' ? 0.6 : sp.limbs > 10 ? 0.26 : 0.46) * (1 - up * 0.5);
         if (lod < 2) { wood(from, bend, w, w * 0.66, lod ? 4 : 6, sp); wood(bend, end, w * 0.66, w * 0.24, lod ? 4 : 5, sp); }
-        clumps.push([end.clone().add(v3(0, -sp.droop * 0.3, 0)), sp.clump * s * lerp(0.8, 1.15, r())]);
-        for (let t = 0; t < 2; t++) {
-          const side = a + (t ? 1 : -1) * lerp(0.7, 1.3, r());
-          const twig = v3().lerpVectors(bend, end, 0.2 + t * 0.35);
-          const tip = twig.clone().add(v3(Math.cos(side) * reach * 0.38, reach * (lerp(0.05, 0.45, r()) - sp.droop * 0.5), Math.sin(side) * reach * 0.38));
+        const m = sp.clump * s * lerp(0.7, 1.25, r());
+        masses.push([end.clone().add(v3(0, -sp.droop * 0.2 * s, 0)), m, 1]);
+        const boughs = lod === 2 ? 1 : sp.limbs > 10 ? 1 : lod ? 2 : 3;
+        for (let t = 0; t < boughs; t++) {
+          const f = 0.3 + (t + r() * 0.6) * 0.26, side = a + (t % 2 ? 1 : -1) * lerp(0.55, 1.35, r());
+          const twig = f < 0.5 ? v3().lerpVectors(from, bend, f * 2) : v3().lerpVectors(bend, end, f * 2 - 1), l = reach * lerp(0.3, 0.55, r());
+          const tip = twig.clone().add(v3(Math.cos(side) * l, l * (lerp(0.15, 0.9, r()) - sp.droop * 0.7), Math.sin(side) * l));
           if (spName === 'pine') tip.y = twig.y + lerp(0.1, 0.6, r()) * s;
-          if (!lod) wood(twig, tip, w * 0.3, 0.02, 4, sp);
-          clumps.push([tip, sp.clump * s * lerp(0.65, 1.0, r())]);
+          if (!lod) { const half_ = v3().lerpVectors(twig, tip, 0.5); half_.y += l * 0.1; wood(twig, half_, w * 0.32, w * 0.2, 4, sp); wood(half_, tip, w * 0.2, 0.014, 4, sp); }
+          masses.push([tip, m * lerp(0.55, 0.95, r()), 1]);
         }
       }
-      // the crown's top and inside
-      if (spName !== 'pine' && spName !== 'shrub') {
-        clumps.push([v3(lead.x, mid + half * 0.72, lead.z), sp.clump * s]);
-        for (let i = 0; i < 3; i++) clumps.push([v3(x + lerp(-0.35, 0.35, r()) * rad, mid + lerp(-0.25, 0.45, r()) * half, z + lerp(-0.35, 0.35, r()) * rad), sp.clump * s * 1.05]);
-      }
-      if (spName === 'poplar') for (let i = 0; i < 7; i++) clumps.push([v3(x + lerp(-0.2, 0.2, r()), mid + lerp(-0.75, 0.9, i / 6) * half, z + lerp(-0.2, 0.2, r())), rad * 0.62 * (i === 6 ? 0.6 : 1)]);
-    }
-
-    // close the crown: small masses over its surface, between the limbs' own
-    if (spName !== 'pine' && spName !== 'spruce' && spName !== 'shrub' && spName !== 'poplar') {
-      for (let i = 0, a = r() * 6.3; i < 14; i++, a += 2.39996) {
-        const u = 0.9 - (i / 13) * 1.4, f = Math.sqrt(1 - u * u) * lerp(0.6, 0.78, r());
-        clumps.push([v3(x + leanX + Math.cos(a) * f * rad, mid + u * half * 0.72, z + leanZ + Math.sin(a) * f * rad), sp.clump * s * 0.85]);
+      if (spName !== 'pine' && spName !== 'shrub') { // the top, uneven too, and a little shade inside
+        for (let i = 0; i < 3; i++) masses.push([stem(stemTop).add(v3(lerp(-0.3, 0.3, r()) * rad, lerp(-0.1, 0.24, r()) * half, lerp(-0.3, 0.3, r()) * rad)), sp.clump * s * lerp(0.55, 0.95, r()), 1]);
+        for (let i = 0; i < 4; i++) masses.push([stem(lerp(mid - half * 0.4, mid + half * 0.5, i / 3)).add(v3(lerp(-0.3, 0.3, r()) * rad, 0, lerp(-0.3, 0.3, r()) * rad)), sp.clump * s * 0.8, 0.45]);
       }
     }
 
-    // leaves: cards in every mass, lit as part of the mass and of the whole crown
+    // leaves: twigs that stand out of every mass, more above than below, lit as part of the mass and of the whole crown
     const isAutumn = !!sp.autumn && r() < sp.autumn;
     const pal = sp.leaves[(r() * sp.leaves.length) | 0];
     const autumnVal = isAutumn ? lerp(0.5, 0.95, r()) : 0;
-    const share = (lod === 0 ? 1 : lod === 1 ? 0.4 : 0.14) * (detail < 1 ? 0.4 : 1);
-    const count = Math.max(24, Math.round(sp.cards * share * (lod === 0 ? 1.6 : 1.25)));
-    const sizeMul = lod === 0 ? 1 : lod === 1 ? 1.4 : 2.1;
-    const total = clumps.reduce((a, c) => a + c[1] * c[1], 0);
+    const share = (lod === 0 ? 1 : lod === 1 ? 0.42 : 0.13) * (detail < 1 ? 0.36 : 1);
+    const count = Math.max(24, Math.round(sp.cards * share));
+    const sizeMul = (lod === 0 ? 1 : lod === 1 ? 1.4 : 2.2) * (detail < 1 ? 1.45 : 1);
+    const total = masses.reduce((a, c) => a + c[1] * c[1] * c[2], 0);
     const targetCards = sp.needle ? coniferCards : broadCards;
     let done = 0, sum = 0;
-    for (const [c, cr] of clumps) {
-      sum += cr * cr;
+    for (const [c, cr, much] of masses) {
+      sum += cr * cr * much;
       const n = Math.round((count * sum) / total) - done;
       done += n;
-      const tone = lerp(0.82, 1.16, r()), hue = lerp(-0.016, 0.016, r()); // each mass its own green
+      const tone = lerp(0.84, 1.18, r()), hue = lerp(-0.014, 0.014, r()); // each mass its own green
       for (let i = 0; i < n; i++) {
-        const u = lerp(-1, 1, r()), a = r() * 6.283, f = Math.sqrt(Math.max(0, 1 - u * u)), d = lerp(0.35, 1, Math.pow(r(), 0.45));
-        const lx = c.x + f * Math.cos(a) * d * cr, ly = Math.max(0.12, c.y + u * d * cr * (spName === 'pine' || spName === 'spruce' ? 0.45 : 0.82)), lz = c.z + f * Math.sin(a) * d * cr;
-        const ox = (lx - x) / rad, oy = (ly - mid) / half, oz = (lz - z) / rad;
-        const outer = Math.min(1, Math.hypot(ox, oy, oz) * 0.75 + d * 0.3);
-        const dir = v3(f * Math.cos(a) * 0.7 + ox * 0.6, u * 0.7 + oy * 0.5 + 0.25, f * Math.sin(a) * 0.7 + oz * 0.6).normalize();
+        const u = Math.min(1, lerp(-0.62, 1.05, r())), a = r() * 6.283, f = Math.sqrt(Math.max(0, 1 - u * u)), d = lerp(0.25, 0.78, Math.sqrt(r()));
+        const lx = c.x + f * Math.cos(a) * d * cr, ly = Math.max(0.1, c.y + u * d * cr * sp.flat), lz = c.z + f * Math.sin(a) * d * cr;
+        const ox = (lx - x - leanX) / rad, oy = (ly - mid) / half, oz = (lz - z - leanZ) / rad;
+        const outer = Math.max(0.1, Math.min(1, 0.06 + Math.min(1, Math.hypot(ox, oy * 0.9, oz)) * 0.62 + (u * 0.5 + 0.5) * 0.3 + d * 0.12));
+        const dir = v3(f * Math.cos(a) * 0.8 + ox * 0.5, u * 0.8 + oy * 0.4 + 0.2, f * Math.sin(a) * 0.8 + oz * 0.5).normalize();
         const hNorm = Math.max(0, Math.min(1, (ly - mid + half) / (2 * half)));
-        const light = Math.min(0.9, (0.46 + pal[2] * 0.9) * tone * (0.78 + 0.3 * hNorm));
-        const col = new THREE.Color().setHSL(pal[0] + hue + lerp(-0.012, 0.012, r()), pal[1] * 0.6, light);
-        targetCards.push({
-          x: lx, y: ly, z: lz,
-          rx: lerp(-3.14, 3.14, r()), ry: lerp(-3.14, 3.14, r()), rz: lerp(-3.14, 3.14, r()),
-          scale: sp.card * s * sizeMul * lerp(0.8, 1.25, r()) * (lod === 0 ? 0.8 : 0.92),
-          dir, outer, color: col, rootX: x, rootZ: z, hNorm, autumn: autumnVal,
-        });
+        const col = new THREE.Color().setHSL(pal[0] + hue + lerp(-0.012, 0.012, r()), pal[1], Math.min(0.62, pal[2] * 1.22 * tone * lerp(0.9, 1.12, r())));
+        if (sp.needle) col.setHSL(pal[0] + hue, pal[1] * 0.6, Math.min(0.9, (0.5 + pal[2] * 0.9) * tone));
+        // a twig grows outwards from the middle of its mass, bent down by its leaves
+        const grow = v3(f * Math.cos(a) + ox * 0.5 + lerp(-0.5, 0.5, r()), u * 0.75 + 0.25 - sp.droop * 0.9 + lerp(-0.4, 0.4, r()), f * Math.sin(a) + oz * 0.5 + lerp(-0.5, 0.5, r())).normalize();
+        targetCards.push({ x: lx, y: ly, z: lz, grow, roll: r() * 6.283, scale: sp.card * s * sizeMul * lerp(0.72, 1.2, r()), dir, outer, color: col, rootX: x, rootZ: z, hNorm, autumn: autumnVal, spray: (r() * 4) | 0 });
       }
     }
 
-    placed.push({ x, z, r: spName === 'shrub' ? rad * 0.65 : rad, trunkR: trunk, h: totalH, kind: spName });
+    placed.push({ x, z, r: spName === 'shrub' ? rad * 0.65 : rad, trunkR: trunk, h: totalH, kind: spName, big: k0 });
     return true;
   };
 
@@ -445,29 +517,27 @@ export function buildTrees(M, r, {
     lastLightEnergy = 0;
   }
 
-  // 2-plane crossed card for crisp 3D volume from all viewing angles
-  const makeCrossQuad = () => {
-    const p1 = new THREE.PlaneGeometry(1, 1);
-    const p2 = new THREE.PlaneGeometry(1, 1);
-    p2.rotateY(Math.PI * 0.48);
-    p2.rotateX(0.24);
-    const merged = mergeGeometries([p1.toNonIndexed(), p2.toNonIndexed()]);
-    p1.dispose(); p2.dispose();
-    return merged;
+  // one spray: its twig begins at the origin and grows upwards, the blade a little hollow like a hand
+  const makeSpray = () => {
+    const g = new THREE.PlaneGeometry(1, 1, 2, 1);
+    g.translate(0, 0.42, 0);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getX(i) === 0) p.setZ(i, -0.12);
+    return g;
   };
 
-  const buildFoliageInst = (cards, tex, key, attachTick) => {
+  const buildFoliageInst = (cards, tex, key, attachTick, atlas = false) => {
     if (!cards.length) return;
-    const geo = makeCrossQuad();
-    const mat = makeFoliageMaterial(tex, uniforms, key);
+    const geo = makeSpray();
+    const mat = makeFoliageMaterial(tex, uniforms, key, atlas);
     const mesh = new THREE.InstancedMesh(geo, mat, cards.length);
     const crownArr = new Float32Array(cards.length * 4);
     const infoArr = new Float32Array(cards.length * 4);
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), eu = new THREE.Euler(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
 
     for (let i = 0; i < cards.length; i++) {
       const c = cards[i];
-      q.setFromEuler(eu.set(c.rx, c.ry, c.rz));
+      q.setFromUnitVectors(UP, c.grow).multiply(turn.setFromAxisAngle(UP, c.roll));
       mesh.setMatrixAt(i, m4.compose(pos.set(c.x, c.y, c.z), q, sc.setScalar(c.scale)));
       mesh.setColorAt(i, c.color);
       crownArr[i * 4] = c.dir.x;
@@ -477,7 +547,7 @@ export function buildTrees(M, r, {
       infoArr[i * 4] = c.rootX;
       infoArr[i * 4 + 1] = c.rootZ;
       infoArr[i * 4 + 2] = c.hNorm;
-      infoArr[i * 4 + 3] = c.autumn;
+      infoArr[i * 4 + 3] = c.spray + c.autumn;
     }
     geo.setAttribute('aCrown', new THREE.InstancedBufferAttribute(crownArr, 4));
     geo.setAttribute('aLeafInfo', new THREE.InstancedBufferAttribute(infoArr, 4));
@@ -531,7 +601,7 @@ export function buildTrees(M, r, {
     out.add(mesh);
   };
 
-  buildFoliageInst(broadCards, M.leafBroadTex, 'broad', true);
+  buildFoliageInst(broadCards, sprayTexture(), 'broad', true, true);
   buildFoliageInst(coniferCards, M.leafConiferTex, 'conifer', !broadCards.length);
 
   return { group: out, shock, reset, placed };
