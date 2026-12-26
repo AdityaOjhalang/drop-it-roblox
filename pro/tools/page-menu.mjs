@@ -145,9 +145,9 @@ try {
   await press('#settings #volume');
   const kept = await page.evaluate(() => ({ ...window.game.state.settings }));
   note('settings: slow motion off, volume moved (that switches the sound on again)', !kept.slow && kept.volume > 0.3 && kept.volume < 0.7 && !kept.muted, JSON.stringify(kept));
-  for (const g of ['light', 'high']) {
+  for (const g of ['low', 'middle', 'high']) {
     await press(`#settings [data-go="graphics ${g}"]`);
-    await until((g) => window.menu.city?.stats.grade === g && document.querySelectorAll('.city').length === 1 && document.querySelector('.city.seen'), g);
+    await until((g) => window.menu.city?.stats.grade === g && document.querySelectorAll('.city').length === 1 && document.querySelector('.city.seen'), g === 'low' ? 'light' : g);
     await wait(1800);
     const p = await pace(1500);
     console.log(`     city ${g}:`, JSON.stringify({ ...p, ...await page.evaluate(() => { const { calls, triangles } = window.menu.city.stats, r = window.menu.city.renderer; return { calls, triangles, pixels: [r.domElement.width, r.domElement.height], shadow: r.shadowMap.enabled }; }) }));
