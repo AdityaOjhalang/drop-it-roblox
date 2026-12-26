@@ -7,6 +7,7 @@ import { emptyPlan, findLevel, fromSim, LEVELS } from '../src/game/levels.js';
 import { score, simPlan } from '../src/game/rules.js';
 import { measure, report } from '../src/game/report.js';
 import { createState, newProtect } from '../src/game/state.js';
+import { strip, tipDone } from '../src/ui/street.js';
 import { street as proof } from '../domino/plans.js';
 
 await loadSim();
@@ -14,10 +15,10 @@ const B = getBuilding('old-street'), level = findLevel('street'), [row, one] = l
 const go = (plan) => { const run = createRun(plan); while (!run.done) run.advance(1000); return run; };
 const result = (goal, prep, ...charges) => go({ building: 'old-street', goal, prep, charges: charges.flat() }).result;
 /** fired as the page does it, with the protection that is given */
-function play(job, plan, protect) {
+function play(job, plan, protect, misses) {
   const fired = simPlan(plan, B), run = go(fired), price = checkPlan(fired).price, m = measure(B, run, job.goal, level.floors);
   const s = score(job, plan, fired.charges, protect, { ...m, betPct: 0, betPays: false, price, surcharge: 0 }, level.prices);
-  const rep = report(B, run, fired, m, level.floors, { job, plan, protect, score: s, prices: level.prices });
+  const rep = report(B, run, fired, m, level.floors, { job, plan, protect, score: s, prices: level.prices, misses });
   run.dispose();
   return { s, m, rep, fired };
 }
@@ -96,12 +97,30 @@ test('from the first plan the advice leads to three stars in at most four steps'
       said.push(`${r.rep.tip.kind} (${s.stars}★)`);
       console.log(`  ${r.rep.tip.text}`);
       assert.ok(r.rep.tip.text, `${name}: ${said}`);
+      assert.ok(!tipDone(B, r.rep.tip, plan, protect), `${r.rep.tip.kind}: done before the player did it`);
       follow(r.rep.tip, plan, protect);
+      assert.ok(tipDone(B, r.rep.tip, plan, protect), `${r.rep.tip.kind}: Marta still asks for it`);
     }
     console.log(job.id, name, said.join(' > '), '->', s.stars);
     assert.equal(s.stars, 3, `${job.id} ${name}: ${said.join(', ')}`);
     assert.ok(s.spent <= job.budget);
   }
+});
+
+test('the first miss says why and gives a direction, only the second one says which rows', () => {
+  const desk = [0, 1].map((misses) => play(row, row.start(), newProtect(), misses).rep.tip);
+  assert.equal(desk[0].text, 'One push was not enough for the Old Bank: it needs one from the other end too.');
+  assert.match(desk[1].text, /Charge rows D, C and B on the ground floor of the Bookshop, D first\.$/);
+  for (const [goal, job] of [['row', row], ['one', one]]) for (const [name, p] of plans[goal].obvious) {
+    const { s, rep } = play(job, fromSim(p, 9), newProtect(), 0);
+    if (!s.goal) assert.doesNotMatch(rep.tip.text, /rows [A-Z]|every (column|wall)/, name);
+  }
+});
+
+test('the card of a house shows from when to when it fires', () => {
+  const card = (charges) => strip(B, { goal: 'row', house: 0, use: {}, plan: fromSim({ goal: 'row', prep: [], charges }, 9) });
+  assert.match(card(lay('shop', 'right')), /<small>6, 0\.0 to 1\.0 s<\/small>/);
+  assert.match(card(lay('shop', 'right').map((c) => ({ ...c, delay: 0 }))), /<small>6 at 0\.0 s<\/small>/);
 });
 
 test('the remark belongs to the long row only, and the save keeps it', () => {
