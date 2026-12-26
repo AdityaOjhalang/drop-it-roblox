@@ -148,15 +148,19 @@ try {
 
   // a low turn by hand: it asks first. By charge instead
   await act('step prepare'); await wait(600);
+  const planAt = async () => { const r = await page.locator('.turns').boundingBox(); return [r.x, r.y]; };
+  const stands = async (first, what) => { const now = await planAt(); expect(`${what}: the ramp plan moved from ${first.map(Math.round)} to ${now.map(Math.round)}`, Math.abs(now[0] - first[0]) <= 2 && Math.abs(now[1] - first[1]) <= 2); };
+  const planFirst = await planAt();
   await act('turn 1');
+  if (!touch) await stands(planFirst, 'the warning opened');
   expect('a turn that must not go by hand went without a question', (await by())[1] === '-' && await page.locator('[data-act="bycharge 1"]').isVisible());
   await wait(400); await shot('low-turn-asks');
   // the ramp and the question (on a phone) are both in sight without scrolling, and after each answer the ramp still is
   const inSight = (sel) => page.evaluate((s) => { const e = document.querySelector(s), r = e?.getBoundingClientRect(), t = document.querySelector('#tray').getBoundingClientRect(); return !!r && r.top >= t.top - 1 && r.bottom <= Math.min(t.bottom, innerHeight) + 1; }, sel);
   if (touch) for (const b of ['.turns', '[data-act="bycharge 1"]', '[data-act="doit"]', '[data-act="cancel"]']) expect(`the question: ${b} is not in sight`, await inSight(b));
-  const answer = async (a) => { await page.evaluate(() => { document.querySelector('#tray').scrollTop = 999; }); await act(a); await wait(400); if (touch) expect(`after "${a}" the ramp is out of sight`, await inSight('.turns')); };
+  const answer = async (a) => { await page.evaluate(() => { document.querySelector('#tray').scrollTop = 999; }); await act(a); await wait(400); if (touch) expect(`after "${a}" the ramp is out of sight`, await inSight('.turns')); else await stands(planFirst, `after "${a}"`); };
   await answer('cancel'); await act('turn 1'); await answer('bycharge 1'); await shot('by-charge'); // the third button starts the fall
-  await act('turn 4'); await act('turn 7');
+  for (const s of [4, 7]) { await act(`turn ${s}`); if (!touch) await stands(planFirst, `turn ${s}`); }
   expect(`turns after the taps: ${await by()}`, (await by()).join() === 'charge,charge,-,hand,hand,-,hand,hand,-,hand');
   expect('a chain is still lit', await page.locator('.turns .road.chain').count() === 0);
   await act('turn 7'); expect('the same tap again does not make it whole', (await by())[7] === '-'); await act('turn 7');

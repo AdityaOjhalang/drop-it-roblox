@@ -167,7 +167,8 @@ p.note{margin-top:12px}
 #tray.plan{padding-bottom:54px}
 /* the panel on a PC is only as high as the plan and its texts: the plan stands on the floor of the panel, so it stays in its place when a text grows */
 @media (min-width:821px) and (min-height:521px){
-  #tray.plan #planslot,#tray.plan .strips{align-self:flex-end}
+  #tray.plan #chargeBox>#planwrap,#tray.plan .drumdesk,#tray.plan .strips{align-self:flex-end}
+  #tray.plan:has(.street,#planwrap.front){padding-bottom:72px} /* the times under the plan stand lower here: room for them under the floor */
   #tray.plan .side .row{margin-top:3px}
   #tray.plan .side p.note,#tray.plan .side .row+p.note{margin-top:5px}
   #tray.plan .side .btn,#tray.plan .side .btn.small{min-height:36px;padding:3px 10px}

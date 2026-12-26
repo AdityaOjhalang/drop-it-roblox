@@ -1415,8 +1415,8 @@ function trayRamp() {
     foot = `<div class="info">${ramp ? `<b>Turn ${s} by hand: the house falls right now, and the contract is lost.</b> The columns there cannot carry it alone.` : falls ? '<b>This breaks supports right now. The contract is lost.</b>' : `${shortName(ui.preview.id)} would carry ${Math.round(p.use[ui.preview.id] * 100)} % of what it can. ${p.warning === 'safe' ? 'Still calm.' : p.warningText}`}
       <div class="row">${ramp ? btn(`bycharge ${s}`, `Cut it by charge · ${money(building.prices.cut * 2)}`) : ''}${btn('doit', ramp ? 'Cut it anyway' : 'Do it', falls ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   } else if (column) foot = memberInfo(column.id);
-  return `<div id="chargeBox"><div class="drumdesk">${turns(building, plan(), 'hand')}${phone() ? (ui.preview ? foot : weak ? `<div class="row">${weak}</div>` : how) : ''}</div><div class="side"><h2>Prepare the ramp</h2><div class="info">${turnWords(building, plan())}</div>
-    <p class="note">${tap} a turn to cut it by hand (${money(remove.ramp)}). Once more makes it whole.</p>${phone() && ui.preview ? '' : foot}
+  return `<div id="chargeBox"><div class="drumdesk">${phone() ? '' : foot}${turns(building, plan(), 'hand')}${phone() ? (ui.preview ? foot : weak ? `<div class="row">${weak}</div>` : how) : ''}</div><div class="side"><h2>Prepare the ramp</h2><div class="info">${turnWords(building, plan())}</div>
+    <p class="note">${tap} a turn to cut it by hand (${money(remove.ramp)}). Once more makes it whole.</p>${phone() && !ui.preview ? foot : ''}
     ${phone() ? '' : weak ? `<div class="row">${weak}</div>` : how}</div></div>`;
 }
 function trayPrepare() {
@@ -1590,7 +1590,7 @@ function render() {
       if (slot) {
         const wrap = document.createElement('div');
         wrap.id = 'planwrap';
-        if (RING) wrap.className = 'ring';
+        if (RING || FRONT) wrap.className = RING ? 'ring' : 'front';
         wrap.append(planCanvas, ink.canvas);
         if (step === 'charges' && !RING) wrap.insertAdjacentHTML('beforeend', '<div id="timeline"></div>');
         slot.replaceWith(wrap);
