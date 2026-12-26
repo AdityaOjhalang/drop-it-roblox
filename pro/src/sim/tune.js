@@ -15,6 +15,9 @@ export const LOAD = {
   oneSided: 3, // how one-sided the order must be for that, in building widths added up over all supports
   coreWhole: 0.17, // an untouched core wall that carries less than this (high up) does not break when it lands
   together: 0.6, // 'all at once': more than this share of a storey's supports within a quarter second
+  burstFloors: 4, // and that tears the ends off this many floors over the storey that is being crushed
+  shakeHigh: 25, // m: a block at least this high that lands flat cracks the houses next door
+  shakeFar: 30, // m: how far away
   brittle: 0.08, // m: a partition breaks when the floor over it sinks this much more at one end (or twice this at both)
   brickLean: 0.5, // a carrying brick wall falls apart when it leans more than 60 degrees (cosine)
   brickSkew: 0.85, // or when the floor on it or under it stands 32 degrees out of square (cosine)

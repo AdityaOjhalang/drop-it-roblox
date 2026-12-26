@@ -236,7 +236,8 @@ export function createRun(plan) {
   }
 
   // --- one tick -----------------------------------------------------------------------------
-  /** Rule "all at once": a storey whose supports go in the same moment lands flat. Nothing pulls the ends in, so they tear off and fall outwards. */
+  /** Rule "all at once": a storey whose supports go in the same moment lands flat. Nothing pulls the ends in, so close over it they tear off and fall outwards.
+   *  Higher up the floors still tie the block together: it comes down in one piece. A high block that lands like this shakes the ground: the houses next door crack. */
   function burst(s) {
     let k = -1;
     for (let l = 0; l < S; l++) if (together[l] > LOAD.together && !flat[l] && s > l) k = l;
@@ -245,10 +246,14 @@ export function createRun(plan) {
     const speed = PHYS.burst * (together[k] - LOAD.together) / (1 - LOAD.together);
     log.push({ type: 'burst', tick, storey: k, share: together[k] });
     emit('burst', -1, 1, null, k, [0, levels[k + 1], 0]);
+    let to = max(s, k + 1); // the highest storey that tears
+    while (to + 1 < S && levels[to + 2] - levels[s + 1] <= LOAD.burstFloors * grid.height + 0.01) to++;
     const long = wide[0] >= wide[1] ? 0 : 1;
     const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[long * 2]) > wide[long] / 2 - bay[long] * 0.7;
-    for (const j of joints) if (j.alive && j.node >= 0 && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
-    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k) { const f = speed * (0.4 + b.storey / 6); const along = (end(i) ? 1 : 0.2) * (b.pos[long * 2] < 0 ? -f : f), across = b.pos[2 - long * 2] / wide[1 - long] * f * 0.8; thrown.push(long ? [i, across, along] : [i, along, across]); } });
+    for (const j of joints) if (j.alive && j.node >= 0 && j.storey <= to && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
+    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k && b.storey <= to) { const f = speed * (0.4 + (b.storey - k) / 6); const along = (end(i) ? 1 : 0.2) * (b.pos[long * 2] < 0 ? -f : f), across = b.pos[2 - long * 2] / wide[1 - long] * f * 0.8; thrown.push(long ? [i, across, along] : [i, along, across]); } });
+    if (levels[S] - levels[k + 1] < LOAD.shakeHigh) return;
+    for (const n of hits) if (n.hit < 0.2 && max(n.x0 - grid.x.at(-1), grid.x[0] - n.x1, n.z0 - grid.z.at(-1), grid.z[0] - n.z1) < LOAD.shakeFar) { n.hit = 0.2; if (!n.tick) { n.tick = tick; n.first = -1; n.shaken = k; } }
   }
   const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
   const supports = members.filter((m) => m.storey === 0 && m.kind !== 'partition' && m.kind !== 'stair').length;

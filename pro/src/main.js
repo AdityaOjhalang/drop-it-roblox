@@ -1260,6 +1260,7 @@ function trayInspect() {
     ? (r.down ? 'it came down by itself, before you fired' : 'supports broke before you fired')
     : !r.down
       ? 'it still stands'
+      : r.blow ? 'it landed in one blow, the ground shook and the houses next door cracked'
       : r.pileOk === false && r.inZonePct >= state.job.need
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed`;

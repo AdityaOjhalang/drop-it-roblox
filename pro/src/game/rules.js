@@ -82,22 +82,22 @@ export function fitPct(a, b) {
 
 /**
  * @param plan  the plan as the player keeps it; fired: simPlan(plan).charges
- * @param m facts about the fall: inZonePct, fallenPct, top (m), neighbours (number hit), betPct, betPays, price (of the plan), surcharge
+ * @param m facts about the fall: blow (a high block landed flat, the ground shook: the contract is lost), inZonePct, fallenPct, top (m), neighbours (number hit), betPct, betPays, price (of the plan), surcharge
  */
 export function score(job, plan, fired, protect, m, prices) {
   const windows = brokenWindows(fired, protect);
   const dust = protect.water ? 0 : Math.round((prices.dust * m.fallenPct) / 100 / 100) * 100;
   const down = m.fallenPct >= 75;
   const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
-  const goal = down && !m.early && m.inZonePct >= job.need && pileOk; // fell during the preparation: the contract is lost
+  const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk; // fell during the preparation: the contract is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;
   const spent = m.price + protectPrice(plan, protect, prices) + (m.surcharge ?? 0);
   const wishRaw = !!job.wishMet({ spent, charges: plan.charges.length });
   const wish = goal && wishRaw;
   const lines = [
-    ['Budget', job.budget], ['Charges and preparation', -m.price], ['Protection', -protectPrice(plan, protect, prices)],
+    goal ? ['Budget', job.budget] : ['Budget, the part you used', Math.min(job.budget, spent)], ['Charges and preparation', -m.price], ['Protection', -protectPrice(plan, protect, prices)],
     ['Extra round', -(m.surcharge ?? 0)], ['Fee for the job', goal ? job.fee : 0], ['Your bet', goal && m.betPays ? m.betPct * prices.bet : 0],
-    ['Unused budget goes back', goal ? 0 : -Math.max(0, job.budget - spent)], ['Broken windows', -windows * prices.window], ['Dust cleaning', -dust], ['Damage next door', -m.neighbours * prices.damage],
+    ['Broken windows', -windows * prices.window], ['Dust cleaning', -dust], ['Damage next door', -m.neighbours * prices.damage],
   ].filter((l, i) => i === 0 || l[1] !== 0);
   return {
     goal, clean, wish, wishRaw, down, pileOk, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,

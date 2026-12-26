@@ -211,7 +211,10 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     const wasted = log.filter((l) => l.type === 'wasted');
     if (wasted.length > 2) say(wasted[0].tick, `${wasted.length} charges went off after their support had already given way: ${list(wasted.map(what))}. You can save them.`, wasted.map((l) => what(l).id));
   }
-  for (const n of hits) if (n.hit > 0.01) {
+  for (const n of hits) if (n.hit > 0.01 && n.first < 0) {
+    n.text = `The ground shook and the walls of the ${n.name.toLowerCase()} cracked. The whole building landed on the ${grid.names[n.shaken]} in one blow. Delays make many small blows of it.`;
+    say(n.tick, n.text);
+  } else if (n.hit > 0.01) {
     const b = bodies[n.first], name = b.kind === 'slab' ? `A floor from the ${b.storey + 1 < S ? grid.names[b.storey + 1] : 'roof'} ${place([b.pos])}` : b.member ? `${b.kind === 'column' ? 'Column ' : ''}${members.find((m) => m.id === b.member).name},` : 'A piece';
     const tore = log.filter((l) => l.type === 'tear' && l.tick <= n.tick && (l.joint.a === n.first || l.joint.b === n.first)).at(-1);
     const thrown = log.some((l) => l.type === 'burst' && l.tick < n.tick) && abs(b.pos[long * 2]) > half[long] * 0.7;
@@ -261,5 +264,5 @@ export function explain({ plan, check, BUILDING, load, log, poses, tick, stride,
     stands: early ? 'Something broke, but it still stands.' : 'It still stands.', slid: `It came down on its own ground and slid ${TURN[side]}.`, partly: base ? `${floorsBelow(base)} still ${base > 1 ? 'stand' : 'stands'}.` : 'Only a part came down.', tall: 'It dropped, but a tall block is left.', turned: 'It hangs on the core.', folded: 'It folded inwards.',
     dropped: burst ? 'It dropped at once and burst apart.' : 'It dropped straight down.', laid: `It lay down ${SIDE[side] ?? ''}.`,
   }[how === 'folded' || how === 'dropped' ? (far > 0.17 * high ? 'slid' : how) : how];
-  return { how, title, side, inZonePct, fallenPct, heightLeftPct: top / (high) * 100, first, neighbours: hits.map(({ id, name, hit, text, ...n }) => ({ id, name, hit, first: text ? { body: n.first, member: bodies[n.first].member, tick: n.tick, text } : null })), shock, standing, early, price: check.price, stars, advice, causes, base, move: [dx, dz], middleLead: lead, blastShock };
+  return { how, title, side, inZonePct, fallenPct, heightLeftPct: top / (high) * 100, first, neighbours: hits.map(({ id, name, hit, text, ...n }) => ({ id, name, hit, first: text ? { body: n.first, member: bodies[n.first]?.member ?? null, tick: n.tick, text } : null })), shock, standing, early, blow: hits.some((n) => n.shaken !== undefined), price: check.price, stars, advice, causes, base, move: [dx, dz], middleLead: lead, blastShock };
 }

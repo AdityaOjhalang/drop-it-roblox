@@ -4,6 +4,8 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { examples, levelPlans } from '../src/sim/index.js';
+import { everything, floorsOf } from './load-peel.mjs';
+import { getBuilding } from '../src/sim/index.js';
 
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const OUT = `${root}out/film`;
@@ -21,6 +23,9 @@ export const JOBS = [
   ['glass-square', 'glass', 'square', of('glass-tower', 'sections-down')],
   ['glass-park', 'glass', 'park', of('glass-tower', 'gap')],
 ];
+// all, all2, all3: every support of 1, 2 or 3 floors at one moment, what a new player tries first
+const ID = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower' };
+for (const [, l, , p] of JOBS) floorsOf[ID[l]].forEach((s, i) => { p[i ? `all${i + 1}` : 'all'] = everything(getBuilding(ID[l]), s, p.good.goal); });
 export const SIZES = { pc: [1600, 900], hd: [1920, 1080], tall: [390, 796], wide: [844, 390] };
 export const arg = (name, otherwise = null) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? otherwise : process.argv[i + 1]; };
 export const has = (name) => process.argv.includes(`--${name}`);
