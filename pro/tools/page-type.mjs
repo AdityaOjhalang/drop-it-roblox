@@ -33,7 +33,7 @@ function look({ phone, main }) {
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node; (node = walk.nextNode());) {
     const text = node.textContent.trim(), el = node.parentElement;
-    if (!text || !el || el.closest('script,style,title,#loading,.crumb') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (!text || !el || el.closest('script,style,title,#loading,.crumb,[inert]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const range = document.createRange();
     range.selectNodeContents(node);
     const rects = [...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1);

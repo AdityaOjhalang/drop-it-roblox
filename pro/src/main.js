@@ -1090,7 +1090,7 @@ function prepare() {
   rigs.sync(null);
   view.setSiteDamage?.(ui.runDamage);
   ui.take = 0;
-  if (!drySheet) rehearseSheet();
+  if (!drySheet && !reduced) rehearseSheet();
   ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf(ui.run)) : null };
 }
 let fired0 = 0; // when the plunger was down
