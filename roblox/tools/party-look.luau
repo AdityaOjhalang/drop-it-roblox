@@ -65,7 +65,7 @@ local function scene(name, view)
 	local camera = R.workspace.CurrentCamera
 	camera.CFrame = R.CFrame.lookAt(VIEWS[view].from, VIEWS[view].to)
 	beat(0.12, 1 / 60)
-	local parts, labels, signs, lights, emitters, sounds = {}, {}, {}, 0, 0, 0
+	local parts, labels, signs, cards, lights, emitters, sounds = {}, {}, {}, {}, 0, 0, 0
 	local function walk(o)
 		local c = o.ClassName
 		if (c == "Part" or c == "WedgePart" or c == "SpawnLocation") and o.Transparency < 0.98 then
@@ -77,6 +77,16 @@ local function scene(name, view)
 			emitters += 1
 		elseif c == "Sound" then
 			sounds += 1
+		elseif c == "BillboardGui" and o.Enabled and o.Name == "Card" then
+			local at, wide = o.Parent.Position, o.Size.X.Scale
+			local right, up = camera.CFrame:Right(), camera.CFrame:Up()
+			for _, picture in o:GetChildren() do
+				local p = at + right * ((picture.Position.X.Scale - 0.5) * wide) - up * ((picture.Position.Y.Scale - 0.5) * wide)
+				local disc = picture.ClassName == "Frame"
+				local col = if disc then picture.BackgroundColor3 else picture.ImageColor3
+				local see = if disc then picture.BackgroundTransparency else picture.ImageTransparency
+				table.insert(cards, { p = { p.X, p.Y, p.Z }, s = picture.Size.X.Scale * wide, a = 1 - see, c = { col.R, col.G, col.B }, rot = math.rad(picture.Rotation), tex = if disc then "disc" else string.match(picture.Image, "([%w_]+)%.dds") })
+			end
 		elseif c == "BillboardGui" and o.Enabled then
 			local at, dot = o.Parent.Position + o.StudsOffsetWorldSpace, o:FindFirstChild("Frame")
 			local col = dot.BackgroundColor3
@@ -93,7 +103,7 @@ local function scene(name, view)
 	walk(R.workspace)
 	local _, alive = look.quality()
 	counts[name] = { drawn = #parts, lights = lights, emitters = emitters, sounds = sounds, look = look.parts(), alive = alive }
-	print("SCENE " .. name .. " " .. json({ parts = parts, labels = labels, signs = signs, t = NOW, view = view }))
+	print("SCENE " .. name .. " " .. json({ parts = parts, labels = labels, signs = signs, cards = cards, t = NOW, view = view }))
 end
 
 -- an avatar for scale, at the start point
@@ -199,6 +209,12 @@ look.spot(BOMBS[5], rgb(45, 140, 255))
 beat(0.2, 1 / 60)
 scene("spot-start", "start")
 scene("spot-phone", "phone")
+-- the other kind of wall, for comparison
+require("Style").wall.kind = "puffs"
+look.show(b, supports, false, site)
+beat(0.5, 1 / 60)
+fall("high", { { "puffs-wall", 10.6 } })
+require("Style").wall.kind = "cards"
 for _, q in { "middle", "low" } do
 	look.show(b, supports, false, site)
 	beat(0.5, 1 / 60)
@@ -219,7 +235,7 @@ for name, layers in require("Style").sound do
 	require("Sound").at(name, V(0, 5, 0))
 	require("Sound").at(name)
 end
-for _, key in { "One", "Two", "Three", "Four", "Five", "Zero", "Zero", "Zero" } do
+for _, key in { "One", "Two", "Three", "Four", "Five", "Six", "Six", "Zero", "Zero", "Zero" } do
 	services.UserInputService.InputBegan:Fire({ UserInputType = "Keyboard", KeyCode = { Name = key } }, false)
 	beat(0.5, 1 / 30)
 end

@@ -428,7 +428,8 @@ function Look.new()
 		return quality, blast.alive()
 	end
 
-	-- only in Studio: keys 1 to 5 fire one effect at the house, to tune Style while looking. 0: the next quality step
+	-- only in Studio: keys 1 to 5 fire one effect at the house, to tune Style while looking. 6: the other kind of dust
+	-- wall. 0: the next quality step
 	local function tune(key)
 		local at = V(random:NextNumber(-footprint.x, footprint.x), 4, footprint.z)
 		if key == "One" then
@@ -454,6 +455,11 @@ function Look.new()
 				end
 				return t > 3.4
 			end)
+		elseif key == "Six" then -- the other kind of dust wall, and at once
+			Style.wall.kind = if Style.wall.kind == "cards" then "puffs" else "cards"
+			print("DropIt dust wall:", Style.wall.kind)
+			blast.fall(footprint.x, footprint.z)
+			blast.wall()
 		elseif key == "Zero" then
 			setQuality(if quality == "high" then "middle" elseif quality == "middle" then "low" else "high")
 			print("DropIt quality:", quality)

@@ -143,7 +143,7 @@ local ok, err = xpcall(function()
 	look.load()
 	look.play(workspace:GetServerTimeNow() + 5)
 	look.cancel()
-	for _, key in { "One", "Two", "Three", "Four", "Five", "Zero", "Zero", "Zero" } do
+	for _, key in { "One", "Two", "Three", "Four", "Five", "Six", "Six", "Zero", "Zero", "Zero" } do
 		look.tune(key)
 		task.wait(0.4)
 	end

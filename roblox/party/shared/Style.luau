@@ -244,7 +244,18 @@ local Style = {
 			z = -1, -- behind
 		},
 	},
+	-- PUFF SIZE. How big may one particle be? The official page names no limit:
+	--   https://create.roblox.com/docs/reference/engine/classes/ParticleEmitter#Size
+	-- Forum posts of 2016 say the engine takes up to 200 and only Studio's graph stops at 10 (a script may set more); no staff
+	-- badge shows there, and nothing newer says that a puff over 10 is really drawn at its size:
+	--   https://devforum.roblox.com/t/particle-size-cant-be-animated-above-10-despite-size-limit-being-200/26161
+	--   https://devforum.roblox.com/t/increase-particleemitter-size-limit/79122
+	-- So it is not sure, and the wall does not depend on it. THE SWITCH is wall.kind below (in Studio also key 6):
+	--   "cards": flat clouds of our own, turned to the camera (table "cards"), with small puffs of at most 10 between them
+	--   "puffs": particles only, up to 40 studs (tables blast.wall and blast.wallTop)
+	-- The other layers above may want more than 10 too (flash 24, shock 34, smoke 15, land 20). Cut, they are only smaller.
 	wall = {
+		kind = "cards",
 		points = 24, -- places around the house the wall starts from (fewer on slow devices)
 		waves = 3, -- bursts after each other
 		over = 0.9, -- seconds between the first and the last wave
@@ -254,6 +265,23 @@ local Style = {
 		top = 13, -- studs: where the high part starts
 		reach = 170, -- studs: avatars nearer than this get dusty when it passes
 		speed = 45, -- studs/s: when it passes an avatar
+	},
+	cards = { -- the wall's own clouds (wall.kind = "cards")
+		pool = 44, -- cards that exist at most (their number by quality: quality.…cards)
+		picture = "particles/smoke_main.dds", -- in rbxasset://textures/. "" = round spots of our own (if the file does not show)
+		disc = 0.3, -- how solid one round frame is, when there is no picture
+		lumps = { { 0.5, 0.55, 0.9 }, { 0.3, 0.6, 0.66 }, { 0.72, 0.58, 0.7 }, { 0.4, 0.38, 0.62 }, { 0.63, 0.4, 0.58 } }, -- pictures on one card: { across, down, size }, more = thicker
+		size = { 16, 42, 54 }, -- studs: born, grown, at the end
+		grow = 0.3, -- part of the life at which it is grown
+		alpha = { 0, 0.08, 1 }, -- see-through: born, grown, gone
+		color = { rgb(196, 174, 150), rgb(214, 200, 180), rgb(228, 220, 208) }, -- warm dust, paler with time
+		life = { 5.5, 8 }, -- seconds {least, most}
+		speed = { 34, 58 }, -- studs/s outwards
+		drag = 0.55, -- speed halves every 1/drag s
+		rise = 0.7, -- studs/s upwards
+		spin = 7, -- degrees/s
+		high = 3, -- every third card is a higher one, slower
+		puffSize = { 5, 9, 10 }, -- the particles between the cards: never over 10 studs
 	},
 	flash = { time = 0.1, size = 11, light = 14, range = 46, color = rgb(255, 226, 170), lights = 4 }, -- the ball of light and its lamp
 	bits = { -- bits of brick with a dusty trail
@@ -278,9 +306,9 @@ local Style = {
 
 	-- quality steps, chosen by measured frame time. budget: puffs alive at most. share: part of every count
 	quality = {
-		high = { budget = 2500, share = 1, wallPoints = 24, wallSize = 1, bits = 6, shadows = true, smallShadows = true, frame = 0 },
-		middle = { budget = 1200, share = 0.8, wallPoints = 18, wallSize = 1.12, bits = 3, shadows = true, smallShadows = false, frame = 1 / 45 }, -- slower than this: middle
-		low = { budget = 500, share = 0.45, wallPoints = 12, wallSize = 1.3, bits = 2, shadows = false, smallShadows = false, frame = 1 / 27 }, -- slower than this: low
+		high = { budget = 2500, share = 1, cards = 40, wallPoints = 24, wallSize = 1, bits = 6, shadows = true, smallShadows = true, frame = 0 },
+		middle = { budget = 1200, share = 0.8, cards = 30, wallPoints = 18, wallSize = 1.12, bits = 3, shadows = true, smallShadows = false, frame = 1 / 45 }, -- slower than this: middle
+		low = { budget = 500, share = 0.45, cards = 22, wallPoints = 12, wallSize = 1.3, bits = 2, shadows = false, smallShadows = false, frame = 1 / 27 }, -- slower than this: low
 	},
 	wallKeeps = 0.4, -- part of the budget that is held back for the wall until it has come
 	carriedDust = 6, -- seconds an avatar stays dusty

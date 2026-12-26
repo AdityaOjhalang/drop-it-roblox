@@ -6,13 +6,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const ROBLOX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), PRO = path.join(ROBLOX, '../pro'), OUT = path.join(ROBLOX, 'out/party-look');
-const house = process.argv[2] ?? 'harbour-house';
+const ROBLOX = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), PRO = path.join(ROBLOX, '../pro'), OUT0 = path.join(ROBLOX, 'out/party-look');
+const house = process.argv[2] ?? 'harbour-house', OLD = process.argv[3]; // OLD: a folder whose files stand in for the modules, to compare before and after
 const { createRun, getBuilding, loadSim } = await import(pathToFileURL(path.join(PRO, 'src/sim/index.js')));
 const { chromium } = await import(pathToFileURL(path.join(PRO, 'node_modules/playwright-core/index.mjs')));
-fs.mkdirSync(OUT, { recursive: true });
+
 
 // 1. a fall, computed by the web simulation -----------------------------------------------------------------
+const OUT = OLD ? path.join(OUT0, 'before') : OUT0;
+fs.mkdirSync(OUT, { recursive: true });
 await loadSim();
 const B = getBuilding(house), supports = B.members.filter((m) => ['column', 'wall', 'core'].includes(m.kind));
 const ground = supports.filter((m) => m.storey === 0).sort((a, b) => b.pos[2] - a.pos[2] || a.pos[0] - b.pos[0]);
@@ -31,7 +33,7 @@ for (const e of run.events) {
 const NAMES = 'Vector3,Vector2,CFrame,Color3,UDim,UDim2,NumberRange,NumberSequence,NumberSequenceKeypoint,ColorSequence,ColorSequenceKeypoint,TweenInfo,Instance,Random,Enum,game,workspace,task';
 const files = { ...Object.fromEntries(fs.readdirSync(path.join(ROBLOX, 'shared')).map((f) => [f.replace('.luau', ''), 'shared'])), House: 'client', Playback: 'client', Style: 'party/shared', Street: 'party/client', Look: 'party/client', Hud: 'party/client', HudLayout: 'party/client', Blast: 'party/client', Sound: 'party/client' };
 const modules = Object.entries(files).map(([n, d]) =>
-  `MODULES.${n} = function(require, script, R)\nlocal ${NAMES} = ${NAMES.split(',').map((k) => 'R.' + k).join(',')}\n${fs.readFileSync(path.join(ROBLOX, d, `${n}.luau`), 'utf8').replace(/^--!strict/, '').replace(/^export type /gm, 'type ')}\nend`);
+  `MODULES.${n} = function(require, script, R)\nlocal ${NAMES} = ${NAMES.split(',').map((k) => 'R.' + k).join(',')}\n${fs.readFileSync(OLD && fs.existsSync(path.join(OLD, `${n}.luau`)) ? path.join(OLD, `${n}.luau`) : path.join(ROBLOX, d, `${n}.luau`), 'utf8').replace(/^--!strict/, '').replace(/^export type /gm, 'type ')}\nend`);
 const driver = fs.readFileSync(path.join(ROBLOX, 'tools/party-look.luau'), 'utf8');
 const data = `local NOW = 0\nlocal HOUSE = "${house}"\nlocal BOMBS = {${bombs.map((m) => `"${m.id}"`).join(',')}}\nlocal PICTURES = {${pictures.join(',\n')}}\nlocal EVENTS = {${events.map((e) => `{${e[0]},"${e[1]}",${e[2]}}`).join(',')}}`;
 const bundle = path.join(OUT, 'bundle.luau');
@@ -72,6 +74,11 @@ const peakOf = (from) => { let most = 0; for (let T = from; T < from + 18; T += 
 
 // the textures of the puffs, as they come with Studio (DXT5), for the drawing only
 function texture(name) {
+  if (name === 'disc') { // a round frame
+    const out = new Uint8Array(128 * 128 * 4);
+    for (let i = 0; i < 128 * 128; i++) out.set([255, 255, 255, Math.hypot((i % 128) - 63.5, Math.floor(i / 128) - 63.5) < 64 ? 255 : 0], i * 4);
+    return { w: 128, h: 128, data: Buffer.from(out).toString('base64') };
+  }
   const file = path.join(process.env.LOCALAPPDATA, 'Roblox/Versions/version-f5b76192db064e09/content/textures/particles', name + '.dds');
   const b = fs.readFileSync(file), h = b.readUInt32LE(12), w = b.readUInt32LE(16), out = new Uint8Array(w * h * 4);
   const c565 = (v) => [((v >> 11) & 31) * 255 / 31, ((v >> 5) & 63) * 255 / 63, (v & 31) * 255 / 31];
@@ -86,7 +93,7 @@ function texture(name) {
   }
   return { w, h, data: Buffer.from(out).toString('base64') };
 }
-const TEX = Object.fromEntries([...new Set(particles.map((p) => p.e.tex))].map((n) => [n, texture(n)]));
+const TEX = Object.fromEntries([...new Set([...particles.map((p) => p.e.tex), ...Object.values(got.scenes).flatMap((s) => s.cards.map((c) => c.tex))])].map((n) => [n, texture(n)]));
 
 // 3. draw ---------------------------------------------------------------------------------------------------
 const page0 = `<!doctype html><meta charset="utf-8"><body style="margin:0;overflow:hidden;font-family:'Arial Black',Arial,sans-serif"><canvas id="c"></canvas><div id="hud" style="position:absolute;inset:0"></div>
@@ -185,10 +192,10 @@ const VIEWS = {
   top: { from: [0, 430, 40], to: [0, 0, 39], up: [0, 0, -1], fov: 55 },
   phone: { from: [0, 26, 168], to: [0, 20, 40] },
 };
-const shot = async (file, scene, w, h, screen) => {
+const shot = async (file, scene, w, h, screen, cut) => { // cut: as if Roblox drew no puff over that many studs
   await page.setViewportSize({ width: w, height: h });
   const s = got.scenes[scene];
-  await page.evaluate(([parts, labels, v, w, h, signs, puffs]) => window.draw(parts, labels, v, w, h, signs, puffs), [s.parts, screen && scene.startsWith('spot') ? [] : s.labels, VIEWS[screen ? 'phone' : s.view], w, h, s.signs, puffsAt(s.t)]);
+  await page.evaluate(([parts, labels, v, w, h, signs, puffs]) => window.draw(parts, labels, v, w, h, signs, puffs), [s.parts, screen && scene.startsWith('spot') ? [] : s.labels, VIEWS[screen ? 'phone' : s.view], w, h, s.signs, [...puffsAt(s.t).map((q) => (cut ? { ...q, s: Math.min(cut, q.s) } : q)), ...s.cards.map((c) => ({ p: c.p, s: c.s, a: c.a, c: c.c, tex: c.tex, turn: -c.rot }))]]);
   if (screen) await page.evaluate(([items, d]) => window.screen2(items, d), [screen.items, screen.device]);
   await page.screenshot({ path: path.join(OUT, `${file}.png`) });
 };
@@ -197,6 +204,8 @@ for (const name of Object.keys(got.scenes)) {
   await shot(`${house}-${name}`, name, 1280, 720);
   made.push(`${house}-${name}`);
 }
+await shot(`${house}-puffs-wall-cut-at-10`, 'puffs-wall', 1280, 720, null, 10);
+made.push(`${house}-puffs-wall-cut-at-10`);
 for (const s of got.screens) {
   await shot(`screen-${s.name}`, s.scene, s.device.w, s.device.h, s);
   made.push(`screen-${s.name}`);

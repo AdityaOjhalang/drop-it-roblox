@@ -170,15 +170,119 @@ function Blast.new()
 			points[k].high.CFrame = CFrame.lookAt(V(x, W.top, z), V(x, W.top, z) + out)
 		end
 	end
-	local function burst()
+	-- the wall's own clouds: flat pictures turned to the camera, flown here
+	local C = Style.cards
+	local cards, nextCard = {}, 0
+	local turn = Random.new(9)
+	for k = 1, C.pool do
+		local p = anchor()
+		local sign = Instance.new("BillboardGui")
+		sign.Name, sign.Enabled, sign.AlwaysOnTop, sign.LightInfluence = "Card", false, false, 1
+		local pictures = {}
+		local function put(class, lump, size)
+			local picture = Instance.new(class)
+			picture.AnchorPoint, picture.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(lump[1], lump[2])
+			picture.Size, picture.Rotation = UDim2.fromScale(size, size), turn:NextNumber(0, 360)
+			picture.Parent = sign
+			table.insert(pictures, picture)
+			return picture
+		end
+		for _, lump in C.lumps do
+			if C.picture ~= "" then
+				local picture = put("ImageLabel", lump, lump[3])
+				picture.BackgroundTransparency, picture.Image = 1, `rbxasset://textures/{C.picture}`
+			else -- no picture file: a soft spot of three round frames, one in the other
+				for _, inner in { 0.8, 0.6, 0.4 } do
+					local disc = put("Frame", lump, lump[3] * inner)
+					disc.BorderSizePixel = 0
+					local round = Instance.new("UICorner")
+					round.CornerRadius, round.Parent = UDim.new(0.5, 0), disc
+				end
+			end
+		end
+		sign.Parent = p
+		cards[k] = { part = p, sign = sign, pictures = pictures, age = 1, life = 0 }
+	end
+	local function between(three, grow, u) -- born, grown, at the end
+		if u < grow then
+			return three[1] + (three[2] - three[1]) * u / grow
+		end
+		return three[2] + (three[3] - three[2]) * (u - grow) / (1 - grow)
+	end
+	local function show(c)
+		local u = math.min(1, c.age / c.life)
+		local size = between(C.size, C.grow, u) * (if c.high then 1.15 else 1)
+		c.sign.Size = UDim2.new(size, 0, size, 0)
+		c.part.Position = V(c.at.X, math.max(c.at.Y, size * (if c.high then 0.55 else 0.28)), c.at.Z)
+		local color = if u < C.grow then C.color[1]:Lerp(C.color[2], u / C.grow) else C.color[2]:Lerp(C.color[3], (u - C.grow) / (1 - C.grow))
+		local see = math.clamp(between(C.alpha, C.grow, u) + (if c.high then 0.2 else 0), 0, 1)
+		for _, picture in c.pictures do
+			if C.picture ~= "" then
+				picture.ImageColor3, picture.ImageTransparency = color, see
+			else
+				picture.BackgroundColor3, picture.BackgroundTransparency = color, 1 - (1 - see) * C.disc
+			end
+		end
+	end
+	local function sendCards(wave, count)
+		local used = math.min(#points, level.wallPoints)
+		for i = 1, count do
+			nextCard = nextCard % #cards + 1
+			local c = cards[nextCard]
+			-- round the house, each wave between the places of the one before
+			local at = ((i - 1 + wave / W.waves) / count * used) // 1 % used + 1
+			local from = points[at].low.CFrame
+			local out = (from.LookVector + V(turn:NextNumber(-0.25, 0.25), 0, turn:NextNumber(-0.25, 0.25))).Unit
+			c.high = i % C.high == 0
+			c.at = from.Position + V(0, if c.high then 9 else 2, 0)
+			c.speed = out * turn:NextNumber(C.speed[1], C.speed[2]) * (if c.high then 0.6 else 1)
+			c.age, c.life = 0, turn:NextNumber(C.life[1], C.life[2])
+			show(c)
+			c.sign.Enabled = true
+		end
+	end
+	local function stepCards(dt)
+		for _, c in cards do
+			if c.age < c.life then
+				c.age += dt
+				c.speed *= 2 ^ (-C.drag * dt)
+				c.at += c.speed * dt + V(0, C.rise * dt, 0)
+				for k, picture in c.pictures do
+					picture.Rotation += (if k % 2 == 1 then C.spin else -C.spin) * dt
+				end
+				if c.age >= c.life then
+					c.sign.Enabled = false
+				else
+					show(c)
+				end
+			end
+		end
+	end
+	local function hideCards()
+		for _, c in cards do
+			c.age, c.life, c.sign.Enabled = 1, 0, false
+		end
+	end
+
+	local function burst(wave)
+		local asCards = W.kind == "cards"
+		if asCards then
+			sendCards(wave, math.ceil(level.cards / W.waves))
+		end
 		local used = math.min(#points, level.wallPoints)
 		for k = 1, used do
 			local p = points[k]
-			if level.wallSize ~= p.by then
-				p.by = level.wallSize
+			local by = if asCards then "small" else level.wallSize
+			if by ~= p.by then
+				p.by = by
 				local w, t = B.wall, B.wallTop
-				p.lowE.Size = keys({ w.size[1] * p.by, w.size[2] * p.by, w.size[3] * p.by }, w.grow)
-				p.highE.Size = keys({ t.size[1] * p.by, t.size[2] * p.by, t.size[3] * p.by }, t.grow)
+				if asCards then
+					p.lowE.Size = keys(C.puffSize, w.grow)
+					p.highE.Size = keys(C.puffSize, t.grow)
+				else
+					p.lowE.Size = keys({ w.size[1] * by, w.size[2] * by, w.size[3] * by }, w.grow)
+					p.highE.Size = keys({ t.size[1] * by, t.size[2] * by, t.size[3] * by }, t.grow)
+				end
 			end
 			emit(p.lowE, B.wall, B.wall.count, true)
 			emit(p.highE, B.wallTop, B.wallTop.count, true)
@@ -363,6 +467,7 @@ function Blast.new()
 	function blast.quiet()
 		wave, wallCame, strength = nil, true, 0
 		table.clear(passing)
+		hideCards()
 	end
 	function blast.quality(new)
 		level = new
@@ -408,6 +513,7 @@ function Blast.new()
 				end
 			end
 		end
+		stepCards(dt)
 		if wave then
 			wave.next -= dt
 			if wave.next <= 0 then
@@ -425,7 +531,7 @@ function Blast.new()
 					end
 				end
 				wallCame = true
-				burst()
+				burst(W.waves - wave.left)
 				wave.left -= 1
 				wave.next = W.over / math.max(1, W.waves - 1)
 				if wave.left <= 0 then

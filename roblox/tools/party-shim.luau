@@ -55,6 +55,9 @@ end
 local function columns(x, y, z) return { x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z } end
 CF.__index = function(c, k)
 	if k == "Position" then return c.p end
+	if k == "LookVector" then return v3(-c.r[3], -c.r[6], -c.r[9]) end
+	if k == "Right" then return function() return v3(c.r[1], c.r[4], c.r[7]) end end
+	if k == "Up" then return function() return v3(c.r[2], c.r[5], c.r[8]) end end
 	if k == "Rotation" then return cf(v3(), c.r) end
 	return CF[k]
 end
