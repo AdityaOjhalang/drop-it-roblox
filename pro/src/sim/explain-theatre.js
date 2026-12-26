@@ -81,17 +81,17 @@ export function explainTheatre({ plan, check, BUILDING, front, house, poses, tic
   if (!early && left) { const n = front.ties.filter((t) => t.k > 1).length; add(LEAD, `${left} tie${left > 1 ? 's' : ''} still joined the front wall to the house${n ? '. When the house goes, they pull' : ', only low ones: those pull little'}.`, front.ties.map((t) => t.id)); }
   if (tip && why !== 'early') add(first.tick, `At ${clock(first.tick)} strip ${first.strip} gave way. ${tip.text}`, [...front.ties.filter((t) => t.i === first.i).map((t) => t.id), ...(holds(first.strip) ? [`P-${first.strip}`] : [])]);
   for (const p of front.props) if (p.broken) add(p.broken, `The prop on strip ${L[p.i]} broke at ${clock(p.broken)}.`, [`P-${L[p.i]}`]);
-  if (blow && struck.hit > 0.3) add(blow.tick, `At ${clock(blow.tick)} ${says(blow.body).toLowerCase()} hit the front wall. All in all it took ${round(struck.hit * 100)} % of what it can.`);
+  if (blow && struck.hit > 0.3) add(blow.tick, `At ${clock(blow.tick)} ${says(blow.body).toLowerCase()} hit the front wall. In all, the wall took ${round(struck.hit * 100)} % of what it can bear.`);
   for (const n of near) if (n.tick && n.hit > 0.01) { n.text = `${says(n.first)} ${n.hit < FRONT.near ? 'only touched' : 'fell into'} the ${n.name.toLowerCase()}.`; add(n.tick, `At ${clock(n.tick)} ${n.text[0].toLowerCase()}${n.text.slice(1)}`); }
   if (down < 0.9 && !house.early) add(tick - 1, hangs ? `A part of the ${upMost.say} still hangs on the ties.` : `The ${upMost.say} still stands.`, standing.map((m) => m.id));
-  if (win) add(tick - 1, `${text} ${max(...front.most) > 1 ? 'For a moment rubble pushed it harder than it can bear for long, but it held.' : `At its hardest moment it worked at ${round(max(...front.most) * 100)} %.`}`);
+  if (win) add(tick - 1, `${text} ${max(...front.most) > 1 ? 'For a moment rubble pushed it harder than it can bear for long, but it held.' : `At the worst moment it used ${round(max(...front.most) * 100)} % of its strength.`}`);
   causes.sort((a, b) => a.tick - b.tick);
 
   // --- the whole ------------------------------------------------------------------------------
   let peak = 0, sum = 0; // the hardest quarter second on the ground, in weights of the house
   house.knocks.forEach((v, t) => { sum += v - (t >= 15 ? house.knocks[t - 15] : 0); peak = max(peak, sum); });
   const title = win ? 'The front wall stands.' : early ? (front.early ? 'The front wall tipped before you fired.' : 'The house gave way before you fired.') : !kept ? `The front wall fell${fell.length < strips.length ? ` on ${fell.length > 1 ? 'strips' : 'strip'} ${list(fell.map((s) => s.id))}` : ''}.`
-    : cracked ? 'The front wall stands, but it is cracked.' : why === 'neighbour' ? `The front wall stands, but the ${hurt.name.toLowerCase()} was hit.` : down < 0.1 ? 'Everything still stands.' : 'The front wall stands, but so does a part of the house.';
+    : cracked ? 'The front wall stands, but it is cracked.' : why === 'neighbour' ? `The front wall stands, but the ${hurt.name.toLowerCase()} was hit.` : down < 0.1 ? 'Everything still stands.' : 'The front wall stands, but a part of the house stands too.';
   const tieHint = 'Cut the high ties before you fire.';
   const advice = {
     weak: 'Weaken less.', early: `Put a prop on strip ${first?.strip}.`, tie: tieHint, swing: tieHint, hangs: tieHint, suck: `Put a prop on strip ${first?.strip}.`,

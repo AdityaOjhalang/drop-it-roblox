@@ -98,7 +98,7 @@ export function explainStreet({ plan, check, BUILDING, houses, poses, tick, stri
     : win ? `All ${COUNT[list.length]} houses came down.`
       : !kept.length ? `All ${COUNT[list.length]} houses came down, but the ${hurt[0].name.toLowerCase()} was hit.`
         : `${down.length ? `${cap(COUNT[down.length])} of ${COUNT[list.length]} houses came down.` : `All ${COUNT[list.length]} houses still stand.`}`;
-  const summary = early.length ? 'The preparation took too much away.' : hurt.length ? `${hurt[0].text.slice(0, -1)}: no other house stands between them to take the fall.` : kept.length ? why.get(first).text : story ? `${cap(story)}.` : 'Every house fell by its own charges.';
+  const summary = early.length ? 'The preparation took too much away.' : hurt.length ? `${hurt[0].text.slice(0, -1)}: there is no other house between them to take the fall.` : kept.length ? why.get(first).text : story ? `${cap(story)}.` : 'Every house fell by its own charges.';
   const advice = early.length ? `Weaken less in ${the(early[0])}.`
     : hurt.length ? `Nothing may fall towards the ${hurt[0].name.toLowerCase()}. Let ${the(owner(hurt[0]))} fall the other way.`
       : kept.length ? why.get(first).advice : 'The row is down. Try it with fewer charges.';

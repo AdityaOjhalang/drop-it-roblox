@@ -664,12 +664,12 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices, misses
   const extra = [...new Set(charges.map((c) => member.get(c.id).house))];
 
   if (res.early) return tip(res.houses.findIndex((h) => h.early), 'prepare', 'street_early', res.advice);
-  if (!charges.length) return lay(job.ends > 1 ? last : 0, job.ends > 1 ? 'left' : 'right', 'Somebody has to push first: a house at the end of the row.');
+  if (!charges.length) return lay(job.ends > 1 ? last : 0, job.ends > 1 ? 'left' : 'right', 'One house has to push first: one at the end of the row.');
 
   const near = activeNeighbours(building, job.goal)[0], hurt = (res.neighbours ?? []).find((n) => n.hit > 0.1);
   if (hurt) {
     const right = near.x0 > 0, k = right ? last : 0, to = right ? 'left' : 'right', name = near.name.toLowerCase();
-    if (of(k).length) return lay(k, to, `${houses[k].name} fell towards the ${name}: turn it round.`);
+    if (of(k).length) return lay(k, to, `${houses[k].name} fell towards the ${name}: make it fall the other way.`);
     if (job.ends > 1) return lay(k, to, `The last push had nowhere to go but the ${name}: let ${the(k)} fall the other way.`);
     return tip(k, 'charges', 'street_turn', `Every push goes on to the end of the row, so start at the ${name}.${brief ? '' : ` Take the other charges out and c${push(k, to)}.`}`, { to, clear: extra });
   }
@@ -682,7 +682,7 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices, misses
       const far = by > house ? 0 : last; // the end that has not pushed yet
       if (job.ends > 1 && !of(far).length) return lay(far, far ? 'left' : 'right', `One push was not enough for ${the(house)}: it needs one from the other end too.`);
       const firm = h.members.filter((o) => o.storey === 0 && o.prep.includes('weaken') && !prep.some((p) => p.id === o.id));
-      if (firm.length) return tip(house, 'prepare', 'street_weaken', brief ? `${h.name} works at only ${Math.round(res.houses[house].used * 100)} %, so the push ended there. Make it weaker before you fire.` : `${res.houses[house].used < 0.35 ? `${h.name} is the firm one: it uses only ${Math.round(res.houses[house].used * 100)} % of its strength. ` : ''}Weaken every ${h.members[0].kind === 'wall' ? 'wall' : 'column'} on the ground floor of ${the(house)}.`, { ids: firm.map((o) => o.id) });
+      if (firm.length) return tip(house, 'prepare', 'street_weaken', brief ? `${h.name} uses only ${Math.round(res.houses[house].used * 100)} % of its strength, so the push ended there. Make it weaker before you fire.` : `${res.houses[house].used < 0.35 ? `${h.name} is the firm one: it uses only ${Math.round(res.houses[house].used * 100)} % of its strength. ` : ''}Weaken every ${h.members[0].kind === 'wall' ? 'wall' : 'column'} on the ground floor of ${the(house)}.`, { ids: firm.map((o) => o.id) });
     }
     if (why === 'away' && of(by).length && !(job.ends > 1 && (by === 0 || by === last))) return lay(by, by < house ? 'right' : 'left', `${houses[by].name} fell away from ${the(house)}, and a push goes one way only.`);
     // nothing reached it: an end house can push, a house in the middle needs its neighbour

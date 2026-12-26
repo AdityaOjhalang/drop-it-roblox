@@ -90,7 +90,7 @@ export function explainDrum({ plan, check, BUILDING, load, log, poses, tick, str
       advice = wrong || !began ? 'Begin with the columns in the east, then it leans into the park.' : late ? `Cut ${turnList([low])} before the columns.` : ahead > 0.25 ? 'Keep the inner ring until the east is gone: without it the house drops before it can lean.' : 'Let the west go later.';
       if (late) text = `${cap(turnList([low]))} held it upright while its columns went, so it never leaned. ${pct(onVault)} of the floors lie on the vault.`;
     } else { why = 'wide'; text = `Too much of it rolled outwards: only ${pct(inZone)} of the floors stayed on its own ground.`; advice = 'Let the inner ring go first, then the outer ring falls inwards.'; }
-  } else text = cellar ? `The spiral was cut, and it leaned into the park. ${pct(onVault)} of the floors lie on the vault, it bears 20 %.` : 'The spiral was cut, and it came down on its own ground, floor by floor.';
+  } else text = cellar ? `The spiral was cut, and it leaned into the park. ${pct(onVault)} of the floors lie on the vault. It can bear 20 %.` : 'The spiral was cut, and it came down on its own ground, floor by floor.';
   const win = why === null;
   function floor2(l) { return list(l.map((s) => `${s === l[0] ? '' : 'the '}${grid.names[s]}`)); }
 
@@ -98,9 +98,9 @@ export function explainDrum({ plan, check, BUILDING, load, log, poses, tick, str
   const causes = [], add = (t, s, m = []) => causes.push({ tick: fired(t), text: s, members: [...new Set(m)] });
   if (early) add(LEAD, text, ids);
   else if (byHand.length) add(LEAD, `${cap(turnList(byHand))} ${byHand.length > 1 ? 'were' : 'was'} cut by hand before.`, quarters(byHand));
-  for (const t of [...new Set(cuts.map((l) => l.tick))].sort((a, b) => a - b)) { const l = cuts.filter((c) => c.tick === t).map((c) => what(c).storey); add(t, `At ${clock(t)} the charges cut ${turnList(l)}${late && late.tick === t ? `. Until then the ramp carried what the columns had let go` : ''}.`, quarters(l)); }
+  for (const t of [...new Set(cuts.map((l) => l.tick))].sort((a, b) => a - b)) { const l = cuts.filter((c) => c.tick === t).map((c) => what(c).storey); add(t, `At ${clock(t)} the charges cut ${turnList(l)}${late && late.tick === t ? `. Until then the ramp carried what the columns no longer did` : ''}.`, quarters(l)); }
   if (blown.length > 1 && !early) {
-    const gap = (blown.at(-1).tick - blown[0].tick) / TICK_HZ, rings = abs(ahead) > 0.25 ? `the ${ahead > 0 ? 'inner' : 'outer'} ring ahead` : '';
+    const gap = (blown.at(-1).tick - blown[0].tick) / TICK_HZ, rings = abs(ahead) > 0.25 ? `the ${ahead > 0 ? 'inner' : 'outer'} ring first` : '';
     add(blown[0].tick, `The charges took the columns of the ${floor} ${gap < 0.1 ? 'all at the same moment' : `within ${gap.toFixed(1)} s, ${began ? `beginning in the ${began}${rings && `, ${rings}`}` : rings || `beginning with ${start[0].short}`}`}.`, blown.map((l) => what(l).id));
   }
   if (broke.length > 1 && !early) add(broke[0].tick, `On the ${floor} ${broke.length} columns broke without a charge, the first at ${clock(broke[0].tick)}: ${broke.every((l) => l.type === 'fail') ? 'the load of the others went to them' : 'the load of the others went to them, or the floors fell on them'}.`, broke.map((l) => what(l).id));

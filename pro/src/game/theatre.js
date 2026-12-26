@@ -22,7 +22,7 @@ export function theatreTip({ building, job, plan, fired, res, s, prices, protect
   const props = (letters, why) => { const ids = lacks(letters); return ids.length ? tip('prepare', 'props', why, `Put a prop on ${names(ids)}.`, { ids }) : null; };
   const order = (why) => {
     const steps = [...new Set(job.order)].sort((a, b) => a - b).map((t) => `${and(job.order.flatMap((v, i) => (v === t ? [grid.rowNames[i]] : [])))} at ${t.toFixed(1)} s`);
-    return tip('order', 'order', why, `Try this: ${steps.join(', ')}.`, { order: job.order });
+    return tip('order', 'order', why, `Set these times: ${steps.join(', ')}.`, { order: job.order });
   };
   const row5 = () => (rows[4].start === null ? null : tip('charges', 'row5', 'What stands close behind the front falls against it. Which row needs no charge?', 'Take the charges off the row behind the front: it comes down with the rest.', { ids: rows[4].ids }));
   const { why } = res.front ?? {};
@@ -31,7 +31,7 @@ export function theatreTip({ building, job, plan, fired, res, s, prices, protect
     if (ids.length) return tip('prepare', 'ties', 'What holds the front today pulls it down when the house goes. Which ties pull hardest?', `Cut the ties of the three upper rows${more.length ? ` and put a prop on ${names(more)}` : ''}. The lowest row may stay.`, { ids: [...ids, ...more] });
   }
   if (why === 'early' || why === 'lean' || why === 'suck') {
-    const t = props(HOLDS, 'The heavy figures pull the front into the street. Who holds it when the ties are cut?') ?? props([...grid.letters], 'The front had nothing to lean on. Which strip has no prop?');
+    const t = props(HOLDS, 'The heavy figures pull the front into the street. What holds it when the ties are cut?') ?? props([...grid.letters], 'Nothing held the front up. Which strip has no prop?');
     if (t) return t;
   }
   if (why === 'rubble' || why === 'struck') {
@@ -43,7 +43,7 @@ export function theatreTip({ building, job, plan, fired, res, s, prices, protect
     if (bare.length) return tip('charges', 'rows', 'A part of the house kept its columns. Which rows had no charge?', `Charge every column in these rows on the ground floor: ${and(left)}.`, { ids: bare });
     return order('A part of the house did not come down. Did a row go too late?');
   }
-  if (why === 'neighbour') return order(res.front.neighbour === 'workshop' ? 'The stage tower had no room behind it. Where inside the house is there a hole that it can fall into?' : 'The house fell to the side. Do both ends of a row go together?');
+  if (why === 'neighbour') return order(res.front.neighbour === 'workshop' ? 'The stage tower had no room behind it. Where is there a hole inside the house for it to fall into?' : 'The house fell to the side. Do both ends of a row go together?');
   // the wish: what does not have to be paid
   if (!s.goal || !s.clean || s.wish) return null; // windows: as for every house
   const have = `You spent ${money(s.spent)}, the client wants at most ${money(job.wishMaxSpent)}.`, over = s.spent - job.wishMaxSpent;

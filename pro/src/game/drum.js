@@ -31,7 +31,7 @@ export function readStroke(building, stroke, per = 1) {
   if (hypot(...a) < radii[0] * 0.75) return read('out', (m) => 0.6 * m.ring, 'Inner ring first, then the outer ring');
   if (abs(sweep) > PI * 0.55) {
     const from = axis(...a), way = sweep > 0 ? 1 : -1, ahead = stroke.reduce((s, p) => s + hypot(...p), 0) / stroke.length > (radii[0] + radii[1]) / 2 ? 1 : 0;
-    return read('round', (m) => 0.3 * (((m.axis - from) * way + axes) % axes) + (m.ring === ahead ? 0 : 0.8), `Round from the ${WAYS[from]}, ${ahead ? 'outer' : 'inner'} ring ahead`);
+    return read('round', (m) => 0.3 * (((m.axis - from) * way + axes) % axes) + (m.ring === ahead ? 0 : 0.8), `Round from the ${WAYS[from]}, ${ahead ? 'outer' : 'inner'} ring first`);
   }
   const l = hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
   return read('across', (m) => (m.pos[0] * u[0] + m.pos[2] * u[1] + radii[1]) / (2 * radii[1]) * 2, `From the ${WAYS[axis(-u[0], -u[1])]} to the ${WAYS[axis(...u)]}`);
@@ -50,7 +50,7 @@ const desk = ({ goal, prep, charges }) => ({ goal, prep: prep.map((o) => ({ ...o
 export const DRUM = {
   id: 'drum',
   name: 'The Drum',
-  blurb: 'A round, empty car park, ten floors high. In its middle a ramp winds up like a screw, and the whole house hangs in it.',
+  blurb: 'An empty round car park, ten floors high. A ramp winds up its middle like a screw, and the whole house hangs on it.',
   building: drum,
   floors: drum().grid.names,
   neighbour: 'houses all around',
@@ -67,12 +67,12 @@ export const DRUM = {
       wish: 'Spend at most 26,500.', wishMaxSpent: 26500, wishMet: (m) => m.spent <= 26500,
       budget: 32000, fee: 58000, need: drum().goals.down.two, maxHeightPct: drum().goals.down.pile * 100,
       start: () => desk(levelExamples['the-drum'].down.bad),
-      startNote: 'On the desk lies a quick plan: all columns of the ground floor, and every third turn of the ramp is cut. Fire it, or do better.',
-      intro: 'It is round, and it has a screw in the middle. Who only takes the columns gets a house that hangs.',
+      startNote: 'A quick plan is on the desk: charges on all columns of the ground floor, and every third turn of the ramp cut. Fire it, or do better.',
+      intro: 'It is round, with a screw in the middle. Take only the columns and the ramp will hold it up.',
       hintNotes: [
         'The ramp goes round once per floor: ten turns. A turn that is whole can carry its floor, even without columns.',
         'Two whole turns in a row hold each other. They light up as one chain. Never leave two in a row.',
-        'By hand is cheap, but low down the columns then carry too much. There a charge cuts the turn in the last moment.',
+        'Cutting by hand is cheap, but low down the columns then carry too much. Use a charge there: it cuts the turn at the last moment.',
       ],
       stroke: 'out', per: 1, spare: [2, 4, 6, 8], // turns that may stay whole when the ones beside them are cut
     },
@@ -80,12 +80,12 @@ export const DRUM = {
       id: 'vault', goal: 'vault', title: 'Not on the vault',
       client: 'Mr. Holm again',
       place: 'The Drum once more: an old brick vault under its west side, a park in the east',
-      brief: 'Under the west side lies an old brick vault. It bears a fifth of the floors, no more. Lay the car park into the park in the east.',
+      brief: 'Under the west side lies an old brick vault. It can bear a fifth of the floors, no more. Lay the Drum down in the park to the east.',
       wish: 'Spend at most 26,500.', wishMaxSpent: 26500, wishMet: (m) => m.spent <= 26500,
       budget: 32000, fee: 64000, need: drum().goals.vault.two, maxHeightPct: drum().goals.vault.pile * 100,
       start: () => desk(levelExamples['the-drum'].vault.bad),
-      startNote: 'On the desk lies the plan that sank the Drum straight down: the inner ring first. Now half of it would land on the vault.',
-      intro: 'Same house, other ground. This time it must not sink. It must lean.',
+      startNote: 'The plan on the desk sinks the Drum straight down: inner ring first. Here, half of it would land on the vault.',
+      intro: 'Same house, different ground. This time it must not sink. It must lean.',
       hintNotes: [
         'A house leans to the side where its columns go first.',
         'The park is in the east. The vault is in the west.',
@@ -122,8 +122,8 @@ export function drumTip({ building, job, plan, fired, res, s, prices, protect, m
   const { why } = res.spiral, brief = misses < 1 && !s.goal, view = spiralView(building, plan), charged = new Set(fired.charges.map((c) => c.id));
   const tip = (step, kind, reason, how, meta) => ({ text: brief ? reason : `${reason.replace(/ [^.]*\?$/, '')} ${how}`, step, kind: `drum_${kind}`, meta });
   const cut = (reason, list) => (list.length ? tip(list.some((t) => t[1] === 'charge') ? 'charges' : 'prepare', 'turns', reason, `Cut ${cutWords(list)}.`, { turns: list }) : null);
-  const order = () => (follows(building, fired.charges, job.stroke) ? null : why === 'late' ? tip('order', 'order', 'The ramp held the house up until its columns were gone. What has to go first?', `Cut the ramp first: a new stroke puts it at 0.0. ${PATH[job.stroke]}`, { stroke: job.stroke }) : tip('order', 'order', job.stroke === 'out' ? 'The inner ring cannot hold the house alone, and the outer ring falls after it. Which ring should go first?' : 'A house leans to the side that lets go first. On which side is the park?', PATH[job.stroke], { stroke: job.stroke }));
-  const bare = building.members.filter((m) => m.kind === 'column' && m.storey === 0 && !charged.has(m.id)), columns = () => (bare.length ? tip('charges', 'columns', 'Some columns of the ground floor stayed. Which ones had no charge?', `Charge ${bare.length > 8 ? 'all columns of the ground floor' : and(bare.map((m) => m.short))}.`, { ids: bare.map((m) => m.id) }) : null);
+  const order = () => (follows(building, fired.charges, job.stroke) ? null : why === 'late' ? tip('order', 'order', 'The ramp held the house up until its columns were gone. What has to go first?', `Paint a new stroke. It sets the ramp to 0.0 s, so the ramp goes first. ${PATH[job.stroke]}`, { stroke: job.stroke }) : tip('order', 'order', job.stroke === 'out' ? 'The inner ring cannot hold the house alone. Which ring should go first?' : 'A house leans to the side that lets go first. On which side is the park?', PATH[job.stroke], { stroke: job.stroke }));
+  const bare = building.members.filter((m) => m.kind === 'column' && m.storey === 0 && !charged.has(m.id)), columns = () => (bare.length ? tip('charges', 'columns', 'Some columns of the ground floor are still there. Which ones had no charge?', `Charge ${bare.length > 8 ? 'all columns of the ground floor' : and(bare.map((m) => m.short))}.`, { ids: bare.map((m) => m.id) }) : null);
   const weak = plan.prep.filter((p) => p.action === 'weaken').map((p) => p.id);
   const strong = () => (weak.length ? tip('prepare', 'strong', 'Weak columns break before their turn. Which ones did you weaken?', 'Do not weaken columns here.', { ids: weak }) : null);
   if (why === 'early') return cut('It fell before you fired: without the ramp the low columns carry too much. Which turns were cut by hand?', view.filter((t) => t.use > 1 && t.by === 'hand').map((t) => [t.storey, 'charge'])) ?? strong();
