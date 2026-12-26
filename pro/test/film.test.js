@@ -15,25 +15,25 @@ const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 function check(film, run, place, name) {
-  const { shots, seconds } = film, fall = run.ticks / 60;
-  assert.ok(seconds <= fall + (film.facts.street ? 4.6 : 3.05), // a street: a breath before every hit
+  const { shots, seconds, cut } = film, fall = run.ticks / 60;
+  assert.ok(seconds <= fall + (film.facts.street ? 4.6 : cut ? 5 : 3.05), // a street: a breath before every hit
      `${name}: ${seconds.toFixed(1)} s for a fall of ${fall.toFixed(1)} s`);
-  assert.ok(film.short ? shots.length <= (run.events.some((e) => e.type === 'release') && !film.facts.street ? 1 : 2) : shots.length >= 2 && shots.length <= 5, `${name}: ${shots.length} shots`);
+  assert.ok(film.short ? shots.length <= (run.events.some((e) => e.type === 'release') && !film.facts.street ? 1 : 2) : shots.length >= 2 && shots.length <= (cut ? 6 : 5), `${name}: ${shots.length} shots`);
   assert.equal(shots[0].from, 0); assert.equal(shots.at(-1).to, seconds);
-  shots.slice(1).forEach((s, i) => { assert.equal(s.from, shots[i].to); assert.ok(s.to - s.from > 0.9, `${name}: ${s.name} is too short`); });
+  shots.slice(1).forEach((s, i) => { assert.equal(s.from, shots[i].to); assert.ok(s.to - s.from > (cut ? 0.6 : 0.9), `${name}: ${s.name} is too short`); });
 
   // one sees why
   const p = proof(film, place);
   assert.ok(p.inside && p.open, `${name}: the moment that decides is not in the picture ${JSON.stringify(p)}`);
   assert.ok(p.share >= 0.11, `${name}: it is too small, ${p.share.toFixed(2)}`);
-  assert.ok(p.gap >= 0.7, `${name}: ${p.gap.toFixed(2)} s from a cut`);
+  assert.ok(p.gap >= (cut ? 0.4 : 0.7), `${name}: ${p.gap.toFixed(2)} s from a cut`);
 
   // the clock only runs forward, and changes its speed softly
   let speed = null;
   for (let t = 0; t < seconds; t += 1 / 60) {
     const v = tickAt(film, t + 1 / 60) - tickAt(film, t);
-    assert.ok(v >= -1e-4 && v <= (film.facts.drum ? 8.01 : 1.01), `${name}: speed ${v}`); // a round house that creeps runs faster
-    if (speed !== null && t > 0.8 && t < seconds - 1.6) assert.ok(Math.abs(v - speed) < 0.12 * Math.max(1, speed), `${name}: the speed jumps at ${t.toFixed(2)}`);
+    assert.ok(v >= -1e-4 && v <= (film.facts.drum ? 8.01 : cut ? 9 : 1.01), `${name}: speed ${v}`); // a round house that creeps runs faster, and the time while the camera stands in the dust
+    if (speed !== null && t > (cut ? 1.6 : 0.8) && t < seconds - (cut ? 3 : 1.6)) assert.ok(Math.abs(v - speed) < 0.12 * Math.max(1, speed), `${name}: the speed jumps at ${t.toFixed(2)}`);
     speed = v;
   }
   // a real camera: no jump of place, speed or lens inside a shot, never faster than a drone, never in something
@@ -52,7 +52,7 @@ function check(film, run, place, name) {
       last = c;
     }
   }
-  // the end is the view of the result, exactly. A wall that stays may choose its own
+  // the end is the view of the result, exactly. A wall that stays and a high house may choose their own
   place = film.place;
   const end = poseAt(film, seconds);
   assert.ok(far(end.pos, place.rest.pos) < 1e-6 && far(end.at, place.rest.at) < 1e-6 && Math.abs(end.fov - place.rest.fov) < 1e-6, `${name}: does not end at the result`);
@@ -106,6 +106,22 @@ test('the film of the round house: first wide, then nearer; it ends when nothing
       // one metre at the ring is larger in the near picture than at the end of the wide one
       const scale = (p) => 1 / (Math.hypot(...p.pos) * Math.tan(p.fov * Math.PI / 360));
       assert.ok(scale(c) > scale(poseAt(film, wide.to - 0.02)) * 1.05 && Math.hypot(...c.pos) < Math.hypot(...poseAt(film, wide.to - 0.02).pos) * 0.75, `${name} ${kind} ${size}: not nearer`);
+    }
+  }
+});
+
+test('the two cuts of a high house: the fall is one shot from before it moves until the dust is there, all of it in the picture until it lands, no shot stands still', () => {
+  for (const [name, level, , plans] of JOBS.filter(([n]) => n === 'pencil-strip' || n === 'glass-square')) for (const cut of name === 'pencil-strip' ? ['A', 'B'] : ['A']) {
+    const { ground, places: list } = places[name], g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) }, run = sim.createRun({ building: HOUSE[level], ...plans.good });
+    while (!run.done) run.advance(999);
+    for (const size of ['pc', 'tall', 'wide']) {
+      const what = `${name} ${size} ${cut}`, place = { ...list[`${size} good`], ground: g }, film = direct(run, sim.getBuilding(HOUSE[level]), place, { cut });
+      assert.equal(film.cut, cut, `${what}: no place for it`);
+      check(film, run, place, what);
+      assert.ok(film.seconds > 12 && film.seconds < 16, `${what}: ${film.seconds} s`);
+      const main = film.shots.at(-2);
+      assert.ok(main.from < film.t.land - 3 && main.to > film.t.land + 1.2, `${what}: cuts into the fall`);
+      if (cut === 'A') for (const s of film.shots) for (let t = s.from; t + 2 < s.to - 0.01; t += 0.5) { const a = poseAt(film, t), b = poseAt(film, t + 2); assert.ok(far(a.pos, b.pos) > 0.25 || far(a.at, b.at) > 0.5, `${what}: ${s.name} stands still at ${t}`); }
     }
   }
 });

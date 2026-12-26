@@ -7,6 +7,7 @@
 
 import { plan as directTheatre } from './theatre.js';
 import { plan as directDrum } from './drum.js';
+import { plan as directTower } from './towers.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
@@ -225,10 +226,11 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 ];
 const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first film sees that from the air beside it
 
-/** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
-export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
+/** opts: { cut: A or B, the two ways to film a high house (towers.js), take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
+export function plan(run, building, place, { take = 0, short = false, slow = true, cut = 'A' } = {}) {
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
+  if (building.grid.height * building.grid.storeys > 50 && !short && take === 0) { const film = directTower(run, building, place, { take, slow, cut }); if (film) return film; }
   const f = facts(run, building);
   // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
   const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, slim = f.high > 50 && f.high <= 100, taste = (slim ? SLIM : TASTE)[take % 3];
@@ -423,5 +425,6 @@ export function proof(film, place) {
   const { focus, facts: f } = film, c = poseAt(film, focus.t), s = focus.skin ? { p: focus.skin, facing: 1 } : skin(f, focus.at, c.pos);
   if (!s) return { inside: false, open: false, share: 0, facing: 0, gap: 0 };
   const p = project(c, s.p, place.aspect), cuts = film.shots.slice(1).map((o) => o.from);
-  return { inside: abs(p.x) < 0.8 && abs(p.y) < 0.8, x: p.x, y: p.y, share: p.metre * focus.size, open: clear(place.ground, c.pos, s.p), facing: s.facing, gap: min(focus.t, film.seconds - focus.t, ...cuts.map((v) => abs(v - focus.t))) };
+  const edge = film.cut ? 0.95 : 0.8; // towers.js fills the picture
+  return { inside: abs(p.x) < edge && abs(p.y) < edge, x: p.x, y: p.y, share: p.metre * focus.size, open: clear(place.ground, c.pos, s.p), facing: s.facing, gap: min(focus.t, film.seconds - focus.t, ...cuts.map((v) => abs(v - focus.t))) };
 }
