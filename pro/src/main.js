@@ -27,6 +27,7 @@ import { readGround, warmShaders } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
 import { stage } from './look/sound.js';
 import { lensOf } from './look/cameras.js';
+import { savedStep } from './look/quality.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -71,7 +72,7 @@ const member = new Map(building.members.map((m) => [m.id, m]));
 const canvas = document.createElement('canvas');
 canvas.id = 'view';
 document.body.prepend(canvas);
-const view = createView(canvas, building, { onPick: (id, e) => pick(ui.floor === null || member.get(id)?.kind === 'stair' ? id : hand?.onHouse(e.clientX, e.clientY) ?? id), goal: firstJob.goal, quality: { high: 'pc', light: 'phone' }[state.settings.graphics] });
+const view = createView(canvas, building, { onPick: (id, e) => pick(ui.floor === null || member.get(id)?.kind === 'stair' ? id : hand?.onHouse(e.clientX, e.clientY) ?? id), goal: firstJob.goal, quality: params.get('q') ?? state.settings.graphics, storage, px: Number(params.get('px')) || 1 });
 // the shaders are made for the picture they will be drawn into; without this most of them would be made twice
 const like = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
 view.renderer.setRenderTarget(like);
@@ -1778,6 +1779,7 @@ const api = {
     lastTime = 0; lastTray = lastSheet = lastSteps = ladder = '';
     window.game = api; window.film = filmHook; // for the browser test
     view.pause(false);
+    view.watch(true);
     ui.phase = 'idle';
     state.setJob(level.id, jobId);
     if (teaching() && tutor === 0) protect().street = true;
@@ -1790,7 +1792,7 @@ const api = {
   },
   /** towards the place where the city takes over */
   leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
-  sleep() { asleep = true; stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
+  sleep() { asleep = true; view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
     off.abort();
@@ -1816,6 +1818,7 @@ const menu = createMenu({
     sleep: () => game.sleep(),
     graphics: forget, // the next job is built with the new choice
     wiped() { forget(); story = null; try { storage.removeItem('dropit-pro-story'); } catch { /* no storage */ } },
+    step: () => savedStep(storage),
     roomy: () => !matchMedia('(pointer: coarse)').matches,
   },
 });

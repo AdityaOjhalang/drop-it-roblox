@@ -16,6 +16,7 @@ export function createState(storage, opts = {}) {
   if (!data.best) data.best = {};
   if (!data.misses) data.misses = {};
   data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
+  if (data.settings.graphics === 'light') data.settings.graphics = 'low';
   const openAll = !!opts.openAll;
   const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
   if (opts.level && unlocked(findLevel(opts.level))) {

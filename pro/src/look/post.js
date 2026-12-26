@@ -54,16 +54,16 @@ export function createPost(renderer, sunDir) {
       float shade = 0.0, facing = dot(n, sun);
       if (facing > 0.05 && p.z > -140.0) {
         float reach = 0.35 - p.z * 0.006;
-        for (int i = 0; i < 8; i++) {
-          vec3 s = p + n * (0.012 - p.z * 0.0006) + sun * reach * (float(i) + noise) / 8.0;
+        for (int i = 0; i < CONTACT; i++) {
+          vec3 s = p + n * (0.012 - p.z * 0.0006) + sun * reach * (float(i) + noise) / float(CONTACT);
           vec4 q = proj * vec4(s, 1.0);
           float diff = viewPos(q.xy / q.w * 0.5 + 0.5).z - s.z;
-          if (diff > 0.01 - p.z * 0.0006 && diff < reach) { shade = 1.0 - float(i) / 9.0; break; }
+          if (diff > 0.01 - p.z * 0.0006 && diff < reach) { shade = 1.0 - float(i) / float(CONTACT + 1); break; }
         }
         shade *= smoothstep(0.05, 0.2, facing) * smoothstep(-140.0, -90.0, p.z);
       }
       gl_FragColor = vec4(v, 1.0 - shade, 0.0, -p.z);
-    }`, { sun: { value: new THREE.Vector3() }, tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 } }, { defines: { SAMPLES: 16 } });
+    }`, { sun: { value: new THREE.Vector3() }, tDepth: depth, projInv, proj, texel: { value: new THREE.Vector2() }, radius: { value: 1.05 } }, { defines: { SAMPLES: 16, CONTACT: 8 } });
 
   const blur = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex; uniform vec2 step_;
@@ -155,9 +155,9 @@ export function createPost(renderer, sunDir) {
   return {
     depth: main.depthTexture,
     final: final.uniforms,
-    setQuality({ aoOn, samples, bloomOn }) {
+    setQuality({ aoOn, samples, contact = 8, bloomOn }) {
       useAO = aoOn; useBloom = bloomOn;
-      if (samples && ao.defines.SAMPLES !== samples) { ao.defines.SAMPLES = samples; ao.needsUpdate = true; }
+      if (aoOn && (ao.defines.SAMPLES !== samples || ao.defines.CONTACT !== contact)) { Object.assign(ao.defines, { SAMPLES: samples, CONTACT: contact }); ao.needsUpdate = true; }
     },
     resize() {
       renderer.getDrawingBufferSize(size);

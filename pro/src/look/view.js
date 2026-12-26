@@ -12,14 +12,11 @@ import { createFx } from './fx.js';
 import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
+import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 
-export const QUALITY = {
-  pc: { ratio: 1.25, shadow: 4096, ao: 16, bloom: true, dust: 1, detail: 1 },
-  middle: { ratio: 1, shadow: 2048, ao: 10, bloom: true, dust: 0.6, detail: 1 },
-  phone: { ratio: 1.25, shadow: 1536, ao: 0, bloom: false, dust: 0.35, detail: 0 },
-};
+export { QUALITY };
 
-/** options: { quality: 'pc'|'middle'|'phone'|'auto', controls: true, onPick(id, event), onHover(id, event), onEvent(event) } */
+/** options: { quality: 'high'|'middle'|'low'|'auto', storage (Auto remembers there), px (tests: so many times the size), controls: true, onPick(id, event), onHover(id, event), onEvent(event) } */
 export function createView(canvas, building, options = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -39,11 +36,20 @@ export function createView(canvas, building, options = {}) {
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
-  let level = auto ? (matchMedia('(pointer: coarse)').matches ? 'phone' : 'pc') : options.quality;
+  const card = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
+  const chooser = auto ? createAuto(options.storage ?? null, {
+    card: card ? renderer.getContext().getParameter(card.UNMASKED_RENDERER_WEBGL) : '', phone: isPhone(),
+    pixels: screen.width * screen.height * Math.min(devicePixelRatio || 1, 1.25) ** 2,
+  }) : null;
+  let level = chooser ? chooser.step : stepName(options.quality);
+  if (!QUALITY[level]) level = 'high';
+  // what is built into the house and its town stays as it was built, also when Auto steps down later
+  const built = QUALITY[level], px = options.px || 1;
+  let ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR);
   const cameras = createCameras(camera, canvas, options.controls !== false);
-  const bodies = createBodies(building, QUALITY[level].dust);
+  const bodies = createBodies(building, built.rubble);
   const house = new THREE.Group();
   scene.add(house);
 
@@ -86,10 +92,10 @@ export function createView(canvas, building, options = {}) {
 
   function rebuild(c) {
     const yMax = cut !== null && c.floor === cut ? H.levels[cut] + 1.55 : undefined;
-    const list = c.parts.filter((p) => !removed.has(p.id) && !(p.d && !QUALITY[level].detail));
+    const list = c.parts.filter((p) => !removed.has(p.id) && !(p.d && !built.detail));
     if (c.mesh) { c.mesh.geometry.dispose(); floors[c.floor].remove(c.mesh); c.mesh = null; }
     if (!list.length) return;
-    const geo = merge(list, yMax, !QUALITY[level].detail);
+    const geo = merge(list, yMax, !built.detail);
     if (!geo.index.count) { geo.dispose(); return; }
     if (list[0].fit) fitUVs(geo, list);
     const mesh = new THREE.Mesh(geo, chunkMaterial(c));
@@ -190,12 +196,12 @@ export function createView(canvas, building, options = {}) {
     dirtyShadow = true;
     floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
     await pause();
-    site = buildSite(M, { detail: QUALITY[level].detail ? 1 : 0.35, building, goal });
+    site = buildSite(M, { detail: built.detail ? 1 : 0.35, trees: built.trees, building, goal });
     scene.add(site);
     await pause();
     scene.add((screens = buildScreens(M, building)));
     marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
-    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(level === 'phone') });
+    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();
     applyQuality();
@@ -205,6 +211,7 @@ export function createView(canvas, building, options = {}) {
     await renderer.compileAsync(scene, camera);
     await renderer.compileAsync(overlay, camera);
     fx.warm(() => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); });
+    if (chooser) measure();
     renderer.setAnimationLoop(loop);
     return api;
   })();
@@ -216,46 +223,101 @@ export function createView(canvas, building, options = {}) {
     dirtyShadow = true;
   }
 
-  function applyQuality() {
+  /** screen pixels per CSS pixel at this step, for a canvas of w x h */
+  const ratioOf = (q, w, h) => Math.min(window.devicePixelRatio || 1, q.ratio, Math.sqrt(q.most / Math.max(1, w * h))) * px;
+
+  /** the step's parts that may change in a standing town. soft: the size of the picture follows in small steps */
+  function applyQuality(soft = false) {
     const q = QUALITY[level];
     stats.level = level;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.ratio));
-    sun.shadow.mapSize.setScalar(q.shadow);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
-    post.setQuality({ aoOn: q.ao > 0, samples: q.ao || 16, bloomOn: q.bloom });
-    fx?.setQuality(q.dust);
-    width = 0;
-    dirtyShadow = true;
+    if (soft) { wanted = ratioOf(q, width, height); late = true; return; }
+    applyRest(q);
+    applyDust(q);
+    late = false; width = 0;
   }
+  function applyRest(q) {
+    if (sun.shadow.mapSize.x !== q.shadow) {
+      sun.shadow.mapSize.setScalar(q.shadow);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+      dirtyShadow = true;
+    }
+    post.setQuality({ aoOn: q.ao > 0, samples: q.ao || 16, contact: q.contact, bloomOn: q.bloom });
+  }
+  const applyDust = (q) => fx?.setQuality(q.dust, q.glass);
 
+  function setSize() {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    post.resize();
+    fx?.resize(renderer.getDrawingBufferSize(new THREE.Vector2()));
+  }
   function fit() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h || (w === width && h === height)) return;
     width = w; height = h;
-    renderer.setSize(w, h, false);
+    ratio = wanted = ratioOf(QUALITY[level], w, h);
     camera.aspect = w / h;
     // a narrow screen still sees the whole building
     cameras.setAspect(w / h);
-    post.resize();
-    fx?.resize(renderer.getDrawingBufferSize(new THREE.Vector2()));
+    setSize();
+  }
+  /** after a step down: the size of the picture first, a little at a time; then the rest; the dust waits for the fall to end */
+  function settleQuality(dt) {
+    if (!late || (ratioWait -= dt) > 0) return;
+    if (ratio !== wanted) {
+      ratio = Math.abs(wanted - ratio) <= 0.1 ? wanted : ratio + Math.sign(wanted - ratio) * 0.08;
+      ratioWait = 0.2;
+      setSize();
+      return;
+    }
+    applyRest(QUALITY[level]);
+    if (!(run && playing && tick < run.ticks)) { applyDust(QUALITY[level]); late = false; }
   }
 
+  /** never in the middle of the first blast (the first four seconds of the fall), and only in a game that is being played */
+  const calmEnough = () => watching && !(run && tick > 0 && tick < (run.fireTick ?? 0) + 240);
+
   function loop(now) {
-    const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
-    if (last) frames.push(now - last);
+    const ms = last ? now - last : 0, dt = ms ? Math.min(0.05, ms / 1000) : 0.016;
+    if (ms) frames.push(ms);
     last = now;
     if (frames.length >= 90) {
       stats.frameMs = frames.reduce((a, c) => a + c, 0) / frames.length;
       frames.length = 0;
-      if (auto && stats.frameMs > 21 && level !== 'phone' && clock > 4) {
-        const detail = QUALITY[level].detail;
-        level = level === 'pc' ? 'middle' : 'phone';
-        applyQuality();
-        if (QUALITY[level].detail !== detail) rebuildAll();
-      }
     }
+    if (ms && chooser?.frame(ms, calmEnough() && !late)) { level = chooser.step; applyQuality(true); }
+    settleQuality(dt);
     frame(dt);
+  }
+
+  /**
+   * Behind the loading picture: the real scene with a test cloud, each picture waited for on the card. It also makes the
+   * shaders of the lower steps, so that a step down in the game costs no stop.
+   */
+  function measure() {
+    const gl = renderer.getContext(), one = new Uint8Array(4);
+    const draw = () => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); };
+    const use = (step) => { level = step; applyQuality(); width = 0; fit(); fx.cloud(true); };
+    const time = (step) => {
+      use(step);
+      for (let i = 0; i < 3; i++) draw();
+      const times = [];
+      for (let start = performance.now(); times.length < 12 && (times.length < 5 || performance.now() - start < 250);) {
+        const t0 = performance.now();
+        draw();
+        times.push(performance.now() - t0);
+      }
+      return times.sort((a, b) => a - b)[times.length >> 1];
+    };
+    cameras.update(0);
+    for (const step of STEPS) if (STEPS.indexOf(step) < STEPS.indexOf(level)) { use(step); draw(); }
+    stats.measured = chooser.measured(time);
+    level = chooser.step;
+    applyQuality();
+    width = 0; fit();
+    fx.cloud(false);
+    draw();
   }
 
   function frame(dt) {
@@ -283,7 +345,7 @@ export function createView(canvas, building, options = {}) {
     post.final.uWaves.value = fx.shockWaves;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
-    post.final.dof.value = photo ? 1 : 0;
+    post.final.dof.value = photo && QUALITY[level].lens ? 1 : 0;
     post.final.focus.value = cameras.distance();
     // indoors the bounced light from floor and windows carries the ceiling; a plan with the lid off must stay readable
     const open = cut !== null || xray;
@@ -478,15 +540,16 @@ export function createView(canvas, building, options = {}) {
     /** depth of field, for photo moments only */
     photo(on) { photo = !!on; },
     setQuality(q) {
+      q = stepName(q);
       if (!QUALITY[q] || q === level) return;
-      const detail = QUALITY[level].detail;
       level = q;
       applyQuality();
-      if (M && QUALITY[level].detail !== detail) rebuildAll();
     },
+    /** Auto watches the pictures only while this is on: not while the town is built or the city lies over the game */
+    watch(on) { watching = !!on; },
     /** for stills: draw now, without the animation loop */
     render(dt = 1 / 60) { frame(dt); },
-    pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; },
+    pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
     dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },
   };

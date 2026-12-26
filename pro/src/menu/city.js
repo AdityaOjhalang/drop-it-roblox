@@ -15,6 +15,7 @@ const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
+  middle: { ratio: 1, shadow: 2048, ao: 10, bloom: true, mirror: true, detail: 1 },
   light: { ratio: 1, shadow: 2048, ao: 0, bloom: false, mirror: false, detail: 0.5 },
 };
 /** The weathering of src/look compiles one program for every surface. Here one program does all of them, with its numbers
@@ -131,10 +132,10 @@ async function build(levels, locked, grade, renderer, alive) {
   return kit;
 }
 
-/** options: { levels, locked(level), quality: 'auto'|'high'|'light' } */
-export function createCity(canvas, { levels, locked, quality = 'auto' }) {
+/** options: { levels, locked(level), quality: 'auto'|'high'|'middle'|'low', step: what Auto chose in a house } */
+export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
   const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
-  const gradeOf = (q) => (q === 'auto' ? (coarse ? 'light' : 'high') : q), grade = gradeOf(quality);
+  const gradeOf = (q) => { const s = q === 'auto' ? step ?? (coarse ? 'low' : 'high') : q; return s === 'low' ? 'light' : s; }, grade = gradeOf(quality);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

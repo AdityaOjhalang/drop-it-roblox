@@ -86,7 +86,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   overlay.add(dustMesh);
   scene.userData.dustMesh = dustMesh;
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
-  let dn = 0, amount = 1, water = false;
+  let dn = 0, amount = 1, shards = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
   const pale = isBrickBuilding ? '#7c736b' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
@@ -106,7 +106,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   }
 
   // ---------------- rubble with broken faces, glass, sparks, paper
-  function pool(geo, mat, n, shadow) {
+  function pool(geo, mat, n, shadow, share = () => amount) {
     const mesh = new THREE.InstancedMesh(geo, mat, n);
     mesh.frustumCulled = false;
     mesh.castShadow = shadow;
@@ -119,7 +119,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     return {
       mesh, items,
       take(o, color) {
-        const it = items[(next = (next + 1) % Math.max(20, Math.round(n * amount)))];
+        const it = items[(next = (next + 1) % Math.max(20, Math.round(n * share())))];
         Object.assign(it, { live: true, age: 0, q0: null, vx: 0, vy: 0, vz: 0, rx: rand(7), ry: rand(7), rz: rand(7), spin: rand(9, -9), life: 1e9, g: 9.8, rest: false, floor: 0.02, sx: 1, sy: 1, sz: 1 }, o);
         it.color.set(color ?? '#ffffff');
         return it;
@@ -146,7 +146,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const bentBarGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(-0.6, 0, 0), new THREE.Vector3(-0.1, 0.08, 0.05), new THREE.Vector3(0.35, -0.04, -0.06), new THREE.Vector3(0.75, 0.18, 0.08)]), 5, 0.024, 4);
   bentBarGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(bentBarGeo.attributes.position.count * 3).fill(1), 3));
   const looseBars = pool(bentBarGeo, M.rust, 240, true);
-  const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: isSky ? '#a8e4ea' : '#a5b5b8', roughness: isSky ? 0.03 : 0.14, metalness: isSky ? 0.94 : 0.45, side: THREE.DoubleSide, envMapIntensity: isSky ? 3.0 : 0.9 }), MAX_GLASS, false);
+  const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: isSky ? '#a8e4ea' : '#a5b5b8', roughness: isSky ? 0.03 : 0.14, metalness: isSky ? 0.94 : 0.45, side: THREE.DoubleSide, envMapIntensity: isSky ? 3.0 : 0.9 }), MAX_GLASS, false, () => shards);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
   // what cracks off the building keeps its own size and stuff, dusted by the collapse
   const tex = (name, rx, ry, color, more) => {
@@ -281,7 +281,17 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   }
 
   const api = {
-    setQuality(k) { amount = k; blastSys.setQuality(k); volume.setQuality(k); jetVolume.setQuality(k); },
+    setQuality(k, glassShare = k) { amount = k; shards = glassShare; blastSys.setQuality(k); volume.setQuality(k); jetVolume.setQuality(k); },
+    /** a thick test cloud round the foot of the house, for the measure behind the loading picture */
+    cloud(on) {
+      if (!on) { volume.hide(); jetVolume.hide(); return; }
+      const R = Math.max(halfW, halfD), n = 90;
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.4, d = R * (0.4 + 1.6 * ((i * 0.618) % 1));
+        Object.assign(poured[i], { x: Math.cos(a) * d, y: 1 + (i % 5) * R * 0.22, z: Math.sin(a) * d + halfD, r: R * 0.45, a: 0.7, tone: 0.3 });
+      }
+      volume.build(poured, n);
+    },
     setWater(on) { water = !!on; },
     resize(v) { size.value.copy(v); blastSys.resize(v); volume.resize(v); jetVolume.resize(v); },
     flash: () => blastSys.flash(),
@@ -550,7 +560,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         grounded = settled.amount > 0;
       }
       volume.time(runTime);
-      volume.build(poured, n);
+      globalThis.__dbg = { list: plan?.list, t: runTime, water, plan, dustAt, poured: poured.slice(0, n).map((q) => ({ ...q })) }; /*DBG*/ volume.build(poured, n);
       jetVolume.time(runTime);
       jetVolume.build(jets, plan ? jetCount : 0);
 

@@ -37,7 +37,7 @@ export async function withJobs({ size = 'pc', extra = [], init = null }, fn) {
       page.on('pageerror', (e) => errors.push(`${job[0]}: ${e.stack.slice(0, 500)}`));
       await page.addInitScript(() => localStorage.setItem('dropit-pro-story', JSON.stringify({ tutor: 3, shots: {} })));
       if (init) await page.addInitScript(init);
-      await page.goto(`${file}?open=1&level=${job[1]}`);
+      await page.goto(`${file}?open=1&level=${job[1]}${['q', 'px'].map((k) => (arg(k) ? `&${k}=${arg(k)}` : '')).join('')}`);
       await page.waitForFunction(() => window.game && window.film && window.menu.scene === 'off', null, { timeout: 90000 });
       await page.evaluate(([l, j]) => { const b = document.createElement('button'); b.dataset.act = `job ${l} ${j}`; document.body.append(b); b.click(); b.remove(); }, [job[1], job[2]]);
       await page.waitForTimeout(400);

@@ -12,7 +12,7 @@ import { buildSkyline, buildHorizon } from './world/distance.js';
 import { Fronts, setFrontDetail } from './world/fronts.js';
 import { createDust } from './world/dust.js';
 
-export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
+export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
   const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
   const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
@@ -44,7 +44,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       ? allBuildings.filter((b) => !b.goals || b.goals.includes(activeGoal))
       : allBuildings;
     const ctrl = buildTrees(M, r, {
-      detail,
+      detail: trees,
       spots,
       shrubSpots,
       obstacles: { buildings: bList, roads: allRoads, zones: allZones, sightlines, extraSkip },

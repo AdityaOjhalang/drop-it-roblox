@@ -46,7 +46,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     const old = city, canvas = document.createElement('canvas');
     canvas.className = 'city';
     hold.append(canvas);
-    const mine = city = createCity(canvas, { levels, locked: (l) => !state.isUnlocked(l), quality: state.settings.graphics });
+    const mine = city = createCity(canvas, { levels, locked: (l) => !state.isUnlocked(l), quality: state.settings.graphics, step: host.step?.() });
     mine.fly(first);
     live = false;
     root.classList.add('blind'); // until the city can be seen the name tags stand in a list
@@ -157,7 +157,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
   }
 
   // ---------------- settings
-  const GRAPHICS = [['auto', 'Auto'], ['high', 'High'], ['light', 'Light']];
+  const GRAPHICS = [['auto', 'Auto'], ['high', 'High'], ['middle', 'Middle'], ['low', 'Low']];
   function drawSettings() {
     const s = state.settings, on = document.activeElement?.dataset?.go;
     const flip = (act, title, text, yes) => `<button class="btn steel switch ${yes ? 'on' : ''}" data-go="${act}" role="switch" aria-checked="${yes}"><i></i><span>${title}<small>${text}</small></span></button>`;
@@ -174,7 +174,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     measured();
     if (on) $(`[data-go="${on}"]`, settings)?.focus();
   }
-  const TEXT = { auto: 'Auto looks at your screen and lowers itself when it gets slow.', high: 'High: sharp picture, soft shadows, light glow, full dust.', light: 'Light: fewer pixels, simple shadows, less dust. For phones and older computers.' };
+  const TEXT = { auto: 'Auto tries your screen, chooses a step and lowers it when it gets slow.', high: 'High: sharp picture, soft shadows, light glow, full dust.', middle: 'Middle: a little less sharp, lighter shadows and dust.', low: 'Low: fewer pixels, simple shadows, less dust. For phones and older computers.' };
   function measured() {
     const el = $('#measured', settings), ms = live ? city.stats.frameMs : 0;
     if (el) el.textContent = `${TEXT[state.settings.graphics]}${ms ? ` Now: ${Math.round(1000 / ms)} pictures a second.` : ''}`;

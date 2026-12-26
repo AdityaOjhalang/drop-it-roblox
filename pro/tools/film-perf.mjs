@@ -1,5 +1,5 @@
 // How smooth is it? Plays every level through the page, from the siren over the plunger to the result, and measures every picture.
-//   node tools/turn.mjs --alone node tools/film-perf.mjs [--only harbour,glass] [--plans good,bad] [--size hd|pc|tall|wide] [--cpu 4] [--shots] [--page x.html]
+//   node tools/turn.mjs --alone node tools/film-perf.mjs [--only harbour,glass] [--plans good,bad] [--size hd|pc|tall|wide] [--cpu 4] [--q low|middle|high] [--px 2] [--shots] [--page x.html]
 // The table: pictures a second (middle), then ms for a picture: the middle one, the 99 % one, the longest and when that was
 // (seconds from the plunger, tick of the fall, shot of the film), and how many took longer than 33 ms.
 // "work": ms our own code took for a picture (99 % one and longest). When a picture came late but the work was short, something else had
@@ -55,7 +55,7 @@ await withJobs({ size, extra: ['--mute-audio'], init: clockwork }, async (page, 
     const run = log.slice(start + 1), ms = run.map((o) => o[0]).sort((a, b) => a - b), worst = run.reduce((a, b) => (b[0] > a[0] ? b : a));
     const own = run.map((o) => o[5]).sort((a, b) => a - b);
     const before = Math.max(...log.slice(0, start + 1).filter((o) => o[1] === 'count').map((o) => o[0]));
-    rows.push({ level: `${name} ${kind}`, pictures: ms.length, 'per s': Math.round(1000 / ms[ms.length >> 1]), middle: +ms[ms.length >> 1].toFixed(1), '99 %': +ms[Math.floor(ms.length * 0.99)].toFixed(1), longest: +worst[0].toFixed(1), at: `${((worst[2] - t0) / 1000).toFixed(2)} s, tick ${Math.round(worst[3])} ${worst[1]} ${worst[4]}`, '> 33 ms': ms.filter((v) => v > 33.4).length, 'work 99 %': +own[Math.floor(own.length * 0.99)].toFixed(1), 'work longest': +own.at(-1).toFixed(1), idle: Math.round(idle), before: Math.round(before) });
+    rows.push({ level: `${name} ${kind}`, step: await page.evaluate(() => window.game.view.stats.level), pictures: ms.length, 'per s': Math.round(1000 / ms[ms.length >> 1]), middle: +ms[ms.length >> 1].toFixed(1), '99 %': +ms[Math.floor(ms.length * 0.99)].toFixed(1), longest: +worst[0].toFixed(1), at: `${((worst[2] - t0) / 1000).toFixed(2)} s, tick ${Math.round(worst[3])} ${worst[1]} ${worst[4]}`, '> 33 ms': ms.filter((v) => v > 33.4).length, 'work 99 %': +own[Math.floor(own.length * 0.99)].toFixed(1), 'work longest': +own.at(-1).toFixed(1), idle: Math.round(idle), before: Math.round(before) });
     if (has('list')) console.log(name, kind, run.filter((o) => o[0] > 25).map((o) => `${((o[2] - t0) / 1000).toFixed(2)}s:${o[0].toFixed(0)}ms`).join(' '));
   }
 });
