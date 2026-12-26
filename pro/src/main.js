@@ -833,7 +833,7 @@ const actions = {
   film: () => {
     const on = !wantsFilm();
     state.set('film', on);
-    if (!on && film) { cutFilm(); camera('street'); } else if (on && ui.phase === 'playing' && ui.run?.done && !reduced) rollFilm(makeFilm(ui.run, filmOf()), ui.tick);
+    if (!on && film) { cutFilm(); camera('street'); } else if (on && ui.phase === 'playing' && ui.run?.done && !reduced) rollFilm(makeFilm(ui.run, filmOf(ui.run)), ui.tick);
     render();
   },
   again: () => {
@@ -1059,7 +1059,7 @@ async function triggerEarlyFall() {
   view.setSiteDamage?.(ui.runDamage);
   ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0; ui.take = 0;
   ui.settled = false;
-  if (wantsFilm() && !reduced) rollFilm(makeFilm(run, filmOf()));
+  if (wantsFilm() && !reduced) rollFilm(makeFilm(run, filmOf(run)));
   sound.thump();
   render();
 }
@@ -1083,7 +1083,7 @@ function prepare() {
   dry.style.cssText = 'position:fixed;visibility:hidden;left:0;top:0;width:400px';
   dry.innerHTML = `<p class="verdict">${abc}</p><p class="note">${abc}</p>${award.html({ stars: 1, pay: 0 }, abc)}<p class="tryline"><b>${abc}</b> ${abc}</p><div class="row">${btn('', abc, 'red big')}${btn('', abc, 'steel small')}</div><ul class="causes"><li><b>${abc}</b></li></ul><table><tr><td>${abc}</td></tr><tr class="total"><td>${abc}</td></tr></table>`;
   document.body.append(dry); dry.offsetHeight; dry.remove();
-  ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf()) : null };
+  ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf(ui.run)) : null };
 }
 let fired0 = 0; // when the plunger was down
 function fire() {
@@ -1171,8 +1171,8 @@ function leaveFall() {
 let film = null, filmT = 0, grounds = new Map();
 const filming = () => !!film && ui.playing;
 const wantsFilm = () => state.settings.film !== false;
-/** the whole film for the first fall of a job, later only the short one */
-const filmOf = () => ({ short: shots[state.key] > 0, slow: !!state.settings.slow });
+/** the whole film for the first fall of a job and for the first one that reaches its goal, for all others only the short one */
+const filmOf = (run) => ({ short: shots[state.key] > 0 && (state.stars(state.key) > 0 || !score(state.job, plan(), ui.fired.charges, protect(), measure(building, run, state.job.goal, FLOOR), prices).goal), slow: !!state.settings.slow });
 /** the view of the result, before we are there */
 function placesOf(run) {
   const job = state.job, was = [ui.step, ui.result, ui.run], m = measure(building, run, job.goal, FLOOR);

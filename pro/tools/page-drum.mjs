@@ -82,6 +82,7 @@ try {
     await page.waitForFunction(() => window.game.ui.phase === 'plunger', null, { timeout: 30000 });
     const simReadySec = (Date.now() - tFire) / 1000;
     await shot(`${name}-plunger`);
+    const short = await page.evaluate(() => window.game.ui.reel?.film?.short);
     if (touch) {
       const b = await page.locator('#handle').boundingBox();
       await dragPts([[b.x + b.width / 2, b.y + 20], [b.x + b.width / 2, b.y + 170]], 500);
@@ -97,7 +98,7 @@ try {
     await shot(`${name}-inspect`);
     const inf = await info();
     console.log(`${name}: simDone=${simDoneSec.toFixed(2)}s, fire->plunger=${simReadySec.toFixed(2)}s, plunge->inspect=${((Date.now() - tPlunge) / 1000).toFixed(2)}s`, JSON.stringify(inf));
-    return { simDoneSec, simReadySec, inf };
+    return { simDoneSec, simReadySec, inf, short };
   }
 
   const plan = () => page.evaluate(() => JSON.parse(JSON.stringify(window.game.state.plan)));
@@ -195,10 +196,14 @@ try {
   await protect('wrap');
   const late = await fire('vault-high');
   expect(`whole turns below keep the pile high: ${JSON.stringify(late.inf.result)}`, late.inf.result?.stars === 0 && late.inf.result.why === 'high');
+  // the whole film: the first fall, and the first that reaches the goal. All others are short
+  if (!touch) { await act('change'); await act('step fire'); const again = await fire('vault-lost-again'); expect('a lost second try should have the short film', again.short === true && again.inf.result?.stars === 0); }
   await act('change'); await act('step prepare'); await wait(600); for (const s of [4, 6, 8]) await act(`turn ${s}`);
   await act('step fire');
   const b = await fire('vault');
   expect(`from the east to the west: ${JSON.stringify(b.inf.result)}`, b.inf.result?.stars === 3);
+  expect(`the films: ${[bad, a, late, b].map((f) => f.short)}`, [bad, a, late, b].every((f) => f.short === false));
+  if (!touch) { await act('change'); await act('step fire'); expect('a job that is won should have the short film', (await fire('vault-won-again')).short === true); }
   expect('horizontal overflow', !(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)));
 } catch (e) {
   errors.push(`stopped: ${e.message.slice(0, 600)}`);
