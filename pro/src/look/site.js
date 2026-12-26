@@ -728,6 +728,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     group.add(makeTrees(treeSpots, townShrubs, inClear));
     group.add(buildGroundDetails(M, r, {
       detail,
+      lot: { x0: -14.2, z0: 12, x1: 14.2, z1: 80.5, gate: [-4, 4, 80.5], drains: [[9.4, 40], [-9.8, 63]] },
       roads: roadDetails,
       lawns: [{ x0: -51, x1: -40, z0: 4, z1: 78, y: 0.08 }, { x0: 40, x1: 51, z0: 4, z1: 78, y: 0.08 }, { x0: -14, x1: 14, z0: 96, z1: 142, y: 0.08 }],
       treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
@@ -1005,6 +1006,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     group.add(makeTrees(brickTrees, brickShrubs, inClear));
     group.add(buildGroundDetails(M, r, {
       detail,
+      lot: { x0: L, z0: 12, x1: R, z1: 33, gate: [4, 11, 33], drains: [[-4.5, 21.4], [R - 5, 25]] },
       roads: roadDetails,
       lawns: lawnPatches,
       treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
@@ -1294,6 +1296,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   group.add(makeTrees(harbourTrees, harbourShrubs));
   group.add(buildGroundDetails(M, r, {
     detail,
+    lot: { x0: -22, z0: 10, x1: 24, z1: 33, gate: [4, 11, 33], rows: [[12.5, 17.7, -1], [25, 30.2, 1]], from: -20, pitch: 2.7, count: 15, drains: [[-5.2, 21.6], [17.5, 22.2]] },
     roads: roadDetails,
     lawns: lawnPatches,
     treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),

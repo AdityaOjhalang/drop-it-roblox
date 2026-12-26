@@ -14,7 +14,6 @@ import wD from '../../assets/wood_diff.jpg'; import wN from '../../assets/wood_n
 import kD from '../../assets/bark_diff.jpg'; import kN from '../../assets/bark_nor.jpg'; import kR from '../../assets/bark_rough.jpg';
 import gD from '../../assets/grass_diff.jpg'; import gN from '../../assets/grass_nor.jpg'; import gR from '../../assets/grass_rough.jpg';
 import vD from '../../assets/pave_diff.jpg'; import vN from '../../assets/pave_nor.jpg'; import vR from '../../assets/pave_rough.jpg';
-import leafBroadUrl from '../../assets/leaf_broad.webp';
 import leafConiferUrl from '../../assets/leaf_conifer.webp';
 import grassTuftUrl from '../../assets/grass_tuft.webp';
 Object.assign(files, { concrete: [cD, cN, cR], brick: [bD, bN, bR], plaster: [pD, pN, pR], asphalt: [aD, aN, aR], rubble: [uD, uN, uR], metal: [mD, mN, mR], wood: [wD, wN, wR], bark: [kD, kN, kR], grass: [gD, gN, gR], pave: [vD, vN, vR] });
@@ -75,7 +74,7 @@ export async function loadMaterials(renderer) {
     for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
     sets[name] = { map, normalMap, roughnessMap };
   }));
-  const [leafBroadTex, leafConiferTex, grassTuftTex] = await Promise.all([leafBroadUrl, leafConiferUrl, grassTuftUrl].map(async (u) => {
+  const [leafConiferTex, grassTuftTex] = await Promise.all([leafConiferUrl, grassTuftUrl].map(async (u) => {
     const t = await loader.loadAsync(u);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = aniso;
@@ -432,7 +431,6 @@ export async function loadMaterials(renderer) {
 #include <dithering_fragment>`);
   };
   M.neighbourGlass.customProgramCacheKey = () => 'neighbour-glass-v1';
-  M.leafBroadTex = leafBroadTex;
   M.leafConiferTex = leafConiferTex;
   M.grassTuftTex = grassTuftTex;
   M.textures = sets;
@@ -441,14 +439,31 @@ export async function loadMaterials(renderer) {
 
 /** Realistic asphalt shader: tarmac repair patches, branching tar cracks, tyre tracks, oil stains, and shallow sky-mirroring puddles. */
 function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
+  // a car park with a history of its own (world/ground.js paints it): x, z, width, depth, and the picture
+  const own = mat.userData.lot = { rect: { value: new THREE.Vector4(0, 0, 0, 0) }, map: { value: null } };
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uLot = own.rect; s.uniforms.uLotMap = own.map;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vAWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vAWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vAWPos;\nfloat aPuddle; float aOil;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vAWPos;\nuniform vec4 uLot; uniform sampler2D uLotMap;\nfloat aPuddle; float aOil;\n${NOISE}`)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
-  {
+  vec2 lotAt = (vAWPos.xz - uLot.xy) / max(uLot.zw, vec2(0.01));
+  if (uLot.z > 0.0 && lotAt == clamp(lotAt, 0.0, 1.0)) {
+    // inside the car park everything has its reason and its place: calm asphalt, and the painted history on it
+    vec2 p = vAWPos.xz;
+    vec4 past = texture2D(uLotMap, lotAt);
+    float big = fbm(p * 0.07 + 2.3), fine = fbm(p * 2.3), grit = vnoise(p * 23.0);
+    vec3 worn = mix(vec3(dot(diffuseColor.rgb, vec3(0.33))), diffuseColor.rgb, 0.7) * vec3(1.45, 1.42, 1.38) * (0.84 + 0.32 * big);
+    diffuseColor.rgb = worn * past.r * 2.0 * (0.95 + 0.1 * fine);
+    float lies = smoothstep(0.32, 0.62, past.b * 1.25 + (fine - 0.5) * 0.7 * smoothstep(0.0, 0.2, past.b) + (grit - 0.5) * 0.35 * smoothstep(0.0, 0.2, past.b));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.31, 0.275, 0.225) * (0.55 + 0.55 * fine + 0.35 * grit), lies * 0.85);
+    float damp = smoothstep(0.12, 0.5, past.g + (fine - 0.5) * 0.18 * smoothstep(0.02, 0.2, past.g));
+    aPuddle = smoothstep(0.66, 0.76, past.g + (big - 0.5) * 0.1);
+    aOil = damp * 0.75;
+    diffuseColor.rgb *= mix(1.0, 0.46, damp);
+  } else {
     vec2 p = vAWPos.xz;
     #ifdef USE_MAP
     vec3 again = texture2D(map, mat2(0.80, -0.60, 0.60, 0.80) * vMapUv * 0.31 + 0.37).rgb;
@@ -517,7 +532,7 @@ function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
   }
 #include <dithering_fragment>`);
   };
-  mat.customProgramCacheKey = () => `asphalt-w2-${key}`;
+  mat.customProgramCacheKey = () => `asphalt-w3-${key}`;
   return mat;
 }
 
@@ -598,12 +613,15 @@ function lineWeather(mat) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vLWPos;\n${NOISE}`)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
   {
+    // chipped away down to the asphalt, most where wheels go
+    float chips = fbm(vLWPos.xz * vec2(7.0, 5.0)) * 0.62 + fbm(vLWPos.xz * 0.35 + 9.0) * 0.38;
+    if (chips > 0.555 && fwidth(vLWPos.x) < 0.2) discard;
     float scuff = fbm(vLWPos.xz * 1.8 + 5.2);
     float fade = fbm(vLWPos.xz * 0.22 + 1.7);
     float wear = smoothstep(0.28, 0.78, scuff * 0.65 + fade * 0.35);
-    diffuseColor.rgb = mix(vec3(0.24, 0.25, 0.26), diffuseColor.rgb * (0.86 + fade * 0.22), 0.42 + wear * 0.58);
+    diffuseColor.rgb = mix(vec3(0.24, 0.25, 0.26), diffuseColor.rgb * (0.80 + fade * 0.22), 0.30 + wear * 0.55);
   }`);
   };
-  mat.customProgramCacheKey = () => 'line-w2';
+  mat.customProgramCacheKey = () => 'line-w3';
   return mat;
 }
