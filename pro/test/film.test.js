@@ -32,8 +32,8 @@ function check(film, run, place, name) {
   let speed = null;
   for (let t = 0; t < seconds; t += 1 / 60) {
     const v = tickAt(film, t + 1 / 60) - tickAt(film, t);
-    assert.ok(v >= -1e-4 && v <= 1.01, `${name}: speed ${v}`);
-    if (speed !== null && t > 0.8 && t < seconds - 1.6) assert.ok(Math.abs(v - speed) < 0.12, `${name}: the speed jumps at ${t.toFixed(2)}`);
+    assert.ok(v >= -1e-4 && v <= (film.facts.drum ? 8.01 : 1.01), `${name}: speed ${v}`); // a round house that creeps runs faster
+    if (speed !== null && t > 0.8 && t < seconds - 1.6) assert.ok(Math.abs(v - speed) < 0.12 * Math.max(1, speed), `${name}: the speed jumps at ${t.toFixed(2)}`);
     speed = v;
   }
   // a real camera: no jump of place, speed or lens inside a shot, never faster than a drone, never in something
@@ -90,14 +90,16 @@ test('the film of a wall that must stay: no longer than ten seconds; it ends on 
   }
 });
 
-test('the film of the round house: first wide, then nearer, no longer than ten seconds; the falling ring is slow and in the picture', () => {
+test('the film of the round house: first wide, then nearer; it ends when nothing large moves any more, after ten seconds, or twelve when it falls twice; the falling ring is slow and in the picture', () => {
   const house = sim.getBuilding('the-drum');
   for (const [name, , , plans] of JOBS.filter((j) => j[1] === 'drum')) for (const kind of ['good', 'bad']) {
     const { ground, places: list } = places[name], g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) }, run = sim.createRun({ building: 'the-drum', ...plans[kind] });
     while (!run.done) run.advance(999);
     for (const size of ['pc', 'tall', 'wide']) {
       const film = direct(run, house, { ...list[`${size} ${kind}`], ground: g }), { big } = film.t, wide = film.shots[0], c = poseAt(film, big);
-      assert.ok(film.seconds <= 10, `${name} ${kind}: ${film.seconds} s`);
+      assert.ok(film.seconds <= (run.ticks > 1200 ? 12 : 10), `${name} ${kind}: ${film.seconds} s`);
+      const slabs = house.bodies.map((b, i) => i).filter((i) => house.bodies[i].kind === 'slab');
+      for (let t = Math.ceil(film.clock.at(-1)); t < run.ticks - 10; t += 10) { const a = run.pose(t).slice(), b = run.pose(t + 10); assert.ok(slabs.filter((i) => far([a[i * 7], a[i * 7 + 1], a[i * 7 + 2]], [b[i * 7], b[i * 7 + 1], b[i * 7 + 2]]) > 0.17).length <= slabs.length * 0.1, `${name} ${kind}: it still falls at tick ${t}, behind the result`); }
       assert.deepEqual(film.shots.map((s) => s.name), ['wide', 'near', 'after']);
       assert.ok(film.shots.every((s) => !s.safe), `${name} ${kind} ${size}: no place found`);
       assert.ok(tickAt(film, big) - tickAt(film, big - 1 / 60) < 0.45, `${name} ${kind}: not slow`);

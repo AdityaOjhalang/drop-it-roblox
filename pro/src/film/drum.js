@@ -23,14 +23,26 @@ export function drumFacts(run, building) {
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
   const { clamp, soft, mix, look, outline, roomy, clear, clutter, dusty, untouched, whenOf } = kit;
   const f = drumFacts(run, building), g = place.ground, tall = place.aspect < 1;
-  // ---------------- the clock: slow while the ring is in the air, and no longer than ten seconds, also when it creeps
-  const TAIL = f.stands ? 1.3 : 0.8, last = min(f.end, f.still + 20), list = [];
-  for (let i = 0; i < (short ? 0.05 : PRE) * HZ; i++) list.push(0);
-  for (let tick = 0; tick < last && list.length < (LONGEST - TAIL) * HZ;) {
-    const k = slow && !f.stands ? min(soft((tick - f.tick + 34) / 20), soft((f.tick + 30 - tick) / 20)) : 0;
-    tick = min(last, tick + (f.stands ? clamp((last - tick) / 20, 0.05, 1) : 1 - (1 - SLOW) * k)); // a house that hangs comes softly to a stop
-    list.push(tick);
-  }
+  // ---------------- the clock: slow while the ring is in the air. A house that creeps, or stops halfway and slides on, runs faster after that and
+  // fastest while it only waits: the film ends when nothing large moves any more, after ten seconds, or twelve when it goes twice
+  const TAIL = f.stands ? 1.3 : 0.8, slabs = building.bodies.map((b, i) => i).filter((i) => building.bodies[i].kind === 'slab');
+  const busy = []; // every ten ticks: does more than a tenth of the floors move faster than a metre a second?
+  for (let t = 0; t < f.end && !f.stands; t += 10) { const a = run.pose(t).slice(), b = run.pose(min(f.end, t + 10)); busy.push(slabs.filter((i) => hypot(...[0, 1, 2].map((k) => a[i * 7 + k] - b[i * 7 + k])) > 0.17).length > slabs.length * 0.1); }
+  const moved = (busy.lastIndexOf(true) + 1) * 10, last = f.stands ? f.end : min(f.end, max(moved + 20, f.still + 20)), most = moved > 720 ? 12 : LONGEST;
+  /** the ticks of the pictures, when what comes after the slow moment runs `fast` times as fast */
+  const clockAt = (fast) => {
+    const list = Array((short ? 3 : PRE * HZ + 0.99) | 0).fill(0); let speed = 1;
+    for (let tick = 0; tick < last && list.length < 20 * HZ;) {
+      const k = slow && !f.stands ? min(soft((tick - f.tick + 34) / 20), soft((f.tick + 30 - tick) / 20)) : 0, free = tick > f.tick + 30, wait = free && !busy.slice(floor(tick / 10), floor(tick / 10) + 6).some(Boolean);
+      const wish = f.stands ? clamp((last - tick) / 20, 0.05, 1) : free ? (wait ? min(8, 1 + (fast - 1) * 3) : fast) : 1 - (1 - SLOW) * k;
+      speed = free ? clamp(wish, speed / 1.1, speed * 1.1) : wish;
+      tick = min(last, tick + speed); // a house that hangs comes softly to a stop
+      list.push(tick);
+    }
+    return list;
+  };
+  let fast = 1; while (!f.stands && fast < 6 && clockAt(fast).length > (most - TAIL) * HZ) fast += 0.05;
+  const list = clockAt(fast);
   for (let i = 0; i < TAIL * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));
   const clock = Float32Array.from(list), seconds = (clock.length - 1) / HZ, ticks = (at) => clock[clamp(floor(at * HZ), 0, clock.length - 1)], when = (tick) => whenOf(clock, tick);
   const t = { b0: when(f.b0), b1: when(f.b1), big: when(f.tick), land: when(f.land) };

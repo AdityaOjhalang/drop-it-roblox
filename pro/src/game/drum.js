@@ -130,7 +130,7 @@ export function drumTip({ building, job, plan, fired, res, s, prices, protect, m
   if (why === 'nothing' || why === 'few') return columns() ?? strong();
   const rest = view.filter((t) => !t.by).map((t) => [t.storey, cheapest(building, plan, t.storey)]), light = rest.filter((t) => t[1] === 'hand');
   const more = () => cut('Whole turns stopped the fall too early, and the pile stayed high. Which ones could go too?', light.length ? light : rest);
-  if (why === 'hangs' || why === 'chain') return cut(view[0].by ? 'Two whole turns in a row hold each other, and the house hangs in them. Which ones light up as a chain?' : 'The house hangs in its ramp. Which turns hold it?', missingTurns(building, plan)) ?? more();
+  if (why === 'hangs' || why === 'chain') return cut(view[0].by ? `Two whole turns in a row hold each other, and ${why === 'hangs' ? 'the house hangs in them' : 'their floors stay one block'}. Which ones light up as a chain?` : 'The house hangs in its ramp. Which turns hold it?', missingTurns(building, plan)) ?? more();
   if (why) return order() ?? cut('Whole turns in a row held a part of it. Which ones light up as a chain?', missingTurns(building, plan)) ?? columns() ?? strong() ?? more();
   // the wish: what does not have to be paid
   if (!s.goal || !s.clean || s.wish) return null; // windows: as for every house

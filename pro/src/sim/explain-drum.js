@@ -56,6 +56,9 @@ export function explainDrum({ plan, check, BUILDING, load, log, poses, tick, str
   const outerFirst = broke.filter((l) => what(l).ring === 0 && l.tick <= (burst?.tick ?? tick)).length > ring.axes / 2 && !of(0).some((l) => l.tick <= blown[0].tick);
   const held = (l) => l.length === S ? 'All turns of the ramp are still whole' : `${cap(turnList(l))} ${l.length > 1 ? 'are' : 'is'} still whole`;
   let why = null, text = '', advice = '', ids = [];
+  // do the floors on the longest chain still lie one above the other at the end, or is only a heap left?
+  const flat = (s) => { const y = slabs.filter((i) => bodies[i].storey === s).map((i) => poses[at(i) + 1]); return max(...y) - min(...y); };
+  const block = longest !== null && span(longest).reduce((n, s) => n + flat(s), 0) / span(longest).length < 2.5;
   if (early) {
     const l = log.find((o) => o.type === 'over'), m = what(l), s = m.storey, hand = byHand.includes(s) && m.kind === 'column';
     const alone = [...byHand].filter((k) => columns.some((i) => members[i].storey === k && rest[i] > 1));
@@ -70,7 +73,7 @@ export function explainDrum({ plan, check, BUILDING, load, log, poses, tick, str
       text = `${held(l)}. ${left.length ? `${left.length > 1 ? `${left.length} columns` : 'One column'} of the ${floor} ${left.length > 1 ? 'are' : 'is'} left, and the ramp carries the rest.` : `The columns of the ${floor} are gone, but the house hangs in its spiral.`}`;
     } else { why = 'few'; ids = left.map((i) => members[i].id); text = `${left.length > 1 ? `${left.length} columns` : 'One column'} of the ${floor} ${left.length > 1 ? 'are left, and they carry' : 'is left, and it carries'} the house.`; advice = `Charge more columns of the ${floor}.`; }
   } else if (top > limit.pile && (longest || !hurt)) {
-    if (longest) { const l = span(longest); why = 'chain'; ids = quarters(l); text = `${held(l)}. Together they hold ${l.length > S / 2 ? 'the house' : 'their floors'}.`; advice = 'Never leave two whole turns in a row.'; }
+    if (longest) { const l = span(longest); why = 'chain'; ids = quarters(l); text = block ? `${held(l)}. Together they hold ${l.length > S / 2 ? 'the house' : 'their floors'}.` : `${cap(turnList(l))} stayed whole and held their floors together. The floors above came down as one block, and the pile is too high.`; advice = 'Never leave two whole turns in a row.'; }
     else { why = 'high'; ids = standing; text = `It came down, but the pile is still ${pct(top)} as high as the house was.`; advice = 'Cut more turns, or let the inner ring go first.'; }
   } else if (shaken) {
     const how = late ? 'late' : outerFirst ? 'outer' : 'once';
@@ -113,7 +116,7 @@ export function explainDrum({ plan, check, BUILDING, load, log, poses, tick, str
   if (!early) add(tick - 1, text, ids);
   causes.sort((a, b) => a.tick - b.tick);
 
-  const title = win ? (cellar ? 'It lay down in the park.' : 'It sank into its own ground.') : { early: down > 0.1 ? 'It fell before you fired.' : 'Columns broke before you fired.', nothing: 'It still stands.', hangs: 'It hangs in its spiral and stands.', few: 'It still stands.', chain: top > 0.8 ? 'It dropped a little and stands again.' : 'Part of it is still in one block.', high: 'The pile is too high.', late: 'It landed flat, all at once.', outer: 'It landed flat, all at once.', once: 'It landed flat, all at once.', neighbour: `It hit the ${hurt?.name.toLowerCase()}.`, wrong: 'It fell onto the vault.', vault: 'Too much of it fell onto the vault.', wide: 'It spread too wide.' }[why];
+  const title = win ? (cellar ? 'It lay down in the park.' : 'It sank into its own ground.') : { early: down > 0.1 ? 'It fell before you fired.' : 'Columns broke before you fired.', nothing: 'It still stands.', hangs: 'It hangs in its spiral and stands.', few: 'It still stands.', chain: !block ? 'It came down in large blocks.' : top > 0.8 ? 'It dropped a little and stands again.' : 'Part of it is still in one block.', high: 'The pile is too high.', late: 'It landed flat, all at once.', outer: 'It landed flat, all at once.', once: 'It landed flat, all at once.', neighbour: `It hit the ${hurt?.name.toLowerCase()}.`, wrong: 'It fell onto the vault.', vault: 'Too much of it fell onto the vault.', wide: 'It spread too wide.' }[why];
   const side = far > 1.5 ? (abs(move[0]) > abs(move[1]) ? (move[0] < 0 ? 'x-' : 'x+') : move[1] < 0 ? 'z-' : 'z+') : null;
   return {
     how: !release || down < 0.1 ? 'stands' : top > limit.pile ? (chains.length ? 'tall' : 'partly') : burst ? 'dropped' : far > 4 ? 'laid' : 'folded', title, summary: text, advice, side, first: null, causes,
