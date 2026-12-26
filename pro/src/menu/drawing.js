@@ -34,7 +34,8 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   for (const o of near) {
     const x0 = X(o[`${axis}0`]), x1 = X(o[`${axis}1`]), top = Y(o.height), left = o[`${axis}1`] <= a && x1 > 30 + o.name.length * 7.6; // the name grows away from the house
     out += `<g stroke="${INK}" stroke-width="1.1"><rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#c9d3da" opacity=".75" stroke="none"/>${frame(x0, top, x1, ground, 2)}${line(x0, ground, x1, top, 'opacity=".5"')}</g>`;
-    out += `<text x="${left ? x1 : x0}" y="${n(top - 6)}" text-anchor="${left ? 'end' : 'start'}" class="s">${o.name}</text>`;
+    const edge = !left && x0 + o.name.length * 7.6 > W - 6; // no room to the right: it ends at the edge of the paper
+    out += `<text x="${edge ? W - 6 : left ? x1 : x0}" y="${n(top - 6)}" text-anchor="${left || edge ? 'end' : 'start'}" class="s">${o.name}</text>`;
   }
 
   // the house: floors, and windows as far as they can be seen at this size
