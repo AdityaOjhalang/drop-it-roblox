@@ -60,10 +60,11 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   let way = '';
   const arrow = (x, y, deg) => `<path d="M0 0L-9 -4.5L-7 0L-9 4.5Z" transform="translate(${n(x)} ${n(y)}) rotate(${n(deg)})" fill="${RED}" stroke="none"/>`;
   if (b.houses) {
-    // the second house leans on the third, and the push goes on
-    const [, foot, roof] = spans[1], back = spans[1][0], turn = 17;
-    way += `<g transform="rotate(${turn} ${foot} ${ground})" stroke="${RED}" stroke-width="1.5" stroke-dasharray="4 3"><path d="M${foot} ${ground}V${roof}H${back}V${ground}"/></g>`;
-    for (const k of [1, 2]) { const from = (spans[k][0] + spans[k][1]) / 2, to = (spans[k + 1][0] + spans[k + 1][1]) / 2, y = top - 9; way += `<path d="M${n(from)} ${n(y)}Q${n((from + to) / 2)} ${n(y - 20)} ${n(to - 3)} ${n(y - 2)}" stroke="${RED}" stroke-width="2.2"/>${arrow(to, y, 38)}`; }
+    // the house at the bakery's end leans on the next, and the push goes on away from the bakery
+    const dir = near.some((o) => o.x0 > 0) ? -1 : 1, row = dir > 0 ? spans : [...spans].reverse();
+    const [l, r, roof] = row[0], foot = dir > 0 ? r : l, back = dir > 0 ? l : r;
+    way += `<g transform="rotate(${17 * dir} ${foot} ${ground})" stroke="${RED}" stroke-width="1.5" stroke-dasharray="4 3"><path d="M${foot} ${ground}V${roof}H${back}V${ground}"/></g>`;
+    for (const k of [0, 1]) { const from = (row[k][0] + row[k][1]) / 2, to = (row[k + 1][0] + row[k + 1][1]) / 2, y = top - 9; way += `<path d="M${n(from)} ${n(y)}Q${n((from + to) / 2)} ${n(y - 20)} ${n(to - 3 * dir)} ${n(y - 2)}" stroke="${RED}" stroke-width="2.2"/>${arrow(to, y, dir > 0 ? 38 : 142)}`; }
   } else if (front) { // away from the wall: into the yard, or down into the hall
     const y0 = top - 8, y1 = Y(front.storeys * front.height) - 8, room = job.goal === 'yard';
     if (room) way = `<path d="M${n(x0 + 6)} ${n(y0)}Q${n(X(a - 8))} ${n(y0 - 6)} ${n(X(a - 12))} ${n(Y(8))}" stroke="${RED}" stroke-width="2.4"/>${arrow(X(a - 12), Y(7), 100)}`;
