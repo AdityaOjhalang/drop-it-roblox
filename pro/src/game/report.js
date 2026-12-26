@@ -211,7 +211,7 @@ export function measure(building, run, goal, floors) {
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
     top, heightLeftPct, dx: dx / slabs, dz: dz / slabs,
     neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > 0.1).length : neighbourHits.filter((n) => n.hit > 0.1).length,
-    neighbourHits, early: !!res.early, blow: !!res.blow,
+    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses,
   };
 }
 
@@ -247,6 +247,11 @@ function edgeSupports(building, floor, side) {
  */
 export function planTip({ building, job, plan, fired, protect, res = {}, m = {}, s, prices, misses }) {
   if (s.stars >= 3) return { text: '', step: null, kind: 'clean_job', cleanJob: true };
+
+  if (building.houses) {
+    const tip = streetTip({ building, job, plan, fired, protect, res, s, prices });
+    if (tip) return tip;
+  }
 
   // a job that cuts whole floors (a tower) has its own advice for the fall; windows and the wish are as everywhere
   if (job.cuts) {
@@ -631,6 +636,59 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   return { text: '', step: null, kind: 'none' };
 }
 
+/** A row of houses: which one needs what, so that the push goes on. meta.house: the house the advice is about. */
+function streetTip({ building, job, plan, fired, protect, res, s, prices }) {
+  const { houses } = building, charges = fired?.charges ?? [], prep = plan?.prep ?? [], last = houses.length - 1;
+  const member = new Map(building.members.map((o) => [o.id, o]));
+  const the = (k) => `the ${houses[k].name}`, of = (k) => charges.filter((c) => member.get(c.id).house === k);
+  const tip = (house, step, kind, text, more) => ({ text, step, kind, meta: { house, ...more } });
+  /** one house with its own push: three rows, the last one stays */
+  const push = (k, to) => `Charge ${the(k)} on the ground floor and paint the order from ${to === 'left' ? 'left to right' : 'right to left'}. The row on the ${to === 'left' ? 'right' : 'left'} stays without charges.`;
+  const lay = (k, to, why) => tip(k, 'charges', 'street_push', `${why} ${push(k, to)}`, { to });
+  const extra = [...new Set(charges.map((c) => member.get(c.id).house))];
+
+  if (res.early) return tip(res.houses.findIndex((h) => h.early), 'prepare', 'street_early', res.advice);
+  if (!charges.length) return lay(job.ends > 1 ? last : 0, job.ends > 1 ? 'left' : 'right', 'Somebody has to push first.');
+
+  const near = activeNeighbours(building, job.goal)[0], hurt = (res.neighbours ?? []).find((n) => n.hit > 0.1);
+  if (hurt) {
+    const right = near.x0 > 0, k = right ? last : 0, to = right ? 'left' : 'right', name = near.name.toLowerCase();
+    if (of(k).length) return lay(k, to, `${houses[k].name} fell towards the ${name}: turn it round.`);
+    if (job.ends > 1) return lay(k, to, `The last push had nowhere to go but the ${name}. Let ${the(k)} fall the other way.`);
+    return tip(k, 'charges', 'street_turn', `Every push goes on to the end of the row. Take the charges out and start at the ${name}, so that all fall away from it. ${push(k, to)}`, { to, clear: extra });
+  }
+  if (res.stop) {
+    const { house, why, by } = res.stop, h = houses[house];
+    if (why === 'few') return lay(house, house > last / 2 && job.ends > 1 ? 'left' : 'right', `Too little gave way in ${the(house)}.`);
+    if (why === 'high') return tip(by, 'charges', 'street_low', res.advice, { to: by < house ? 'right' : 'left' });
+    if (why === 'straight') return tip(by, of(by).length ? 'order' : 'charges', 'street_order', res.advice, { to: by < house ? 'right' : 'left' });
+    if (why === 'firm' || why === 'weak') {
+      const far = by > house ? 0 : last; // the end that has not pushed yet
+      if (job.ends > 1 && !of(far).length) return lay(far, far ? 'left' : 'right', `One push was not enough for ${the(house)}. Let it have one from the other end too.`);
+      const firm = h.members.filter((o) => o.storey === 0 && o.prep.includes('weaken') && !prep.some((p) => p.id === o.id));
+      if (firm.length) return tip(house, 'prepare', 'street_weaken', `${res.houses[house].used < 0.35 ? `${h.name} is the firm one: it uses only ${Math.round(res.houses[house].used * 100)} % of its strength. ` : ''}Weaken every ${h.members[0].kind === 'wall' ? 'wall' : 'column'} on the ground floor of ${the(house)}.`, { ids: firm.map((o) => o.id) });
+    }
+    if (why === 'away' && of(by).length && !(job.ends > 1 && (by === 0 || by === last))) return lay(by, by < house ? 'right' : 'left', `${houses[by].name} fell away from ${the(house)}.`);
+    // nothing reached it: an end house can push, a house in the middle needs its neighbour
+    const from = house <= last / 2 || job.ends < 2 ? 0 : last;
+    return lay(from, from ? 'left' : 'right', `Nothing pushed ${the(house)}.`);
+  }
+  if (!s.goal) return tip(extra[0], 'order', 'street_why', res.advice);
+  if (!s.clean || s.wish) return null; // windows: as for every house
+
+  // ---------------- the wish: what does not have to be paid
+  const have = `You spent ${money(s.spent)}, the client wants at most ${money(job.wishMaxSpent)}.`, over = s.spent - job.wishMaxSpent;
+  const idle = [...new Set(extra)].filter((k) => k > 0 && k < last && extra.length > job.ends);
+  if (idle.length) return tip(idle[0], 'charges', 'street_idle', `${have} ${houses[idle[0]].name} gets a push anyway: take its charges off.`, { clear: idle });
+  const hinge = extra.find((k) => new Set(of(k).map((c) => member.get(c.id).pos[0])).size > 3);
+  if (hinge !== undefined && new Set(of(hinge).map((c) => c.delay)).size < 2) return lay(hinge, hinge ? 'left' : 'right', `${have} A house that falls over needs no charges in its last row.`);
+  if (hinge !== undefined) return tip(hinge, 'charges', 'street_hinge', `${have} The last row in ${the(hinge)} breaks by itself: take its charges off.`);
+  const spare = [...new Set(prep.map((p) => member.get(p.id).house))].filter((k) => k !== job.firm);
+  if (spare.length) return tip(spare[0], 'prepare', 'street_spare', `${have} ${houses[spare[0]].name} gives way without help: leave it whole.`, { spare });
+  if (protect?.screen) return tip(extra[0], 'protect', 'wish_drop_screen', `${have} Your order already spreads the blasts: you can drop the screen.`);
+  if (protect?.water && over <= prices.water) return tip(extra[0], 'protect', 'wish_drop_water', `${have} Drop the water to save ${money(prices.water)}.`);
+  return null;
+}
 /**
  * Advice for a tower: job.cuts names the storeys to cut, the first one first (each may also be a neighbour of it in the
  * same section), job.wait the seconds from one cut to the next. Null: nothing tower-like to say.
@@ -726,7 +784,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
   if (res.title && res.causes?.length) {
     const together = plan.charges.length > 8 && new Set(plan.charges.map((c) => c.delay)).size === 1;
     const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped', first: 'all' } : res;
-    const { summary, tryThis: fallbackTip } = summarizeFall(building, effective, m);
+    const { summary, tryThis: fallbackTip } = res.houses ? { summary: res.summary, tryThis: res.advice } : summarizeFall(building, effective, m); // a street tells its own story
     const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices, misses: tipCtx.misses }) : null;
     const title = res.title;
     return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes: res.causes };

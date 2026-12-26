@@ -15,6 +15,7 @@ export function createState(storage, opts = {}) {
   if (!data.surcharge) data.surcharge = {};
   if (!data.best) data.best = {};
   if (!data.misses) data.misses = {};
+  if (!data.secrets) data.secrets = {};
   data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
   if (data.settings.graphics === 'light') data.settings.graphics = 'low';
   const openAll = !!opts.openAll;
@@ -63,12 +64,15 @@ export function createState(storage, opts = {}) {
     /** falls of this job without the goal star since the last time it was met */
     misses: (key) => data.misses[key] ?? 0,
     fell(key, goal) { data.misses[key] = goal ? 0 : api.misses(key) + 1; api.save(); },
+    /** something nobody asked for and the player found: job key -> true */
+    secret: (key) => !!data.secrets[key],
+    found(key) { data.secrets[key] = true; api.save(); },
     get settings() { return data.settings; },
     set(name, value) { data.settings[name] = value; api.save(); },
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */
-    wipe() { undo.length = 0; const { settings } = data; data = { ...blank(), best: {}, misses: {}, settings }; api.save(); },
+    wipe() { undo.length = 0; const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, settings }; api.save(); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));

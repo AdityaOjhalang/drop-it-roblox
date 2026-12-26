@@ -9,14 +9,17 @@ import { delayOf } from './wave.js';
 /** Neighbours that exist in this job's goal (a neighbour without `goals` is always there). */
 export const activeNeighbours = (building, goal) => (building.neighbours ?? []).filter((n) => !n.goals || !goal || n.goals.includes(goal));
 
+/** What a waiting time belongs to: the floor, in a street of houses the whole house. */
+export const lane = (m) => m.house ?? m.storey;
+
 /** The plan as the simulation wants it: final delays. */
 export function simPlan(plan, building) {
-  const storey = new Map(building.members.map((m) => [m.id, m.storey]));
+  const lanes = new Map(building.members.map((m) => [m.id, lane(m)]));
   return {
     building: building.id,
     goal: plan.goal,
     prep: plan.prep,
-    charges: plan.charges.map((c) => ({ id: c.id, type: c.type, delay: delayOf(c, plan.floorExtra, storey.get(c.id)) })),
+    charges: plan.charges.map((c) => ({ id: c.id, type: c.type, delay: delayOf(c, plan.floorExtra, lanes.get(c.id)) })),
   };
 }
 
@@ -87,7 +90,7 @@ export function fitPct(a, b) {
 export function score(job, plan, fired, protect, m, prices) {
   const windows = brokenWindows(fired, protect);
   const dust = protect.water ? 0 : Math.round((prices.dust * m.fallenPct) / 100 / 100) * 100;
-  const down = m.fallenPct >= 75;
+  const down = m.fallenPct >= 75 && !m.houses?.some((h) => !h.down); // in a street every house has to come down
   const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
   const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk; // fell during the preparation: the contract is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;

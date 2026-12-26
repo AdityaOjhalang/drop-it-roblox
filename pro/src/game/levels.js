@@ -6,6 +6,7 @@ const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
 const pencil = () => getBuilding('pencil-office');
 const glass = () => getBuilding('glass-tower');
+const street = () => getBuilding('old-street');
 const pile = (b, goal) => b.goals[goal].pile * 100;
 // the share of the weight that has to end in the zone: what the building itself asks for two stars
 const need = (b, goal) => b.goals[goal].two;
@@ -196,6 +197,56 @@ export const LEVELS = [
           'More cuts make shorter pieces, and those often fall at the foot of the tower. Two cuts are enough.',
         ],
         waveMode: 'along', rowStep: 0.5, cuts: [16, 0], wait: 3,
+      },
+    ],
+  },
+  {
+    id: 'street',
+    name: 'The Old Street',
+    blurb: 'Four empty old houses in a row, a bakery at the end. Money for one or two of them. Let the houses do the rest.',
+    building: street,
+    floors: street().grid.names,
+    neighbour: 'bakery',
+    front: 'street',
+    mentor: 'Marta',
+    unlock: { key: 'glass:square', minStars: 1, text: 'Win the goal star of Glass Tower job 1 to open.' },
+    prices: { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
+    jobs: [
+      {
+        id: 'row', goal: 'row', title: 'One takes the next',
+        client: 'Mr. Bruno, baker',
+        place: 'The old street, four empty houses and his bakery at the right end',
+        brief: 'Bring down all four houses. There is money for charges in two of them. The bakery stays open.',
+        wish: 'Spend at most 16,000.', wishMaxSpent: 16000, wishMet: (m) => m.spent <= 16000,
+        budget: 20000, fee: 36000, need: need(street(), 'row'), maxHeightPct: pile(street(), 'row'),
+        start: () => fromSim(levelExamples['old-street'].row.bad, street().grid.storeys),
+        startNote: 'On the desk lies a quick plan: six charges in the Hat Shop, nothing else. Fire it, or do better.',
+        intro: 'They stand close together. Let one house push the next.',
+        hintNotes: [
+          'A house falls to the side that loses its supports first. Leave the last row whole: it is the hinge.',
+          'Look inside and compare the four houses. One ground floor works much less than the others: that house is firm. Weaken it, or the push ends there.',
+          'Push from both ends towards the middle. Then nothing falls on the bakery.',
+        ],
+        waveMode: 'along', per: 0.17, ends: 2, firm: 2,
+        secret: {
+          met: ({ plan, houses }) => plan.charges.every((c) => 'NPQR'.includes(c.id[0])) && houses.slice(0, 3).every((h, k) => h.cause === k + 1),
+          text: 'One house, six small bangs, and the whole street lay down, one after the other, away from the bakery. I have done this for thirty years, and today I just stood there and watched. Thank you for that.',
+        },
+      },
+      {
+        id: 'one', goal: 'one', title: 'One push',
+        client: 'Mr. Bruno again',
+        place: 'The same street, the bakery at the left end',
+        brief: 'Bring down all four houses. There is money for charges in one of them only. Nothing may fall on the bakery.',
+        wish: 'Spend at most 9,000.', wishMaxSpent: 9000, wishMet: (m) => m.spent <= 9000,
+        budget: 10000, fee: 40000, need: need(street(), 'one'), maxHeightPct: pile(street(), 'one'),
+        intro: 'One push for the whole street. Where do you start, so that the last house falls on nobody?',
+        hintNotes: [
+          'The last house falls the same way as the first one. On that side there must be room.',
+          'Start right beside the bakery and push away from it.',
+          'One push has to get through three houses. Compare how hard they work, and weaken the firm one before you fire.',
+        ],
+        waveMode: 'along', per: 0.17, ends: 1, firm: 2,
       },
     ],
   },
