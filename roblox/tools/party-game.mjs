@@ -1,7 +1,7 @@
 // node ../roblox/tools/party-game.mjs [players] [rounds] [change] [boom] [idle]   (in pro/, through tools/turn.mjs)
 // The finished file release/DropIt.rbxl (a copy, byte for byte) on a real test server with scripted players: the plugin adds
 // the test scripts. change: in round 2 one leaves and one joins. boom: the first computations fail. idle: the last player
-// does nothing. lag: the first player is slow during the first fall, so the quality must go down and up again. Checks: no error lines, nobody inside at the bang, all clients show the same rubble and stars, no hidden
+// does nothing. hard: one leaves and one joins in every round, each time in another phase, and one device also sends rubbish. lag: the first player is slow during the first fall, so the quality must go down and up again. Checks: no error lines, nobody inside at the bang, all clients show the same rubble and stars, no hidden
 // parts on clients, a round takes 150 s at most. Log for people: studio/results/party-rounds-<date>-<clients>x<rounds>.txt
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +13,7 @@ const release = path.join(ROBLOX, '../release/DropIt.rbxl'), copy = path.join(OU
 fs.copyFileSync(release, copy);
 const inject = [{ into: 'game:GetService("ServerScriptService")', class: 'Script', name: 'Test', source: read('studio/party-game.server.luau') }, { into: 'game:GetService("StarterPlayer").StarterPlayerScripts', class: 'LocalScript', name: 'Test', source: read('studio/party-game.client.luau') }];
 const began = new Date(), P = Number(players), N = Number(rounds);
-const r = await studio(copy, { players: P, minutes: 4 + 2.5 * N, inject, args: JSON.stringify({ players: P, rounds: N, change: has('change'), boom: has('boom') ? 2 : 0, idle: has('idle') ? P : 0, lag: has('lag') ? 1 : 0 }) });
+const r = await studio(copy, { players: P, minutes: 4 + 2.5 * N, inject, args: JSON.stringify({ players: P, rounds: N, change: has('change'), boom: has('boom') ? 2 : 0, hard: has('hard'), idle: has('idle') ? P : 0, lag: has('lag') ? 1 : 0 }) });
 fs.writeFileSync(path.join(RAW, 'party-game.json'), JSON.stringify(r));
 const out = [], say = (t) => { out.push(t); console.log(t); };
 let bad = 0; const ok = (yes, text) => { if (!yes) bad++; say(`${yes ? 'ok ' : 'BAD'} ${text}`); };

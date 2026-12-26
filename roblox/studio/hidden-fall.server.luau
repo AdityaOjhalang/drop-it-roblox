@@ -54,6 +54,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local house = Building.getBuilding(plan.building)
 	local frames, bodies = {}, house.bodies
 	local settle = Plans and Plans.settle(house)
+	local calm, before, at = {}, nil, 0 -- every 0.1 s: time, % of the mass faster than 0.6, 1.2, 2.4 m/s, tonnes above 45 % of the height faster than 0.6, 1.2
 	local far = { 0, 0, 0, 0 } -- how far pieces get, in metres: x-, x+, z-, z+
 	local ok, run = pcall(Fall.run, plan, {
 		limit = job.limit, still = job.still,
@@ -61,6 +62,26 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 		onShot = function(t, poses)
 			if settle then
 				settle.see(t, poses)
+				if t - at > 0.095 then
+					local row, all = { 0, 0, 0, 0, 0 }, 0
+					for i, b in before and bodies or {} do
+						local v = (poses[i].Position - before[i].Position).Magnitude / (t - at)
+						all += b.mass
+						for k, limit in { 0.6, 1.2, 2.4 } do
+							row[k] += if v > limit then b.mass else 0
+						end
+						if poses[i].Y > house.grid.levels[house.grid.storeys + 1] * 0.45 then
+							row[4] += if v > 0.6 then b.mass else 0
+							row[5] += if v > 1.2 then b.mass else 0
+						end
+					end
+					for k = 1, 3 do
+						row[k] = math.round(row[k] / math.max(1, all) * 1000) / 10
+					end
+					table.insert(row, 1, math.round(t * 10) / 10)
+					table.insert(calm, row)
+					before, at = poses, t
+				end
 			end
 			local s = table.create(#bodies)
 			for i, b in bodies do
@@ -109,7 +130,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 		end
 	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
-	send({ job = job, far = far, settled = settle and settle.last, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+	send({ job = job, far = far, settled = settle and settle.last, calm = calm, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
 		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then { frames[#frames] } else frames })
 	task.wait(0.5)
 end

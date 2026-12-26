@@ -7,6 +7,7 @@ mark:SetAttribute("slow", args.players)
 mark:SetAttribute("pusher", "Player1")
 mark:SetAttribute("lag", args.lag or 0) -- this player is slow during the first fall
 mark:SetAttribute("idle", args.idle or 0) -- this player does nothing at all
+mark:SetAttribute("nonsense", args.hard and 1 or 0) -- this player's device also sends rubbish
 mark.Parent = RepS
 local Plans = require(RepS:WaitForChild("Party"):WaitForChild("Plans"))
 local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
@@ -55,6 +56,22 @@ state:GetAttributeChangedSignal("phase"):Connect(function()
 			print("DROPIT one joins")
 			Test:AddPlayers(1)
 		end
+	end
+	if args.hard and phase == ({ "place", "plunger", "run", "fall", "result", "next" })[(over + (if phase == "result" or phase == "next" then -1 else 0)) % 6 + 1] then
+		task.spawn(function() -- in every round one leaves and one comes, each time in another phase
+			task.wait(1)
+			local list = Players:GetPlayers()
+			table.sort(list, function(a, b) return a.UserId < b.UserId end)
+			for k = #list, 1, -1 do
+				if list[k].Name ~= "Player1" then
+					print(`DROPIT leaves: {list[k].Name} in phase {phase}`)
+					list[k]:Kick("test")
+					break
+				end
+			end
+			print("DROPIT one joins, asked in phase " .. phase)
+			Test:AddPlayers(1)
+		end)
 	end
 	if phase == "fall" then
 		local since = workspace:GetServerTimeNow()

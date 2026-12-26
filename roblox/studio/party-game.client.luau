@@ -200,6 +200,23 @@ local function tapBack() -- a tap on my own bomb
 	end
 	return false
 end
+task.spawn(function() -- how soon does a newcomer see the house?
+	local t = os.clock()
+	while not (phase and Playback.current and Playback.current.house) do task.wait() end
+	print(`DROPIT joined: {me.Name} in phase {phase}, sees the house {string.format("%.1f", os.clock() - t)} s after the script began, {hands.left} bombs`)
+end)
+-- rubbish from a broken or bad device
+task.spawn(function()
+	while test:GetAttribute("nonsense") == number do
+		local all, other = Plans.supports(Plans.building(houseNo)), next(hung)
+		local one = all[random:NextInteger(1, #all)].id
+		local rubbish = { {}, { 5 }, { "hello" }, { "hello", 1 }, { "throw" }, { "throw", 0 / 0 }, { "throw", string.rep("x", 5000) }, { "throw", {} }, { "throw", me }, { "throw", "C2-99" }, { "throw", one, 1 }, { "take", other or one }, { "take", {} }, { "push" }, { "push", 1 }, { "list" }, { "phase", "result", {} } }
+		local r = rubbish[random:NextInteger(1, #rubbish)]
+		if not (r[1] == "push" and #r == 1 and phase == "plunger") then net.Ask:FireServer(table.unpack(r)) end
+		for _ = 1, 5 do net.Ask:FireServer("throw", one) end -- faster than anybody can throw
+		task.wait(2)
+	end
+end)
 local visited, took, cornered = {}, 0, 0
 local function throwing()
 	local grid = Plans.building(houseNo).grid
@@ -225,7 +242,12 @@ end
 local function push()
 	local p = Plans.site(houseNo).plunger.Position
 	local function there() return phase == "plunger" end
-	walk(p + V(0, 0, -12), 14, there)
+	if not walk(p + V(0, 0, -12), 14, there) and there() then
+		local r, ray = root(), RaycastParams.new()
+		ray.FilterDescendantsInstances, ray.FilterType = { me.Character }, Enum.RaycastFilterType.Exclude
+		local hit = workspace:Raycast(r.Position - V(0, 1.5, 0), (p - r.Position) * V(1, 0, 1), ray)
+		print(`DROPIT walked NOT to the plunger: at {r.Position}, in the way {if hit then hit.Instance:GetFullName() else "nothing"}, speed {hum().WalkSpeed}, state {hum():GetState().Name}, anchored {r.Anchored}`)
+	end
 	if round % 2 == 1 then -- jump on it
 		local t = os.clock()
 		while there() and os.clock() - t < 6 do
@@ -250,7 +272,7 @@ local function corner() -- out from the farthest corner inside: odd laps straigh
 	local t, ok = os.clock(), nil
 	local street = (cornered - 1) // 2 % 2 == 1
 	if street then
-		ok = walk(V(x0 - 9, 3, z0 - 8), 11) and walk(V(x0 - 9, 3, l.z1 + 3), 11)
+		ok = walk(V(x0 + 5, 3, z0 - 8), 11) and walk(V(x0 - 9, 3, z0 - 5), 11) and walk(V(x0 - 9, 3, l.z1 + 3), 11)
 	else
 		ok = walk(V(x0 + 4, 3, l.z0 - 3), 11)
 	end
