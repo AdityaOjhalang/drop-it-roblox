@@ -331,6 +331,8 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
       last = '';
     },
     time(t) { marchUniforms.time.value = t; },
+    /** how far the bricks have come from where their house stood */
+    drift(dx) { if (brick) marchUniforms.brickX.value.set(brick.x0 + dx, brick.x1 + dx); },
     hide() { lay.visible = false; last = ''; },
   };
 }

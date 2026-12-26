@@ -32,11 +32,15 @@ export function planStreetDust(run, H, high) {
     }
   }
   if (!list.length) return null;
+  // the red dust goes with the bricks: how far their middle has moved, ten times a second
+  const k = H.houses.findIndex((h) => h.bodies.some((b) => b.material === 'brick')), red = H.houses[k]?.bodies ?? [], first = H.houses.slice(0, Math.max(0, k)).reduce((s, h) => s + h.bodies.length, 0), way = [];
+  for (let t = 0; red.length && t <= run.ticks; t += 6) { const p = run.pose(t); way.push(red.reduce((s, b, i) => s + p[(first + i) * 7] - b.pos[0], 0) / red.length); }
+  const drift = (t) => way[Math.max(0, Math.min(way.length - 1, Math.round(t * 10)))] ?? 0;
   const ground = (t) => {
     const now = plans.map((p) => { const g = p.ground(t); return { ...g, x: g.x + p.at }; }).filter((g) => g.amount > 0);
     if (!now.length) return { x: 0, z: 0, radius: 0, amount: 0 };
     const x0 = Math.min(...now.map((g) => g.x - g.radius)), x1 = Math.max(...now.map((g) => g.x + g.radius));
     return { x: (x0 + x1) / 2, z: now[0].z, radius: Math.min(62, (x1 - x0) / 2), amount: Math.max(...now.map((g) => g.amount)) };
   };
-  return { list, cx: 0, cz: 0, spanX: 1, spanZ: 1, end: run.ticks / 60, clearFrom: run.ticks / 60, ground, late: Infinity };
+  return { list, cx: 0, cz: 0, spanX: 1, spanZ: 1, end: run.ticks / 60, clearFrom: run.ticks / 60, ground, late: Infinity, drift };
 }

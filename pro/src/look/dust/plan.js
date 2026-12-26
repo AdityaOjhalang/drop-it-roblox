@@ -256,6 +256,7 @@ export function dustAt(p, t, water, out, plan) {
     r *= 1 + spread * 0.1;
     a /= (1 + spread * 0.1) ** 3.2; // the same dust in more room
   }
+  if (p.own && t > plan.clearFrom) a *= Math.exp((plan.clearFrom - t) / 0.9); // a street: all of it thins, so that the pile is clear in the last picture
   if (p.lone) a *= Math.max(0, 1 - Math.max(0, age - 0.5) / 1.5);
   // late in the tower's cloud the wind takes hold of it: the upper part is pulled further, and thins first
   if (t > plan.late && p.layer !== 5) {

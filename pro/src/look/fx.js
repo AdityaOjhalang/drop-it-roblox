@@ -40,7 +40,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   // a street: every effect belongs to the nearest house, and that is of brick or not
   const homes = H.houses?.map((h) => ({ at: (h.xs[0] + h.xs.at(-1)) / 2, w: (h.xs.at(-1) - h.xs[0]) / 2, x0: h.xs[0], x1: h.xs.at(-1), red: h.bodies.some((b) => b.material === 'brick') }));
   const home = (x) => homes.reduce((a, b) => (Math.abs(b.at - x) < Math.abs(a.at - x) ? b : a)), rel = (x) => (homes ? (x - home(x).at) / home(x).w : x / halfW);
-  const ofBrick = (x) => (homes ? home(x).red : isBrickBuilding), hue = (x, brick, grey) => (ofBrick(x) ? (homes ? '#84746a' : brick) : grey), redHome = homes?.find((h) => h.red);
+  const ofBrick = (x) => (homes ? home(x - (plan?.drift?.(runTime) ?? 0)).red : isBrickBuilding), hue = (x, brick, grey) => (ofBrick(x) ? (homes ? '#84746a' : brick) : grey), redHome = homes?.find((h) => h.red);
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
   const size = { value: new THREE.Vector2(1, 1) }, depthU = { value: depth };
   const near = { value: camera.near }, far = { value: camera.far };
@@ -569,6 +569,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         grounded = settled.amount > 0;
       }
       volume.time(runTime);
+      if (homes) volume.drift(plan?.drift?.(runTime) ?? 0);
       volume.build(poured, n);
       jetVolume.time(runTime);
       jetVolume.build(jets, plan ? jetCount : 0);
