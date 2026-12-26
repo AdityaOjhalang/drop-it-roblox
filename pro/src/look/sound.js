@@ -81,7 +81,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   limiter.release.value = 0.055;
 
   const breath = ctx.createGain(); // everything holds its breath before a hit
-  master.connect(breath).connect(comp).connect(shaper).connect(limiter).connect(destination);
+  const weight = ctx.createGain(); // behind the compressor, which makes everything equally loud: the heaviest landings stay below the blasts
+  master.connect(breath).connect(comp).connect(weight).connect(shaper).connect(limiter).connect(destination);
 
   // Subtle stereo pan helper (falls back cleanly if StereoPannerNode unavailable)
   const route = (node, pan = 0) => {
@@ -137,7 +138,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
   const recentBlasts = [];
-  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9;
+  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9;
   const recentHits = []; // [arrival, strength] of the landings of the last half second
 
   // The town around: a far hum and birds. It holds its breath before the first charge and comes back when the dust sinks
@@ -205,6 +206,9 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       const crowd = recentBlasts.length;
       recentBlasts.push(t);
 
+      weight.gain.cancelScheduledValues(t);
+      weight.gain.setTargetAtTime(1.1, t, 0.001);
+      lastBlast = Math.max(lastBlast, t);
 
       // Distance attenuation + air absorption (far skyscraper blasts sound deeper & more cavernous)
       const refDist = isSky ? 62 : 34;
@@ -348,15 +352,21 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       // two landings within 60 ms are one sound, but a light one never swallows a heavy one
       if (recentHits.some(([at, was]) => Math.abs(t - at) < 0.06 && s < 1.3 * was)) return;
       while (recentHits.length && recentHits[0][0] < t - 0.5) recentHits.shift();
+      const crowd = recentHits.length;
       recentHits.push([t, s]);
-      const lvl = (0.45 + 0.55 * s) * distGain;
+      // many landings in a row stay many: each a little softer and shorter, so that they do not grow over the blasts
+      const lvl = ((0.45 + 0.55 * s) * distGain) / Math.pow(1 + crowd * 0.12, 0.5), tight = Math.max(0.6, 1 / (1 + crowd * 0.1));
 
+      const free = Math.max(t, lastBlast + 0.35); // the blast keeps its room
+      weight.gain.cancelScheduledValues(free);
+      weight.gain.setTargetAtTime(1 - 0.16 * Math.min(1, s), free, 0.006);
+      weight.gain.setTargetAtTime(1, free + 0.25, 0.3);
 
       // Deep belly sub-bass punch (58 Hz -> 21 Hz)
-      pitchTone({ type: 'sine', freq: 58 + s * 14, to: 21, gain: 0.92 * lvl, at: t, attack: 0.004, decay: isTower ? 0.95 : 0.62, pan: pan * 0.25 });
+      pitchTone({ type: 'sine', freq: 58 + s * 14, to: 21, gain: 0.92 * lvl, at: t, attack: 0.004, decay: (isTower ? 0.95 : 0.62) * tight, pan: pan * 0.25 });
       pitchTone({ type: 'triangle', freq: 112, to: 32, gain: 0.38 * lvl, at: t, attack: 0.003, decay: 0.26, pan: pan * 0.35, lp: 260 });
       // Heavy crushing rubble thud + low seismic tail
-      noiseBurst({ buf: brown, type: 'lowpass', freq: 340 + s * 220, to: 52, gain: 0.82 * lvl, at: t, attack: 0.008, decay: isTower ? 1.85 : 1.15, pan: pan * 0.3 });
+      noiseBurst({ buf: brown, type: 'lowpass', freq: 340 + s * 220, to: 52, gain: 0.82 * lvl, at: t, attack: 0.008, decay: (isTower ? 1.85 : 1.15) * tight, pan: pan * 0.3 });
       noiseBurst({ buf: pink, type: 'lowpass', freq: 1200, to: 180, gain: 0.42 * lvl, at: t + 0.01, attack: 0.006, decay: 0.48, pan });
     },
   };
