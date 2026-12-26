@@ -201,7 +201,7 @@ export function createMarks({ scene, H, removed, onRemovedChange }) {
       if (p.f !== cut || p.k !== 'box' || p.rx || p.rz || p.ry || removed.has(p.id)) continue;
       const lo = p.c[1] - p.s[1] / 2, hi = lo + p.s[1];
       if (lo >= y || hi <= y || Math.min(p.s[0], p.s[2]) < 0.03) continue;
-      const mat = p.st === 'column' || p.st === 'core' ? capMat.column : p.m === 'brick' ? capMat.wall : p.m === 'partition' ? capMat.partition : null;
+      const mat = p.st === 'column' || p.st === 'core' ? capMat.column : p.m === 'brick' || p.m === 'oldBrick' ? capMat.wall : p.m === 'partition' ? capMat.partition : null;
       if (mat) shell({ c: [p.c[0], y + 0.006, p.c[2]], s: [p.s[0], 0.012, p.s[2]] }, 0, mat, caps);
     }
   }

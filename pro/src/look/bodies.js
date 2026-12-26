@@ -347,7 +347,7 @@ export function createBodies(building, detail = 1) {
   const BITS = 12, coreRow = new Map(); // a toppled core breaks into this many pieces per body, each with a row of its own
   if (isTower) list.forEach((b, i) => { if (b.kind === 'core' && b.parts?.length === 3) coreRow.set(i, N * 2 + coreRow.size * BITS); });
   const tearRow = N * 2 + coreRow.size * BITS, tear = createBreak(list, building.ring ? 'round' : isSky ? 'steel' : isTower ? 'office' : isBrickBuilding ? 'brick' : 'concrete', detail, tearRow, red, building.ring);
-  const ROWS = tearRow + tear.rows;
+  const ownRow = tearRow + tear.rows, ROWS = ownRow + (building.front ? 512 : 0); // theatre: the things of the hall that fall by themselves (theatre-falls.js)
   const data = new Float32Array(ROWS * 16);
   const tex = new THREE.DataTexture(data, 4, ROWS, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
@@ -900,11 +900,13 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   const quat = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qId = new THREE.Quaternion(), qTmp = new THREE.Quaternion(), qPrev = new THREE.Quaternion(), v = new THREE.Vector3(), vPrev = new THREE.Vector3();
   const api = {
     patch,
+    ownRow,
     depth: null,
     uniforms,
     attach(o) {
       ({ scene, H, materials: M, fx, floors } = o);
       scene.userData.bodyTex = tex;
+      H.own?.start(ownRow, data, N, M);
       for (const w of H.windows) glazed.add(w.b);
       if (N < 600) buildSlabRubble();
     },
@@ -912,6 +914,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (value !== run) { clearBroken(); drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
       run = value;
       reset();
+      H?.own?.setRun(run);
       if (run && !slabMeshes.length && M) buildSlabRubble();
       if (run?.done && floors) prebuild();
       for (const m of slabMeshes) m.visible = !!run;
@@ -939,6 +942,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         for (let t = at + 2; t < tick; t += 2) { step(t, at, onEvent, true); at = t; }
       }
       step(tick, at, onEvent, far);
+      if (H.own?.pose(tick)) moving = true;
       tex.needsUpdate = true;
     },
     /** where a point of a body is now */

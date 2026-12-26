@@ -1,6 +1,7 @@
 // Surfaces: CC0 photo textures (assets/SOURCES.md) plus a little weathering added in the shader in world space,
 // so that no two walls look the same. Painted by canvas: everything that has a shape of its own.
 import * as THREE from 'three';
+import { theatreMaterials } from './theatre-paint.js';
 import { seeded } from './geo.js';
 
 const files = {};
@@ -434,7 +435,7 @@ export async function loadMaterials(renderer) {
   M.leafConiferTex = leafConiferTex;
   M.grassTuftTex = grassTuftTex;
   M.textures = sets;
-  return M;
+  return theatreMaterials(M, pbr);
 }
 
 /** Realistic asphalt shader: tarmac repair patches, branching tar cracks, tyre tracks, oil stains, and shallow sky-mirroring puddles. */

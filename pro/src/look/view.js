@@ -168,6 +168,7 @@ export function createView(canvas, building, options = {}) {
     }
     createSky(renderer, scene);
     H = harbourHouse(building);
+    if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(H.size.w + 0.6, H.size.h, H.size.d + 0.6)),
       new THREE.LineBasicMaterial({ color: '#d8f0ff', transparent: true, opacity: 0.7, depthWrite: false }),

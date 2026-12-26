@@ -285,7 +285,8 @@ export function createRigs(view) {
         }
         drawRig(r, clock);
         Move.identity();
-        const k = smooth((clock - r.since - 0.02) / 0.12) || 0.001;
+        const big = H.style === 'old-theatre' ? Math.max(1, Math.min(2.6, view.camera.position.distanceTo(r.tag.position) * 0.044)) : 1; // seen from far away: the sign grows with the distance
+        const k = (smooth((clock - r.since - 0.02) / 0.12) || 0.001) * big;
         r.tag.scale.set(1.1 * k, 0.55 * k, 1);
       }
       // the cable lies loose on the floors: it is there until the first one has gone

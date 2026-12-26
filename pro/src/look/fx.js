@@ -167,7 +167,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),
     metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#8d918f', roughness: 0.72, metalness: 0.2, envMapIntensity: 0.45 }), 900, true),
   };
-  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood', ...(homes && { oldPlaster: 'plaster', wallpaper: 'plaster', oldStone: 'concrete', slate: 'concrete', clay: 'brick' }) };
+  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood', oldBrick: 'brick', warmStone: 'concrete', ...(homes && { oldPlaster: 'plaster', wallpaper: 'plaster', oldStone: 'concrete', slate: 'concrete', clay: 'brick' }) };
   const loose = [...Object.values(rubbleSets), looseBars];
   let calm = -1, spraying = 0;
 
