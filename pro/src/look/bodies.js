@@ -290,7 +290,7 @@ function packSlabs(entries) {
   const pos = new Float32Array(nVert * 3), nor = new Float32Array(nVert * 3), uv = new Float32Array(nVert * 2), col = new Float32Array(nVert * 3), bod = new Float32Array(nVert);
   const idx = nVert > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
   let vo = 0, io = 0;
-  for (const { src, sx, sz, bx, by, bz, row, flipX, flipZ } of entries) {
+  for (const { src, sx, sz, bx, by, bz, row, flipX, flipZ, bend } of entries) {
     const cnt = src.p.length / 3;
     const fx = flipX ? -sx : sx, fz = flipZ ? -sz : sz;
     const flipWinding = (flipX ? 1 : 0) ^ (flipZ ? 1 : 0);
@@ -302,6 +302,11 @@ function packSlabs(entries) {
       const nx = src.n[k3] * (flipX ? -1 : 1), ny = src.n[k3 + 1], nz = src.n[k3 + 2] * (flipZ ? -1 : 1);
       const nl = Math.hypot(nx, ny, nz) || 1;
       nor[o3] = nx / nl; nor[o3 + 1] = ny / nl; nor[o3 + 2] = nz / nl;
+      if (bend) { // a floor of a round building: the bay is bent round the middle of the house
+        const a = bend.a + src.p[k3] * fx * bend.wide, d = bend.r - src.p[k3 + 2] * fz * bend.deep, c = Math.cos(a), s = Math.sin(a), nr = nor[o3 + 2], nt = nor[o3];
+        pos[o3] = c * d; pos[o3 + 2] = s * d;
+        nor[o3] = -s * nt - c * nr; nor[o3 + 2] = c * nt - s * nr;
+      }
       uv[(vo + k) * 2] = src.u[k * 2]; uv[(vo + k) * 2 + 1] = src.u[k * 2 + 1];
       col[o3] = src.c[k3]; col[o3 + 1] = src.c[k3 + 1]; col[o3 + 2] = src.c[k3 + 2];
       bod[vo + k] = row;
@@ -341,7 +346,7 @@ export function createBodies(building, detail = 1) {
   const isTall = maxStorey >= 8;
   const BITS = 12, coreRow = new Map(); // a toppled core breaks into this many pieces per body, each with a row of its own
   if (isTower) list.forEach((b, i) => { if (b.kind === 'core' && b.parts?.length === 3) coreRow.set(i, N * 2 + coreRow.size * BITS); });
-  const tearRow = N * 2 + coreRow.size * BITS, tear = createBreak(list, isSky ? 'steel' : isTower ? 'office' : isBrickBuilding ? 'brick' : 'concrete', detail, tearRow, red);
+  const tearRow = N * 2 + coreRow.size * BITS, tear = createBreak(list, building.ring ? 'round' : isSky ? 'steel' : isTower ? 'office' : isBrickBuilding ? 'brick' : 'concrete', detail, tearRow, red, building.ring);
   const ROWS = tearRow + tear.rows;
   const data = new Float32Array(ROWS * 16);
   const tex = new THREE.DataTexture(data, 4, ROWS, THREE.RGBAFormat, THREE.FloatType);
@@ -570,6 +575,15 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       const a = archs[(i * 7 + b.storey * 3) % archs.length];
       const pad = isTower ? 1.1 : 1.0;
       const sx = (b.size[0] / 6.0) * pad, sz = (b.size[2] / 4.2) * pad;
+      if (building.ring) { // a wedge: one bay inside, two side by side outside
+        const { inside, radius, axes } = building.ring, deep = (radius - inside) / 2, w = Math.PI / axes, mid = (b.axis * 2 + 1) * w;
+        [[inside + deep / 2, mid, w], [radius - deep / 2, mid - w / 2, w / 2], [radius - deep / 2, mid + w / 2, w / 2]].forEach(([r, a, half], k) => {
+          const base = { sx: 1, sz: 1, bx: 0, by: b.pos[1], bz: 0, row: i + N, flipX: ((i + k) & 1) === 1, flipZ: (((i >> 1) + k) & 1) === 1, bend: { r, a, wide: half / 3, deep: deep / 4.2 } }, a1 = archs[(i * 7 + b.storey * 3 + k * 2) % archs.length];
+          groups.broken.push({ ...base, src: a1.concrete }); groups.rust.push({ ...base, src: a1.rebar });
+          if (k !== (i % 3)) for (const [m, src] of mixed[(i * 5 + b.storey + k) % 6]) (groups[m] ??= []).push({ ...base, src });
+        });
+        return;
+      }
       const base = { sx, sz, bx: b.pos[0], by: b.pos[1], bz: b.pos[2], row: i + N, flipX: (i & 1) === 1, flipZ: ((i >> 1) & 1) === 1 };
       groups.broken.push({ ...base, src: a.concrete });
       groups.rust.push({ ...base, src: a.rebar });
@@ -809,6 +823,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (!s && !moved) return;
       const finalState = moved ? worn(i, s) : s;
       const out = { face: [], bars: [], row: i + N };
+      if (body.kind === 'ramp') { for (const { m, geo } of H.shards(i, !!finalState.parts)) { add(m, raw(geo, m, { bd: out.row })); disposables.push(geo); } return; }
       for (const part of finalState.parts ?? body.parts) {
         // on office towers, fallen columns snap into compact fractured concrete rubble + rebar stubs (never clean long white sticks scattered on the pile)
         if (isTower && body.kind === 'column') {
@@ -862,6 +877,8 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           }
         }
         for (const face of finalState.faces) broken(body, part, face, out);
+        // the columns of a round building are turned to its middle
+        if (building.ring) for (const { geo } of [...out.face, ...out.bars]) geo.translate(-body.pos[0], 0, -body.pos[2]).rotateY(-body.axis * 2 * Math.PI / building.ring.axes).translate(body.pos[0], 0, body.pos[2]);
       }
       for (const part of out.face) { add(body.material === 'brick' ? (isBrickBuilding ? 'brickHeap' : 'brickCore') : 'broken', part); disposables.push(part.geo); }
       for (const part of out.bars) { add('rust', part); disposables.push(part.geo); }
