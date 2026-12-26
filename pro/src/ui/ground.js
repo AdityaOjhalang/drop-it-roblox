@@ -2,6 +2,7 @@
 // the loads that glow while a fall is scrubbed. Labels lie flat on the ground so they never float over fences or walls.
 import * as THREE from 'three';
 import { BAND } from './bands.js';
+import { lettering } from './type.js';
 
 export function createGround(view, building) {
   const root = new THREE.Group();
@@ -13,7 +14,7 @@ export function createGround(view, building) {
   function groundLabel(text, color) {
     const c = document.createElement('canvas'); c.width = 512; c.height = 96;
     const g = c.getContext('2d');
-    g.font = 'bold 54px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = lettering('main', 54); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 10; g.strokeStyle = 'rgba(20,16,10,0.85)'; g.strokeText(text, 256, 50, 496);
     g.fillStyle = color; g.fillText(text, 256, 50, 496);
     const map = new THREE.CanvasTexture(c);

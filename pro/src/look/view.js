@@ -12,6 +12,7 @@ import { createFx } from './fx.js';
 import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
+import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 
 export { QUALITY };
@@ -117,7 +118,7 @@ export function createView(canvas, building, options = {}) {
     const c = document.createElement('canvas');
     c.width = 1024; c.height = 128 * Math.ceil(names.length / 8);
     const g = c.getContext('2d');
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold 74px "Arial Narrow", Arial';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = lettering('main', 74);
     names.forEach((n, i) => {
       const x = (i % 8) * 128 + 64, y = Math.floor(i / 8) * 128 + 64;
       g.strokeStyle = g.fillStyle = 'rgba(226,92,28,0.92)';

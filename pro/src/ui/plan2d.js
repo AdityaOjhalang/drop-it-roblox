@@ -1,5 +1,6 @@
 // The floor plan of one storey, drawn like a blueprint. The open side (+z) is at the bottom.
 import { BAND } from './bands.js';
+import { lettering } from './type.js';
 
 export function createPlan(canvas, building, front) {
   const g = canvas.getContext('2d');
@@ -65,11 +66,12 @@ export function createPlan(canvas, building, front) {
     for (let x = Math.ceil(X0 / 2) * 2; x <= X1; x += 2) line(px(x), pz(Z0), px(x), pz(Z1));
     for (let z = Math.ceil(Z0 / 2) * 2; z <= Z1; z += 2) line(px(X0), pz(z), px(X1), pz(z));
     const { letters, numbers } = building.grid;
-    g.fillStyle = 'rgba(220,236,255,0.75)'; g.font = `${Math.max(10, scale * 0.75)}px "Courier New", monospace`;
+    const small = Math.max(14, Math.round(scale * 0.75)), size = Math.max(24, Math.min(34, scale * 2.1)); // size: of a charge box
+    g.fillStyle = '#dcecff'; g.font = lettering('label', small);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.setLineDash([4, 5]); g.strokeStyle = 'rgba(210,232,255,0.3)';
-    xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), pz(back - 1.2)); });
-    zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); g.fillText(numbers[j], px(left - 1.2), pz(z)); });
+    xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), Math.max(8, Math.min(pz(back - 1.2), pz(back) - size / 2.6 - 9))); });
+    zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); g.fillText(numbers[j], Math.max(6, Math.min(px(left - 1.2), px(left) - size / 2 - 7)), pz(z)); });
     g.setLineDash([]);
     g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
     g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
@@ -96,9 +98,9 @@ export function createPlan(canvas, building, front) {
         g.strokeRect(px(hx - hsx / 2), pz(hz - hsz / 2), hsx * scale, hsz * scale);
         g.setLineDash([]);
         g.fillStyle = 'rgba(255,224,150,0.85)';
-        g.font = `${Math.max(9, scale * 0.52)}px "Courier New", monospace`;
+        g.font = lettering('label', 14);
         g.fillText('heavy', px(hx), pz(hz));
-        g.font = `${Math.max(10, scale * 0.75)}px "Courier New", monospace`;
+        g.font = lettering('label', small);
       }
     }
 
@@ -158,8 +160,7 @@ export function createPlan(canvas, building, front) {
     }
 
     // charges: painted boxes with their second
-    const size = Math.max(17, Math.min(30, scale * 2));
-    g.font = `bold ${Math.round(size * 0.52)}px Arial`;
+    g.font = lettering('button', Math.max(14, Math.round(size * 0.56)));
     for (const [id, c] of s.charges) {
       const m = building.members.find((o) => o.id === id);
       if (!m || m.storey !== s.floor) continue;

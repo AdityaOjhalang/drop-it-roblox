@@ -142,7 +142,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     } else {
       const tabs = l.jobs.map((j, i) => `<button class="tab ${j === job ? 'now' : ''}" data-go="job ${j.id}" aria-pressed="${j === job}"><b>${i + 1}. ${j.title}</b>${starText(state.stars(key(l, j)))}</button>`).join('');
       body = `<div class="tabs">${tabs}</div><div class="page paper">${head}
-        <div class="body"><figure>${jobDrawing(l, job)}${stars ? `<span class="stamp ${stars === 3 ? 'clean' : ''}">${stars === 3 ? 'Clean job' : 'Done'}</span>` : ''}</figure>
+        <div class="body"><figure>${jobDrawing(l, job, small() && !flat() ? 172 : 250)}${stars ? `<span class="stamp ${stars === 3 ? 'clean' : ''}">${stars === 3 ? 'Clean job' : 'Done'}</span>` : ''}</figure>
         <div class="words"><h3>${job.title}</h3><p>${job.brief}</p><p class="client">${job.client}</p></div></div>
         <dl><div><dt>Budget</dt><dd>${money(job.budget)}</dd></div><div><dt>Fee</dt><dd>${money(job.fee)}</dd></div><div class="wish"><dt>Wish</dt><dd>${job.wish}</dd></div>
         <div class="best"><dt>Best</dt><dd>${best ? `${money(best.pay)} earned · ${best.charges} charges` : stars ? `${stars} of 3 stars` : 'not done yet'}</dd></div></dl>

@@ -23,6 +23,15 @@ function miss(r, neighbour) {
   return r.wish ? null : 'wish';
 }
 
+/** Do headline and reason say the same? Two words in a row, or two of the telling words. */
+export function saidTwice(a, b) {
+  const filler = new Set('the a an it its and so of to in on at was is came went that this what but not by up down building one all'.split(' '));
+  const words = (t) => t.toLowerCase().match(/[a-z]+/g) ?? [], x = words(a), y = words(b);
+  const pairs = new Set(x.slice(1).map((w, i) => `${x[i]} ${w}`));
+  if (y.slice(1).some((w, i) => (!filler.has(w) || !filler.has(y[i])) && pairs.has(`${y[i]} ${w}`))) return true;
+  return [...new Set(y)].filter((w) => !filler.has(w) && x.includes(w)).length >= 2;
+}
+
 export function createResult({ sounds, crowd, money }) {
   let show = null; // { t0, stars, pay, n: stamped, coin, done }
   const crumbs = (x, y, n) => {

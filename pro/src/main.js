@@ -5,6 +5,7 @@ import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createLastFrame } from './ui/lastframe.js';
 import { createPlan } from './ui/plan2d.js';
+import { letteringReady } from './ui/type.js';
 import { createPushMarks, pushes, strip, tipDone } from './ui/street.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
@@ -20,7 +21,7 @@ import { jobDrawing } from './menu/drawing.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
-import { createResult } from './feel/result.js';
+import { createResult, saidTwice } from './feel/result.js';
 import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
@@ -33,6 +34,7 @@ import { lensOf } from './look/cameras.js';
 import { savedStep } from './look/quality.js';
 
 const $ = (s) => document.querySelector(s);
+await letteringReady(); // a canvas keeps the face it was painted with
 
 const phone = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
 const sideways = () => matchMedia('(max-height:520px) and (orientation:landscape)').matches;
@@ -802,6 +804,7 @@ const actions = {
   pause: () => { const cur = activeRun(); if (!cur) return; if (ui.tick >= cur.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
   loads: () => { ui.loads = !ui.loads; render(); },
   why: () => { ui.showWhy = !ui.showWhy; render(); },
+  money: () => { ui.money = !moneyOpen(); render(); },
   beside: () => { ui.beside = !ui.beside; render(); },
   which: (v) => {
     const want = v === 'last' && !!ui.last;
@@ -1314,7 +1317,7 @@ function trayPrepare() {
 }
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
-  const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
+  const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Paint order', brush ? 'on' : '')}</div>`;
   const floorNote = state.job.taught || HOUSES ? '' : `<p class="note">“Charge this floor” charges every support, all at 0.0 s. Which ones, and in which order, is up to you.</p>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. ${HOUSES ? 'A house falls to the side that goes first.' : 'A core wall (the thick walls around the stairs) takes two charges, one if weakened.'}</p>
@@ -1348,19 +1351,23 @@ function trayFire() {
     ${list.length ? `<div class="info">${list[0]}</div>` : ''}
     <div class="row">${btn('clear', 'All clear — sound the siren', 'red big', list.length ? 'disabled' : '')}${protect().street ? '' : btn('toggle street', 'Close the street', 'big')}</div>`;
 }
+/** the money list: open where there is room, until the player says otherwise */
+const moneyOpen = () => ui.money ?? (!phone() && innerHeight >= 860);
 function trayInspect() {
   const r = ui.result;
   if (!r) return '';
-  const whyList = ui.showWhy
-    ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
-    : '';
-  const whyBtn = r.causes?.length ? btn('why', ui.showWhy ? 'Hide why' : 'Show me why', ui.showWhy ? 'on steel small' : 'steel small') : '';
   const headline = r.title || r.summary;
-  const subSummary = r.summary && r.title && r.summary.toLowerCase() !== r.title.toLowerCase() ? `<p class="note">${r.summary}</p>` : '';
+  const second = r.title && r.summary && r.summary.toLowerCase() !== r.title.toLowerCase() ? r.summary : '';
+  const hidden = second && saidTwice(headline, second) ? second : ''; // said twice: once large, the rest behind "Show why"
+  const subSummary = second && !hidden ? `<p class="reason">${second}</p>` : '';
+  const whyList = !ui.showWhy ? '' : (hidden ? `<p class="reason">${hidden}</p>` : '') + (r.causes?.length
+    ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
+    : '');
+  const whyBtn = r.causes?.length || hidden ? btn('why', ui.showWhy ? 'Hide why' : 'Show why', ui.showWhy ? 'on steel small' : 'steel small') : '';
   if (r.demo) return `<p class="verdict">${headline}</p>${subSummary}<div class="info">It is down, but look at the street: <b>${r.windows} windows</b> broken at the ${level.neighbour}.</div>
     <div class="row">${btn(reduced ? 'replay' : 'again', 'Watch again', 'steel')}${btn('rewind', 'Wind it back', 'red big')}</div>
     ${whyBtn ? `<div class="row">${whyBtn}</div>${whyList}` : ''}`;
-  const teach = r.learned && tutor === 1 ? `<div class="row">${btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big')}</div>` : '';
+  const teach = r.learned && tutor === 1 ? btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big') : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], done = !r.ball && r.stars >= 3 && !teaching();
   const [toLevel, toJob] = after ? [level, after] : done && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
@@ -1381,24 +1388,23 @@ function trayInspect() {
       : r.blow ? 'it landed in one blow, the ground shook and the houses next door cracked'
       : r.pileOk === false && r.inZonePct >= state.job.need
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
-        : `${Math.round(r.inZonePct)} % landed in the zone, ${state.job.need} % needed`;
-  const starNote = `<ul class="starlist">
-    <li class="${r.goal ? 'ok' : 'miss'}">${r.goal ? '✓' : '✗'} <b>Goal:</b> ${goalDetail}</li>
-    <li class="${r.clean ? 'ok' : 'miss'}">${r.clean ? '✓' : '✗'} <b>Clean street:</b> ${r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (counts only when the goal is met)'}` : cleanReasons.join('; ')}</li>
-    <li class="${r.wish ? 'ok' : 'miss'}">${r.wish ? '✓' : '✗'} <b>Wish:</b> ${state.job.wish}${!r.goal && r.wishRaw ? ' (counts only when the goal is met)' : ''}</li>
-  </ul>`;
+        : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
+  const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '✓' : '✗'}</i><b>${name}</b><span>${text}</span></li>`;
+  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Goal', goalDetail)}${goalRow(r.clean, 'Street', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : cleanReasons.join('; '))}${goalRow(r.wish, 'Wish', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, level.neighbour)}
-    ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}${tipBlock}
-    ${teach}
-    <div class="row">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
-    <div class="row">${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>${whyList}
+    ${tipBlock}
+    <div class="row keys">${teach}${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
     ${starNote}
+    <div class="row">${r.ball ? '' : btn('money', 'Money', moneyOpen() ? 'on steel small' : 'steel small')}${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
+    ${r.ball ? '' : `<table ${moneyOpen() ? '' : 'hidden'}>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
+    ${whyList}
+    ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
-    ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
+    ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : ''}`;
 }
 
 let lastTray = '', lastSheet = '', lastSteps = '';
@@ -1497,7 +1503,9 @@ function render() {
   // drawer: short steps shrink to their content; full/tall steps cap at --drawer
   const sized = phone() && !sideways() && (ui.drawer === 'full' || step === 'prepare' || step === 'charges' || step === 'inspect');
   $('#desk').classList.toggle('sized', sized && ui.phase === 'idle' && step === 'charges');
-  const h = drawerHeight(ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer);
+  let h = drawerHeight(ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer);
+  const keys = step === 'inspect' && ui.phase !== 'playing' && ui.drawer === 'mid' && phone() && !sideways() && $('#tray .keys'); // the verdict down to the main button, without scrolling
+  if (keys) h = Math.max(h, Math.min(Math.round(innerHeight * 0.66), Math.ceil(keys.getBoundingClientRect().bottom - $('#desk').getBoundingClientRect().top + $('#tray').scrollTop + 8)));
   root.style.setProperty('--drawer', `${h}px`);
   root.style.setProperty('--desk-h', `${$('#desk').offsetHeight}px`);
   root.style.setProperty('--clip-h', `${$('#clip').offsetHeight}px`);

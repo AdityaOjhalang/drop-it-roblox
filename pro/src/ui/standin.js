@@ -1,5 +1,6 @@
 // A plain stand-in for src/look/view.js with the same functions: grey boxes, orbit, cut, load colours, marks, run.
 import * as THREE from 'three';
+import { lettering } from './type.js';
 
 const LOOK = { column: '#cfc8bb', core: '#b9b2a6', wall: '#a86f58', partition: '#d8d2c4', slab: '#a39d92' };
 import { BAND } from './bands.js';
@@ -57,7 +58,7 @@ export function createView(canvas, building, options = {}) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 64;
     const g = c.getContext('2d');
     g.fillStyle = bg; g.fillRect(4, 8, 120, 48);
-    g.fillStyle = '#fff'; g.font = 'bold 34px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 34);
+    g.fillStyle = '#fff'; g.font = lettering('main', 34); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 64, 34);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false }));
     s.scale.set(1.3, 0.65, 1); s.renderOrder = 9;
     return s;

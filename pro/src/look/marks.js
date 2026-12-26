@@ -1,5 +1,6 @@
 // Marks and load colours on members, and the cut faces. Only plain materials, so that all of it also works in Roblox.
 import * as THREE from 'three';
+import { lettering } from '../ui/type.js';
 import { canvasTexture } from './materials.js';
 
 export const BANDS = [
@@ -27,7 +28,7 @@ export function textSprite(text, { bg = '#14181b', fg = '#ffffff', size = 0.6 } 
     g.fillStyle = bg;
     g.beginPath(); g.roundRect(8, 16, 240, 96, 22); g.fill();
     g.lineWidth = 6; g.strokeStyle = fg; g.stroke();
-    g.fillStyle = fg; g.font = 'bold 68px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fg; g.font = lettering('main', 68); g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(text, 128, 68, 220);
   }, { repeat: false });
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false }));

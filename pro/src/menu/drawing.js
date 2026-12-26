@@ -3,10 +3,10 @@
 import { activeNeighbours } from '../game/rules.js';
 import { laySideOf } from '../game/report.js';
 
-const W = 360, H = 250, INK = '#29415f', RED = '#c63d22';
+const W = 360, INK = '#29415f', RED = '#c63d22';
 const n = (v) => +v.toFixed(1);
 
-export function jobDrawing(level, job) {
+export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where the words stand above it
   const b = level.building(), side = laySideOf(b, job.goal), zone = b.zones[job.goal], tall = b.grid.levels.at(-1);
   // seen from the front, or from the side when it falls to the front
   const alongZ = side === 'z+' || side === 'z-', axis = alongZ ? 'z' : 'x', other = alongZ ? 'x' : 'z';
@@ -32,7 +32,7 @@ export function jobDrawing(level, job) {
   out += line(6, ground, W - 6, ground, `stroke="${INK}" stroke-width="2"`);
 
   for (const o of near) {
-    const x0 = X(o[`${axis}0`]), x1 = X(o[`${axis}1`]), top = Y(o.height), left = o[`${axis}1`] <= a && x1 > 30 + o.name.length * 6.2; // the name grows away from the house
+    const x0 = X(o[`${axis}0`]), x1 = X(o[`${axis}1`]), top = Y(o.height), left = o[`${axis}1`] <= a && x1 > 30 + o.name.length * 7.6; // the name grows away from the house
     out += `<g stroke="${INK}" stroke-width="1.1"><rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#c9d3da" opacity=".75" stroke="none"/>${frame(x0, top, x1, ground, 2)}${line(x0, ground, x1, top, 'opacity=".5"')}</g>`;
     out += `<text x="${left ? x1 : x0}" y="${n(top - 6)}" text-anchor="${left ? 'end' : 'start'}" class="s">${o.name}</text>`;
   }
@@ -75,6 +75,6 @@ export function jobDrawing(level, job) {
   }
   // how high it is
   const m = 22;
-  const size = `<g stroke="${INK}" stroke-width=".9">${line(m, top, m, ground)}${line(m - 5, top + 5, m + 5, top - 5)}${line(m - 5, ground + 5, m + 5, ground - 5)}${line(m + 6, top, x0 - 6, top, 'opacity=".45" stroke-dasharray="2 3"')}</g><text transform="translate(${m - 6} ${n((top + ground) / 2)}) rotate(-90)" text-anchor="middle">${Math.round(tall)} m</text>`;
+  const size = `<g stroke="${INK}" stroke-width=".9">${line(m, top, m, ground)}${line(m - 5, top + 5, m + 5, top - 5)}${line(m - 5, ground + 5, m + 5, ground - 5)}${line(m + 6, top, x0 - 6, top, 'opacity=".45" stroke-dasharray="2 3"')}</g><text x="${m}" y="${n(top - 10)}" text-anchor="middle">${Math.round(tall)} m</text>`;
   return `<svg class="drawing" viewBox="0 ${b.houses ? n(top - 48) : 0} ${W} ${b.houses ? n(H - top + 48) : H}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !b.houses ? way + house : house + way}</g>${size}</svg>`;
 }

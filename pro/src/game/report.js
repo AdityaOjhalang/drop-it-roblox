@@ -739,8 +739,8 @@ function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
     const waits = needed.map((f, k) => [f, Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[f] ?? 0) + by[k])) * 10) / 10]).filter(([f], k) => k && Math.abs(by[k]) > 0.05);
     if (!waits.length) return null;
     const text = waits.length > 1
-      ? `The cuts go one after the other, from the top down. Take “Brush: order” and set “This floor waits”: ${and(waits.map(([f, to]) => `${names[f]} ${to.toFixed(1)} s`))}.`
-      : `The upper cut has to go first. On the ${names[waits[0][0]]}, take “Brush: order” and set “This floor waits” to ${waits[0][1].toFixed(1)} s.`;
+      ? `The cuts go one after the other, from the top down. Take “Paint order” and set “This floor waits”: ${and(waits.map(([f, to]) => `${names[f]} ${to.toFixed(1)} s`))}.`
+      : `The upper cut has to go first. On the ${names[waits[0][0]]}, take “Paint order” and set “This floor waits” to ${waits[0][1].toFixed(1)} s.`;
     return { text, step: 'order', kind: 'tower_wait', meta: { waits } };
   };
 
@@ -772,7 +772,7 @@ function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
   const soft = building.members.filter((o) => (belts ? needed.includes(o.storey) && o.kind === 'core' : o.storey === 0 && (o.kind === 'core' || o.kind === 'stair')) && !prep.some((p) => p.id === o.id));
   if (soft.length) return { text: belts ? `Weaken both core walls on ${the([...new Set(soft.map((o) => o.storey))].reverse())}.` : 'Weaken both core walls on the ground floor and cut the stairs there.', step: 'prepare', kind: 'tower_weaken', meta: { ids: soft.map((o) => [o.id, o.kind === 'stair' ? 'remove' : 'weaken']) } };
   if (off.some((d) => d < -room)) return waitTip(off);
-  return { text: (belts && res.advice) || 'The cuts are where they belong. Read “Show me why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
+  return { text: (belts && res.advice) || 'The cuts are where they belong. Read “Show why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
 }
 
 /**
