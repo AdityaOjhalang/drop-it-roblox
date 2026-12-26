@@ -1114,7 +1114,10 @@ function inspect() {
   ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = ui.tick < run.ticks; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
   if (!filmed && reduced) camera(demo ? 'neighbour' : laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street', 0.01);
-  else if (filmed) view.jump({ position: filmed.place.rest.pos, target: filmed.place.rest.at, fov: filmed.place.rest.fov }, 0.01);
+  else if (filmed) {
+    view.jump({ position: filmed.place.rest.pos, target: filmed.place.rest.at, fov: filmed.place.rest.fov }, 0.01);
+    if (demo) camera('neighbour', reduced ? 0.01 : 1.8); // then over to the windows
+  }
   else if (demo) camera('neighbour', 1.2);
   else if (laySideOf(building, job.goal)) camera('lay-result', 1.2);
   else camera(ui.last ? 'home' : 'street', 1.2);
@@ -1141,10 +1144,10 @@ const filmOf = () => ({ short: shots[state.key] > 0, slow: !!state.settings.slow
 /** the view of the result, before we are there */
 function placesOf(run) {
   const job = state.job, was = [ui.step, ui.result, ui.run], m = measure(building, run, job.goal, FLOOR);
-  const demo = teaching() && tutor === 0 && m.fallenPct >= 75 && !m.early && (ui.runDamage?.windows ?? 0) > 0;
   ui.step = 'inspect'; ui.run = run; ui.result = { ...m, rubble: rubbleBox(building, run.pose(run.ticks)) };
   const where = (name) => { caught = {}; camera(name, 1); const { position: pos, target: at } = caught.to; caught = null; return { pos, at, fov: lensOf(Math.asin((pos[1] - at[1]) / Math.hypot(...pos.map((v, i) => v - at[i]))), innerWidth / innerHeight, view.building.size.h) }; };
-  const rest = where(demo ? 'neighbour' : laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street');
+  // the film of the nephew's plan ends far out as well: a camera that goes to the neighbour from the start sees only dust
+  const rest = where(laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street');
   // round a tower the cloud reaches further than this view: the camera goes back along its line and takes a longer lens
   const far = Math.hypot(...rest.pos.map((v, i) => v - rest.at[i]));
   if (TALL > 100 && far < 150) {
