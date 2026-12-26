@@ -11,7 +11,7 @@ import { plan as directStreet } from '../src/film/street.js';
 
 await sim.loadSim();
 const places = JSON.parse(gunzipSync(readFileSync(new URL('./film-places.json.gz', import.meta.url))));
-const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower', street: 'old-street' };
+const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower', street: 'old-street', theatre: 'old-theatre' };
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 function check(film, run, place, name) {
@@ -52,7 +52,8 @@ function check(film, run, place, name) {
       last = c;
     }
   }
-  // the end is the view of the result, exactly
+  // the end is the view of the result, exactly. A wall that stays may choose its own
+  place = film.place;
   const end = poseAt(film, seconds);
   assert.ok(far(end.pos, place.rest.pos) < 1e-6 && far(end.at, place.rest.at) < 1e-6 && Math.abs(end.fov - place.rest.fov) < 1e-6, `${name}: does not end at the result`);
 }
@@ -75,8 +76,21 @@ test('the film of a street: every hit of the chain is in the picture and gets it
   }
 });
 
-// the theatre has no film of its own yet: it comes in with its places
-for (const [name, level, , plans] of JOBS.filter((j) => j[1] !== 'theatre')) test(`film of ${name}: good, bad and too few`, () => {
+test('the film of a wall that must stay: no longer than ten seconds; it ends on the front from the street when that stands, and shows the strip that falls', () => {
+  for (const [name, , , plans] of JOBS.filter((j) => j[1] === 'theatre')) for (const kind of ['good', 'bad']) {
+    const { ground, places: list } = places[name], g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) }, run = sim.createRun({ building: 'old-theatre', ...plans[kind] });
+    while (!run.done) run.advance(999);
+    for (const size of ['pc', 'tall', 'wide']) {
+      const film = direct(run, sim.getBuilding('old-theatre'), { ...list[`${size} ${kind}`], ground: g }), { front } = run.result, end = film.place.rest, f = sim.getBuilding('old-theatre').front;
+      assert.ok(film.seconds <= 10, `${name} ${kind}: ${film.seconds} s`);
+      if (front.kept) assert.ok(end.pos[2] > f.z + 20 && end.pos[1] < 12, `${name} ${kind} ${size}: ends at ${end.pos}`);
+      else assert.ok(Math.abs(film.focus.tick - front.tips[0].tick) < 30);
+      for (const x of front.kept ? [-14, 14] : []) for (const y of [0, 18]) { const p = project({ ...end }, [x, y, f.z], film.place.aspect); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${name} ${size}: the front is cut off`); }
+    }
+  }
+});
+
+for (const [name, level, , plans] of JOBS) test(`film of ${name}: good, bad and too few`, () => {
   const { ground, places: list } = places[name], safe = [];
   const g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) };
   const plan = level === 'street' ? directStreet : direct;

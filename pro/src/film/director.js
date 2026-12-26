@@ -5,6 +5,8 @@
 //   plan(run, building, place) -> film          tickAt(film, t), poseAt(film, t), proof(film, ...)
 //   place: { ground, aspect, free: [fx, fy], rest: { pos, at, fov } }   ground: see ground.js, rest: the view of the result sheet
 
+import { plan as directTheatre } from './theatre.js';
+
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
 const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
@@ -223,6 +225,7 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 
 /** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
+  if (building.front) return directTheatre(run, building, place, { take, short, slow });
   const f = facts(run, building);
   // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
   const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
