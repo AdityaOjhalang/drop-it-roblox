@@ -45,7 +45,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
-  let warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let goalTick = null, warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -277,6 +277,54 @@ export function createView(canvas, building, options = {}) {
     if (!(run && playing && tick < run.ticks)) { applyDust(QUALITY[level]); late = false; }
   }
 
+  function show(next) {
+    const rewound = next < tick;
+    const jumped = next - tick > 30 || rewound;
+    if (next !== tick) leapt = jumped;
+    if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
+    bodies.pose(next, tick, (e, vy) => {
+      const blast = jumped ? null : fx.event(e, vy);
+      if (!jumped) feel(e, blast?.power);
+      else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
+      if (!jumped) {
+        if (e.type === 'blast' || (e.type === 'impact' && (e.strength ?? 0) > 0.35)) {
+          if (e.type === 'impact' || clock - lastGust > 0.45 || clock < lastGust) { // the trees show one wave at a time; a salvo is one gust
+            if (e.type === 'blast') lastGust = clock;
+            site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 0.7 + 0.9 * (blast?.power ?? 0.7) : (e.strength ?? 0.8), clock);
+          }
+        }
+      }
+      options.onEvent?.(e);
+    });
+    if (siteDamage && site?.userData?.damage) {
+      const dmg = site.userData.damage;
+      const wantWin = next >= (siteDamage.blastTick ?? 0) ? (siteDamage.windows ?? 0) : 0;
+      const newlyBroken = dmg.setWindows(wantWin);
+      if (!jumped && newlyBroken.length) {
+        for (const p of newlyBroken) fx.shatterPoint(p.pos[0], p.pos[1], p.pos[2], p.normal[0], p.normal[2]);
+      }
+      const activeHits = (siteDamage.hits ?? []).filter((h) => next >= h.tick);
+      const newHits = dmg.setWallHits(activeHits);
+      if (!jumped && newHits.length) {
+        for (const h of newHits) {
+          fx.burst(h.pos[0], h.pos[1], h.pos[2], 14, 5, '#b89684', 1.1, 1.0);
+          fx.stones(h.pos[0], h.pos[1], h.pos[2], 18, 4, true, 0.5);
+        }
+      }
+    }
+    tick = next;
+  }
+  /** a long way forward, some of it in each picture: no effects on the way, as for any jump */
+  const LEAP = 120, STRIDE = 60;
+  function leap() {
+    if (goalTick === null) return;
+    for (const t0 = performance.now(); goalTick !== null && performance.now() - t0 < 12;) {
+      const left = goalTick - tick;
+      show(left > STRIDE + 31 ? tick + STRIDE : goalTick);
+      if (left <= STRIDE + 31) goalTick = null;
+    }
+  }
+
   /** never in the middle of the first blast (the first four seconds of the fall), and only in a game that is being played */
   const calmEnough = () => watching && !(run && tick > 0 && tick < (run.fireTick ?? 0) + 240);
 
@@ -290,6 +338,7 @@ export function createView(canvas, building, options = {}) {
     }
     if (ms && chooser?.frame(ms, calmEnough() && !late)) { level = chooser.step; applyQuality(true); }
     settleQuality(dt);
+    leap();
     frame(dt);
   }
 
@@ -499,6 +548,7 @@ export function createView(canvas, building, options = {}) {
     /** a run from src/sim (createRun), already computed or computing. null: back to the untouched building */
     setRun(next) {
       run = next;
+      goalTick = null;
       tick = 0;
       playing = false;
       bodies.setRun(next);
@@ -517,45 +567,16 @@ export function createView(canvas, building, options = {}) {
         post.render(scene, camera, overlay);
       }
     },
-    /** show the run at this tick (may be fractional). Events passed on the way fire their effects */
+    /**
+     * Show the run at this tick (may be fractional). Events passed on the way fire their effects. A long way forward in a
+     * running game is walked over the next few pictures, so that no single picture stands still for it.
+     */
     setPose(t) {
       if (!run) return;
-      const next = Math.max(0, Math.min(t, run.ticks));
-      const rewound = next < tick;
-      const jumped = next - tick > 30 || rewound;
-      if (next !== tick) leapt = jumped;
-      if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
-      bodies.pose(next, tick, (e, vy) => {
-        const blast = jumped ? null : fx.event(e, vy);
-        if (!jumped) feel(e, blast?.power);
-        else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
-        if (!jumped) {
-          if (e.type === 'blast' || (e.type === 'impact' && (e.strength ?? 0) > 0.35)) {
-            if (e.type === 'impact' || clock - lastGust > 0.45 || clock < lastGust) { // the trees show one wave at a time; a salvo is one gust
-              if (e.type === 'blast') lastGust = clock;
-              site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 0.7 + 0.9 * (blast?.power ?? 0.7) : (e.strength ?? 0.8), clock);
-            }
-          }
-        }
-        options.onEvent?.(e);
-      });
-      if (siteDamage && site?.userData?.damage) {
-        const dmg = site.userData.damage;
-        const wantWin = next >= (siteDamage.blastTick ?? 0) ? (siteDamage.windows ?? 0) : 0;
-        const newlyBroken = dmg.setWindows(wantWin);
-        if (!jumped && newlyBroken.length) {
-          for (const p of newlyBroken) fx.shatterPoint(p.pos[0], p.pos[1], p.pos[2], p.normal[0], p.normal[2]);
-        }
-        const activeHits = (siteDamage.hits ?? []).filter((h) => next >= h.tick);
-        const newHits = dmg.setWallHits(activeHits);
-        if (!jumped && newHits.length) {
-          for (const h of newHits) {
-            fx.burst(h.pos[0], h.pos[1], h.pos[2], 14, 5, '#b89684', 1.1, 1.0);
-            fx.stones(h.pos[0], h.pos[1], h.pos[2], 18, 4, true, 0.5);
-          }
-        }
-      }
-      tick = next;
+      const end = Math.max(0, Math.min(t, run.ticks));
+      if (watching && end - tick > LEAP) { goalTick = end; return; }
+      goalTick = null;
+      show(end);
     },
     get tick() { return tick; },
     play(on = true) { playing = on; },

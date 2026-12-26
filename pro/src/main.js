@@ -5,16 +5,18 @@ import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createLastFrame } from './ui/lastframe.js';
 import { createPlan } from './ui/plan2d.js';
+import { createPushMarks, pushes, strip } from './ui/street.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
 import { LEVELS, findLevel } from './game/levels.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
-import { activeNeighbours, brokenWindows, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
+import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 import { everySupport } from './game/floor.js';
 import { createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
+import { jobDrawing } from './menu/drawing.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
@@ -57,9 +59,10 @@ const off = new AbortController(), signal = off.signal;
 // everything this game listens to stops with it, and pauses while the city is on the screen
 const addEventListener = (type, fn, capture = false) => window.addEventListener(type, (e) => { if (!asleep) fn(e); }, { capture, signal });
 const level = findLevel(levelId), firstJob = state.level === level ? state.job : level.jobs[0], prices = level.prices, building = level.building();
-const HAS_COLS = building.members.some((m) => m.kind === 'column');
-const NOUN = HAS_COLS ? 'column' : 'wall';
-const NOUNS = HAS_COLS ? 'columns' : 'walls';
+const HOUSES = building.houses ?? null; // a street: one of its houses is open at a time (ui.house)
+let HAS_COLS, NOUN, NOUNS;
+const nameParts = (b) => { HAS_COLS = b.members.some((m) => m.kind === 'column'); NOUN = HAS_COLS ? 'column' : 'wall'; NOUNS = HAS_COLS ? 'columns' : 'walls'; };
+nameParts(building);
 const H = building.grid.height, FLOORS = building.grid.storeys, FLOOR = level.floors;
 const xs = building.grid.x, zs = building.grid.z, WIDE = xs[xs.length - 1] - xs[0];
 // FLOORS counts the storeys of the model; high up one of them can hold two floors, so heights and floor numbers come from grid.levels
@@ -72,7 +75,7 @@ const member = new Map(building.members.map((m) => [m.id, m]));
 const canvas = document.createElement('canvas');
 canvas.id = 'view';
 document.body.prepend(canvas);
-const view = createView(canvas, building, { onPick: (id, e) => pick(ui.floor === null || member.get(id)?.kind === 'stair' ? id : hand?.onHouse(e.clientX, e.clientY) ?? id), goal: firstJob.goal, quality: params.get('q') ?? state.settings.graphics, storage, px: Number(params.get('px')) || 1 });
+const view = createView(canvas, building, { onPick: (id, e) => pick(ui.floor === null || member.get(id)?.kind === 'stair' ? id : hand?.onHouse(e.clientX, e.clientY) ?? id, e), goal: firstJob.goal, quality: params.get('q') ?? state.settings.graphics, storage, px: Number(params.get('px')) || 1 });
 // the shaders are made for the picture they will be drawn into; without this most of them would be made twice
 const like = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
 view.renderer.setRenderTarget(like);
@@ -82,8 +85,8 @@ const loaded = sim.loadSim();
 
 // ---------------- what the screen is doing (not saved)
 const ui = {
-  step: 'job', floor: null, xray: false, held: false, selected: null, preview: null,
-  type: 'cut', scope: 'one', mode: 'place', waveMode: firstJob.waveMode ?? (laySideOf(building, firstJob.goal) ? 'along' : 'start'), per: 0.1, stroke: null, box: null,
+  step: 'job', floor: null, house: HOUSES && 0, xray: false, held: false, selected: null, preview: null,
+  type: 'cut', scope: 'one', mode: 'place', waveMode: firstJob.waveMode ?? (laySideOf(building, firstJob.goal) ? 'along' : 'start'), per: firstJob.per ?? 0.1, stroke: null, box: null,
   phase: 'idle', run: null, runDamage: null, last: null, lastDamage: null, lastInfo: null, tick: 0, speed: 1, playing: false, slowUntil: 0,
   result: null, cause: -1, showWhy: false, loads: false, beside: true, showLast: false, play: null, betting: false, drawer: 'mid', shake: 0, message: '', carryTip: null,
 };
@@ -111,6 +114,13 @@ const liveUse = () => sim.liveUse(fired());
 const preview = () => sim.previewPrep(fired(), ui.preview);
 const price = () => sim.checkPlan(fired()).price + protectPrice(plan(), protect(), prices) + state.surcharge;
 const planFloor = () => ui.floor ?? 0;
+const inHouse = (id) => !HOUSES || member.get(id).house === ui.house;
+/** the part of the building the plan shows: the whole of it, or the open house of a street */
+const open = () => (HOUSES ? HOUSES[ui.house] : building);
+const onFloor = (id) => member.get(id).storey === planFloor() && inHouse(id);
+/** the stroke on the paper; in a street every stroke belongs to one house */
+const strokeHere = () => { const s = plan().stroke; return s && (!HOUSES || s.house === ui.house) ? s : null; };
+const delayAt = (c, times) => times?.get(c.id) ?? delayOf(c, plan().floorExtra, lane(member.get(c.id)));
 const countOf = (id) => plan().charges.filter((c) => c.id === id).length;
 const prepOf = (id) => plan().prep.find((p) => p.id === id)?.action;
 const need = (id) => (member.get(id).charges === 2 && prepOf(id) === 'weaken' ? 1 : member.get(id).charges);
@@ -120,7 +130,7 @@ function edit(fn) { state.push(); fn(); changed(); }
 // ---------------- plan changes
 /** the time a charge gets when it is placed: from the stroke that is already painted */
 function baseFor(id) {
-  const s = plan().stroke;
+  const s = strokeHere();
   if (!s) return 0;
   const [x, , z] = member.get(id).pos;
   return snapDelay(wave(s.pts, s.mode, s.per)(x, z) - s.first);
@@ -129,14 +139,14 @@ function addCharge(id) { plan().charges.push({ id, type: ui.type, base: baseFor(
 const takes = (id) => member.get(id).charges > 0 && prepOf(id) !== 'remove', full = (id) => countOf(id) >= need(id);
 const put = (id) => { while (!full(id)) addCharge(id); ink.pop(id, true); }; // a core wall gets both at once
 const take = (id) => { plan().charges = plan().charges.filter((c) => c.id !== id); ink.pop(id, false); };
-function refuse(id) { sounds.play('dull'); say(member.get(id).charges ? 'That part is already taken out.' : `${member.get(id).name} takes no charge.`); }
+function refuse(id) { if (!inHouse(id)) { setHouse(member.get(id).house); return; } sounds.play('dull'); say(member.get(id).charges ? 'That part is already taken out.' : `${member.get(id).name} takes no charge.`); }
 // the hand: what it holds now, and what it may do with it
 const ink = createPlanInk();
-let hand = null, rigs = null, works = null, crew = null;
+let hand = null, rigs = null, works = null, crews = [], marks = null;
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
   tool: () => (ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode === 'brush' ? 'brush' : ui.type) : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
-  floor: () => ui.floor, free: takes, has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
+  floor: () => ui.floor, free: (id) => takes(id) && inHouse(id), has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
   begin: () => { state.push(); ui.preview = null; ui.selected = null; }, done: () => changed(),
 };
 function setPrep(id, action) {
@@ -165,11 +175,12 @@ function work(ids, action) {
   setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
 }
 function paintStroke(points) {
-  const s = { pts: points, mode: ui.waveMode, per: ui.per };
+  const s = { pts: points, mode: ui.waveMode, per: ui.per, ...(HOUSES && { house: ui.house }) };
   edit(() => {
     const f = wave(points, s.mode, s.per);
-    plan().charges = paint(plan().charges, (id) => member.get(id).pos, points, s.mode, s.per);
-    s.first = plan().charges.length ? Math.min(...plan().charges.map((c) => f(member.get(c.id).pos[0], member.get(c.id).pos[2]))) : 0;
+    const mine = plan().charges.filter((c) => inHouse(c.id));
+    plan().charges = [...plan().charges.filter((c) => !inHouse(c.id)), ...paint(mine, (id) => member.get(id).pos, points, s.mode, s.per)];
+    s.first = mine.length ? Math.min(...mine.map((c) => f(member.get(c.id).pos[0], member.get(c.id).pos[2]))) : 0;
     plan().stroke = s;
     ui.play = { t0: performance.now(), done: new Set(), quiet: true }; // once through, to see it
     // in the taught job the upper floor follows a moment behind
@@ -188,6 +199,7 @@ function camera(name, seconds = 0.9) {
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
   const floorScale = Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
+  if (HOUSES && streetCamera(name, seconds, portrait)) return;
   const at = (from, to, scale = size) => jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
   // a tower: the data says how high it is and how far its zone reaches
   if (TALL > TOWER) {
@@ -395,13 +407,15 @@ function wholeFall(name, seconds) {
   const points = [];
   for (const x of [zone.x0, zone.x1]) for (const z of [Math.min(zs[0], zone.z0), far]) points.push([x, 0, z]);
   for (const x of [xs[0], xs.at(-1)]) for (const z of [zs[0], zs.at(-1)]) points.push([x, TALL + 3, z]);
-  const yaw = portrait ? 0.62 : 1.2, pitch = portrait ? 0.7 : 0.62, [fx, fy] = freeArea(name);
+  fitPoints(points, portrait ? 0.62 : 1.2, portrait ? 0.7 : 0.62, freeArea(name), [0, TALL * 0.3, (zs[0] + far) / 2], seconds);
+}
+/** the camera on this side, as near as all the points allow */
+function fitPoints(points, yaw, pitch, [fx, fy], target, seconds) {
   const tanV = lens(pitch), tanH = (tanV * innerWidth) / Math.max(1, innerHeight);
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const up = [-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch)];
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  const target = [0, TALL * 0.3, (zs[0] + far) / 2];
   let dist = 200;
   // the distance at which everything fits, then the target moved to the middle of what is seen; a few rounds settle both
   for (let round = 0; round < 6; round++) {
@@ -414,6 +428,19 @@ function wholeFall(name, seconds) {
     }
   }
   jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
+}
+/** a street: the whole row from the front, or the open house */
+function streetCamera(name, seconds, portrait) {
+  const near = activeNeighbours(building, state.job.goal)[0], h = HOUSES[ui.house], x = (h.grid.x[0] + h.grid.x.at(-1)) / 2;
+  if (name === 'floor') { const k = portrait ? 0.95 : 0.8; jump({ position: [x + 14 * k, LEVEL[planFloor()] + 30 * k, 35 * k], target: [x, LEVEL[planFloor()], 1] }, seconds); return true; }
+  if (name === 'inside') { const y = LEVEL[planFloor()]; jump({ position: [h.grid.x[0] + 1, y + 1.7, 0.6], target: [x + 2, y + 1.6, 0.4] }, seconds); return true; }
+  if (!['home', 'street', 'lay-result', 'both'].includes(name)) return false;
+  const x0 = Math.min(xs[0], near.x0), x1 = Math.max(xs.at(-1), near.x1), high = ui.step === 'inspect' ? 9 : TALL + 3, points = [];
+  for (const [px, py] of [[x0, 0], [x1, 0], [xs[0], high], [xs.at(-1), high]]) for (const z of [-6, 8]) points.push([px, py, z]);
+  // on a tall screen from the end where the bakery is, so that the row runs away from the eye
+  const [yaw, pitch] = portrait ? [near.x0 > 0 ? 1 : -1, ui.step === 'inspect' ? 0.55 : 0.4] : ui.step === 'inspect' ? [0.2, 0.42] : name === 'street' ? [0.1, 0.16] : [0.3, 0.2];
+  fitPoints(points, yaw, pitch, portrait ? [0.96, name === 'street' ? 0.8 : 0.5] : ui.step === 'job' ? [0.62, 0.7] : freeArea(name), [(x0 + x1) / 2, high * 0.4, 0], seconds);
+  return true;
 }
 function flyToRoom(x, y) {
   const floor = ui.floor ?? member.get(view.pick(x, y))?.storey ?? 0;
@@ -462,12 +489,39 @@ function setFloor(f) {
   if (ui.phase === 'idle' && (ui.step === 'look' || ui.step === 'prepare' || ui.step === 'charges')) camera(ui.floor === null ? 'home' : 'floor');
   render();
 }
+/** another house of the street comes on the desk */
+function setHouse(k) {
+  if (!HOUSES || k === ui.house) return;
+  ui.house = k; ui.selected = ui.preview = ui.stroke = ui.box = null;
+  nameParts(HOUSES[k]);
+  sound.click();
+  if (ui.phase === 'idle' && ui.floor !== null) camera('floor');
+  render();
+}
+/** the house that is charged first, else where the row begins */
+const firstHouse = () => { const k = pushes(building, plan()).findIndex(Boolean); return k < 0 ? 0 : k; };
 let toast = 0;
 function say(text) { ui.message = text; toast = performance.now() + 2600; }
 
 // ---------------- picking in the 3D view
-function pick(id) {
+/** the nearest house of the street under the pointer, -1: none */
+function houseAt(x, y) {
+  onPlane(x, y, 0);
+  const top = ui.floor === null ? TALL : LEVEL[ui.floor] + 1.6;
+  let best = -1, near = Infinity;
+  HOUSES.forEach(({ grid }, k) => {
+    let a = 0, b = Infinity;
+    for (const [axis, lo, hi] of [['x', grid.x[0] - 0.6, grid.x.at(-1) + 0.6], ['y', 0, top], ['z', grid.z[0] - 0.6, grid.z.at(-1) + 0.6]]) { const u = (lo - ray.o[axis]) / ray.d[axis], v = (hi - ray.o[axis]) / ray.d[axis]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
+    if (a < b && a < near) { near = a; best = k; }
+  });
+  return best;
+}
+function pick(id, e) {
   if (ui.step === 'inspect' || ui.step === 'fire' || ui.betting) return;
+  if (HOUSES) { // a press on another house opens it
+    const k = id ? member.get(id).house : e ? houseAt(e.clientX, e.clientY) : -1;
+    if (k >= 0 && k !== ui.house) { if (ui.step === 'job') go('look'); setHouse(k); return; }
+  }
   if (ui.step === 'charges' && id) { if (ui.mode === 'place') { hand.start(id); hand.end(); return; } ui.selected = id; }
   else ui.selected = id;
   ui.preview = null;
@@ -514,7 +568,8 @@ addEventListener('pointerup', (e) => {
 // ---------------- the floor plan
 const planCanvas = document.createElement('canvas');
 planCanvas.id = 'plan';
-const planView = createPlan(planCanvas, building, level.front);
+const planViews = (HOUSES ?? [building]).map((b) => createPlan(planCanvas, b, level.front)), paper = () => planViews[ui.house ?? 0];
+const planView = { draw: (s) => paper().draw(s), toPlan: (x, y) => paper().toPlan(x, y), toPage: (id) => paper().toPage(id), memberAt: (x, y, f) => paper().memberAt(x, y, f) };
 ink.on(planView, planCanvas);
 let drag = null;
 planCanvas.addEventListener('pointerdown', (e) => {
@@ -537,7 +592,7 @@ planCanvas.addEventListener('pointermove', (e) => {
 /** the box that is being drawn: what comes in gets its charge at once, what drops out again gives it back */
 function catchIn() {
   const [[ax, az], [bx, bz]] = ui.box, wide = (m) => (m.kind === 'core' ? 2 : 0);
-  const inside = building.members.filter((m) => m.storey === planFloor() && takes(m.id)
+  const inside = building.members.filter((m) => onFloor(m.id) && takes(m.id)
     && m.pos[0] >= Math.min(ax, bx) - wide(m) && m.pos[0] <= Math.max(ax, bx) + wide(m) && m.pos[2] >= Math.min(az, bz) && m.pos[2] <= Math.max(az, bz)).map((m) => m.id);
   const add = inside.filter((id) => !full(id)), off = [...drag.caught ?? []].filter((id) => !inside.includes(id));
   if (!add.length && !off.length) return;
@@ -575,6 +630,7 @@ function disposeRun(r) {
 const actions = {
   step: (v) => go(v),
   floor: (v) => setFloor(v === 'all' ? null : Number(v)),
+  house: (v) => setHouse(Number(v)),
   floorstep: (v) => setFloor(Math.max(0, (ui.floor ?? (Number(v) > 0 ? -1 : FLOORS)) + Number(v))),
   scope: (v) => { ui.scope = v; render(); },
   xray: () => { ui.xray = !ui.xray; render(); },
@@ -597,7 +653,8 @@ const actions = {
     ui.run = saved?.run ?? null; ui.runDamage = saved?.runDamage ?? null;
     ui.last = saved?.last ?? null; ui.lastDamage = saved?.lastDamage ?? null;
     ui.result = null; ui.carryTip = null; ui.step = 'job'; ui.selected = null; ui.mode = 'place';
-    ui.waveMode = state.job.waveMode ?? (laySideOf(building, state.job.goal) ? 'along' : 'start'); ui.xray = false;
+    ui.waveMode = state.job.waveMode ?? (laySideOf(building, state.job.goal) ? 'along' : 'start'); ui.per = state.job.per ?? ui.per; ui.xray = false;
+    if (HOUSES) { ui.house = firstHouse(); nameParts(HOUSES[ui.house]); }
     visited().add('job');
     setFloor(null); camera('home'); $('#tray').scrollTop = 0;
   },
@@ -645,32 +702,42 @@ const actions = {
     if (allWeak) hand.clack(0, true); else work(coreIds, 'weaken');
     render();
   },
+  /** every support of this floor of the open house, or all of them whole again */
+  weakenfloor: () => {
+    const ids = open().members.filter((m) => m.storey === planFloor() && m.prep.includes('weaken')).map((m) => m.id), undo = ids.every((id) => prepOf(id));
+    edit(() => { plan().prep = plan().prep.filter((p) => !ids.includes(p.id)); if (!undo) plan().prep.push(...ids.map((id) => ({ id, action: 'weaken' }))); });
+    ui.preview = null;
+    if (!undo && sim.checkPlan(fired()).warning === 'falls') { triggerEarlyFall(); return; }
+    if (undo) hand.clack(0, true); else work(ids, 'weaken');
+    render();
+  },
   type: (v) => { ui.type = v; ui.mode = 'place'; render(); },
   brush: () => { ui.mode = 'brush'; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
-  wavemode: (v) => { ui.waveMode = v; const s = plan().stroke; if (s) paintStroke(s.pts); else render(); },
+  wavemode: (v) => { ui.waveMode = v; const s = strokeHere(); if (s) paintStroke(s.pts); else render(); },
   extra: (v) => edit(() => {
     const here = planFloor(), extra = plan().floorExtra;
+    if (HOUSES) { extra[ui.house] = snapDelay((extra[ui.house] ?? 0) + Number(v)); return; }
     for (let f = 0; f < FLOORS; f++) {
       if (ui.scope === 'all' || f === here || (ui.scope === 'up' && f > here)) extra[f] = snapDelay((extra[f] ?? 0) + Number(v));
     }
   }),
   nudge: (v) => edit(() => {
-    const extra = plan().floorExtra[member.get(ui.selected).storey];
+    const extra = plan().floorExtra[lane(member.get(ui.selected))];
     for (const c of plan().charges) if (c.id === ui.selected) c.base = snapDelay(Math.max(0, snapDelay(c.base + extra) + Number(v) - extra));
   }),
   uncharge: () => edit(() => { take(ui.selected); hand.clack(0, false); ui.selected = null; }),
   clearfloor: () => {
-    const ids = [...new Set(plan().charges.map((c) => c.id))].filter((id) => member.get(id).storey === planFloor());
+    const ids = [...new Set(plan().charges.map((c) => c.id))].filter(onFloor);
     edit(() => ids.forEach(take));
     ids.slice(0, 5).forEach((_, i) => hand.clack(i, false, i * 0.03));
   },
   chargefloor: () => {
     const f = planFloor();
     edit(() => {
-      plan().charges = [...plan().charges.filter((c) => member.get(c.id).storey !== f), ...everySupport(building, f, plan().prep, ui.type)];
-      plan().stroke = null;
+      plan().charges = [...plan().charges.filter((c) => !onFloor(c.id)), ...everySupport(open(), f, plan().prep, ui.type)];
+      if (strokeHere()) plan().stroke = null;
     });
-    [...new Set(plan().charges.map((c) => c.id))].filter((id) => member.get(id).storey === f).forEach((id, i) => { ink.pop(id, true, Math.min(0.5, i * 0.035)); if (i < 12) hand.clack(i, true, i * 0.035); });
+    [...new Set(plan().charges.map((c) => c.id))].filter(onFloor).forEach((id, i) => { ink.pop(id, true, Math.min(0.5, i * 0.035)); if (i < 12) hand.clack(i, true, i * 0.035); });
   },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
   toggle: (v) => {
@@ -714,6 +781,7 @@ const actions = {
     const tip = ui.result?.tip;
     const text = ui.result?.tryThis || tip?.text || '';
     const target = tip?.step ?? 'charges';
+    if (HOUSES && tip?.meta?.house !== undefined) setHouse(tip.meta.house);
     ui.carryTip = text ? { text, step: target, jobKey: state.key } : null;
     if (target === 'order') {
       ui.mode = 'brush';
@@ -767,7 +835,7 @@ addEventListener('click', (e) => {
   actions[name](rest.join(' '));
 });
 addEventListener('input', (e) => {
-  if (e.target.id === 'speed') { ui.per = 0.33 - Number(e.target.value); const s = plan().stroke; if (s) paintStroke(s.pts); }
+  if (e.target.id === 'speed') { ui.per = 0.33 - Number(e.target.value); const s = strokeHere(); if (s) paintStroke(s.pts); }
   if (e.target.id === 'time') { ui.playing = false; jumpTo(Number(e.target.value)); $('#playbtn').textContent = 'Play'; }
 });
 
@@ -829,6 +897,26 @@ function press(dt) {
 }
 /** all is quiet for the half second before the first blast; then the plunger goes */
 function putAway() { plunger.hidden = true; plunger.classList.remove('down'); dark.style.opacity = 0; }
+/**
+ * The browser makes its own shaders for shadows and gradients the first time it paints them, about 100 ms on a fresh profile.
+ * So while the siren sounds, a twin of the plunger is painted under the picture of the town, through its whole stroke.
+ */
+function paintPlunger() {
+  const twin = plunger.cloneNode(true);
+  twin.hidden = false;
+  twin.style.cssText = 'z-index:-1;pointer-events:none';
+  document.body.append(twin);
+  const t0 = performance.now();
+  // picture by picture through the whole stroke: half pixels are painted by other shaders than whole ones
+  requestAnimationFrame(function push(now) {
+    const k = Math.max(0, now - t0 - 200) / 900, at = Math.min(1, k * 1.2);
+    if (k >= 1) { twin.remove(); return; }
+    twin.style.setProperty('--at', at.toFixed(3));
+    twin.classList.toggle('down', at === 1);
+    if (!twin.pushed && at > 0.1) { twin.pushed = true; twin.querySelector('#case').animate([{ translate: '0' }, { translate: '1px 2.5px' }, { translate: '0' }], { duration: 70 }); }
+    requestAnimationFrame(push);
+  });
+}
 /** a second try need not hear the countdown again */
 function skip() { const c = ui.count; if (ui.phase !== 'count' || !c.again || c.skipped || performance.now() - c.t0 < 250) return false; c.skipped = true; sounds.play('steel'); return true; }
 addEventListener('pointerdown', (e) => { if (!e.target.closest?.('#desk,#clip,#top')) skip(); });
@@ -859,6 +947,7 @@ async function allClear() {
   ui.run = null; ui.runDamage = null; ui.result = null;
   ui.fired = fired();
   render();
+  paintPlunger();
   await loaded;
   ui.run = sim.createRun(ui.fired);
 }
@@ -959,6 +1048,7 @@ function inspect() {
   const demo = teaching() && tutor === 0 && s.down && !m.early && s.windows > 0; // anything else is the player's own try
   if (teaching() && tutor === 0 && s.goal && !demo) tutor = 1;
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  if (s.goal && job.secret?.met({ plan: p, houses: m.houses })) { ui.result.secret = job.secret.text; state.found(state.key); }
   if (!demo) {
     shots[state.key] = (shots[state.key] ?? 0) + 1;
     state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
@@ -995,7 +1085,7 @@ function leaveFall() {
 // ---------------- the film: from the plunger to the result (src/film/director.js)
 let film = null, filmT = 0, grounds = new Map();
 const filming = () => !!film && ui.playing;
-const wantsFilm = () => state.settings.film !== false;
+const wantsFilm = () => !HOUSES && state.settings.film !== false; // the street has no film yet
 /** the whole film for the first fall of a job, later only the short one */
 const filmOf = () => ({ short: shots[state.key] > 0, slow: !!state.settings.slow });
 /** the view of the result, before we are there */
@@ -1078,7 +1168,7 @@ function syncMarks() {
   const want = new Map();
   for (const p of plan().prep) want.set(p.id, [p.action === 'remove' ? 'removed' : 'weakened']);
   const charges = new Map(), wrapped = protect().wrap && ui.step === 'protect';
-  for (const c of plan().charges) charges.set(c.id, { type: c.type, delay: delayOf(c, plan().floorExtra, member.get(c.id).storey) });
+  for (const c of plan().charges) charges.set(c.id, { type: c.type, delay: delayAt(c) });
   const showCharges = !structure() && !wrapped && (ui.step === 'job' || ui.step === 'charges' || ui.step === 'protect' || ui.step === 'look');
   rigs.sync(showCharges ? charges : null, ui.floor, rigsOf === state.key, !!onSite());
   rigsOf = state.key;
@@ -1127,6 +1217,7 @@ function trayJob() {
   const job = state.job;
   if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Fire it and see: the street is already closed.</p>
     <div class="row">${btn('try', 'Try the nephew\'s plan', 'red big')}</div>`;
+  const found = job.secret && state.secret(state.key) ? `<p class="quote"><b>${level.mentor} remembers:</b> “${job.secret.text}”</p>` : '';
   const intro = job.intro ? `<p class="quote"><b>${level.mentor}:</b> “${job.intro}”</p>` : '';
   const startNote = job.startNote && !shots[state.key] ? `<div class="info">${job.startNote}</div>` : '';
   const hintBox = job.hintNotes?.length
@@ -1142,17 +1233,18 @@ function trayJob() {
   }).join('');
   return `<h2>${job.client} · ${job.place}</h2>
     <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
-    ${intro}${startNote}${hintBox}
+    ${HOUSES ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}${intro}${found}${startNote}${hintBox}
     <h2 class="board">Contracts for this house</h2>${board}
     <div class="row">${btn('city', 'All contracts', 'steel')}</div>`;
 }
 function trayLook() {
   const sel = ui.selected;
   const touch = isTouch();
-  return `<h2>Look inside: what holds it up?</h2>
+  return `<h2>${HOUSES ? `Look inside: ${open().name}` : 'Look inside: what holds it up?'}</h2>${streetTabs()}
     <div class="row">${btn('xray', touch ? 'Load view' : 'Load view (hold Tab)', structure() ? 'on' : 'steel')}${btn('outside', 'Whole house', 'steel')}${sel ? btn('room', 'Go there', 'steel') : ''}</div>
     ${sel ? memberInfo(sel) : `<p class="note">${touch ? (sideways() ? `Take floors off with the floor ladder. Tap a ${NOUN}. Double tap a floor to step into the room.` : `Take floors off with the floor strip above the drawer. Tap a ${NOUN}. Double tap a floor to step into the room.`) : `Take floors off with the floor list at the right. Click a ${NOUN}. Double click a floor to step into the room.`}</p>`}`;
 }
+const streetTabs = () => (HOUSES ? strip(building, { goal: state.job.goal, house: ui.house, use: (ui.preview ? preview() : liveUse()).use, plan: plan() }) : '');
 /** 'B2' for a column, 'Wall B front' for a wall */
 const shortName = (id) => (member.get(id).kind === 'column' ? id.split('-')[0] : member.get(id).name.split(',')[0]);
 /** the core walls from the chosen floor up */
@@ -1167,9 +1259,13 @@ function prepButtons() {
     const cost = coreAll.filter((m) => prepOf(m.id) !== 'weaken').length * (building.prices.weaken.core ?? 0);
     out.push(btn('coreall', allWeak ? `Undo: core ${where}` : `Weaken core ${where} · ${money(cost)}`, allWeak ? 'on' : ''));
   }
+  if (HOUSES) {
+    const list = open().members.filter((m) => m.storey === f && m.prep.includes('weaken')), left = list.filter((m) => !prepOf(m.id));
+    out.push(btn('weakenfloor', left.length ? `Weaken all ${NOUNS} here · ${money(left.reduce((s, m) => s + building.prices.weaken[m.kind], 0))}` : `Undo: weaken all ${NOUNS}`, left.length ? '' : 'on'));
+  }
   let core = 0;
   for (const m of building.members) {
-    if (m.storey !== f) continue;
+    if (!onFloor(m.id)) continue;
     const shortName = HAS_COLS ? (m.kind === 'wall' ? 'gable wall' : 'partition') : m.name.split(',')[0];
     if (m.kind === 'stair') out.push(opt(m.id, 'remove', 'Cut the stairs'));
     if (m.kind === 'wall' && (HAS_COLS || sel?.id === m.id)) out.push(opt(m.id, 'remove', `Take out ${shortName}`));
@@ -1181,7 +1277,7 @@ function prepButtons() {
   return out.join('');
 }
 function trayPrepare() {
-  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : 'wall or core'} to preview. The core (the thick walls around the stairs) is the strongest part.</p>`;
+  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : HOUSES ? 'wall' : 'wall or core'} to preview. ${HOUSES ? 'A weak house lets the push through, a firm one stops it.' : 'The core (the thick walls around the stairs) is the strongest part.'}</p>`;
   if (ui.preview) {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -1192,22 +1288,22 @@ function trayPrepare() {
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
-  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
+  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
 }
 function trayCharges() {
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Brush: order', brush ? 'on' : '')}</div>`;
-  const floorNote = state.job.taught ? '' : `<p class="note">“Charge this floor” charges every support, all at 0.0 s. Which ones, and in which order, is up to you.</p>`;
+  const floorNote = state.job.taught || HOUSES ? '' : `<p class="note">“Charge this floor” charges every support, all at 0.0 s. Which ones, and in which order, is up to you.</p>`;
   let body;
-  if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. A core wall (the thick walls around the stairs) takes two charges, one if weakened.</p>
+  if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. ${HOUSES ? 'A house falls to the side that goes first.' : 'A core wall (the thick walls around the stairs) takes two charges, one if weakened.'}</p>
     <div class="row">${state.job.taught ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
     <div class="row">${btn('wavemode start', 'In rings', ui.waveMode === 'start' ? 'on' : 'steel')}${btn('wavemode along', 'In rows', ui.waveMode === 'along' ? 'on' : 'steel')}${btn('playorder', 'Play order')}</div>
     <div class="row"><span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>
-    ${sel ? `<div class="row"><b>${shortName(sel.id)}: ${delayOf(sel, plan().floorExtra, f).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
-    : `<div class="row"><span>This floor waits <b>${(plan().floorExtra[f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}${TALL > TOWER ? `${btn('extra -1', '−1 s', 'steel')}${btn('extra 1', '+1 s', 'steel')}` : ''}</div>
-    <div class="row">${[['one', 'This floor'], ['up', 'And all above'], ['all', 'All floors']].map(([k, t]) => btn(`scope ${k}`, t, ui.scope === k ? 'on small' : 'steel small')).join('')}</div>`}`;
-  return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Charges · ${FLOOR[f]}</h2>${tools}${body}</div></div>`;
+    ${sel ? `<div class="row"><b>${shortName(sel.id)}: ${delayAt(sel).toFixed(1)} s</b>${btn('nudge -0.1', '− 0.1', 'steel')}${btn('nudge 0.1', '+ 0.1', 'steel')}${btn('uncharge', 'Remove', 'steel')}</div>`
+    : `<div class="row"><span>${HOUSES ? 'This house' : 'This floor'} waits <b>${(plan().floorExtra[HOUSES ? ui.house : f] ?? 0).toFixed(1)} s</b></span>${btn('extra -0.1', '−', 'steel')}${btn('extra 0.1', '+', 'steel')}${TALL > TOWER ? `${btn('extra -1', '−1 s', 'steel')}${btn('extra 1', '+1 s', 'steel')}` : ''}</div>
+    ${HOUSES ? '' : `<div class="row">${[['one', 'This floor'], ['up', 'And all above'], ['all', 'All floors']].map(([k, t]) => btn(`scope ${k}`, t, ui.scope === k ? 'on small' : 'steel small')).join('')}</div>`}`}`;
+  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Charges · ${HOUSES ? `${open().name}, ` : ''}${FLOOR[f]}</h2>${tools}${body}</div></div>`;
 }
 function trayProtect() {
   const wraps = new Set(plan().charges.map((c) => c.id)).size;
@@ -1226,7 +1322,7 @@ function trayFire() {
   if (ui.phase === 'plunger') return '<h2>The plunger is yours.</h2>';
   if (ui.phase === 'playing') return `<h2>Watch.</h2><div class="row">${btn('slow', 'Slow motion', ui.speed < 1 ? 'on' : 'steel')}</div>`;
   if (ui.phase === 'rewind') return '<h2>Winding back…</h2>';
-  return `<h2>Ready to fire?</h2><p>${plan().charges.length} charges · ${money(price())} of ${money(budget())}${over ? ' · <b>over budget</b>' : ''} · street ${protect().street ? 'closed' : '<b>open</b>'}</p>
+  return `<h2>Ready to fire?</h2>${HOUSES ? strip(building, { goal: state.job.goal, house: -1, use: liveUse().use, plan: plan() }) : ''}<p>${plan().charges.length} charges · ${money(price())} of ${money(budget())}${over ? ' · <b>over budget</b>' : ''} · street ${protect().street ? 'closed' : '<b>open</b>'}</p>
     ${list.length ? `<div class="info">${list[0]}</div>` : ''}
     <div class="row">${btn('clear', 'All clear — sound the siren', 'red big', list.length ? 'disabled' : '')}${protect().street ? '' : btn('toggle street', 'Close the street', 'big')}</div>`;
 }
@@ -1252,14 +1348,14 @@ function trayInspect() {
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
   else {
-    if (!r.down) cleanReasons.push('building still stands');
+    if (!r.down) cleanReasons.push(HOUSES ? `not every house is down` : 'building still stands');
     for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
   const goalDetail = r.early
     ? (r.down ? 'it came down by itself, before you fired' : 'supports broke before you fired')
     : !r.down
-      ? 'it still stands'
+      ? (HOUSES ? `${r.houses.filter((h) => !h.down).length} of ${HOUSES.length} houses still stand` : 'it still stands')
       : r.blow ? 'it landed in one blow, the ground shook and the houses next door cracked'
       : r.pileOk === false && r.inZonePct >= state.job.need
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
@@ -1274,10 +1370,10 @@ function trayInspect() {
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, level.neighbour)}
-    ${tipBlock}
+    ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}${tipBlock}
     ${teach}
     <div class="row">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
-    <div class="row">${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>${whyList}
+    <div class="row">${whyBtn}${reduced ? '' : btn(HOUSES ? 'replay' : 'again', 'Watch again', 'steel small')}</div>${whyList}
     ${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
     ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
@@ -1359,7 +1455,7 @@ function render() {
   const cams = ui.phase === 'playing' || (ui.phase === 'plunger' && !phone()) || step === 'inspect';
   $('#cams').hidden = !cams;
   if (cams) $('#cams').innerHTML = ['street', 'roof', 'drone', 'inside'].map((c, i) => btn(`cam ${c}`, phone() ? c : `${i + 1} ${c}`, 'steel')).join('')
-    + (ui.phase === 'playing' && !reduced ? btn('film', 'Film', wantsFilm() ? 'on' : 'steel', `aria-pressed="${wantsFilm()}"`) : '')
+    + (ui.phase === 'playing' && !reduced && !HOUSES ? btn('film', 'Film', wantsFilm() ? 'on' : 'steel', `aria-pressed="${wantsFilm()}"`) : '')
     + (ui.phase === 'playing' && phone() ? btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel') : '')
     + (ui.phase === 'playing' || ui.showing ? btn('skip', isTouch() ? 'Skip' : 'Skip · Space', 'steel') : '');
   // scrubber
@@ -1441,19 +1537,24 @@ function timeline(times) {
   const el = $('#timeline');
   if (!el) return;
   const at = new Map();
-  for (const c of plan().charges) { const d = times?.get(c.id) ?? delayOf(c, plan().floorExtra, member.get(c.id).storey); at.set(d, (at.get(d) ?? 0) + 1); }
+  for (const c of plan().charges) { const d = delayAt(c, times); at.set(d, (at.get(d) ?? 0) + 1); }
+  // a street: who goes when, in one line
+  const who = new Map();
+  if (HOUSES) HOUSES.forEach((h, k) => { const l = plan().charges.filter((c) => member.get(c.id).house === k).map((c) => delayAt(c, times)); if (l.length) { const t = Math.min(...l); who.set(t, [...(who.get(t) ?? []), h.name]); } });
   const max = Math.max(2, Math.ceil(Math.max(0, ...at.keys()) + 0.3));
   el.dataset.max = max;
   el.innerHTML = [...Array(max + 1).keys()].map((s) => `<span style="left:${(s / max) * 100}%">${s}s</span>`).join('')
-    + [...at].map(([d, n]) => `<i data-d="${d}" style="left:${(d / max) * 100}%;height:${Math.min(22, 4 + n * 2)}px"></i>`).join('') + '<em hidden></em>';
+    + [...at].map(([d, n]) => `<i data-d="${d}" style="left:${(d / max) * 100}%;height:${Math.min(22, 4 + n * 2)}px"></i>`).join('')
+    + [...who].map(([d, names]) => `<b style="left:${(d / max) * 100}%">${names.join(' + ')}</b>`).join('') + '<em hidden></em>';
 }
 
 // ---------------- the order as light and sound: while the brush draws it goes round and round, "Play order" shows it once
 let live = null; // the order the brush would give now
 function brushed() {
-  if (!(ui.stroke?.length > 1) || !plan().charges.length) return (live = null);
+  const mine = plan().charges.filter((c) => inHouse(c.id));
+  if (!(ui.stroke?.length > 1) || !mine.length) return (live = null);
   if (live?.n !== ui.stroke.length || live.pts !== ui.stroke) {
-    const extra = plan().floorExtra, times = new Map(paint(plan().charges, (id) => member.get(id).pos, ui.stroke, ui.waveMode, ui.per).map((c) => [c.id, delayOf(c, extra, member.get(c.id).storey)]));
+    const times = new Map([...plan().charges, ...paint(mine, (id) => member.get(id).pos, ui.stroke, ui.waveMode, ui.per)].map((c) => [c.id, delayAt(c)]));
     live = { ...(live?.pts === ui.stroke ? live : { t0: performance.now(), done: new Set(), was: 0 }), pts: ui.stroke, n: ui.stroke.length, times };
     timeline(times);
   }
@@ -1463,7 +1564,7 @@ function brushed() {
 function runOrder(now) {
   const show = brushed() ?? ui.play;
   if (!show) return null;
-  const times = live?.times ?? new Map(plan().charges.map((c) => [c.id, delayOf(c, plan().floorExtra, member.get(c.id).storey)])), last = Math.max(0, ...times.values());
+  const times = live?.times ?? new Map(plan().charges.map((c) => [c.id, delayAt(c)])), last = Math.max(0, ...times.values());
   let t = (now - show.t0) / 1000 - 0.05;
   if (live) { t = Math.max(0, t) % (last + 0.5); if (t < show.was) show.done.clear(); show.was = t; }
   const head = $('#timeline em'), max = Number($('#timeline')?.dataset.max), over = !live && (t > last + 0.6 || ui.step !== 'charges' || ui.phase !== 'idle');
@@ -1666,7 +1767,9 @@ function frame(now) {
       if (n <= 3) { sound.beep(false); sounds.work('heart', { gain: 1.1 - n * 0.2 }); }
     }
     dark.style.opacity = Math.min(0.25, ((now - c.t0) / 1000) * 0.2).toFixed(3);
-    if (left <= 0 && ui.run?.done) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
+    // the plunger comes up only when everything is ready: on a slow machine the fall is computed later than the siren ends,
+    // and getting ready then would stand in the picture at the very press
+    if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
     else if (ui.run?.done && ui.reel?.run !== ui.run && (c.skipped || left < c.seconds - 0.5)) prepare();
   }
   if (ui.phase === 'plunger') {
@@ -1703,20 +1806,21 @@ function frame(now) {
   rigs.pulse(order ? order.at : filming() && ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null, order?.live ? order.times : undefined); // the light runs to the first charge
   const secs = now / 1000;
   hand.frame(secs, dt, asleep || away);
-  crew.update(dt, secs, onSite() ? ui.floor : null, hand.aim, plan().prep.length);
+  crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
+  marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
   rigs.update(secs);
   works.update(dt);
   if (planCanvas.isConnected) {
     const s = plan(), f = planFloor();
     const charges = new Map();
-    for (const c of s.charges) charges.set(c.id, { delay: (order?.live ? order.times.get(c.id) : null) ?? delayOf(c, s.floorExtra, member.get(c.id).storey), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
+    for (const c of s.charges) charges.set(c.id, { delay: (order?.live ? order.times.get(c.id) : null) ?? delayAt(c), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
     const live = ui.preview ? preview() : liveUse();
     planView.draw({
-      floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? s.stroke?.pts : null), box: ui.box, selected: ui.selected,
+      floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? strokeHere()?.pts : null), box: ui.box, selected: ui.selected,
       removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
       wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
     });
-    ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links : [], aim: hand.aim, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: order && { at: order.at, time: (id) => order.times.get(id) }, charges: charges.keys() });
+    ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links.filter((l) => inHouse(l.a.id) && inHouse(l.b.id)) : [], aim: hand.aim && inHouse(hand.aim) ? hand.aim : null, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: order && { at: order.at, time: (id) => order.times.get(id) }, charges: [...charges.keys()].filter(inHouse) });
   }
   // keep --desk-h in sync with the actual drawer height (phone portrait)
   const deskH = ui.phase === 'playing' ? 0 : $('#desk').offsetHeight || 0;
@@ -1770,12 +1874,14 @@ const ready = view.ready.then(() => {
   view.pause(asleep); like.dispose();
   if (dead) return;
   rigs = createRigs(view);
-  crew = createCrew(view, rigs, { sounds, gone: (id) => prepOf(id) === 'remove' });
+  // a street has a crew in every house: they never walk over the gap
+  crews = (HOUSES ? view.building.houses.map((h) => Object.create(view, { building: { value: h } })) : [view]).map((v) => createCrew(v, rigs, { sounds, gone: (id) => prepOf(id) === 'remove' }));
+  if (HOUSES) marks = createPushMarks(view, building);
   works = createWorks(view, building);
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game: inHand });
 });
 const api = {
-  level, ready, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crew; }, get tutor() { return tutor; },
+  level, ready, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crews[ui.house ?? 0]; }, get tutor() { return tutor; },
   /** wake up in this job. from: the place where the camera of the city stands; it goes on from there */
   show(jobId, from) {
     asleep = away = false;
