@@ -55,6 +55,10 @@ local Blast = require(script.Parent.Party:WaitForChild("Blast"))
 local Helper = script.Parent.Party:FindFirstChild("Helper") -- not in every version of the file
 Helper = Helper and require(Helper)
 local mostParts, told = 0, {}
+local frames, spent = 0, 0 -- during falls
+game:GetService("RunService").Heartbeat:Connect(function(dt)
+	if phase == "fall" then frames, spent = frames + 1, spent + dt end
+end)
 local function check(name, yes)
 	if not told[name] then
 		told[name] = true
@@ -73,7 +77,7 @@ task.spawn(function()
 		mostParts = math.max(mostParts, n)
 		if Helper and phase == "place" and Helper.teaching() then check("helper throws before the first own bomb", seen("Helper", "Helper")) end
 		if Helper and phase == "plunger" and not Helper.over then task.wait(0.2) if phase == "plunger" then check("arrows lead to the plunger", seen("Helper", "Way")) end end
-		if Helper and phase == "next" then task.wait(1.6) check("crane brings the next house", seen("Crane")) end
+		if Helper and phase == "next" and round > 0 then task.wait(1.6) check("crane brings the next house", seen("Crane")) end
 		task.wait(0.3)
 	end
 end)
@@ -82,7 +86,7 @@ net.Tell.OnClientEvent:Connect(function(what, a, b, userId)
 	if what == "bomb" and userId == me.UserId then
 		if Helper then task.delay(0.3, function() check("helper gone after the first own bomb", not seen("Helper", "Helper")) end) end
 	elseif what == "phase" and a == "result" then
-		print(`DROPIT peak {me.Name} round {round}: {Blast.peak or 0} puffs, {mostParts} parts`)
+		print(`DROPIT peak {me.Name} round {round}: {Blast.peak or 0} puffs (budget {Blast.budget}), {mostParts} parts, {math.round(spent / math.max(frames, 1) * 1000)} ms a frame in the falls`)
 	end
 	if what == "bomb" and userId == me.UserId then mine[a], slotOf[b] = b, a elseif what == "unbomb" and mine[a] then slotOf[mine[a]], mine[a] = nil, nil elseif what == "phase" and a == "next" then table.clear(mine) table.clear(slotOf) end
 	if what == "state" then

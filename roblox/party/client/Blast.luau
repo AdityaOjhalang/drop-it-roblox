@@ -10,7 +10,7 @@ local Sound = require(script.Parent:WaitForChild("Sound"))
 local V, rgb = Vector3.new, Color3.fromRGB
 local UP = V(0, 1, 0)
 local DIRECTIONS = 8
-local Blast = { lessShake = false } -- the switch on the screen (Hud)
+local Blast = { lessShake = false, peak = 0, budget = 0 } -- lessShake: the switch on the screen (Hud). peak, budget: for tests
 
 local function keys(three, grow)
 	return NumberSequence.new({ NumberSequenceKeypoint.new(0, three[1]), NumberSequenceKeypoint.new(grow, three[2]), NumberSequenceKeypoint.new(1, three[3]) })
@@ -75,6 +75,7 @@ function Blast.new()
 		if n > 0 then
 			e:Emit(n)
 			alive += n
+			Blast.peak = math.max(Blast.peak, alive)
 			table.insert(ledger, { ends = clock + L.life[2], n = n })
 		end
 	end
@@ -457,11 +458,40 @@ function Blast.new()
 		place(math.min(#points, level.wallPoints))
 	end
 
-	-- a soft puff, for the house that drops in
-	function blast.thump(at)
-		puff("land", at, B.land.count)
-		shake(at, Style.shake.land)
-		Sound.at("thump", at)
+	-- the house that is set down: a ring of dust all round it, one thump
+	function blast.ring(x, z)
+		for _, p in { V(-x, 2, z), V(0, 2, z), V(x, 2, z), V(x, 2, 0), V(x, 2, -z), V(0, 2, -z), V(-x, 2, -z), V(-x, 2, 0) } do
+			puff("land", p, B.land.count)
+		end
+		shake(V(0, 2, z), Style.shake.land * 2)
+		Sound.at("thump", V(0, 2, z))
+	end
+
+	-- confetti, thrown up from these places. colors: taken in turn
+	local J = Style.joy.confetti
+	local throwers = {}
+	for k = 1, 2 do
+		local p = anchor()
+		local e = Instance.new("ParticleEmitter")
+		e.Name = "Confetti"
+		e.Texture = "rbxasset://textures/smallWhiteCircle.png"
+		e.Enabled, e.Rate = false, 0
+		e.Lifetime, e.Speed = NumberRange.new(J.life[1], J.life[2]), NumberRange.new(J.speed[1], J.speed[2])
+		e.Size, e.Transparency = NumberSequence.new(J.size), NumberSequence.new(0)
+		e.Squash = NumberSequence.new(0.8) -- a strip, not a dot
+		e.Rotation, e.RotSpeed = NumberRange.new(0, 360), NumberRange.new(-400, 400)
+		e.Drag, e.Acceleration = 1.3, V(0, -J.fall, 0)
+		e.SpreadAngle, e.EmissionDirection = Vector2.new(28, 28), Enum.NormalId.Top
+		e.LightEmission, e.LightInfluence = 0.3, 0
+		e.Parent = attach(p)
+		throwers[k] = { part = p, e = e }
+	end
+	function blast.confetti(places, colors)
+		for k, thrower in throwers do
+			thrower.part.Position = places[k]
+			thrower.e.Color = ColorSequence.new(colors[(k - 1) % #colors + 1])
+			emit(thrower.e, J, J.count, true)
+		end
 	end
 
 	function blast.quiet()
@@ -471,6 +501,7 @@ function Blast.new()
 	end
 	function blast.quality(new)
 		level = new
+		Blast.budget = new.budget
 	end
 	function blast.alive()
 		return alive

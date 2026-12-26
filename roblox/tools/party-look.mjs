@@ -31,7 +31,7 @@ for (const e of run.events) {
 
 // 2. the bundle: stand-in, the game's modules, the driver ---------------------------------------------------
 const NAMES = 'Vector3,Vector2,CFrame,Color3,UDim,UDim2,NumberRange,NumberSequence,NumberSequenceKeypoint,ColorSequence,ColorSequenceKeypoint,TweenInfo,Instance,Random,Enum,game,workspace,task';
-const files = { ...Object.fromEntries(fs.readdirSync(path.join(ROBLOX, 'shared')).map((f) => [f.replace('.luau', ''), 'shared'])), House: 'client', Playback: 'client', Style: 'party/shared', Street: 'party/client', Look: 'party/client', Hud: 'party/client', HudLayout: 'party/client', Blast: 'party/client', Sound: 'party/client' };
+const files = { ...Object.fromEntries(fs.readdirSync(path.join(ROBLOX, 'shared')).map((f) => [f.replace('.luau', ''), 'shared'])), House: 'client', Playback: 'client', Style: 'party/shared', Street: 'party/client', Look: 'party/client', Hud: 'party/client', HudLayout: 'party/client', Blast: 'party/client', Sound: 'party/client', Helper: 'party/client' };
 const modules = Object.entries(files).map(([n, d]) =>
   `MODULES.${n} = function(require, script, R)\nlocal ${NAMES} = ${NAMES.split(',').map((k) => 'R.' + k).join(',')}\n${fs.readFileSync(OLD && fs.existsSync(path.join(OLD, `${n}.luau`)) ? path.join(OLD, `${n}.luau`) : path.join(ROBLOX, d, `${n}.luau`), 'utf8').replace(/^--!strict/, '').replace(/^export type /gm, 'type ')}\nend`);
 const driver = fs.readFileSync(path.join(ROBLOX, 'tools/party-look.luau'), 'utf8');
@@ -142,6 +142,7 @@ window.draw = (parts, labels, view, w, h, signs, puffs) => {
   const hud = document.getElementById('hud'); hud.innerHTML = '';
   for (const l of labels) { const v = new T.Vector3(...l.p).project(camera); if (v.z > 1) continue;
     const px = (l.studs * h / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.position.distanceTo(new T.Vector3(...l.p)) + l.px) * l.big;
+    if (l.arrow) { const a = document.createElement('div'); a.textContent = '▼'; a.style.cssText = 'position:absolute;transform:translate(-50%,-50%);color:#ffd61e;-webkit-text-stroke:4px #14161c;paint-order:stroke fill;font-size:' + l.px + 'px;left:' + (v.x + 1) / 2 * w + 'px;top:' + (1 - v.y) / 2 * h + 'px'; hud.appendChild(a); continue; }
     const d = document.createElement('div'); d.textContent = l.text; d.style.cssText = 'position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:50%;color:#fff;-webkit-text-stroke:3px #14161c;paint-order:stroke fill;border:2px solid #fff;opacity:' + (1 - l.faint);
     Object.assign(d.style, { width: px + 'px', height: px + 'px', fontSize: px * 0.7 + 'px', background: 'rgb(' + l.c.map((q) => q * 255) + ')', left: (v.x + 1) / 2 * w + 'px', top: (1 - v.y) / 2 * h + 'px' }); hud.appendChild(d); }
 };
@@ -191,6 +192,8 @@ const VIEWS = {
   behind: { from: [-170, 110, -170], to: [0, 10, 20] },
   top: { from: [0, 430, 40], to: [0, 0, 39], up: [0, 0, -1], fov: 55 },
   phone: { from: [0, 26, 168], to: [0, 20, 40] },
+  spawn: { from: [5, 17, 100], to: [-7, 4, 30] },
+  way: { from: [-10, 60, 150], to: [12, 0, 90] },
 };
 const shot = async (file, scene, w, h, screen, cut) => { // cut: as if Roblox drew no puff over that many studs
   await page.setViewportSize({ width: w, height: h });

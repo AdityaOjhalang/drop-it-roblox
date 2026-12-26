@@ -42,7 +42,7 @@ local Style = {
 		low = rgb(188, 128, 40), high = rgb(240, 178, 72), period = 1.6, -- glows softly between these two while bombs are thrown
 		aim = rgb(255, 244, 170), spotHeight = 90,
 	},
-	dropHeight = 90, dropTime = 0.7, clearTime = 0.8,
+	clearTime = 0.8, -- the rubble is lifted away (the next house: joy.crane)
 
 	bomb = {
 		size = 2.8, flight = 0.45, arc = 9, splat = 3.6, blink = 0.5, -- blink: seconds
@@ -312,6 +312,22 @@ local Style = {
 	},
 	wallKeeps = 0.4, -- part of the budget that is held back for the wall until it has come
 	carriedDust = 6, -- seconds an avatar stays dusty
+
+	-- the first round of each player: what nobody has to read
+	helper = {
+		at = Vector3.new(-12, 0, 62), -- where the figure in the vest stands (the spawn is at 0, 74)
+		vest = rgb(255, 205, 20), color = rgb(255, 74, 74), yellow = rgb(255, 214, 30),
+		size = 2.2, splat = 3.4, -- its bomb, studs
+		every = 2.2, flight = 0.7, stays = 0.7, -- seconds: from throw to throw, in the air, on the support
+		arrow = 52, -- pixels: the arrow over the nearest support
+		steps = 6, apart = 8, run = 10, -- arrow heads on the way to the plunger, studs between them, studs/s
+	},
+	-- joy between the rounds
+	joy = {
+		confetti = { count = 150, life = { 3, 4.5 }, speed = { 55, 85 }, size = 1.5, fall = 26 }, -- count: each of the two throwers
+		jumps = 3, -- how often the best player jumps
+		crane = { height = 70, time = 1.25, drop = 0.18, last = 6 }, -- the next house: let down from here, the last studs it falls
+	},
 
 	-- SOUND: only files that come with Studio (content/sounds). { file, pitch, volume }
 	sound = {

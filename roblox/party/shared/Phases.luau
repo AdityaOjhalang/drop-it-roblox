@@ -115,6 +115,7 @@ export type Look = {
 	playing: () -> boolean, -- the fall is on the screen
 	cancel: () -> (), -- the computation failed: the house stands as before, all bombs still hang
 	spot: (id: string, color: Color3) -> (),
+	cheer: (result: Result) -> (), -- 2 s after the result: confetti, the best player jumps
 	carried: (character: Model) -> (), -- the gust takes this player out of the line now (0.8 s in the air, then sits): dust
 	house: () -> any, -- the house of client/House that is shown (for aiming and the tests)
 }
@@ -158,5 +159,6 @@ export type Actions = {
 --         shared/ stays ReplicatedStorage.DropIt. Lighting: only LightingStyle = "Realistic", no Atmosphere; Look sets the
 --         rest itself. Look builds the street on the client only: the server needs its own floor (top at y = 0).
 --         look.add takes the decompressed buffer. Hud.push is called on finger down and up. Sound is silent until step 5.
+-- 25 Dec (B): look.cheer. party/client/Helper.luau shows the first round without words; only Look and Hud use it.
 
 return Phases

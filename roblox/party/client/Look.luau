@@ -1,6 +1,7 @@
 -- Everything of the party version that is seen in the world. The contract is in party/shared/Phases.luau (type Look).
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 
 local Style = require(script.Parent:FindFirstChild("Style") or game:GetService("ReplicatedStorage"):FindFirstChild("Style", true))
@@ -9,6 +10,7 @@ local House = require(script.Parent:WaitForChild("House"))
 local Playback = require(script.Parent:WaitForChild("Playback"))
 local Blast = require(script.Parent:WaitForChild("Blast"))
 local Sound = require(script.Parent:WaitForChild("Sound"))
+local Helper = require(script.Parent:WaitForChild("Helper"))
 
 local K = 3.5
 local V, rgb = Vector3.new, Color3.fromRGB
@@ -60,6 +62,10 @@ function Look.new()
 	root.Parent = workspace
 
 	local blast = Blast.new()
+	local helper = Helper.new(root)
+	local wanted = nil -- the id Main last aimed at: it holds also for a house that comes later
+	local thrown, mineHung = {}, false -- colours of the bombs of this round, and if one was mine
+	local crane = nil -- what holds the next house
 	local street, streetFor, streetParts = nil, nil, 0
 	local house, film, supports, byId = nil, nil, {}, {}
 	local shining, aimed = false, nil
@@ -120,6 +126,10 @@ function Look.new()
 		b.out = n
 		b.from = info.from
 		b.body = byId[info.id] and byId[info.id].body
+		thrown[info.color:ToHex()] = info.color
+		if info.mine then
+			mineHung, Helper.thrown = true, true
+		end
 		local function add(size, offset, material, color)
 			local p = part(model, size, CFrame.new(b.to) * offset, material, color)
 			p.CastShadow = false
@@ -181,6 +191,9 @@ function Look.new()
 	local function stepBombs(dt)
 		local lit = clock % (B.blink * 2) < B.blink
 		for _, b in bombs do
+			if b.gone then
+				continue
+			end
 			b.lamp.Color = if lit then B.light else b.color
 			if b.from then -- in the air
 				b.age += dt
@@ -223,8 +236,10 @@ function Look.new()
 		local from = camera.CFrame.Position
 		local list = {}
 		for _, b in bombs do
-			b.far = (b.to - from).Magnitude
-			table.insert(list, b)
+			if not b.gone then
+				b.far = (b.to - from).Magnitude
+				table.insert(list, b)
+			end
 		end
 		table.sort(list, function(x, y)
 			return x.far < y.far
@@ -497,6 +512,73 @@ function Look.new()
 		clearBombs()
 		starts, started, aimed, shining = nil, false, nil, false
 		supports, byId = {}, {}
+		thrown, mineHung = {}, false
+		if crane then
+			crane:Destroy()
+			crane = nil
+		end
+	end
+
+	-- a crane lets the next house down: a beam with four ropes over it, the last studs it falls
+	local function letDown(new)
+		local C = Style.joy.crane
+		local top = 0
+		for _, piece in new.pieces do
+			top = math.max(top, piece.rest.Position.Y * K)
+		end
+		top += 8
+		crane = Instance.new("Model")
+		crane.Name = "Crane"
+		crane.Parent = root
+		local held = {}
+		local function rope(from, to, thick, material, color)
+			local p = part(crane, V(thick, thick, (to - from).Magnitude), CFrame.lookAt((from + to) / 2, to), material, color)
+			p.CastShadow = false
+			table.insert(held, { part = p, at = p.CFrame })
+		end
+		local steel, yellow = Style.steel, Style.firm
+		local hook = V(0, top + 18, 0)
+		rope(V(-footprint.x * 0.7, top + 6, 0), V(footprint.x * 0.7, top + 6, 0), 2.4, yellow[1], yellow[2])
+		for _, x in { -1, 1 } do
+			rope(hook, V(x * footprint.x * 0.7, top + 6, 0), 0.6, steel[1], steel[2])
+			for _, z in { -1, 1 } do
+				rope(V(x * footprint.x * 0.7, top + 6, 0), V(x * footprint.x * 0.9, top - 6, z * footprint.z * 0.9), 0.4, steel[1], steel[2])
+			end
+		end
+		rope(hook, hook + V(0, 400, 0), 0.9, steel[1], steel[2])
+		local function hang(h)
+			lifted(h)
+			for _, e in held do
+				e.part.CFrame = e.at + V(0, h, 0)
+			end
+		end
+		new.solid(false)
+		hang(C.height)
+		local t, mine = 0, crane
+		table.insert(anims, function(dt)
+			t += dt
+			if t < C.time then -- let down, slower at the end
+				hang(C.last + (C.height - C.last) * (1 - t / C.time) ^ 2)
+			elseif t < C.time + C.drop then
+				local u = (t - C.time) / C.drop
+				hang(C.last * (1 - u * u))
+			elseif not new.down then
+				new.down = true
+				lifted(0)
+				new.solid(true)
+				blast.ring(footprint.x, footprint.z)
+			else -- the empty hook goes up again
+				local up = (t - C.time - C.drop) ^ 2 * 260
+				for _, e in held do
+					e.part.CFrame = e.at + V(0, up, 0)
+				end
+				if up > 200 then
+					mine:Destroy()
+					return true
+				end
+			end
+			return false
+		end)
 	end
 
 	function look.show(building, list, falls, where)
@@ -516,10 +598,10 @@ function Look.new()
 		film = Playback.new(house, {
 			blast = function(at, body)
 				local out = nil
-				for slot, b in bombs do
-					if b.body == body then
+				for _, b in bombs do
+					if b.body == body and not b.gone then
 						at, out = b.to, b.out
-						drop(slot)
+						b.gone, b.model.Parent = true, nil
 					end
 				end
 				blast.bang(at, out)
@@ -536,24 +618,10 @@ function Look.new()
 		end
 		quiet()
 		shining = true
+		helper.show(list, where)
+		look.aim(wanted)
 		if falls then
-			local new, t = house, 0
-			new.solid(false)
-			lifted(Style.dropHeight)
-			table.insert(anims, function(dt)
-				t += dt / Style.dropTime
-				if t < 1 then
-					lifted(Style.dropHeight * (1 - t * t))
-					return false
-				end
-				lifted(0)
-				new.solid(true)
-				local half, deep = building.grid.x[#building.grid.x] * K, building.grid.z[#building.grid.z] * K
-				for _, x in { -half, 0, half } do
-					blast.thump(V(x, 2, deep))
-				end
-				return true
-			end)
+			letDown(house)
 		end
 	end
 
@@ -584,7 +652,9 @@ function Look.new()
 	end
 
 	function look.aim(id)
+		wanted = id
 		local s = id and byId[id]
+		helper.aim(s)
 		if s == aimed or not house then
 			return
 		end
@@ -615,6 +685,37 @@ function Look.new()
 		glow.FillTransparency, glow.DepthMode = 0.2, Enum.HighlightDepthMode.AlwaysOnTop
 		glow.Parent = root
 		spot = { beam = beam, glow = glow }
+	end
+
+	-- the result: confetti in the colour of the best bomb (nobody named: of all that hung), and the best player jumps
+	function look.cheer(result)
+		local best, colors = result.best, {}
+		if best and best.name == "" then
+			best = nil
+		end
+		if best then
+			colors = { best.color }
+		else
+			for _, c in thrown do
+				table.insert(colors, c)
+			end
+		end
+		if result.stars < 1 or not site or #colors == 0 then
+			return
+		end
+		local z = site.line.z1 - 6
+		blast.confetti({ V(-34, 1, z), V(34, 1, z) }, colors)
+		local mine = if best then best.mine else mineHung
+		local character = Players.LocalPlayer.Character
+		local hum = character and character:FindFirstChildOfClass("Humanoid")
+		if mine and hum then
+			task.spawn(function()
+				for _ = 1, Style.joy.jumps do
+					hum:ChangeState(Enum.HumanoidStateType.Jumping)
+					task.wait(0.8)
+				end
+			end)
+		end
 	end
 
 	-- the fall ---------------------------------------------------------------------------------
@@ -655,7 +756,7 @@ function Look.new()
 			quiet()
 			shining = true
 			for _, b in bombs do
-				b.rest = nil
+				b.rest, b.gone, b.model.Parent = nil, nil, root
 				pose(b, b.to)
 				b.splat.CFrame = b.splatAt
 			end
@@ -709,6 +810,7 @@ function Look.new()
 		end
 		stepBombs(dt)
 		stepPlunger(dt)
+		helper.step(dt, clock)
 		if shining and house and clock - shone > 1 / 15 then
 			shone = clock
 			for _, s in supports do

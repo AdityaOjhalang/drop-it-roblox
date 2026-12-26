@@ -96,6 +96,7 @@ end
 local Color3 = {}
 Color3.__index = Color3
 local function color(r, g, b) return setmetatable({ R = r, G = g, B = b }, Color3) end
+function Color3.ToHex(c) return string.format("%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255)) end
 function Color3.Lerp(a, b, u) return color(a.R + (b.R - a.R) * u, a.G + (b.G - a.G) * u, a.B + (b.B - a.B) * u) end
 
 local function udim2(sx, ox, sy, oy) return { X = { Scale = sx or 0, Offset = ox or 0 }, Y = { Scale = sy or 0, Offset = oy or 0 } } end
@@ -150,6 +151,10 @@ function Inst.GetChildren(o) return table.clone(o._kids) end
 function Inst.Destroy(o)
 	o.Parent = nil
 end
+function Inst.ClearAllChildren(o)
+	for _, k in table.clone(o._kids) do k.Parent = nil end
+end
+function Inst.ChangeState() end
 function Inst.IsA(o, c) return o.ClassName == c or (c == "PostEffect" and string.find(o.ClassName, "Effect") ~= nil) end
 function Inst.FindFirstChild(o, name)
 	for _, k in o._kids do
@@ -196,7 +201,7 @@ function Inst.Emit(o, n)
 	for _, k in points(o.Color) do table.insert(colors, { k[1], k[2].R, k[2].G, k[2].B }) end
 	table.insert(EMITS, { t = clock, n = n, o = { frame.p.X, frame.p.Y, frame.p.Z }, r = frame.r, dir = o.EmissionDirection or "Top", spread = o.SpreadAngle or { 0, 0 },
 		speed = o.Speed, life = o.Lifetime, drag = o.Drag or 0, size = points(o.Size), alpha = points(o.Transparency), color = colors, rise = if o.Acceleration then o.Acceleration.Y else 0,
-		tex = string.match(o.Texture, "([%w_]+)%.dds"), glow = o.LightEmission or 0, flat = o.Orientation == "VelocityPerpendicular" })
+		tex = string.match(o.Texture, "([%w_]+)%.dds") or "disc", glow = o.LightEmission or 0, flat = o.Orientation == "VelocityPerpendicular" })
 end
 function Inst.Play() end
 function Inst.Stop() end

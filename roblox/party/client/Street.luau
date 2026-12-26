@@ -116,6 +116,18 @@ function Street.build(building, line)
 		box(door - 2.2, door + 2.2, 0, 7.6, z1 - 0.1, z1 + 0.2, Style.wood)
 		box(x0 + 1, x1 - 1, 8.2, 8.8, z1, z1 + 2.4, Style.fence) -- a little red awning
 	end
+	-- three bigger houses of the street, outside the yellow line and the reach of the rubble (farthest piece: 39 m): they
+	-- give the fall its size. A box, a band of glass round it for each floor, a flat roof. Nobody bumps into them.
+	for k, n in { { line.x0 - 58, line.x0 - 16, -72, -28, 5 }, { line.x1 + 18, line.x1 + 62, -112, -66, 6 }, { -136, -84, line.z0 - 90, line.z0 - 46, 4 } } do
+		local x0, x1, z0, z1, floors = table.unpack(n)
+		local high = floors * 10.5 + 3
+		table.insert(near, { x0 - 8, x1 + 8, z0 - 8, z1 + 8 })
+		box(x0, x1, 0, high, z0, z1, { Enum.Material.Plaster, Style.walls[(k + 1) % #Style.walls + 1] })
+		for f = 0, floors - 1 do
+			box(x0 - 0.2, x1 + 0.2, 4 + f * 10.5, 9 + f * 10.5, z0 - 0.2, z1 + 0.2, Style.window).CastShadow = false
+		end
+		box(x0 - 1, x1 + 1, high, high + 1.6, z0 - 1, z1 + 1, { Enum.Material.Slate, Style.roofs[k % #Style.roofs + 1] })
+	end
 	local function free(x, z, room)
 		for _, n in near do
 			if x > n[1] - room and x < n[2] + room and z > n[3] - room and z < n[4] + room then
@@ -162,12 +174,12 @@ function Street.build(building, line)
 		ball(V(x, high + d * 0.28, z), d, Style.leaf)
 		ball(V(x + random:NextNumber(-3, 3), high + d * 0.62, z + random:NextNumber(-2, 2)), d * 0.62, Style.leaf, Style.leaf.other)
 	end
-	for _, at in { { -82, -52 }, { -62, -58 }, { -44, -46 }, { 46, -50 }, { 64, -62 }, { 84, -44 }, { 92, -16 }, { 88, 14 }, { -88, 40 }, { 90, 42 }, { -64, -90 }, { 70, -96 }, { -140, -30 }, { 140, -44 }, { 132, 30 }, { -132, 44 }, { -40, walk1 + 16 }, { 46, walk1 + 20 }, { -96, walk1 + 12 }, { 104, walk1 + 14 } } do
+	for _, at in { { -82, -52 }, { -62, -58 }, { -44, -46 }, { 46, -50 }, { 64, -62 }, { 84, -44 }, { 92, -16 }, { 88, 14 }, { -88, 40 }, { 90, 42 }, { -64, -90 }, { 70, -96 }, { -40, walk1 + 16 }, { 46, walk1 + 20 } } do
 		if free(at[1], at[2], 2) then
 			tree(at[1], at[2])
 		end
 	end
-	for _, x in { -150, -84, 84, 150 } do
+	for _, x in { -84, 84 } do
 		for _, side in { -1, 1 } do
 			local z = if side < 0 then road0 - 4 else road1 + 4
 			box(x - 0.35, x + 0.35, 0, 17, z - 0.35, z + 0.35, Style.steel, nil, true)
@@ -192,11 +204,11 @@ function Street.build(building, line)
 	end
 
 	-- low houses all around, then hills
-	for k = 0, 23 do
-		local a = k / 24 * 2 * math.pi + random:NextNumber(-0.06, 0.06)
+	for k = 0, 11 do
+		local a = k / 12 * 2 * math.pi + random:NextNumber(-0.06, 0.06)
 		local far = random:NextNumber(230, 340)
 		local x, z = math.sin(a) * far, math.cos(a) * far
-		if math.abs(z - middle) > 45 then -- the street runs on
+		if math.abs(z - middle) > 45 and free(x, z, 24) then -- the street runs on
 			local w, d, h = random:NextNumber(24, 46), random:NextNumber(20, 30), random:NextNumber(12, 26)
 			box(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2, { Enum.Material.Plaster, Style.walls[k % #Style.walls + 1] })
 			-- one sloping roof is enough at this distance

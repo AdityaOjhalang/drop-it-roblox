@@ -127,7 +127,8 @@ local function enter(name, new, late)
 			task.delay(2, function()
 				if data == new then
 					step = 2
-					if new.best then
+					look.cheer(new)
+					if new.best and new.best.name ~= "" then
 						look.spot(new.best.id, new.best.color)
 					end
 				end
@@ -151,7 +152,7 @@ end
 local on = {}
 function on.bomb(slot, id, userId, color, order, position, normal, from)
 	local mine = userId == me.UserId
-	table.insert(bombs, order, { slot = slot, id = id })
+	table.insert(bombs, order, { slot = slot, id = id, position = position })
 	hands.hangs(id, mine)
 	look.bomb(slot, { id = id, position = position, normal = normal, color = Phases.COLORS[color], order = order, mine = mine, from = from })
 	if from then
@@ -165,7 +166,7 @@ function on.unbomb(slot)
 			table.remove(bombs, k)
 			hands.free(b.id)
 			look.unbomb(slot)
-			Sound.at("take", rootOf(me) and rootOf(me).Position)
+			Sound.at("take", b.position)
 			break
 		end
 	end
@@ -248,6 +249,7 @@ function on.carry(userId, place)
 	local player = Players:GetPlayerByUserId(userId)
 	if player and player.Character then
 		look.carried(player.Character)
+		Sound.at("gust", place)
 	end
 	if player == me then
 		task.spawn(fly, place)

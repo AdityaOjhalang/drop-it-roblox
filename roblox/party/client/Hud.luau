@@ -5,6 +5,7 @@ local TweenService = game:GetService("TweenService")
 local Style = require(script.Parent:FindFirstChild("Style") or game:GetService("ReplicatedStorage"):FindFirstChild("Style", true))
 local Layout = require(script.Parent:WaitForChild("HudLayout"))
 local Blast = require(script.Parent:WaitForChild("Blast"))
+local Helper = require(script.Parent:WaitForChild("Helper"))
 
 local H = Style.hud
 local rgb = Color3.fromRGB
@@ -74,6 +75,10 @@ function Hud.new(actions)
 	throw.Activated:Connect(function()
 		actions.throw()
 	end)
+
+	-- the hand that taps the button until this player has thrown once (first round only)
+	local tapping = words(throw, "Hand", 62, H.white, { Text = "👇", Size = UDim2.new(0, 70, 0, 70), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, -0.34, 0), ZIndex = 5, Visible = false })
+	TweenService:Create(tapping, TweenInfo.new(0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Position = UDim2.new(0.5, 0, -0.08, 0) }):Play()
 
 	local bombs = box("bombs")
 	local bombsIcon = bombIcon(bombs, 40, UDim2.new(0, 24, 0.55, 0), H.red)
@@ -239,7 +244,7 @@ function Hud.new(actions)
 			end
 		end
 		if data.step >= 2 then
-			if data.best then
+			if data.best and data.best.name ~= "" then
 				on.best = true
 				best.Text = `Best bomb: {if data.best.mine then "YOU" else data.best.name}`
 				best.TextColor3 = data.best.color
@@ -250,6 +255,9 @@ function Hud.new(actions)
 		end
 	end
 	function draw.next(data, on)
+		if not data.house then -- the server has only just started
+			return
+		end
 		on.banner = true
 		banner.Text = if data.same then `AGAIN: +{data.more} bomb{if data.more == 1 then "" else "s"} each` else `NEXT: {data.house}`
 	end
@@ -263,10 +271,12 @@ function Hud.new(actions)
 		if name == "run" then
 			failed = false
 		end
+		Helper.said(name, data)
 		local on = {}
 		if draw[name] then
 			draw[name](data, on)
 		end
+		tapping.Visible = on.throw == true and Helper.teaching()
 		show(on)
 	end
 	function self.list(list_)

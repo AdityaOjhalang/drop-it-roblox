@@ -59,6 +59,8 @@ local VIEWS = {
 	inside = { from = V(-40, 6, 19), to = V(6, 6, -8) },
 	behind = { from = V(-170, 110, -170), to = V(0, 10, 20) },
 	top = { from = V(0, 430, 40), to = V(0, 0, 39) },
+	spawn = { from = V(5, 17, 100), to = V(-7, 4, 30) },
+	way = { from = V(-10, 60, 150), to = V(12, 0, 90) },
 	phone = { from = V(0, 26, 168), to = V(0, 20, 40) },
 }
 local function scene(name, view)
@@ -87,6 +89,9 @@ local function scene(name, view)
 				local see = if disc then picture.BackgroundTransparency else picture.ImageTransparency
 				table.insert(cards, { p = { p.X, p.Y, p.Z }, s = picture.Size.X.Scale * wide, a = 1 - see, c = { col.R, col.G, col.B }, rot = math.rad(picture.Rotation), tex = if disc then "disc" else string.match(picture.Image, "([%w_]+)%.dds") })
 			end
+		elseif c == "BillboardGui" and o.Enabled and o.Name == "Arrow" then
+			local at = o.Parent.Position
+			table.insert(labels, { p = { at.X, at.Y, at.Z }, text = "▼", arrow = true, studs = 0, px = o.Size.X.Offset, c = { 1, 0.84, 0.12 }, faint = 0, big = 1 })
 		elseif c == "BillboardGui" and o.Enabled then
 			local at, dot = o.Parent.Position + o.StudsOffsetWorldSpace, o:FindFirstChild("Frame")
 			local col = dot.BackgroundColor3
@@ -115,8 +120,36 @@ local function avatar(x, z)
 	end
 end
 
+local Helper = require("Helper")
+local function somebody(x, z)
+	local character = R.Instance.new("Model")
+	local hip = R.Instance.new("Part")
+	hip.Name, hip.Size, hip.CFrame, hip.Transparency = "HumanoidRootPart", V(2, 2, 1), R.CFrame.new(x, 3, z), 1
+	hip.Parent = character
+	R.Instance.new("Humanoid").Parent = character
+	character.Parent = R.workspace
+	services.Players.LocalPlayer.Character = character
+end
 look.show(b, supports, true, site)
-beat(1.2, 1 / 30)
+beat(0.55, 1 / 30)
+scene("crane", "start")
+beat(1.6, 1 / 30)
+-- the first round, before the first throw: the helper, the arrow, then the way to the plunger
+somebody(0, 74)
+avatar(0, 74)
+Helper.said("place", {})
+look.aim(BOMBS[2])
+beat(0.3, 1 / 60)
+scene("first-a", "spawn")
+beat(0.45, 1 / 60)
+scene("first-b", "spawn")
+Helper.said("plunger", {})
+look.plunger("ready")
+beat(0.3, 1 / 60)
+scene("first-way", "way")
+look.plunger("off")
+Helper.said("place", {})
+look.aim(nil)
 for k, id in BOMBS do
 	if k <= 9 then
 		local s
@@ -209,6 +242,9 @@ look.spot(BOMBS[5], rgb(45, 140, 255))
 beat(0.2, 1 / 60)
 scene("spot-start", "start")
 scene("spot-phone", "phone")
+look.cheer({ stars = 2, best = { color = rgb(45, 140, 255), mine = true, name = "You", id = "" } })
+beat(0.9, 1 / 60)
+scene("confetti", "start")
 -- the other kind of wall, for comparison
 require("Style").wall.kind = "puffs"
 look.show(b, supports, false, site)
@@ -267,6 +303,7 @@ local function with(extra)
 end
 local result = { percent = 87, stars = 2, best = { name = "Mia", color = rgb(255, 74, 74), id = "", mine = false }, sentence = "It carried the middle of the house. The stair tower still holds.", failed = false, step = 2 }
 local PHASES = {
+	{ "first", "place", base, "first-a" },
 	{ "place", "place", base, "throw-phone" },
 	{ "take", "place", with({ canTake = true, canThrow = false, left = 0 }), "throw-phone" },
 	{ "plunger-far", "plunger", with({ near = false, hold = 0, left = 0, hanging = 12, canThrow = false }), "ready-start" },
@@ -274,6 +311,7 @@ local PHASES = {
 	{ "run", "run", { number = 8, by = "Mia", inside = true }, "ready-start" },
 	{ "run-last", "run", { number = 1, by = "", inside = false }, "fall1" },
 	{ "result", "result", result, "spot-phone" },
+	{ "result-nobody", "result", { percent = 40, stars = 0, sentence = "", failed = false, step = 2 }, "spot-phone" },
 	{ "next", "next", { house = "Brick House", same = false, more = 0 }, "fall4" },
 }
 local function draw(node, parent, out)
@@ -323,7 +361,9 @@ local function draw(node, parent, out)
 		end
 	end
 end
+Helper.thrown = false
 for _, p in PHASES do
+	Helper.over = p[1] ~= "first"
 	for _, key in if p[1] == "place" or p[1] == "result" then { "a", "b", "pc" } else { "a" } do
 		local d = DEVICES[key]
 		local w, h = d.w - d.left - d.right, d.h - d.top - d.bottom
