@@ -47,7 +47,7 @@ if (!has('again') && !has('hands')) {
           // what roll() in src/main.js does around the pictures
           const now = tick - last, s = tick > 1 && tick < run.ticks && now < 0.8 ? 1 - now : 0, h = f.breaths?.some((b) => tick > b - 38 && tick < b - 1) ? 1 : 0;
           if (s || slow) window.__notes.push([i / 60, 'slow', s]);
-          if (h !== hush) window.__notes.push([i / 60, 'hush', h]);
+          if (h || hush) window.__notes.push([i / 60, 'hush', h]);
           if (!settled && i / 60 > f.seconds - 2.6) { settled = true; if (run.events.some((e) => e.type === 'release')) window.__notes.push([i / 60, 'trickle', { dist: view.camera.position.length() }]); window.__notes.push([i / 60, 'town', 1, 5]); }
           slow = s; hush = h; last = tick;
         }
