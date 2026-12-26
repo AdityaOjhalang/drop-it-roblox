@@ -3,37 +3,74 @@
 // finishes all their work in one moment.
 import * as THREE from 'three';
 
-const TALL = 1.22, CELL = 0.5, RUN = 8, STAY = 0.24; // size, metres of the walking grid, m/s, seconds at the column
+const TALL = 1.1, CELL = 0.5, RUN = 8, STAY = 0.24; // size, metres of the walking grid, m/s, seconds at the column
 const LOOKS = [['#f4f4ee', '#c98a62'], ['#ffc81f', '#8a5636'], ['#ffc81f', '#e8b48e'], ['#2f7fe0', '#5d3a26']]; // helmet, skin
 
 function paint(geo, hex) { const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo.index ? geo.toNonIndexed() : geo; }
 function join(list) { const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(list.flatMap((o) => [...o.attributes[k].array])), 3)); return g; }
 const box = (w, h, d, x, y, z, hex) => paint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), hex);
+const ball = (rx, ry, rz, x, y, z, hex) => paint(new THREE.SphereGeometry(1, 14, 10).scale(rx, ry, rz).translate(x, y, z), hex);
+/** a turned shape from [y, radius] rings, bottom to top, flattened front to back; `fold` creases the cloth */
+function turned(rings, hex, { flat = 1, fold = 0, x = 0, z = 0 } = {}) {
+  const g = new THREE.LatheGeometry(rings.map(([y, r]) => new THREE.Vector2(r, y)), 16), p = g.attributes.position;
+  if (fold) {
+    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), y = p.getY(i), k = 1 + fold * Math.sin(y * 47 + a * 2 + Math.sin(a * 3) * 2) * Math.sin(y * 19 - a); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+    g.computeVertexNormals();
+  }
+  return paint(g.scale(1, 1, flat).translate(x, 0, z), hex);
+}
+// the body, in metres for a man of 1.84: ankle 0.09, knee 0.51, hip 0.95, shoulder 1.47
+const THIGH = 0.44, SHIN = 0.42, ANKLE = 0.09, HIP = 0.95, NECK = 1.55, SHOULDER = 1.47, UPPER = 0.3;
 
 export function createCrew(view, rigs, { sounds, gone }) {
   const H = view.building, root = new THREE.Group();
   view.scene.add(root);
   root.visible = false;
-  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), shell = new THREE.MeshStandardMaterial({ roughness: 0.3 }), skin = new THREE.MeshStandardMaterial({ roughness: 0.7 });
+  const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), shell = new THREE.MeshStandardMaterial({ roughness: 0.28 }), skin = new THREE.MeshStandardMaterial({ roughness: 0.62 });
   const inst = (geo, mat, n = 4) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.receiveShadow = true; root.add(m); return m; };
-  const vest = '#ff6a12', band = '#f6f7da', jeans = '#27405f', boot = '#2a2019';
+  const vest = '#e2631b', band = '#d9dcc9', shirt = '#3d4b5c', jeans = '#2b3748', boot = '#4a3521', sole = '#1c1915', glove = '#b9a166';
+  const ringAt = (y, r, hex, flat) => turned([[y - 0.028, r], [y + 0.028, r]], hex, { flat });
+  // vest over a shirt, two reflective bands and braces, zip, pockets, belt with a pouch
   const body = inst(join([
-    box(0.44, 0.2, 0.27, 0, 0.84, 0, jeans), box(0.47, 0.06, 0.29, 0, 0.95, 0, boot),
-    box(0.52, 0.52, 0.3, 0, 1.23, 0, vest), box(0.535, 0.07, 0.315, 0, 1.1, 0, band), box(0.07, 0.53, 0.315, -0.15, 1.232, 0, band), box(0.07, 0.53, 0.315, 0.15, 1.232, 0, band),
-    box(0.16, 0.1, 0.16, 0, 1.51, 0, '#7a4a30'),
+    turned([[0.9, 0.06], [0.93, 0.15], [1.02, 0.158], [1.06, 0.142]], jeans, { flat: 0.72, fold: 0.04 }),
+    turned([[1.04, 0.143], [1.16, 0.15], [1.3, 0.182], [1.4, 0.195], [1.47, 0.172], [1.52, 0.09], [1.55, 0.058]], shirt, { flat: 0.64, fold: 0.025 }),
+    turned([[1.03, 0.163], [1.16, 0.166], [1.3, 0.195], [1.4, 0.207], [1.47, 0.18], [1.505, 0.12]], vest, { flat: 0.66, fold: 0.022 }),
+    ringAt(1.12, 0.172, band, 0.665), ringAt(1.24, 0.19, band, 0.665),
+    box(0.045, 0.24, 0.012, -0.09, 1.38, 0.133, band), box(0.045, 0.24, 0.012, 0.09, 1.38, 0.133, band),
+    box(0.012, 0.44, 0.014, 0, 1.25, 0.128, '#2a2a28'), box(0.08, 0.07, 0.015, -0.085, 1.33, 0.131, '#b94e13'),
+    turned([[0.99, 0.162], [1.045, 0.165]], '#231f1a', { flat: 0.73 }), box(0.09, 0.12, 0.07, 0.15, 0.95, 0.04, '#5b4326'), box(0.05, 0.08, 0.05, -0.16, 0.96, 0, '#33363a'),
   ]), cloth);
-  const head = inst(new THREE.SphereGeometry(0.19, 16, 12).scale(1, 1.06, 1).translate(0, 1.69, 0), skin);
-  const face = inst(join([box(0.045, 0.06, 0.03, -0.07, 1.7, 0.18, '#17120e'), box(0.045, 0.06, 0.03, 0.07, 1.7, 0.18, '#17120e'), box(0.13, 0.03, 0.04, 0, 1.6, 0.175, '#4a2a1a')]), cloth);
+  const head = inst(join([
+    ball(0.098, 0.122, 0.108, 0, 1.685, 0.004, '#ffffff'), turned([[1.52, 0.055], [1.63, 0.05]], '#e9e9e9'),
+    ball(0.019, 0.028, 0.022, 0, 1.672, 0.108, '#f4e6e0'), ball(0.014, 0.03, 0.02, -0.099, 1.68, 0, '#eadbd4'), ball(0.014, 0.03, 0.02, 0.099, 1.68, 0, '#eadbd4'),
+  ]), skin);
+  const face = inst(join([
+    ball(0.012, 0.008, 0.006, -0.035, 1.695, 0.104, '#1b1410'), ball(0.012, 0.008, 0.006, 0.035, 1.695, 0.104, '#1b1410'),
+    box(0.038, 0.009, 0.012, -0.036, 1.714, 0.104, '#33231a'), box(0.038, 0.009, 0.012, 0.036, 1.714, 0.104, '#33231a'), box(0.042, 0.009, 0.01, 0, 1.63, 0.099, '#6d3a32'),
+    ball(0.104, 0.09, 0.09, 0, 1.69, -0.028, '#2c1f15'),
+  ]), cloth);
   const helmet = inst(join([
-    paint(new THREE.SphereGeometry(0.225, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 1.75, 0), '#fff'),
-    paint(new THREE.CylinderGeometry(0.255, 0.265, 0.035, 18).translate(0, 1.75, 0.02), '#fff'), box(0.3, 0.03, 0.16, 0, 1.745, 0.24, '#fff'), box(0.07, 0.05, 0.26, 0, 1.96, 0, '#fff'),
+    paint(new THREE.SphereGeometry(0.128, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.92, 1.08).translate(0, 1.737, -0.002), '#fff'),
+    turned([[1.727, 0.144], [1.742, 0.138], [1.748, 0.12]], '#fff', { flat: 1.1 }), ball(0.09, 0.009, 0.06, 0, 1.732, 0.13, '#fff'),
+    box(0.035, 0.014, 0.17, 0, 1.854, 0, '#fff'), box(0.014, 0.1, 0.02, -0.112, 1.69, 0.02, '#2a2a2a'), box(0.014, 0.1, 0.02, 0.112, 1.69, 0.02, '#2a2a2a'),
   ]), shell);
-  const arm = inst(join([box(0.15, 0.26, 0.17, 0, -0.11, 0, vest), box(0.135, 0.28, 0.15, 0, -0.36, 0, '#3f6fa8'), box(0.14, 0.13, 0.15, 0, -0.55, 0, '#e9d9a8')]), cloth, 8);
-  const leg = inst(join([box(0.19, 0.62, 0.22, 0, -0.33, 0, jeans), box(0.2, 0.17, 0.32, 0, -0.7, 0.04, boot)]), cloth, 8);
+  // limbs hang from their joint: upper arm and thigh from 0 down, forearm and shin from the elbow and knee
+  const upper = inst(join([turned([[-UPPER - 0.02, 0.03], [-UPPER, 0.047], [-0.2, 0.05], [-0.05, 0.063], [0.02, 0.055], [0.04, 0.02]], shirt, { fold: 0.07 })]), cloth, 8);
+  const fore = inst(join([
+    turned([[-0.25, 0.028], [-0.23, 0.035], [-0.1, 0.048], [0, 0.047], [0.025, 0.02]], shirt, { fold: 0.08 }), turned([[-0.27, 0.036], [-0.225, 0.038]], '#2a333f'),
+    ball(0.032, 0.062, 0.043, 0, -0.33, 0, glove), ball(0.016, 0.034, 0.017, 0, -0.305, 0.043, glove),
+  ]), cloth, 8);
+  const thigh = inst(join([turned([[-THIGH - 0.02, 0.04], [-THIGH, 0.066], [-0.3, 0.07], [-0.08, 0.093], [0.02, 0.082], [0.05, 0.03]], jeans, { fold: 0.065 }), box(0.012, 0.13, 0.085, 0.083, -0.2, 0.004, '#232e3d')]), cloth, 8);
+  const shin = inst(join([turned([[-0.36, 0.058], [-0.33, 0.071], [-0.29, 0.056], [-0.18, 0.064], [0, 0.064], [0.03, 0.03]], jeans, { fold: 0.085 }), box(0.085, 0.11, 0.02, 0, -0.02, 0.058, '#1e2734')]), cloth, 8);
+  const feet = inst(join([
+    turned([[-0.04, 0.062], [0.05, 0.058], [0.09, 0.064]], boot, { flat: 1.15 }), ball(0.064, 0.048, 0.092, 0, -0.035, 0.07, boot),
+    ball(0.07, 0.018, 0.135, 0, -0.072, 0.045, sole),
+  ]), cloth, 8);
   const blob = document.createElement('canvas'); blob.width = blob.height = 64;
   { const g = blob.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
-  const shade = inst(new THREE.PlaneGeometry(1.1, 1.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(blob), transparent: true, depthWrite: false }));
+  const shade = inst(new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(blob), transparent: true, depthWrite: false }));
   LOOKS.forEach(([hat, tone], i) => { helmet.setColorAt(i, new THREE.Color(hat)); head.setColorAt(i, new THREE.Color(tone)); });
+  const meshes = [body, head, face, helmet, upper, fore, thigh, shin, feet, shade];
 
   // ---------------- where one can walk: a grid of the open floor, blocked by everything that stands knee-high
   const x0 = H.xs[0], z0 = H.zs[0], W = Math.round((H.xs.at(-1) - x0) / CELL) + 1, D = Math.round((H.zs.at(-1) - z0) / CELL) + 1;
@@ -87,7 +124,7 @@ export function createCrew(view, rigs, { sounds, gone }) {
   }
   const towards = (w, x, z, k) => { const d = Math.atan2(x - w.x, z - w.z) - w.yaw; w.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; };
   let born = 0;
-  const M = new THREE.Matrix4(), L = new THREE.Matrix4(), A = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3();
+  const M = new THREE.Matrix4(), L = new THREE.Matrix4(), A = new THREE.Matrix4(), B = new THREE.Matrix4(), T = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), P = new THREE.Vector3(), S = new THREE.Vector3();
 
   function send(w, id, waiting) {
     const b = rigs.boxes(id)[0];
@@ -149,21 +186,59 @@ export function createCrew(view, rigs, { sounds, gone }) {
           if (w.rest > 3.5 && Math.hypot(w.x - w.home[0], w.z - w.home[1]) > 1) w.path = way(w.x, w.z, { c: [w.home[0], 0, w.home[1]], s: [0, 0, 0] }) ?? [];
         }
         w.point += ((w === guide && !run && w.joy < 0 ? 1 : 0) - w.point) * (1 - Math.exp(-dt * 12));
-        const swing = Math.sin(w.step) * run, joy = w.joy >= 0 ? Math.sin(w.joy * Math.PI) : 0, load = w.job && !w.fix, breath = Math.sin(clock * 2.2 + w.i) * 0.012;
+        const joy = w.joy >= 0 ? Math.sin(w.joy * Math.PI) : 0, load = w.job && !w.fix, breath = Math.sin(clock * 2.2 + w.i) * 0.012;
         const size = TALL * (0.4 + 0.6 * Math.min(1, born / 0.16));
-        y += H.levels[floor] + 0.04 + Math.abs(Math.sin(w.step)) * 0.09 * run + joy * 0.35 - squat * 0.12;
-        M.compose(P.set(w.x, y, w.z), Q.setFromEuler(E.set(0.16 * run + squat * 0.22, w.yaw, 0)), S.setScalar(size));
-        for (const m of [body, head, face, helmet]) m.setMatrixAt(w.i, M);
-        const limb = (mesh, n, x, h, angle, out = 0) => { L.makeRotationFromEuler(E.set(angle, 0, out)); L.setPosition(x, h, 0); mesh.setMatrixAt(n, A.multiplyMatrices(M, L)); };
-        limb(leg, w.i * 2, -0.12, 0.8, swing * 0.95 - squat * 0.3); limb(leg, w.i * 2 + 1, 0.12, 0.8, -swing * 0.95 - squat * 0.3);
-        const work = w.fix ? -1.35 + Math.sin(w.fix * 60) * 0.35 : 0;
-        limb(arm, w.i * 2, -0.34, 1.43, load ? -1.25 : work || -swing * 1.1 - joy * 2.9 + breath, load ? 0.22 : -0.08 - joy * 0.3);
-        limb(arm, w.i * 2 + 1, 0.34, 1.43, load ? -1.25 : work || swing * 1.1 - joy * 2.9 - w.point * 1.5 - breath, load ? -0.22 : 0.08 + joy * 0.3);
+        // the pose: walking or running, kneeling to a low part, or, left alone, each one's own habit
+        const still = run || w.leap || w.job || w === guide || w.joy >= 0 ? 0 : 1;
+        w.calm = (w.calm ?? 0) + (Math.min(still, w.rest > 1 ? 1 : 0) - (w.calm ?? 0)) * (1 - Math.exp(-dt * (still ? 3 : 20)));
+        const calm = w.calm, low = squat * (w.job && rigs.boxes(w.job)[0].c[1] - H.levels[floor] < 1.2 ? 1 : 0), kneel = Math.min(1, low + (w.i === 1 ? calm * (Math.sin(clock * 0.5) > -0.3 ? 1 : 0) : 0));
+        const gait = run > 0.6 ? 1 : run > 0 ? 0.6 : 0;
+        const leg = (side) => {
+          const p = w.step * 0.9 + side * Math.PI;
+          let h = -Math.sin(p) * 0.75 * gait, k = gait ? 0.12 + Math.max(0, Math.cos(p)) * 1.5 * gait : 0.04;
+          h += kneel * (side ? -1.55 : -0.25) - (w.i === 2 ? calm * (side ? 0.1 : -0.05) : 0);
+          k += kneel * (side ? 1.6 : 1.9);
+          if (w.leap) { h = side ? -1.1 : -0.3; k = side ? 1.5 : 0.9; }
+          return { h, k };
+        };
+        const legs = [leg(0), leg(1)], reach = ({ h, k }) => THIGH * Math.cos(h) + SHIN * Math.cos(h + k);
+        const hip = Math.max(reach(legs[0]), reach(legs[1])) + ANKLE - 0.005;
+        y += H.levels[floor] + 0.02 + Math.abs(Math.sin(w.step * 0.9)) * 0.05 * gait + joy * 0.3;
+        const lean = 0.2 * gait + kneel * 0.35 + squat * 0.14, twist = Math.sin(w.step * 0.9) * 0.12 * gait;
+        const look = w.i === 3 ? Math.sin(clock * 0.7) * 0.8 * calm : 0;
+        M.compose(P.set(w.x, y, w.z), Q.setFromEuler(E.set(0, w.yaw, 0)), S.setScalar(size));
+        // B: hips down and the upper body leaning about them
+        B.copy(M).multiply(T.makeTranslation(0, hip, 0)).multiply(T.makeRotationFromEuler(E.set(lean, twist, 0))).multiply(T.makeTranslation(0, -HIP, 0));
+        body.setMatrixAt(w.i, B);
+        A.copy(B).multiply(T.makeTranslation(0, NECK, 0)).multiply(T.makeRotationFromEuler(E.set((w.i === 0 ? calm * 0.3 : 0) - lean * 0.5, look - twist, 0))).multiply(T.makeTranslation(0, -NECK, 0));
+        for (const m of [head, face, helmet]) m.setMatrixAt(w.i, A);
+        const joint = (mesh, n, from, x, h, angle, out = 0) => { L.makeRotationFromEuler(E.set(angle, 0, out)); L.setPosition(x, h, 0); A.multiplyMatrices(from, L); mesh.setMatrixAt(n, A); return A; };
+        legs.forEach(({ h, k }, side) => {
+          const n = w.i * 2 + side, x = side ? 0.092 : -0.092;
+          joint(thigh, n, M, x, hip, h, side ? 0.03 : -0.03);
+          T.copy(A); joint(shin, n, T, 0, -THIGH, k);
+          T.copy(A); joint(feet, n, T, 0, -SHIN, -h - k);
+        });
+        // arms: [shoulder forward, out, elbow]
+        const sway = Math.sin(w.step * 0.9) * gait;
+        for (const side of [0, 1]) {
+          const way = side ? 1 : -1, n = w.i * 2 + side;
+          let a = way * sway * 0.85 + breath * way, out = 0.1 * way, e = -0.15 - 1.1 * (gait > 0.6 ? 1 : 0.2 * gait);
+          if (w.i === 0) { a += calm * -0.25; e += calm * -1.25; out -= calm * way * 0.1; } // reads the plan
+          if (w.i === 2) { a += calm * 0.25; out += calm * way * 0.55; e += calm * -1.35; } // hands on hips
+          if (w.i === 1) { a += calm * (side ? -0.9 : -0.3) * kneel; e += calm * -0.7 * kneel; }
+          if (load) { a = -0.55; e = -1.15; out = -0.06 * way; }
+          if (w.fix) { a = -1.15 + Math.sin(w.fix * 60 + side * 2) * 0.22 - kneel * 0.1; e = -0.45; out = -0.08 * way; }
+          a -= joy * 2.7; out += joy * 0.25 * way; e *= 1 - joy * 0.6;
+          if (side) { a -= w.point * 1.45; e *= 1 - w.point * 0.95; }
+          joint(upper, n, B, way * 0.222, SHOULDER, a, out);
+          T.copy(A); joint(fore, n, T, 0, -UPPER, e);
+        }
         M.compose(P.set(w.x, H.levels[floor] + 0.09, w.z), Q.identity(), S.setScalar(size * (1 - Math.min(0.5, (y - H.levels[floor]) * 0.2)))); shade.setMatrixAt(w.i, M);
-        if (load) carried.push({ x: w.x + Math.sin(w.yaw) * 0.62, y: y + 1.3, z: w.z + Math.cos(w.yaw) * 0.62, yaw: w.yaw, type: rigs.typeOf(w.job) });
+        if (load) carried.push({ x: w.x + Math.sin(w.yaw) * 0.62, y: y + 1.12, z: w.z + Math.cos(w.yaw) * 0.62, yaw: w.yaw, type: rigs.typeOf(w.job) });
       }
       rigs.carry(carried);
-      for (const m of [body, head, face, helmet, arm, leg, shade]) m.instanceMatrix.needsUpdate = true;
+      for (const m of meshes) m.instanceMatrix.needsUpdate = true;
     },
     dispose() { view.scene.remove(root); },
   };
