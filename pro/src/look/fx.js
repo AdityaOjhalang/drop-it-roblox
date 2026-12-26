@@ -6,6 +6,7 @@ import { seeded } from './geo.js';
 import { createBlast } from './blast/index.js';
 import { createDustVolume } from './dust/volume.js';
 import { planDust, dustAt } from './dust/plan.js';
+import { planStreetDust } from './dust/street.js';
 import { houseMap } from './dust/ground.js';
 import { tornBox } from './pieces.js';
 
@@ -277,7 +278,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   function makePlan() {
     if (planned || !activeRun?.done) return;
     planned = true;
-    plan = planDust(activeRun, H, houseMap(scene, halfW, halfD));
+    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, houseMap(scene, halfW, halfD));
   }
 
   const api = {
@@ -437,6 +438,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
+      } else if (type === 'knock') { // one house hits the next: bricks and plaster fly out of the gap
+        for (let i = 0; i < 4; i++) stones(x, y + rand(2, -4), z + rand(4, -4), 26, 6, i % 2 > 0, 0.8, 1, bodyVy);
+        burst(x, y, 3, Math.round(16 * amount), 7, isBrickBuilding ? '#7e7872' : '#9c9890', 1.1, 1.6);
       } else if (type === 'creak') {
         if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#7f7973' : '#a8a296', 0.2);
       } else if (type === 'release') {

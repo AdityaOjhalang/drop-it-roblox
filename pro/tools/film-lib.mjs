@@ -22,10 +22,12 @@ export const JOBS = [
   ['pencil-sections', 'pencil', 'sections', of('pencil-office', 'sections')],
   ['glass-square', 'glass', 'square', of('glass-tower', 'sections-down')],
   ['glass-park', 'glass', 'park', of('glass-tower', 'gap')],
+  ['street-row', 'street', 'row', { ...of('old-street', 'row'), roll: levelPlans['old-street'].row.second[1][1], bakery: levelPlans['old-street'].row.obvious[3][1] }],
+  ['street-one', 'street', 'one', of('old-street', 'one')],
 ];
 // all, all2, all3: every support of 1, 2 or 3 floors at one moment, what a new player tries first
 const ID = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower' };
-for (const [, l, , p] of JOBS) floorsOf[ID[l]].forEach((s, i) => { p[i ? `all${i + 1}` : 'all'] = everything(getBuilding(ID[l]), s, p.good.goal); });
+for (const [, l, , p] of JOBS) if (ID[l]) floorsOf[ID[l]].forEach((s, i) => { p[i ? `all${i + 1}` : 'all'] = everything(getBuilding(ID[l]), s, p.good.goal); });
 export const SIZES = { pc: [1600, 900], hd: [1920, 1080], tall: [390, 796], wide: [844, 390] };
 export const arg = (name, otherwise = null) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? otherwise : process.argv[i + 1]; };
 export const has = (name) => process.argv.includes(`--${name}`);

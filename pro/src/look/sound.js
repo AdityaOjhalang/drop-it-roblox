@@ -80,7 +80,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   limiter.attack.value = 0.001;
   limiter.release.value = 0.055;
 
-  master.connect(comp).connect(shaper).connect(limiter).connect(destination);
+  const breath = ctx.createGain(); // everything holds its breath before a hit
+  master.connect(breath).connect(comp).connect(shaper).connect(limiter).connect(destination);
 
   // Subtle stereo pan helper (falls back cleanly if StereoPannerNode unavailable)
   const route = (node, pan = 0) => {
@@ -175,6 +176,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     },
     /** slow motion: only a low rumble, 0 to 1 */
     slow(k, at = ctx.currentTime) { hum(); deep.gain.setTargetAtTime(k * 0.8, at, 0.09); },
+    /** 1: nearly silent, for the moment before one house hits the next; the hit itself is loud at once */
+    hush(k, at = ctx.currentTime) { breath.gain.cancelScheduledValues(at); breath.gain.setTargetAtTime(1 - 0.88 * k, at, k ? 0.07 : 0.006); },
     /** the last small pieces run down the pile */
     trickle({ dist = 40, amount = 1, seconds = 3.5, at = ctx.currentTime } = {}) {
       const t0 = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1, 40 / Math.max(14, dist));
@@ -375,7 +378,7 @@ export function createSound(enabled = true) {
     return true;
   }
 
-  let loud = 0, birds = 0; // the town, and when its birds sing next
+  let hushed = 0, loud = 0, birds = 0; // the town, and when its birds sing next
   const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
@@ -383,6 +386,7 @@ export function createSound(enabled = true) {
   return stage.now = {
     town(level, seconds) { if ((!level && !ctx) || !start()) return; loud = level; engine.town(level, seconds); clearInterval(birds); if (level) birds = setInterval(() => { if (loud && ctx.state === 'running' && !document.hidden) engine.birds({ seconds: 3 }); }, 3200); },
     slow(k) { if (ctx && !silent) engine.slow(k); },
+    hush(k) { if (ctx && !silent && k !== hushed) engine.hush(hushed = k); },
     trickle(opts) { if (start()) engine.trickle(opts); },
     blast(opts) { if (start()) return engine.blast(opts); },
     glassRain(opts) { if (start()) engine.glassRain(opts); },

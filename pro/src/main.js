@@ -5,7 +5,7 @@ import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createLastFrame } from './ui/lastframe.js';
 import { createPlan } from './ui/plan2d.js';
-import { createPushMarks, pushes, strip } from './ui/street.js';
+import { createPushMarks, pushes, strip, tipDone } from './ui/street.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
@@ -25,6 +25,7 @@ import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
 import { plan as direct, poseAt, tickAt } from './film/director.js';
+import { plan as directStreet } from './film/street.js';
 import { readGround } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
 import { stage } from './look/sound.js';
@@ -438,7 +439,9 @@ function streetCamera(name, seconds, portrait) {
   const x0 = Math.min(xs[0], near.x0), x1 = Math.max(xs.at(-1), near.x1), high = ui.step === 'inspect' ? 9 : TALL + 3, points = [];
   for (const [px, py] of [[x0, 0], [x1, 0], [xs[0], high], [xs.at(-1), high]]) for (const z of [-6, 8]) points.push([px, py, z]);
   // on a tall screen from the end where the bakery is, so that the row runs away from the eye
-  const [yaw, pitch] = portrait ? [near.x0 > 0 ? 1 : -1, ui.step === 'inspect' ? 0.55 : 0.4] : ui.step === 'inspect' ? [0.2, 0.42] : name === 'street' ? [0.1, 0.16] : [0.3, 0.2];
+  const [yaw, pitch] = portrait ? [near.x0 > 0 ? 1 : -1, ui.step === 'inspect' ? 0.55 : 0.4] : ui.step === 'inspect' ? [0.2, 0.42] : [0.2, 0.4];
+  // low in the street, beside the far end of the row: no roof stands before the feet of the houses
+  if (name === 'street' && !portrait && ui.step !== 'inspect') { const s = near.x0 > 0 ? -1 : 1; jump({ position: [s * 63, 6, 44], target: [s * 2, 11, 0] }, seconds); return true; }
   fitPoints(points, yaw, pitch, portrait ? [0.96, name === 'street' ? 0.8 : 0.5] : ui.step === 'job' ? [0.62, 0.7] : freeArea(name), [(x0 + x1) / 2, high * 0.4, 0], seconds);
   return true;
 }
@@ -782,7 +785,7 @@ const actions = {
     const text = ui.result?.tryThis || tip?.text || '';
     const target = tip?.step ?? 'charges';
     if (HOUSES && tip?.meta?.house !== undefined) setHouse(tip.meta.house);
-    ui.carryTip = text ? { text, step: target, jobKey: state.key } : null;
+    ui.carryTip = text ? { text, step: target, jobKey: state.key, tip } : null;
     if (target === 'order') {
       ui.mode = 'brush';
       go('charges');
@@ -1060,6 +1063,7 @@ function inspect() {
   }
   state.clearSurcharge();
   saveStory();
+  stage.now?.hush(0);
   if (!ui.settled) { ui.settled = true; stage.now?.slow(0); stage.now?.town(1, 3); }
   const filmed = film; // its last picture is the first of the result
   film = null;
@@ -1087,7 +1091,7 @@ function leaveFall() {
 // ---------------- the film: from the plunger to the result (src/film/director.js)
 let film = null, filmT = 0, grounds = new Map();
 const filming = () => !!film && ui.playing;
-const wantsFilm = () => !HOUSES && state.settings.film !== false; // the street has no film yet
+const wantsFilm = () => state.settings.film !== false;
 /** the whole film for the first fall of a job, later only the short one */
 const filmOf = () => ({ short: shots[state.key] > 0, slow: !!state.settings.slow });
 /** the view of the result, before we are there */
@@ -1111,7 +1115,7 @@ function placesOf(run) {
 function makeFilm(run, opts) {
   const key = `${state.job.goal} ${protect().screen}`;
   if (!grounds.has(key)) grounds.set(key, readGround(view.renderer, view.scene));
-  return direct(run, building, { ground: grounds.get(key), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
+  return (HOUSES ? directStreet : direct)(run, building, { ground: grounds.get(key), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
 }
 function rollFilm(next, tick = 0) {
   film = next; filmT = 0;
@@ -1119,7 +1123,7 @@ function rollFilm(next, tick = 0) {
   view.jump({ film: { at: () => poseAt(film ?? next, filmT), taken: cutFilm } }, 0);
 }
 /** the player looks for himself: the fall goes on, the director goes home */
-function cutFilm() { film = null; ui.showing = false; stage.now?.slow(0); render(); }
+function cutFilm() { film = null; ui.showing = false; stage.now?.slow(0); stage.now?.hush(0); render(); }
 /** one press: the result */
 function skipFilm() {
   if (ui.showing) { jumpTo(ui.run.ticks); filmT = film.seconds; endShow(); return true; }
@@ -1129,6 +1133,7 @@ function skipFilm() {
 }
 /** "Watch again" is over: the sheet comes back, the camera already stands there */
 function endShow() {
+  stage.now?.hush(0);
   if (!ui.settled) { ui.settled = true; stage.now?.slow(0); stage.now?.town(1, 3); }
   const { pos, at, fov } = film.place.rest;
   film = null; ui.showing = false; ui.playing = ui.tick < ui.run.ticks;
@@ -1390,7 +1395,7 @@ function trayInspect() {
     ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}${tipBlock}
     ${teach}
     <div class="row">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
-    <div class="row">${whyBtn}${reduced ? '' : btn(HOUSES ? 'replay' : 'again', 'Watch again', 'steel small')}</div>${whyList}
+    <div class="row">${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>${whyList}
     ${starNote}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
     ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}`;
@@ -1472,7 +1477,7 @@ function render() {
   const cams = ui.phase === 'playing' || (ui.phase === 'plunger' && !phone()) || step === 'inspect';
   $('#cams').hidden = !cams;
   if (cams) $('#cams').innerHTML = ['street', 'roof', 'drone', 'inside'].map((c, i) => btn(`cam ${c}`, phone() ? c : `${i + 1} ${c}`, 'steel')).join('')
-    + (ui.phase === 'playing' && !reduced && !HOUSES ? btn('film', 'Film', wantsFilm() ? 'on' : 'steel', `aria-pressed="${wantsFilm()}"`) : '')
+    + (ui.phase === 'playing' && !reduced ? btn('film', 'Film', wantsFilm() ? 'on' : 'steel', `aria-pressed="${wantsFilm()}"`) : '')
     + (ui.phase === 'playing' && phone() ? btn('slow', 'Slow', ui.speed < 1 ? 'on' : 'steel') : '')
     + (ui.phase === 'playing' || ui.showing ? btn('skip', isTouch() ? 'Skip' : 'Skip · Space', 'steel') : '');
   // scrubber
@@ -1667,6 +1672,7 @@ function hint() {
   if (ui.message && performance.now() < toast) return { text: ui.message };
   if (ui.phase === 'count' || ui.phase === 'playing' || ui.phase === 'rewind') return null;
   if (ui.carryTip && ui.carryTip.jobKey === state.key && ui.phase === 'idle' && ui.step !== 'inspect' && ui.step !== 'job') {
+    if (HOUSES && ui.carryTip.tip && tipDone(building, ui.carryTip.tip, plan(), protect())) return null; // done as she said
     return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act="doit"]') : null };
   }
   if (!teaching()) return null;
@@ -1732,6 +1738,7 @@ function roll(dt) {
     stage.now?.slow(ui.tick > 1 && ui.tick < end && now < 0.8 ? 1 - now : 0);
     if (!ui.settled && (film ? filmT > film.seconds - 2.6 : ui.tick >= end)) settle();
   }
+  stage.now?.hush(ui.playing && film?.breaths?.some((b) => ui.tick > b - 38 && ui.tick < b - 1) ? 1 : 0);
   view.setPose(Math.min(end, ui.tick));
   if (ui.showing) { if (filmT >= film.seconds) endShow(); }
   else if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
@@ -1855,7 +1862,7 @@ const filmHook = {
   async start(p, opts = {}) {
     await loaded;
     byHand = true; view.pause(true);
-    leaveFall(); clearMarks(); setFloor(null);
+    leaveFall(); clearMarks(); setFloor(null); marks?.(null);
     ui.last = null; ui.fired = { building: building.id, ...p };
     const run = ui.run = sim.createRun(ui.fired);
     run.hung = ui.fired.charges;

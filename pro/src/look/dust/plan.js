@@ -37,7 +37,7 @@ function way(high, x, z, dx, dz, length) {
 }
 
 /** null: nothing comes down, no dust. high(x, z): is a house in the way there? */
-export function planDust(run, H, high) {
+export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   const end = run.pose(run.ticks);
   let dropped = 0, all = 0;
   H.bodies.forEach((b, i) => {
@@ -50,7 +50,7 @@ export function planDust(run, H, high) {
   if (energy < 0.04 || !hits.length) return null;
   const strength = Math.min(1, Math.pow(energy, 0.58));
   const isTower = H.size.h >= 50, halfW = H.size.w / 2, halfD = H.size.d / 2;
-  const rnd = seeded(917), r = (a = 1, b = 0) => rnd(a, b);
+  const rnd = seeded(seed), r = (a = 1, b = 0) => rnd(a, b);
   const fire = (run.fireTick ?? 0) / 60, endT = run.ticks / 60;
 
   // where the mass lands
@@ -75,7 +75,7 @@ export function planDust(run, H, high) {
   const reach = dustFront(4, h, flow).r, climb = cloudHeight(4, h, top);
   const list = [];
   const add = (o) => list.push(Object.assign(o, { rank: (list.length * 0.61803398875) % 1 }));
-  const N = isTower ? 420 : 360;
+  const N = n || (isTower ? 420 : 360);
   for (let i = 0; i < N; i++) {
     const layer = i % 100 < 46 ? 0 : i % 100 < 84 ? 1 : 2; // front, billows, heart
     // spread evenly over the landed energy, so the cloud grows as long as storeys land
@@ -206,6 +206,7 @@ export function planDust(run, H, high) {
 
 /** Puts particle p at time t into out; false when it is not there. water: smaller and shorter. */
 export function dustAt(p, t, water, out, plan) {
+  plan = p.own ?? plan; // in a street every house has its own cloud
   const age = t - p.t0;
   if (age <= 0) return false;
   const size = water ? 0.76 : 1, far = water ? 0.68 : 1, long = water ? 0.7 : 1;

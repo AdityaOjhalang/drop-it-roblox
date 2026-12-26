@@ -445,6 +445,7 @@ export function createView(canvas, building, options = {}) {
     at.set(x, y, z);
     if (type === 'blast') { cameras.kickBlast(power, d, reach, at); sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
     else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower }); } }
+    else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });
     else if (type === 'creak') sound.groan({ dist: d, pan });
     else if (type === 'release') { sound.groan({ dist: d, strength: 1, pan }); sound.fallRoar({ dist: d, isTower }); }

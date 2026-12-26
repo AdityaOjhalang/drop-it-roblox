@@ -6,17 +6,19 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as sim from '../src/sim/index.js';
 import { JOBS } from '../tools/film-lib.mjs';
-import { plan, proof, poseAt, tickAt, clear } from '../src/film/director.js';
+import { plan as direct, proof, poseAt, tickAt, clear, project } from '../src/film/director.js';
+import { plan as directStreet } from '../src/film/street.js';
 
 await sim.loadSim();
 const places = JSON.parse(gunzipSync(readFileSync(new URL('./film-places.json.gz', import.meta.url))));
-const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower' };
+const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower', street: 'old-street' };
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 function check(film, run, place, name) {
   const { shots, seconds } = film, fall = run.ticks / 60;
-  assert.ok(seconds <= fall + 3.05, `${name}: ${seconds.toFixed(1)} s for a fall of ${fall.toFixed(1)} s`);
-  assert.ok(film.short ? shots.length <= (run.events.some((e) => e.type === 'release') ? 1 : 2) : shots.length >= 2 && shots.length <= 5, `${name}: ${shots.length} shots`);
+  assert.ok(seconds <= fall + (film.facts.street ? 4.6 : 3.05), // a street: a breath before every hit
+     `${name}: ${seconds.toFixed(1)} s for a fall of ${fall.toFixed(1)} s`);
+  assert.ok(film.short ? shots.length <= (run.events.some((e) => e.type === 'release') && !film.facts.street ? 1 : 2) : shots.length >= 2 && shots.length <= 5, `${name}: ${shots.length} shots`);
   assert.equal(shots[0].from, 0); assert.equal(shots.at(-1).to, seconds);
   shots.slice(1).forEach((s, i) => { assert.equal(s.from, shots[i].to); assert.ok(s.to - s.from > 0.9, `${name}: ${s.name} is too short`); });
 
@@ -55,10 +57,29 @@ function check(film, run, place, name) {
   assert.ok(far(end.pos, place.rest.pos) < 1e-6 && far(end.at, place.rest.at) < 1e-6 && Math.abs(end.fov - place.rest.fov) < 1e-6, `${name}: does not end at the result`);
 }
 
+test('the film of a street: every hit of the chain is in the picture and gets its breath, a row that stops ends on the house that stopped it', () => {
+  const { ground, places: list } = places['street-row'], g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) }, house = sim.getBuilding('old-street'), plans = JOBS.find(([n]) => n === 'street-row')[3];
+  for (const kind of ['roll', 'bad', 'bakery']) {
+    const run = sim.createRun({ building: 'old-street', ...plans[kind] });
+    while (!run.done) run.advance(999);
+    const film = directStreet(run, house, { ...list[`pc ${kind}`], ground: g }), hits = film.facts.main;
+    assert.equal(hits.length, { roll: 3, bad: 1, bakery: 4 }[kind]);
+    for (const h of hits) {
+      let t = 0; while (tickAt(film, t) < h.tick) t += 1 / 60;
+      const p = project(poseAt(film, t), h.at, film.place.aspect);
+      assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${kind}: the hit at ${t.toFixed(1)} s is outside`);
+      assert.ok(tickAt(film, t) - tickAt(film, t - 1 / 60) < 0.7, `${kind}: no breath before the hit at ${t.toFixed(1)} s`);
+    }
+    if (kind === 'bad') assert.deepEqual([film.focus.kind, film.facts.house], ['held', run.result.stop.house]);
+    if (kind === 'bakery') assert.equal(film.focus.tick, run.result.neighbours[0].first.tick);
+  }
+});
+
 for (const [name, level, , plans] of JOBS) test(`film of ${name}: good, bad and too few`, () => {
   const { ground, places: list } = places[name], safe = [];
   const g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) };
-  for (const kind of ['good', 'bad', 'few']) {
+  const plan = level === 'street' ? directStreet : direct;
+  for (const kind of level === 'street' ? Object.keys(plans) : ['good', 'bad', 'few']) {
     const run = sim.createRun({ building: HOUSE[level], ...plans[kind] }), house = sim.getBuilding(HOUSE[level]);
     while (!run.done) run.advance(999);
     for (const size of ['pc', 'tall', 'wide']) for (const opts of [{ take: 0 }, { take: 1 }, { take: 2 }, { short: true }]) {

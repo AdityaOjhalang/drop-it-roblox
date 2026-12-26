@@ -213,6 +213,9 @@ export function poseAt(film, t) {
   return { pos: v.slice(0, 3), at: v.slice(3, 6), fov: 2 * atan(exp(v[6])) / RAD, shot };
 }
 
+/** the tools of this crew, for the film of a street (street.js) */
+export const kit = { clamp, soft, mix, mix3, away, look, project, roomy, clear, clutter, untouched, whenOf };
+
 // ---------------- the film
 const TASTE = [ // what the three versions of a film like: low tripods; from above, a crane or a drone; far away with a long lens
   { side: 1, tall: 0.0, far: 1.0 }, { side: -1, tall: 1.0, far: 1.05 }, { side: 1, tall: 0.25, far: 1.7 },
@@ -409,7 +412,7 @@ function firstCharge(f) {
 
 /** Does one see why it fell? The decisive moment in the picture: inside, how large, open, how far from a cut. */
 export function proof(film, place) {
-  const { focus, facts: f } = film, c = poseAt(film, focus.t), s = skin(f, focus.at, c.pos);
+  const { focus, facts: f } = film, c = poseAt(film, focus.t), s = focus.skin ? { p: focus.skin, facing: 1 } : skin(f, focus.at, c.pos);
   if (!s) return { inside: false, open: false, share: 0, facing: 0, gap: 0 };
   const p = project(c, s.p, place.aspect), cuts = film.shots.slice(1).map((o) => o.from);
   return { inside: abs(p.x) < 0.8 && abs(p.y) < 0.8, x: p.x, y: p.y, share: p.metre * focus.size, open: clear(place.ground, c.pos, s.p), facing: s.facing, gap: min(focus.t, film.seconds - focus.t, ...cuts.map((v) => abs(v - focus.t))) };
