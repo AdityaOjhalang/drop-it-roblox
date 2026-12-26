@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkPlan, createRun, getBuilding, levelPlans, loadSim, spiralView } from '../src/sim/index.js';
-import { cutTurn, DRUM, drumDone, drumTip, missingTurns, paintRing, readStroke } from '../src/game/drum.js';
-import { fromSim } from '../src/game/levels.js';
+import { cutTurn, DRUM, drumDone, missingTurns, paintRing, readStroke } from '../src/game/drum.js';
+import { fromSim, LEVELS } from '../src/game/levels.js';
 import { measure, report } from '../src/game/report.js';
 import { score, simPlan } from '../src/game/rules.js';
 import { newProtect } from '../src/game/state.js';
@@ -14,9 +14,9 @@ const B = getBuilding('the-drum'), plans = levelPlans['the-drum'], [down, vault]
 /** fired as the page does it, with the protection that is given */
 function play(job, p, protect, misses) {
   const fired = simPlan(p, B), run = createRun(fired); while (!run.done) run.advance(1000);
-  const res = run.result, price = checkPlan(fired).price, m = { ...measure(B, run, job.goal, DRUM.floors), front: res.spiral }; // front: what the simulation says is lost is lost
+  const res = run.result, price = checkPlan(fired).price, m = measure(B, run, job.goal, DRUM.floors);
   const s = score(job, p, fired.charges, protect, { ...m, betPct: 0, betPays: false, price, surcharge: 0 }, DRUM.prices), ctx = { building: B, job, plan: p, fired, res, s, prices: DRUM.prices, protect, misses };
-  const tip = (s.stars < 3 && drumTip(ctx)) || report(B, run, fired, m, DRUM.floors, { ...ctx, score: s }).tip;
+  const { tip } = report(B, run, fired, m, DRUM.floors, { ...ctx, score: s });
   run.dispose();
   return { s, res, tip };
 }
@@ -79,6 +79,7 @@ test('the first miss gives only the reason and a direction', () => {
 });
 
 test('it opens after the theatre, and no plan of an older level wins here', () => {
+  assert.equal(LEVELS.findIndex((l) => l.id === 'theatre') + 1, LEVELS.indexOf(DRUM));
   assert.deepEqual([DRUM.unlock.key, DRUM.unlock.minStars], ['theatre:yard', 1]);
   for (const job of DRUM.jobs) { assert.equal(job.hintNotes.length, 3); for (const [name, p] of plans[job.goal].older) assert.ok(!play(job, fromSim(p, 10), newProtect(), 0).s.goal, `${job.id}: ${name}`); }
 });

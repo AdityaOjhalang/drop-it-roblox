@@ -3,6 +3,7 @@
 import { activeNeighbours, money, windowCauses } from './rules.js';
 import { notch } from './floor.js';
 import { theatreTip } from './theatre.js';
+import { drumTip } from './drum.js';
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
 const SIDE_END = { 'z+': 'front', 'z-': 'back', 'x+': 'right end', 'x-': 'left end' };
@@ -212,7 +213,7 @@ export function measure(building, run, goal, floors) {
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
     top, heightLeftPct, dx: dx / slabs, dz: dz / slabs,
     neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > hurts(res)).length : neighbourHits.filter((n) => n.hit > 0.1).length,
-    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses, front: res.front,
+    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses, front: res.front ?? res.spiral, // front.why: the simulation says why the goal is lost
   };
 }
 
@@ -259,6 +260,11 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
 
   if (res.front) {
     const tip = theatreTip({ building, job, plan, fired, protect, res, s, prices, misses });
+    if (tip) return tip;
+  }
+
+  if (res.spiral) {
+    const tip = drumTip({ building, job, plan, fired, protect, res, s, prices, misses });
     if (tip) return tip;
   }
 

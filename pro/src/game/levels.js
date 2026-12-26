@@ -1,6 +1,7 @@
 // The level table: everything that belongs to one building and its contracts. A new building (same data format as
 // src/sim) is a new entry here; the interface code knows nothing about any of them.
 import { examples, getBuilding, levelExamples } from '../sim/index.js';
+import { DRUM } from './drum.js';
 
 const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
@@ -299,5 +300,6 @@ export const LEVELS = [
       },
     ],
   },
+  DRUM,
 ];
 export const findLevel = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
