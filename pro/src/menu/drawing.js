@@ -38,7 +38,9 @@ export function jobDrawing(level, job) {
   }
 
   // the house: floors, and windows as far as they can be seen at this size
-  const x0 = X(a), x1 = X(c), top = Y(tall), floors = b.grid.floors, step = (ground - top) / floors, bays = Math.max(3, Math.round((c - a) / (tall > 100 ? 2.4 : 4.2)));
+  const x0 = X(a), x1 = X(c), top = Y(tall), floors = b.grid.floors;
+  const elevation = (x0, x1, top, wide) => {
+  const step = (ground - top) / floors, bays = Math.max(3, Math.round(wide / (tall > 100 ? 2.4 : 4.2)));
   let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#f4efe0"/>`;
   const bay = (x1 - x0) / bays;
   for (let f = 0; f < floors; f++) {
@@ -46,11 +48,19 @@ export function jobDrawing(level, job) {
     if (f) house += line(x0, y + step, x1, y + step, 'stroke-width=".7" opacity=".7"');
     for (let k = 0; k < bays; k++) house += `<rect x="${n(x0 + bay * (k + 0.2))}" y="${n(y + step * 0.25)}" width="${n(bay * 0.6)}" height="${n(step * 0.5)}" fill="#6e8fae" opacity="${(k * 7 + f * 5) % 11 ? 0.75 : 0.35}" stroke="none"/>`;
   }
-  house += frame(x0, top, x1, ground, 3);
+  return house + frame(x0, top, x1, ground, 3);
+  };
+  const spans = (b.houses ?? [b]).map(({ grid }) => [X(grid.x[0]), X(grid.x.at(-1)), Y(grid.levels.at(-1)), grid.x.at(-1) - grid.x[0]]);
+  const house = spans.map((o) => elevation(...o)).join('');
 
   let way = '';
   const arrow = (x, y, deg) => `<path d="M0 0L-9 -4.5L-7 0L-9 4.5Z" transform="translate(${n(x)} ${n(y)}) rotate(${n(deg)})" fill="${RED}" stroke="none"/>`;
-  if (side) {
+  if (b.houses) {
+    // the second house leans on the third, and the push goes on
+    const [, foot, roof] = spans[1], back = spans[1][0], turn = 17;
+    way += `<g transform="rotate(${turn} ${foot} ${ground})" stroke="${RED}" stroke-width="1.5" stroke-dasharray="4 3"><path d="M${foot} ${ground}V${roof}H${back}V${ground}"/></g>`;
+    for (const k of [1, 2]) { const from = (spans[k][0] + spans[k][1]) / 2, to = (spans[k + 1][0] + spans[k + 1][1]) / 2, y = top - 9; way += `<path d="M${n(from)} ${n(y)}Q${n((from + to) / 2)} ${n(y - 20)} ${n(to - 3)} ${n(y - 2)}" stroke="${RED}" stroke-width="2.2"/>${arrow(to, y, 38)}`; }
+  } else if (side) {
     // it turns round its foot; the arc shows the way, not how far it reaches
     const dir = side.endsWith('+') ? 1 : -1, foot = dir > 0 ? x1 : x0, back = dir > 0 ? x0 : x1, lean = 26;
     way += `<g transform="rotate(${dir * lean} ${foot} ${ground})" stroke="${INK}" stroke-width="1.3" stroke-dasharray="5 4" opacity=".75"><path d="M${foot} ${ground}V${top}H${back}V${ground}"/></g>`;
@@ -66,5 +76,5 @@ export function jobDrawing(level, job) {
   // how high it is
   const m = 22;
   const size = `<g stroke="${INK}" stroke-width=".9">${line(m, top, m, ground)}${line(m - 5, top + 5, m + 5, top - 5)}${line(m - 5, ground + 5, m + 5, ground - 5)}${line(m + 6, top, x0 - 6, top, 'opacity=".45" stroke-dasharray="2 3"')}</g><text transform="translate(${m - 6} ${n((top + ground) / 2)}) rotate(-90)" text-anchor="middle">${Math.round(tall)} m</text>`;
-  return `<svg class="drawing" viewBox="0 0 ${W} ${H}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side ? way + house : house + way}</g>${size}</svg>`;
+  return `<svg class="drawing" viewBox="0 ${b.houses ? n(top - 48) : 0} ${W} ${b.houses ? n(H - top + 48) : H}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !b.houses ? way + house : house + way}</g>${size}</svg>`;
 }

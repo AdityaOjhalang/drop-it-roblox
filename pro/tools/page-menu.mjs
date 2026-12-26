@@ -110,7 +110,7 @@ try {
   await tidy('board');
 
   // each building: by its name, by the house itself, by swipe
-  for (const id of ['harbour', 'brick', 'pencil', 'glass']) {
+  for (const id of ['harbour', 'brick', 'pencil', 'glass', 'street']) {
     await go(`house ${id}`);
     await wait(1900);
     await shot(`house-${id}`);

@@ -767,11 +767,12 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     const isBrick = building.id === 'brick-house';
     const frontRoadZ = isBrick ? 36.9 : Math.max(36.9, ...Object.values(building.zones ?? {}).map((z) => z.z1 + 8));
 
+    const [L, R] = building.houses ? [-42, 33] : [-20, 20]; // the yard: a whole street needs a longer one
     // ground, staging lot, streets
     slab(-400, -400, 400, 400, -0.06, 'earth');
-    slab(-20, -14, 20, 12, 0, 'gravel');
-    slab(-20, 12, 20, 33, 0.012, 'lot');
-    regRoad(-20, -14, 20, 33);
+    slab(L, -14, R, 12, 0, 'gravel');
+    slab(L, 12, R, 33, 0.012, 'lot');
+    regRoad(L, -14, R, 33);
     slab(-200, frontRoadZ - 3.4, 200, frontRoadZ - 0.3, 0.13, 'paving');
     slab(-200, frontRoadZ - 0.3, 200, frontRoadZ, 0.16, 'paving', { t: 0x9a958c });
     slab(-200, frontRoadZ, 200, frontRoadZ + 9.1, 0.02, 'asphalt');
@@ -783,8 +784,9 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
 
     // pavements around site & neighbours, grass verges, back & side roads
     const pave = (x0, z0, x1, z1) => slab(x0, z0, x1, z1, 0.07, 'paving', { t: shade(0.1) });
-    pave(-38, -17, 46, -14); pave(-22, -14, -20, 33.5);
-    pave(-36, 7, -20, 33.5); // forecourt in front of left neighbour (Music school)
+    pave(-38, -17, 46, -14);
+    if (!building.houses) pave(-22, -14, -20, 33.5);
+    if (!building.houses) pave(-36, 7, -20, 33.5); // forecourt in front of left neighbour (Music school)
     for (const [x0, z0, x1, z1] of [[-48, -39, 46, -17], [-48, -17, -36, 33.5], [46, -17, 50, 33.5], [-48, -90, 48, -50], [-200, -90, -66, 33], [62, -90, 200, 33], [-200, frontRoadZ + 15, 200, frontRoadZ + 20]]) {
       slab(x0, z0, x1, z1, -0.02, 'grass', { t: shade(0.12) });
       regLawn(x0, z0, x1, z1, -0.015);
@@ -804,13 +806,14 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
 
     // loose gravel stones around building base
     for (let i = 0; i < 420 * (detail < 1 ? 0.2 : 1); i++) {
-      const x = r(19, -19), z = r(13, -13), s = r(0.2, 0.05);
-      if (Math.abs(x) < 13.2 && Math.abs(z) < 6.2) continue;
+      const x = r(R - 1, L + 1), z = r(13, -13), s = r(0.2, 0.05);
+      if ((building.houses ? building.houses.some((h) => x > h.grid.x[0] - 1 && x < h.grid.x.at(-1) + 1) : Math.abs(x) < 13.2) && Math.abs(z) < 6.2) continue;
       add({ k: 'box', c: [x, s * 0.2, z], s: [s * r(1.8, 0.7), s * 0.6, s], ry: r(7), rz: r(0.4, -0.4), m: r() < 0.38 ? 'brick' : 'gravel', t: shade(0.35) });
     }
 
     // shared perimeter fences (front, west, back), cones, barriers, equipment clear of neighbours & drop zones
-    fence(-20, 33, 4, 33); fence(11, 33, 20, 33); fence(-20, -14, -20, 33); fence(-20, -14, 20, -14);
+    fence(L, 33, 4, 33); fence(11, 33, R, 33); fence(L, -14, R, -14);
+    if (!building.houses) fence(L, -14, L, 33);
     for (let x = 4.6; x < 11; x += 1.5) cone(x, 33);
     for (let i = 0; i < 9; i++) cone(-19 + i * 5.2 + r(0.5), frontRoadZ + 0.5 + r(0.3), 0.02);
     for (let i = 0; i < 6; i++) {

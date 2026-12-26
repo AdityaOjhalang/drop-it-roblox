@@ -5,7 +5,7 @@ import { calm as reduced } from '../film/motion.js';
 
 const SPARKS = 260, PUFFS = 150;
 // from the mouth of the cannon towards the foot of the house: x, z, direction (the places of src/look/fx.js)
-const CANNON = { 'glass-tower': [19, 21.8, -0.64, -0.77], 'pencil-office': [11.3, 21.8, -0.55, -0.84], 'brick-house': [15.9, 18.3, -0.74, -0.67] };
+const CANNON = { 'old-street': [16.2, 18.3, -0.74, -0.67], 'glass-tower': [19, 21.8, -0.64, -0.77], 'pencil-office': [11.3, 21.8, -0.55, -0.84], 'brick-house': [15.9, 18.3, -0.74, -0.67] };
 
 export function createWorks(view, building) {
   const root = new THREE.Group(), jobs = [];

@@ -11,7 +11,7 @@ import { blockAt, buildTown } from './town.js';
 import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
 import { calm as reduced } from '../film/motion.js';
 
-const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1] };
+const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -46,10 +46,15 @@ function onePatina(M) {
 const breath = () => new Promise((ok) => setTimeout(ok, 0));
 
 /** only what one sees from outside, and dark rooms with a few lamps behind the glass */
-function shell(building, M) {
-  const H = harbourHouse(building), { w, d, h } = H.size, x = w / 2 - 0.55, z = d / 2 - 0.55, by = new Map();
-  const reach = (p) => (p.k === 'box' ? [Math.abs(p.c[0]) + p.s[0] / 2, p.c[1] + p.s[1] / 2, Math.abs(p.c[2]) + p.s[2] / 2]
-    : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0]), Math.abs(p.b[0])), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
+function shell(building, M, H = harbourHouse(building)) {
+  if (building.houses) { // a street: every house has its own walls and rooms
+    const group = new THREE.Group();
+    building.houses.forEach((h, k) => group.add(shell(h, M, H.houses[k]).group));
+    return { group, size: H.size };
+  }
+  const { w, d, h } = H.size, cx = (H.xs[0] + H.xs.at(-1)) / 2, x = w / 2 - 0.55, z = d / 2 - 0.55, by = new Map();
+  const reach = (p) => (p.k === 'box' ? [Math.abs(p.c[0] - cx) + p.s[0] / 2, p.c[1] + p.s[1] / 2, Math.abs(p.c[2]) + p.s[2] / 2]
+    : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0] - cx), Math.abs(p.b[0] - cx)), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
   for (const p of H.parts) {
     const o = reach(p);
     if (!o || p.d || (!p.roof && o[0] < x && o[2] < z && o[1] < h - 0.1)) continue;
@@ -63,7 +68,7 @@ function shell(building, M) {
     g.add(mesh);
   }
   const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
-  for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(-ix, y + 0.05, -iz, ix, y + storey - 0.3, iz, 'x', { skip: [2, 3] }));
+  for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(cx - ix, y + 0.05, -iz, cx + ix, y + storey - 0.3, iz, 'x', { skip: [2, 3] }));
   const dark = new THREE.MeshStandardMaterial({ color: '#4b4640', roughness: 0.95, envMapIntensity: 0.25 });
   dark.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position;');

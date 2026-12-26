@@ -2,6 +2,7 @@
 // core, stairs, interiors and roof. Every architectural difference lives in STYLES — nothing special-cased by building id.
 import * as THREE from 'three';
 import { box, bar, raw, seeded } from './geo.js';
+import { streetHouse } from './street.js';
 
 const SLAB = 0.18, OUT = 0.28;
 
@@ -73,6 +74,7 @@ STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
 
 export function harbourHouse(building) {
+  if (building.houses) return streetHouse(building, harbourHouse);
   const { x: xs, z: zs, storeys: F, height: H, letters, numbers } = building.grid;
   const levels = building.grid.levels ?? Array.from({ length: F + 1 }, (_, i) => i * H);
   const PLATE = building.grid.plate ?? 0.42;
