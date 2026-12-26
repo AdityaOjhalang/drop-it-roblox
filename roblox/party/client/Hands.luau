@@ -10,7 +10,7 @@ local Phases = require(Party:WaitForChild("Phases"))
 local me = Players.LocalPlayer
 local V = Vector3.new
 local FINGER = 90 -- pixels: so far beside a support a tap still counts
-local KEEP = 4 -- seconds a tapped support stays aimed at
+local KEEP = 9 -- seconds a tapped support stays the aim while I run there
 local Hands = {}
 
 -- actions: throw(id), take(id), push(). house() -> the drawn house, for taps
@@ -18,7 +18,15 @@ function Hands.new(actions)
 	local hands = { active = false, plungerReady = false, left = 0, aimed = nil, near = false, hold = 0 }
 	local supports, byBody, floor, site = {}, {}, 1, nil
 	local taken = {} -- [support id] = "mine" | "other"
-	local wished, wishedUntil = nil, 0 -- tapped, but not thrown at yet (too far away): it stays aimed at while I walk there
+	local wished, wishedUntil = nil, 0 -- tapped, but too far away: I run there and throw. The stick cancels it
+	local controls = nil -- of Roblox: does the player move the stick?
+	task.spawn(function()
+		local ok, module = pcall(function()
+			return require(me:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 20))
+		end)
+		controls = ok and module and module:GetControls() or nil
+	end)
+	local stepAt, stepFrom, stuck = 0, nil, 0 -- running: the last look at how far I got
 	local lastThrow, holding, pushed = 0, false, false
 
 	function hands.show(building, list, where)
@@ -80,6 +88,31 @@ function Hands.new(actions)
 		return throwAt(hands.aimed)
 	end
 
+	-- Runs towards the tapped support until it is in reach, then throws. False: given up
+	local function run(s, r)
+		local hum = r.Parent:FindFirstChildOfClass("Humanoid")
+		if controls and controls:GetMoveVector().Magnitude > 0.1 or os.clock() > wishedUntil then
+			return false
+		end
+		if reach(s, r.Position) then
+			if os.clock() - lastThrow >= Phases.RATE then
+				hum:MoveTo(r.Position)
+				throwAt(s)
+				return false
+			end
+			return true
+		end
+		if os.clock() > stepAt then
+			if stepFrom and (r.Position - stepFrom).Magnitude < 2 then -- something is in the way: over it
+				stuck += 1
+				hum.Jump = true
+			end
+			stepAt, stepFrom = os.clock() + 0.4, r.Position
+			hum:MoveTo(V(s.position.X, r.Position.Y, s.position.Z))
+		end
+		return stuck < 6
+	end
+
 	-- Which support is meant by this place on the house? The one that was hit, else the nearest one on the same floor.
 	function hands.meant(point, body)
 		local direct = body and byBody[body]
@@ -105,12 +138,37 @@ function Hands.new(actions)
 		end
 		return best
 	end
-	function hands.tap(x, y) -- a place on the screen, in pixels of the viewport
+	-- too high to be reached from anywhere: the highest free one below it
+	local function low(s)
+		if s.position.Y < Phases.REACH - 6 then
+			return s
+		end
+		local best = nil
+		for _, o in supports do
+			if not taken[o.id] and o.position.Y < Phases.REACH - 6 and ((o.position - s.position) * V(1, 0, 1)).Magnitude < 1 and (not best or o.storey > best.storey) then
+				best = o
+			end
+		end
+		return best
+	end
+	function hands.tap(x, y, size) -- a place on the screen, in pixels of the viewport. size: only for tests, a screen of this size
 		if not hands.active then
 			return nil
 		end
 		local camera = workspace.CurrentCamera
-		local ray = camera:ViewportPointToRay(x, y)
+		local ray = if size then nil else camera:ViewportPointToRay(x, y)
+		local function onScreen(at)
+			if not size then
+				local q, seen = camera:WorldToViewportPoint(at)
+				return Vector2.new(q.X, q.Y), seen
+			end
+			local q, up = camera.CFrame:PointToObjectSpace(at), math.tan(math.rad(camera.FieldOfView / 2))
+			return Vector2.new((q.X / -q.Z / up / (size.X / size.Y) + 1) * size.X / 2, (1 - q.Y / -q.Z / up) * size.Y / 2), q.Z < 0
+		end
+		if size then
+			local up = math.tan(math.rad(camera.FieldOfView / 2))
+			ray = Ray.new(camera.CFrame.Position, camera.CFrame:VectorToWorldSpace(V((x / size.X * 2 - 1) * up * size.X / size.Y, (1 - y / size.Y * 2) * up, -1).Unit))
+		end
 		local model = actions.house()
 		local s = nil
 		if model then
@@ -124,8 +182,8 @@ function Hands.new(actions)
 		if not s then -- beside the house: what is close to the finger
 			local least = FINGER
 			for _, o in supports do
-				local at, seen = camera:WorldToViewportPoint(o.position)
-				local far = (Vector2.new(at.X, at.Y) - Vector2.new(x, y)).Magnitude
+				local at, seen = onScreen(o.position)
+				local far = (at - Vector2.new(x, y)).Magnitude
 				if seen and far < least then
 					s, least = o, far
 				end
@@ -136,8 +194,9 @@ function Hands.new(actions)
 		end
 		if taken[s.id] == "mine" then
 			actions.take(s.id)
-		elseif not taken[s.id] and not throwAt(s) then
-			wished, wishedUntil = s, os.clock() + KEEP
+		elseif not taken[s.id] and hands.left > 0 and not throwAt(s) then
+			s = low(s)
+			wished, wishedUntil, stepAt, stepFrom, stuck = s, os.clock() + KEEP, 0, nil, 0
 		end
 		return s
 	end
@@ -171,14 +230,16 @@ function Hands.new(actions)
 		plunger(dt)
 		local r = root()
 		if not hands.active or hands.left < 1 or not r then
-			hands.aimed = nil
+			hands.aimed, wished = nil, nil
 			return
 		end
-		if wished and (os.clock() > wishedUntil or taken[wished.id]) then
+		if wished and (taken[wished.id] or not run(wished, r)) then
 			wished = nil
+			local hum = r.Parent:FindFirstChildOfClass("Humanoid")
+			hum:MoveTo(r.Position)
 		end
 		if wished then
-			hands.aimed = if reach(wished, r.Position) then wished else nil
+			hands.aimed = wished
 		else
 			hands.aimed = nearest(r.Position)
 		end

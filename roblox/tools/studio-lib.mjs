@@ -28,12 +28,15 @@ export function place(name, change = (tree) => tree, base = 'default.project.jso
   return file;
 }
 
+/** inject: [{ into: 'game:GetService("ServerScriptService")', class, name, source }], scripts that the plugin adds to an unchanged place file. */
 /** players 0: Run mode. Lines "DROPIT ..." come back as text, "DROPIT J id k n part" as JSON objects. The test ends with "DROPIT END". */
-export async function studio(file, { players = 0, minutes = 6, args = '' } = {}) {
+export async function studio(file, { players = 0, minutes = 6, args = '', inject = [] } = {}) {
   for (let k = 0; studios().length; k++) { if (k === 0) console.log('another Studio runs, waiting:', studios()); if (k > 240) throw new Error('the other Studio did not end'); await wait(5000); }
   const code = `if game:GetService("RunService"):IsRunning() then return end
 local test = game:GetService("StudioTestService")
 task.wait(4)
+${inject.map((o) => `do local s = Instance.new("${o.class}") s.Name = "${o.name}" s.Source = [====[
+${o.source}]====] s.Parent = ${o.into} end`).join('\n')}
 settings().Physics.PhysicsEnvironmentalThrottle = Enum.EnviromentalPhysicsThrottle.Disabled
 print("DROPIT starting ${players} players")
 local ok, err = pcall(function() return test:${players ? `ExecuteMultiplayerTestAsync(${players}, ` : 'ExecuteRunModeAsync('}${JSON.stringify(args)}) end)

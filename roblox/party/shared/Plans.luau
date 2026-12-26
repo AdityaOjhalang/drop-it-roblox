@@ -75,11 +75,15 @@ function Plans.plan(building, ids)
 	return plan
 end
 
--- bombs for each player: shared out evenly, rounded up. more: extra ones each, after a house that did not fall.
--- lap: how often all houses were done; the game gets a little harder
-function Plans.share(k, players, more, lap)
-	local all = math.max(math.ceil(Plans.HOUSES[k].bombs * 0.6), Plans.HOUSES[k].bombs - 2 * lap)
-	return math.max(1, math.min(math.ceil(all / players) + more, Plans.MOST // players))
+-- Bombs of all players together, the same for 1 player as for 6. more: extra ones for each player, after a house that did
+-- not fall. lap: how often all houses were done; the game gets a little harder
+function Plans.total(k, players, more, lap)
+	local bombs = Plans.HOUSES[k].bombs
+	return math.min(Plans.MOST, math.max(math.ceil(bombs * 0.6), bombs - 2 * lap) + more * players)
+end
+-- how many of them player number i (1, 2 ...) gets; those with one more change from round to round
+function Plans.share(all, players, i, round)
+	return all // players + (if (i - 1 + round) % players < all % players then 1 else 0)
 end
 
 -- How much came down, in % of the mass, as the eye sees it: a piece counts when it lies a third lower than it was, or is
@@ -96,9 +100,9 @@ function Plans.down(building, heights, smashed)
 end
 
 -- stars by the measured limits (PARTY-NUMBERS.md). down: % that came down; hit: how hard the neighbours were hit, 0 to 1
-Plans.DOWN, Plans.NEARLY, Plans.HIT = 50, 85, 0.5
+Plans.DOWN, Plans.NEARLY, Plans.HIT = 30, 85, 0.5 -- 30: half of the house is gone, the stair tower stands
 function Plans.stars(down, neighbours)
-	if down <= Plans.DOWN then
+	if down < Plans.DOWN then
 		return 0
 	elseif down < Plans.NEARLY then
 		return 1

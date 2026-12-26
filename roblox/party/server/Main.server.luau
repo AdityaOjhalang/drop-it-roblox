@@ -16,6 +16,7 @@ local SPEED = 2
 local FAR = Vector3.new(0, 0, 8000)
 local LIMIT = 25 -- seconds of computing
 local RESULT = 9 -- seconds
+local QUIET, HIGH = 0.6, 5 -- metres per second, metres: the house has settled, only rubble still rolls
 local V = Vector3.new
 
 workspace.Gravity = Fall.G * Fall.K * SPEED * SPEED
@@ -32,6 +33,7 @@ ask.Parent, tell.Parent = net, net
 
 local people = {} -- [player] = { color, left, most, counted, best, nextThrow, carried }. Only who said "hello"
 local round, houseNo, more, lap = 0, 1, 0, 0
+local roundTotal = 0 -- bombs of all in this round
 local building, supports, site -- of the house that stands there
 local bombs = {} -- in the order of the bangs: { slot, id, player, userId, color, position, normal }
 local slots = 0
@@ -211,7 +213,26 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	end
 	local house = building
 	local writer, clock, pictures, need, built = Recording.writer(rest), os.clock(), 0, 0, nil
-	local began, lastPoses = now(), nil
+	local began, lastPoses, lastTime = now(), nil, 0
+	local mass, settled = 0, 0 -- settled: the last moment in which much of the house moved, or a big piece high up
+	for _, b in house.bodies do
+		mass += b.mass
+	end
+	local function watch(t, cframes)
+		if lastPoses and t > lastTime then
+			local loose, high = 0, false
+			for i, b in house.bodies do
+				if (cframes[i].Position - lastPoses[i].Position).Magnitude > QUIET * (t - lastTime) then
+					loose += b.mass
+					high = high or b.kind ~= "partition" and cframes[i].Y > HIGH and b.mass > 5
+				end
+			end
+			if loose > mass * 0.05 or high then
+				settled = t
+			end
+		end
+		lastPoses, lastTime = cframes, t
+	end
 	local function push()
 		local b = writer.flush()
 		if b then
@@ -231,7 +252,7 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 				error("stopped")
 			end
 			writer.picture(t, flat(cframes))
-			lastPoses = cframes
+			watch(t, cframes)
 			pictures += 1
 			if pictures % 5 == 0 then
 				push()
@@ -257,7 +278,7 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	for i, cf in lastPoses do
 		heights[i] = cf.Y
 	end
-	mine.length = run.fallTime
+	mine.length, mine.settled = run.fallTime, math.min(run.fallTime, math.max(settled, Phases.LEAD + #plan.charges * Phases.STEP) + 1)
 	mine.run = { down = Plans.down(house, heights, run.smashed), neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
 end
 -- Computes the fall for the bombs that hang, if that is not going on already. The same plan as before: the same fall
@@ -279,7 +300,7 @@ local function prepare(again) -- again: also if this very plan has failed before
 	job = mine
 	local old = Takes.find(key)
 	if old then
-		mine.chunks, mine.bytes, mine.length, mine.run, mine.complete, mine.again = old.chunks, old.bytes, old.length, old.run, true, true
+		mine.chunks, mine.bytes, mine.length, mine.settled, mine.run, mine.complete, mine.again = old.chunks, old.bytes, old.length, old.settled, old.run, true, true
 		mine.thread = before and before.thread
 		return
 	end
@@ -322,11 +343,18 @@ local function setHouse(k)
 	end
 end
 local function shareOut()
-	for _, p in people do
-		p.most = Plans.share(houseNo, count(), more, lap)
-		p.left = p.most
-	end
+	local list = {}
 	for player in people do
+		table.insert(list, player)
+	end
+	table.sort(list, function(a, b)
+		return a.UserId < b.UserId
+	end)
+	roundTotal = Plans.total(houseNo, #list, more, lap)
+	for i, player in list do
+		local p = people[player]
+		p.most = Plans.share(roundTotal, #list, i, round)
+		p.left = p.most
 		bag(player)
 	end
 	totals()
@@ -391,7 +419,7 @@ local function fall() -- true if it worked
 	if not mine.problem then
 		setPhase("fall", { at = mine.at })
 	end
-	while not mine.problem and not (mine.run and now() > mine.at + mine.length + 1) do
+	while not mine.problem and not (mine.run and now() > mine.at + mine.settled + 0.5) do
 		clear(site.line, -3)
 		task.wait(0.1)
 	end
@@ -420,13 +448,13 @@ local function game_()
 	local run = take.run
 	local stars = Plans.stars(run.down, run.neighbours)
 	setPhase("result", { percent = math.floor(run.down + 0.5), stars = stars, sentence = "", failed = false })
-	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB, first bang {string.format("%.1f", take.at + Phases.LEAD - take.pressed)} s after the plunger{if take.again then ", used again" else ""}`)
+	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB, first bang {string.format("%.1f", take.at + Phases.LEAD - take.pressed)} s after the plunger, fall {string.format("%.1f", take.length)} s, result after {string.format("%.1f", take.settled)} s{if take.again then ", used again" else ""}`)
 	tellAll("list", rows())
 	task.wait(RESULT)
 
-	local same = stars == 0
+	local same, had = stars == 0, more
 	if same then
-		more += 1
+		more += if count() <= 1 then 2 else 1
 	else
 		more = 0
 		if houseNo == #Plans.HOUSES then
@@ -435,7 +463,7 @@ local function game_()
 		setHouse(houseNo % #Plans.HOUSES + 1)
 	end
 	bombs, take, job = {}, nil, nil
-	setPhase("next", { house = building.name, houseNo = houseNo, same = same, more = if same then 1 else 0 })
+	setPhase("next", { house = building.name, houseNo = houseNo, same = same, more = if same then more - had else 0 })
 	local ends = now() + Phases.NEXT
 	while now() < ends do
 		clear(houseBox(), 4) -- nobody may stand where it lands
@@ -447,10 +475,25 @@ end
 local function hello(player)
 	people[player] = { color = freeColor(), left = 0, most = 0, counted = 0, best = 0, nextThrow = 0 }
 	local p = people[player]
-	if canThrow() then -- comes while bombs are thrown: a small share at once
-		local share = Plans.share(houseNo, count(), more, lap)
-		p.most = if count() == 1 and #bombs == 0 then share else math.min(math.ceil(share / 2), math.max(0, Plans.MOST - total()))
-		p.left = p.most
+	if canThrow() then -- comes while bombs are thrown: a fair part of what is not thrown yet, never more bombs in all
+		local free, fair = roundTotal - total(), math.max(1, roundTotal // count())
+		p.left = if count() == 1 then math.max(0, free) else math.clamp(free, 0, fair)
+		while p.left < fair do
+			local richest, whose = nil, nil
+			for other, o in people do
+				if o ~= p and o.left > p.left and (not richest or o.left > richest.left) then
+					richest, whose = o, other
+				end
+			end
+			if not richest then
+				break
+			end
+			richest.left -= 1
+			richest.most -= 1
+			p.left += 1
+			bag(whose)
+		end
+		p.most = p.left
 	end
 	local list = {}
 	for k, b in bombs do

@@ -5,6 +5,7 @@ local mark = Instance.new("Folder")
 mark.Name = "PartyTest"
 mark:SetAttribute("slow", args.players)
 mark:SetAttribute("pusher", "Player1")
+mark:SetAttribute("idle", args.idle or 0) -- this player does nothing at all
 mark.Parent = RepS
 local Plans = require(RepS:WaitForChild("Party"):WaitForChild("Plans"))
 local Fall = require(game:GetService("ServerScriptService"):WaitForChild("DropIt"):WaitForChild("Fall"))
@@ -28,8 +29,9 @@ game:GetService("LogService").MessageOut:Connect(function(text) -- the line of e
 	if text:sub(1, 12) == "Party round " then
 		print("DROPIT " .. text)
 		over += 1
+		print(`DROPIT memory Server round {over}: {math.round(game:GetService("Stats"):GetTotalMemoryUsageMb())} MB, {#workspace:GetDescendants()} things`)
 		if over >= args.rounds then
-			task.wait(6)
+			task.wait(11)
 			Test:EndTest("done")
 		end
 	end

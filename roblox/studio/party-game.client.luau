@@ -50,8 +50,41 @@ local function walk(to, seconds, ok) -- true: got there
 	end
 	return false
 end
-local bombs = 0
-net.Tell.OnClientEvent:Connect(function(what, a, b)
+-- what B added: the helper of the first round, the crane; and the peaks of this client
+local Blast = require(script.Parent.Party:WaitForChild("Blast"))
+local Helper = script.Parent.Party:FindFirstChild("Helper") -- not in every version of the file
+Helper = Helper and require(Helper)
+local mostParts, told = 0, {}
+local function check(name, yes)
+	if not told[name] then
+		told[name] = true
+		print(`DROPIT check {me.Name} {name}: {if yes then "yes" else "no"}`)
+	end
+end
+local function seen(name, child)
+	local folder = workspace:FindFirstChild("Party")
+	folder = folder and folder:FindFirstChild(name)
+	return folder ~= nil and (child == nil or folder:FindFirstChild(child) ~= nil)
+end
+task.spawn(function()
+	while true do
+		local n = 0
+		for _, d in workspace:GetDescendants() do if d:IsA("BasePart") then n += 1 end end
+		mostParts = math.max(mostParts, n)
+		if Helper and phase == "place" and Helper.teaching() then check("helper throws before the first own bomb", seen("Helper", "Helper")) end
+		if Helper and phase == "plunger" and not Helper.over then task.wait(0.2) if phase == "plunger" then check("arrows lead to the plunger", seen("Helper", "Way")) end end
+		if Helper and phase == "next" then task.wait(1.6) check("crane brings the next house", seen("Crane")) end
+		task.wait(0.3)
+	end
+end)
+local bombs, mine, slotOf = 0, {}, {} -- mine: [slot] = support id, slotOf: the other way
+net.Tell.OnClientEvent:Connect(function(what, a, b, userId)
+	if what == "bomb" and userId == me.UserId then
+		if Helper then task.delay(0.3, function() check("helper gone after the first own bomb", not seen("Helper", "Helper")) end) end
+	elseif what == "phase" and a == "result" then
+		print(`DROPIT peak {me.Name} round {round}: {Blast.peak or 0} puffs, {mostParts} parts`)
+	end
+	if what == "bomb" and userId == me.UserId then mine[a], slotOf[b] = b, a elseif what == "unbomb" and mine[a] then slotOf[mine[a]], mine[a] = nil, nil elseif what == "phase" and a == "next" then table.clear(mine) table.clear(slotOf) end
 	if what == "state" then
 		phase, houseNo, round = a.phase, a.houseNo, a.round
 	elseif what == "bomb" then
@@ -72,8 +105,10 @@ net.Tell.OnClientEvent:Connect(function(what, a, b)
 			end
 			send({ kind = "fall", round = round, late = late, frames = seen, waited = film.waited, fired = film.fired, played = film.clock })
 		elseif a == "result" and not b.failed then
-			task.wait(3)
-			send({ kind = "rubble", round = round, stars = b.stars, percent = b.percent, list = rubble() })
+			local t, film = os.clock(), Playback.current
+			while os.clock() - t < 8 and (film.playing or os.clock() - t < 2) do task.wait() end -- some rubble may still roll
+			print(`DROPIT memory {me.Name} round {round}: {math.round(game:GetService("Stats"):GetTotalMemoryUsageMb())} MB`)
+			send({ kind = "rubble", rolling = film.playing, round = round, stars = b.stars, percent = b.percent, list = rubble() })
 		end
 	end
 end)
@@ -96,37 +131,130 @@ local function visit()
 	return x0, x1
 end
 local random = Random.new(me.UserId * 7 + 3)
-local visited = {}
+local number = tonumber(me.Name:match("%d+"))
+-- a finger on a phone of 844 x 390 (the real screen is 1 x 1 while the PC is locked): the same way as a tap, only the size is given
+local PHONE = Vector2.new(844, 390)
+local taps = { tapped = 0, exact = 0, near = 0, far = 0, ran = 0, threw = 0, back = 0, backOk = 0, way = 0 }
+local function onPhone(at)
+	local camera = workspace.CurrentCamera
+	local q, up = camera.CFrame:PointToObjectSpace(at), math.tan(math.rad(camera.FieldOfView / 2))
+	if q.Z > -2 then return nil end
+	local x, y = (q.X / -q.Z / up / (PHONE.X / PHONE.Y) + 1) * PHONE.X / 2, (1 - q.Y / -q.Z / up) * PHONE.Y / 2
+	return if x > 20 and x < PHONE.X - 20 and y > 20 and y < PHONE.Y - 20 then Vector2.new(x, y) else nil
+end
+local function tapOne() -- any free support that is on the screen, also far away and upstairs. Then I should run there and throw
+	local list = {}
+	for _, s in Plans.supports(Plans.building(houseNo)) do
+		local at = onPhone(s.position)
+		if at and s.storey <= 3 and not slotOf[s.id] then table.insert(list, { s = s, at = at }) end
+	end
+	if #list == 0 or not root() then return end
+	local c = list[random:NextInteger(1, #list)]
+	local left, from = hands.left, root().Position
+	local got = hands.tap(c.at.X + random:NextNumber(-12, 12), c.at.Y + random:NextNumber(-12, 12), PHONE)
+	taps.tapped += 1
+	if not got then taps.far += 1 return end
+	if got.id == c.s.id then taps.exact += 1 elseif got.storey == c.s.storey and (got.position - c.s.position).Magnitude < 24 then taps.near += 1 else taps.far += 1 end
+	if (got.position - from).Magnitude <= 70 or left < 1 then return end
+	taps.ran += 1
+	local t = os.clock()
+	while os.clock() - t < 9.5 and hands.left == left and hands.active do task.wait(0.05) end
+	if hands.left < left then taps.threw += 1 taps.way += os.clock() - t end
+end
+local function tapBack() -- a tap on my own bomb
+	for slot, id in table.clone(mine) do
+		for _, s in Plans.supports(Plans.building(houseNo)) do
+			local at = s.id == id and onPhone(s.position)
+			if at then
+				local got = hands.tap(at.X, at.Y, PHONE)
+				if got and got.id == id then
+					taps.back += 1
+					local t = os.clock()
+					while mine[slot] and os.clock() - t < 1.5 do task.wait() end
+					if not mine[slot] then taps.backOk += 1 end
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+local visited, took, cornered = {}, 0, 0
+local function throwing()
+	local grid = Plans.building(houseNo).grid
+	local z = grid.z[#grid.z] * 3.5
+	if first and not visited[houseNo] then
+		visited[houseNo] = true
+		visit()
+	end
+	if hands.left > 0 and random:NextNumber() < 0.6 then
+		tapOne()
+		task.wait(random:NextNumber(0.3, 1))
+	else
+		local x = random:NextNumber(grid.x[1], grid.x[#grid.x]) * 3.5
+		local target = V(x, 3, if random:NextNumber() < 0.5 then z + 14 else random:NextNumber(-z, z))
+		local t = os.clock() + random:NextNumber(1, 2.5)
+		walk(target, 2.5, function()
+			if hands.aimed and random:NextNumber() < 0.35 then hands.throw() end
+			return os.clock() < t and phase == "place"
+		end)
+	end
+	if took < round and phase == "place" and tapBack() then took = round end -- once in every round
+end
+local function push()
+	local p = Plans.site(houseNo).plunger.Position
+	local function there() return phase == "plunger" end
+	walk(p + V(0, 0, -12), 14, there)
+	if round % 2 == 1 then -- jump on it
+		local t = os.clock()
+		while there() and os.clock() - t < 6 do
+			hum():MoveTo(p)
+			if ((root().Position - p) * V(1, 0, 1)).Magnitude < 8 then hum().Jump = true end
+			task.wait(0.1)
+		end
+		print(`DROPIT check round {round} a jump on the plunger pushes it: {if there() then "no" else "yes"}`)
+		if not there() then return end
+	end
+	hands.push(true)
+	task.wait(1)
+	hands.push(false)
+end
+local function corner() -- out from the farthest corner inside: odd laps straight to the nearest line, even ones around the house to the street
+	local grid, l = Plans.building(houseNo).grid, Plans.site(houseNo).line
+	local x0, z0 = grid.x[1] * 3.5, grid.z[1] * 3.5
+	me.Character:PivotTo(CFrame.new(x0 + 4, 3.2, z0 + 4))
+	cornered += 1
+	while phase == "plunger" do task.wait() end
+	if phase ~= "run" then return end
+	local t, ok = os.clock(), nil
+	local street = (cornered - 1) // 2 % 2 == 1
+	if street then
+		ok = walk(V(x0 - 9, 3, z0 - 8), 11) and walk(V(x0 - 9, 3, l.z1 + 3), 11)
+	else
+		ok = walk(V(x0 + 4, 3, l.z0 - 3), 11)
+	end
+	print(`DROPIT check house {houseNo} from the farthest corner {if street then "around to the street" else "out at the back"} in {string.format("%.1f", os.clock() - t)} s: {if ok and os.clock() - t < 9 then "yes" else "no"}`)
+end
 task.spawn(function()
-	local threw = 0
 	while true do
 		task.wait(0.1)
+		if not root() or not hum() or test:GetAttribute("idle") == number then continue end
 		if phase == "place" and hands.active and Playback.current and Playback.current.house then
-			local grid = Plans.building(houseNo).grid
-			local z = grid.z[#grid.z] * 3.5
-			if first and not visited[houseNo] then
-				visited[houseNo] = true
-				visit()
-			end
-			local x = random:NextNumber(grid.x[1], grid.x[#grid.x]) * 3.5
-			local target = V(x, 3, if random:NextNumber() < 0.5 then z + 14 else random:NextNumber(-z, z))
-			local t = os.clock() + random:NextNumber(1, 2.5)
-			walk(target, 2.5, function()
-				if hands.aimed and random:NextNumber() < 0.35 and hands.throw() then threw += 1 end
-				return os.clock() < t and phase == "place"
-			end)
+			throwing()
+		elseif phase == "plunger" and number == 2 then
+			corner()
 		elseif phase == "plunger" and test:GetAttribute("pusher") == me.Name then
-			local p = Plans.site(houseNo).plunger.Position
-			walk(p + V(0, 0, -7), 12, function() return phase == "plunger" end)
-			hands.push(true)
 			task.wait(1)
-			hands.push(false)
+			push()
 		elseif phase == "run" then
 			if slow then
 				walk(V(0, 3, 26), 9, function() return phase == "run" end) -- stays there on purpose
-			else
-				walk(V(math.clamp(root() and root().Position.X or 0, -40, 40), 3, Plans.site(houseNo).line.z1 + 12), 12, function() return phase == "run" end)
+			elseif number ~= 2 then
+				walk(V(math.clamp(root().Position.X, -40, 40), 3, Plans.site(houseNo).line.z1 + 12), 12, function() return phase == "run" end)
 			end
+		elseif phase == "result" and taps.tapped > 0 then
+			print(`DROPIT taps {me.Name} round {round}: {HTTP:JSONEncode(taps)}`)
+			for k in taps do taps[k] = 0 end
 		end
 	end
 end)
