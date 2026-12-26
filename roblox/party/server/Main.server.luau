@@ -267,12 +267,19 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 			wasted[house.members[e.member].id] = true
 		end
 	end
-	local down, best, stands = Plans.down(house, heights, run.smashed), nil, false
-	if Plans.stars(down, run.neighbours) > 0 then
-		best, stands = Story.best(plan, wasted, task.wait)
+	local down, best, sentence = Plans.down(house, heights, run.smashed), nil, ""
+	local fine, problem = pcall(function() -- a fall without a sentence is better than none
+		local stands = false
+		if Plans.stars(down, run.result.neighbours) > 0 then
+			best, stands = Story.best(plan, wasted, task.wait)
+		end
+		sentence = Story.sentence(house, plan, down, best, stands, last, run.smashed)
+	end)
+	if not fine then
+		warn("Party: no sentence: " .. tostring(problem))
 	end
 	mine.length, mine.settled = run.fallTime, math.min(run.fallTime, math.max(settle.last, Phases.LEAD + #plan.charges * Phases.STEP) + 1)
-	mine.run = { best = best and plan.charges[best].id, wasted = wasted, sentence = Story.sentence(house, plan, down, best, stands, last, run.smashed), down = down, neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
+	mine.run = { best = best and plan.charges[best].id, wasted = wasted, sentence = sentence, down = down, neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
 end
 -- Computes the fall for the bombs that hang, if that is not going on already. The same plan as before: the same fall
 local function prepare(again) -- again: also if this very plan has failed before
