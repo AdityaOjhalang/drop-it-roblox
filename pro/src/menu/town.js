@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { bar, box, merge, seeded } from '../look/geo.js';
+import { KINDS, buildTower } from '../look/world/towers.js';
 import { HASH } from './dawn.js';
 
 export const QUAY = 40; // z of the quay's edge; the water lies in front of it
@@ -56,7 +57,13 @@ function facadeMaterial() {
         vec2 lo, hi;
         float hx = office ? 0.46 : mix(0.20, 0.31, h21(vec2(seed, 2.0)));
         if (ground) { lo = vec2(0.09, 0.05); hi = vec2(0.91, 0.70); }
-        else if (office) { lo = vec2(0.5 - hx, 0.24); hi = vec2(0.5 + hx, 0.96); }
+        else if (office) {                                                 // the same four as in the levels, world/neighbours.js
+          float look = h21(vec2(seed, 6.6));
+          if (look < 0.3) { lo = vec2(-0.05, 0.34); hi = vec2(1.05, 0.90); }
+          else if (look < 0.55) { lo = vec2(0.22, -0.05); hi = vec2(0.78, 1.05); }
+          else if (look < 0.75) { lo = vec2(0.03, 0.06); hi = vec2(0.97, 0.97); }
+          else { lo = vec2(0.24, 0.22); hi = vec2(0.76, 0.82); }
+        }
         else { lo = vec2(0.5 - hx, 0.24); hi = vec2(0.5 + hx, 0.80); }
         bool blank = !ground && !office && vM.y > H - 1.1;                 // the wall below the eaves
         float hole = blank ? 0.0 : inside(f, lo, hi, w);
@@ -228,6 +235,9 @@ export function buildTown(M, plots, detail = 1) {
   const lamp = (x, z) => { ground.push(bar([x, 0.1, z], [x, 6.2, z], 0.07, 'dark'), box(x - 0.9, 6.15, z - 0.05, x + 0.9, 6.25, z + 0.05, 'dark'), box(x - 0.95, 6.02, z - 0.13, x - 0.5, 6.16, z + 0.13, 'lamp'), box(x + 0.5, 6.02, z - 0.13, x + 0.95, 6.16, z + 0.13, 'lamp')); };
   for (let x = -196; x < 300; x += 18) { lamp(x, QUAY - 2.2); if (Math.abs(x) < 210) trees.push([x + 9, QUAY - 6.6, 0.78 + r(0.25)]); }
 
+  // the towers stand in two groups, left and right of the four contracts, with low town and sky between them
+  const group = (x, z) => Math.exp(-(((x + 175) / 85) ** 2) - ((z + 420) / 260) ** 2) * 0.8 + Math.exp(-(((x - 265) / 95) ** 2) - ((z + 430) / 260) ** 2);
+  let kinds = 0;
   const ROWS = 11, near = (x, k) => Math.abs(x - 40) < 170 && k < 4;
   for (let k = 0; k < ROWS; k++) {
     const span = 6 + k * 0.6 | 0;
@@ -257,11 +267,11 @@ export function buildTown(M, plots, detail = 1) {
         continue;
       }
       // office towers stand far back, so that the four contracts keep the sky
-      if (k > 3 && kind > (k > 6 ? 0.45 : 0.66)) {
-        const h = (34 + r(26) + Math.min(6, k - 3) * r(15, 4)) * (cx < 10 ? 0.62 : 1), w = r(30, 18), d = r(28, 18), glass = ['#7fb2d6', '#e6ebee', '#4f86b4', '#c9d9e2', '#d9b48c'][r(5) | 0];
+      const crowd = group(cx, cz);
+      if (k > 3 && kind > 0.92 - 0.82 * Math.min(1, crowd * 1.15)) {
+        const h = 30 + r(16) + crowd * (42 + r(58)), w = r(30, 22), d = r(28, 21);
         house(walls, roofs, r, x0 + 2, z0 + 2, x1 - 2, z1 - 2, 7 + r(5), { office: true });
-        house(walls, roofs, r, cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2, h, { office: true, color: new THREE.Color(glass) });
-        if (r() < 0.5) house(walls, roofs, r, cx - w * 0.3, cz - d * 0.3, cx + w * 0.3, cz + d * 0.3, h * (1.12 + r(0.14)), { office: true, color: new THREE.Color(glass) });
+        buildTower(walls, roofs, KINDS[(kinds++ * 5) % KINDS.length], { x: cx, z: cz, w, d, h, mast: 6 + r(12) }, r);
         continue;
       }
       // a block: rows of houses round a yard

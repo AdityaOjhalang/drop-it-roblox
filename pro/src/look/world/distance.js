@@ -6,10 +6,11 @@ import { seeded } from '../geo.js';
 import { HAZE } from '../sky.js';
 import { buildFarGround } from './farground.js';
 import { Quads, createFacadeMaterial, createRoofMaterial } from './neighbours.js';
+import { KINDS, buildTower } from './towers.js';
 
 /**
  * Builds the 3-layer distant city skyline (mid-rise horizon fabric, corporate hero towers, and far misty skyscrapers)
- * with varied crowns (Art-Deco setbacks, chamfered glass tops, twin towers, octagonal lanterns, spires) in 2 draw calls.
+ * with twelve kinds of towers (towers.js) in 2 draw calls.
  */
 export function buildSkyline(maxHeight = null) {
   const r = seeded(212);
@@ -50,36 +51,6 @@ export function buildSkyline(maxHeight = null) {
     if (r() < 0.6) pushSpire(x + (r() - 0.5) * w * 0.5, y, z + (r() - 0.5) * d * 0.5, 4 + r() * 8, 0.3);
   };
 
-  const pushSlantTop = (x, y0, y1, z, w, d, slopeH, dir, col, bay, fl, seed) => {
-    const hw = w / 2, hd = d / 2;
-    const yL = dir > 0 ? y1 : y1 - slopeH, yR = dir > 0 ? y1 - slopeH : y1;
-    const wh = [seed, bay, fl, -y1];
-    const nw = Math.max(1, Math.round(w / bay)) * bay, nd = Math.max(1, Math.round(d / bay)) * bay;
-    walls.quad([x - hw, y0, z + hd], [x + hw, y0, z + hd], [x + hw, yR, z + hd], [x - hw, yL, z + hd], [[0, y0], [nw, y0], [nw, yR], [0, yL]], col, wh);
-    walls.quad([x + hw, y0, z - hd], [x - hw, y0, z - hd], [x - hw, yL, z - hd], [x + hw, yR, z - hd], [[0, y0], [nw, y0], [nw, yL], [0, yR]], col, wh);
-    walls.quad([x + hw, y0, z + hd], [x + hw, y0, z - hd], [x + hw, yR, z - hd], [x + hw, yR, z + hd], [[0, y0], [nd, y0], [nd, yR], [0, yR]], col, wh);
-    walls.quad([x - hw, y0, z - hd], [x - hw, y0, z + hd], [x - hw, yL, z + hd], [x - hw, yL, z - hd], [[0, y0], [nd, y0], [nd, yL], [0, yL]], col, wh);
-    roofs.quad([x - hw, yL, z + hd], [x + hw, yR, z + hd], [x + hw, yR, z - hd], [x - hw, yL, z - hd], [[0, 0], [w, 0], [w, d], [0, d]], CROWN_TONES[0], [seed, 0, 0, 0]);
-  };
-
-  const pushOctagon = (x, y0, y1, z, rad, col, bay, fl, seed) => {
-    const segs = 8, wh = [seed, bay, fl, -y1];
-    const sideLen = 2 * rad * Math.sin(Math.PI / segs);
-    const n = Math.max(1, Math.round(sideLen / bay)) * bay;
-    const topPts = [];
-    for (let i = 0; i < segs; i++) {
-      const a0 = (i / segs) * Math.PI * 2 + Math.PI / 8, a1 = ((i + 1) / segs) * Math.PI * 2 + Math.PI / 8;
-      const x0 = x + Math.cos(a0) * rad, z0 = z + Math.sin(a0) * rad;
-      const x1 = x + Math.cos(a1) * rad, z1 = z + Math.sin(a1) * rad;
-      walls.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], [[0, y0], [n, y0], [n, y1], [0, y1]], col, wh);
-      topPts.push([x0, y1, z0]);
-    }
-    const c = CROWN_TONES[2];
-    for (let i = 1; i < segs - 1; i++) {
-      roofs.quad(topPts[0], topPts[i], topPts[i + 1], topPts[i + 1], [[0, 0], [1, 0], [1, 1], [0, 1]], c, [seed, 0, 0, 0]);
-    }
-  };
-
   const pushSpire = (x, y0, z, h, rBot = 0.75) => {
     const c = CROWN_TONES[2], seed = 0.5, y1 = y0 + h;
     for (let i = 0; i < 4; i++) {
@@ -90,68 +61,18 @@ export function buildSkyline(maxHeight = null) {
     }
   };
 
-  // Layer 1 & 2: Hero downtown skyline towers across multiple depth planes (190 m .. 360 m)
-  const skyline = [
-    [-235, -185, 28, 24, 106, 'setback', 2],
-    [-168, -238, 26, 22, 134, 'slant', 0],
-    [-116, -268, 25, 24, 152, 'setback', 1],
-    [-66, -215, 24, 20, 76, 'wing', 4],
-    [-16, -295, 22, 22, 118, 'oct', 3],
-    [48, -228, 28, 22, 86, 'slant', 0],
-    [102, -296, 28, 26, 162, 'setback', 3],
-    [158, -248, 24, 22, 122, 'twin', 1],
-    [212, -198, 26, 24, 94, 'oct', 2],
-    [262, -148, 28, 22, 74, 'wing', 5],
-    [-280, -98, 26, 28, 90, 'slant', 1],
-    [-250, 32, 26, 22, 62, 'wing', 4],
-    [-192, -322, 30, 26, 124, 'twin', 0],
-    [22, -352, 32, 28, 144, 'slant', 3],
-    [182, -330, 28, 26, 138, 'setback', 2],
-    [268, 18, 24, 24, 58, 'setback', 4],
-    [-318, -190, 30, 26, 86, 'wing', 5],
-    // Layer 3: deeper far-ring silhouette towers (360 m .. 430 m, softer & bluer through atmospheric haze)
-    [-265, -370, 34, 28, 132, 'setback', 3],
-    [-85, -395, 32, 28, 158, 'slant', 0],
-    [76, -405, 34, 30, 148, 'twin', 1],
-    [255, -365, 32, 28, 120, 'oct', 3],
-  ];
-
-  // One downtown, not a wall: the towers stand far out, high in the middle of their cluster and lower to its sides, with open sky beside it.
-  const far = maxHeight ? 1.2 : 1.9, middle = -2.05; // direction of the cluster: behind the building, to the left
-  const crowd = (x, z) => Math.exp(-(((Math.atan2(z, x) - middle) / 0.42) ** 2));
-  for (const [x0, z0, w, d, rawH, kind, palIdx] of skyline) {
-    const x = x0 * far, z = z0 * far, near = crowd(x, z);
-    if (!maxHeight && near < 0.12 && palIdx % 2) continue;
-    const h = maxHeight ? Math.min(rawH, maxHeight * (0.56 + (rawH / 162) * 0.34)) : rawH * (0.42 + 0.72 * near);
-    const sp = (base) => (maxHeight ? Math.min(base * 0.55, Math.max(4, maxHeight - h - 4)) : base);
-    const seed = r();
-    const bay = 1.65 + r() * 0.55, fl = 3.55 + r() * 0.35;
-    const col = new THREE.Color(TOWER_PALETTES[palIdx % TOWER_PALETTES.length]).multiplyScalar(0.88 + r() * 0.22);
-
-    if (kind === 'setback') {
-      pushBox(x, 0, h * 0.56, z, w, d, col, bay, fl, seed);
-      pushBox(x, h * 0.56, h * 0.82, z, w * 0.76, d * 0.76, col, bay, fl, seed + 0.1);
-      pushBox(x, h * 0.82, h, z, w * 0.50, d * 0.50, col, bay, fl, seed + 0.2);
-      pushBox(x, h, h + 5.5, z, w * 0.26, d * 0.26, CROWN_TONES[0], bay, fl, seed + 0.3);
-      pushSpire(x, h + 5.5, z, sp(14 + r(14)));
-    } else if (kind === 'slant') {
-      pushSlantTop(x, 0, h, z, w, d, Math.min(24, h * 0.18), x < 0 ? 1 : -1, col, bay, fl, seed);
-      pushBox(x + (x < 0 ? w * 0.54 : -w * 0.54), 0, h * 0.36, z + d * 0.14, w * 0.58, d * 0.72, col.clone().multiplyScalar(0.92), bay, fl, seed + 0.15);
-    } else if (kind === 'oct') {
-      const rad = Math.min(w, d) * 0.54;
-      pushOctagon(x, 0, h * 0.88, z, rad, col, bay, fl, seed);
-      pushOctagon(x, h * 0.88, h, z, rad * 0.76, CROWN_TONES[1], bay, fl, seed + 0.1);
-      pushSpire(x, h, z, sp(10 + r(10)));
-    } else if (kind === 'wing') {
-      pushBox(x - w * 0.15, 0, h, z, w * 0.68, d * 0.78, col, bay, fl, seed);
-      pushBox(x + w * 0.32, 0, h * 0.66, z + d * 0.2, w * 0.58, d * 0.84, col.clone().multiplyScalar(0.94), bay, fl, seed + 0.12);
-      clutter(x - w * 0.15, h, z, w * 0.68, d * 0.78, seed);
-    } else if (kind === 'twin') {
-      const gap = w * 0.38;
-      pushBox(x - gap, 0, h, z, w * 0.56, d * 0.78, col, bay, fl, seed);
-      pushBox(x + gap, 0, h * 0.86, z + 5, w * 0.56, d * 0.78, col.clone().multiplyScalar(0.96), bay, fl, seed + 0.15);
-      pushBox(x, 0, h * 0.22, z + 2, w * 1.4, d * 0.54, CROWN_TONES[1], bay, fl, seed + 0.25);
-      pushSpire(x - gap, h, z, sp(12));
+  // One downtown, not a wall: towers in groups, high in the middle of a group and lower to its sides, with open sky between
+  // the groups. The great one stands behind the building, to the left; smaller ones far to the right and at the sides.
+  const middle = -2.05, crowd = (x, z) => Math.exp(-(((Math.atan2(z, x) - middle) / 0.42) ** 2));
+  let kind = 0;
+  const tower = (x, z, w, d, h, mast) => buildTower(walls, roofs, KINDS[(kind++ * 5) % KINDS.length], { x, z, w, d, h, mast }, r); // 5: beside each other never the same
+  if (maxHeight) { // round the glass tower the city stands near and all about; none may be as high as the tower
+    const about = [[-235, -185], [-168, -238], [-116, -268], [-66, -215], [-16, -295], [48, -228], [102, -296], [158, -248], [212, -198], [262, -148], [-280, -98], [-250, 32], [-192, -322], [22, -352], [182, -330], [268, 18], [-318, -190], [-265, -370], [-85, -395], [76, -405], [255, -365]];
+    for (const [x, z] of about) { const h = maxHeight * (0.44 + 0.42 * r() * (0.6 + 0.4 * Math.sin(x * 0.021 + 1))); tower(x * 1.2, z * 1.2, 23 + r() * 9, 21 + r() * 7, h, Math.max(4, (maxHeight - h) * 0.3)); }
+  } else for (const [cx, cz, n, top, wide] of [[-258, -497, 15, 172, 135], [330, -525, 8, 104, 95], [-575, -150, 4, 78, 80], [590, -120, 4, 70, 80]]) {
+    for (let i = 0, turn = r() * 6.28; i < n; i++) {
+      const out = Math.sqrt(i / n), a = turn + i * 2.39996;
+      tower(cx + Math.cos(a) * out * wide, cz + Math.sin(a) * out * wide, 24 + r() * 12, 22 + r() * 8, top * (1 - 0.6 * Math.pow(out, 1.2)) * (0.86 + r() * 0.2), 10 + r() * 16);
     }
   }
 
@@ -171,8 +92,8 @@ export function buildSkyline(maxHeight = null) {
 
   const out = new THREE.Group();
   // Single-pass clear-day blue atmospheric perspective (fog: false so no double-fog washout; blue sky pops between towers!)
-  const wm = new THREE.Mesh(walls.geometry(), createFacadeMaterial('skyline-w', 0.0020));
-  const rm = new THREE.Mesh(roofs.geometry(), createRoofMaterial('skyline-r', 0.0020));
+  const wm = new THREE.Mesh(walls.geometry(), createFacadeMaterial('skyline-w', 0.0007));
+  const rm = new THREE.Mesh(roofs.geometry(), createRoofMaterial('skyline-r', 0.0007));
   wm.matrixAutoUpdate = rm.matrixAutoUpdate = false;
   out.add(wm, rm);
   return out;
