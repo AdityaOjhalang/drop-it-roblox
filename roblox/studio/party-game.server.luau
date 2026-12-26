@@ -5,6 +5,7 @@ local mark = Instance.new("Folder")
 mark.Name = "PartyTest"
 mark:SetAttribute("slow", args.players)
 mark:SetAttribute("pusher", "Player1")
+mark:SetAttribute("lag", args.lag or 0) -- this player is slow during the first fall
 mark:SetAttribute("idle", args.idle or 0) -- this player does nothing at all
 mark.Parent = RepS
 local Plans = require(RepS:WaitForChild("Party"):WaitForChild("Plans"))

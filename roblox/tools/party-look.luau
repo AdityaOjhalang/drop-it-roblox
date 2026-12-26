@@ -301,7 +301,7 @@ local function with(extra)
 	end
 	return out
 end
-local result = { percent = 87, stars = 2, best = { name = "Mia", color = rgb(255, 74, 74), id = "", mine = false }, sentence = "It carried the middle of the house. The stair tower still holds.", failed = false, step = 2 }
+local result = { percent = 87, stars = 2, best = { name = "Mia", color = rgb(255, 74, 74), id = "", mine = false }, sentence = "It carried the middle of the house, but the stair tower on the left still holds it up. Hit that.", failed = false, step = 2 }
 local PHASES = {
 	{ "first", "place", base, "first-a" },
 	{ "place", "place", base, "throw-phone" },

@@ -304,12 +304,15 @@ local Style = {
 		less = 0.25, -- factor when the switch "less shake" is on
 	},
 
-	-- quality steps, chosen by measured frame time. budget: puffs alive at most. share: part of every count
+	-- quality steps (when which: table adapt). budget: puffs alive at most. share: part of every count
 	quality = {
-		high = { budget = 2500, share = 1, cards = 40, wallPoints = 24, wallSize = 1, bits = 6, shadows = true, smallShadows = true, frame = 0 },
-		middle = { budget = 1200, share = 0.8, cards = 30, wallPoints = 18, wallSize = 1.12, bits = 3, shadows = true, smallShadows = false, frame = 1 / 45 }, -- slower than this: middle
-		low = { budget = 500, share = 0.45, cards = 22, wallPoints = 12, wallSize = 1.3, bits = 2, shadows = false, smallShadows = false, frame = 1 / 27 }, -- slower than this: low
+		high = { budget = 2500, share = 1, cards = 40, wallPoints = 24, wallSize = 1, bits = 6, shadows = true, smallShadows = true },
+		middle = { budget = 1200, share = 0.8, cards = 30, wallPoints = 18, wallSize = 1.12, bits = 3, shadows = true, smallShadows = false },
+		low = { budget = 500, share = 0.45, cards = 22, wallPoints = 12, wallSize = 1.3, bits = 2, shadows = false, smallShadows = false },
 	},
+	-- a PC starts on high, a phone on middle. Down one step: the middle frame of "window" seconds of a fall is over "slow".
+	-- Up one step: it was under "smooth" over a whole fall. Seconds. loading: nothing is measured this long after the start
+	adapt = { loading = 5, window = 4, slow = 0.025, smooth = 0.02 },
 	wallKeeps = 0.4, -- part of the budget that is held back for the wall until it has come
 	carriedDust = 6, -- seconds an avatar stays dusty
 

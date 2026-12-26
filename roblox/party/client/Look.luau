@@ -396,9 +396,16 @@ function Look.new()
 		look.plunger("off")
 	end
 
-	-- quality: measured frame time, the first seconds and during each fall -------------------------
-	local quality = "high"
-	local window, frames, measured = 0, 0, 0
+	-- quality: a PC starts on high, a phone (touch, no mouse) on middle. It is judged only while a house falls, not while
+	-- loading, by the middle frame of some seconds: a single stall counts for nothing. Numbers: Style.adapt
+	local A = Style.adapt
+	local STEPS, RANK = { "high", "middle", "low" }, { high = 1, middle = 2, low = 3 }
+	local phone = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
+	local first = if phone then "middle" else "high"
+	local quality = first
+	print(`DropIt quality: start {first}: {if phone then "a phone (touch, no mouse)" else "a PC"}`)
+	local age, long, window, fall = 0, 0, {}, {} -- the frames of the last seconds, and of this whole fall
+	local tooSlow, stepped = {}, false -- tooSlow[step]: how often it had to be left
 	local function setQuality(name)
 		quality = name
 		local level = Style.quality[name]
@@ -412,29 +419,50 @@ function Look.new()
 			end
 		end
 	end
-	local ORDER = { high = 1, middle = 2, low = 3 }
+	local function change(name, why)
+		print(`DropIt quality: {quality} -> {name}: {why}`)
+		setQuality(name)
+	end
+	local function middle(list) -- seconds: half of the frames were faster
+		local sorted = table.clone(list)
+		table.sort(sorted)
+		return sorted[(#sorted + 1) // 2]
+	end
+	local function ms(seconds)
+		return math.round(seconds * 1000)
+	end
 	local function measure(dt)
-		measured += dt
-		if measured < 1 then -- the first second is loading
+		age += dt
+		if age < A.loading or not (film and film.playing) then
+			long = 0
+			table.clear(window)
 			return
 		end
-		local falling = film ~= nil and film.playing
-		if measured > 5 and not falling then
-			window, frames = 0, 0
+		long += dt
+		table.insert(window, dt)
+		table.insert(fall, dt)
+		if long < A.window or #window < 10 then
 			return
 		end
-		window += dt
-		frames += 1
-		if window < 1.5 then
-			return
+		local typical = middle(window)
+		long = 0
+		table.clear(window)
+		if typical > A.slow and quality ~= "low" then
+			tooSlow[quality] = (tooSlow[quality] or 0) + 1
+			stepped = true
+			change(STEPS[RANK[quality] + 1], `middle frame {ms(typical)} ms over {A.window} s of a fall (over {ms(A.slow)})`)
 		end
-		local frame = window / frames
-		window, frames = 0, 0
-		local want = if frame > Style.quality.low.frame then "low" elseif frame > Style.quality.middle.frame then "middle" else "high"
-		-- only downwards while it runs, so it does not flicker between two steps
-		if ORDER[want] > ORDER[quality] then
-			setQuality(want)
+	end
+	-- the fall is over. Smooth all the way through: one step up again, not higher than at the start
+	local function judge()
+		if not stepped and #fall >= 10 and RANK[quality] > RANK[first] then
+			local up, typical = STEPS[RANK[quality] - 1], middle(fall)
+			if typical < A.smooth and (tooSlow[up] or 0) < 2 then
+				change(up, `middle frame {ms(typical)} ms over a whole fall (under {ms(A.smooth)})`)
+			end
 		end
+		stepped = false
+		table.clear(fall)
 	end
 	function look.quality(set) -- "high" | "middle" | "low"; set only by tests and the tuning key
 		if set then
@@ -476,8 +504,7 @@ function Look.new()
 			blast.fall(footprint.x, footprint.z)
 			blast.wall()
 		elseif key == "Zero" then
-			setQuality(if quality == "high" then "middle" elseif quality == "middle" then "low" else "high")
-			print("DropIt quality:", quality)
+			change(STEPS[RANK[quality] % 3 + 1], "key 0")
 		end
 	end
 	if RunService:IsStudio() then
@@ -805,6 +832,7 @@ function Look.new()
 			elseif film.done then
 				clearBombs()
 				blast.settle()
+				judge()
 				starts, started = nil, false
 			end
 		end

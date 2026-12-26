@@ -138,6 +138,20 @@ local function visit()
 end
 local random = Random.new(me.UserId * 7 + 3)
 local number = tonumber(me.Name:match("%d+"))
+-- every change of the quality, into the round log
+local LogService = game:GetService("LogService")
+local function quality(message)
+	if message:sub(1, 15) == "DropIt quality:" then print(`DROPIT quality {me.Name}{message:sub(15)}`) end
+end
+for _, entry in LogService:GetLogHistory() do quality(entry.message) end
+LogService.MessageOut:Connect(quality)
+-- made slow on purpose (party-game.mjs ... lag): every frame of the first round's fall takes 45 ms longer
+game:GetService("RunService").Heartbeat:Connect(function()
+	if test:GetAttribute("lag") == number and phase == "fall" and round == 1 then
+		local t = os.clock()
+		while os.clock() - t < 0.045 do end
+	end
+end)
 -- a finger on a phone of 844 x 390 (the real screen is 1 x 1 while the PC is locked): the same way as a tap, only the size is given
 local PHONE = Vector2.new(844, 390)
 local taps = { tapped = 0, exact = 0, near = 0, far = 0, ran = 0, threw = 0, back = 0, backOk = 0, way = 0 }

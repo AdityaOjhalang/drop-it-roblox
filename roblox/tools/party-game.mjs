@@ -1,7 +1,7 @@
 // node ../roblox/tools/party-game.mjs [players] [rounds] [change] [boom] [idle]   (in pro/, through tools/turn.mjs)
 // The finished file release/DropIt.rbxl (a copy, byte for byte) on a real test server with scripted players: the plugin adds
 // the test scripts. change: in round 2 one leaves and one joins. boom: the first computations fail. idle: the last player
-// does nothing. Checks: no error lines, nobody inside at the bang, all clients show the same rubble and stars, no hidden
+// does nothing. lag: the first player is slow during the first fall, so the quality must go down and up again. Checks: no error lines, nobody inside at the bang, all clients show the same rubble and stars, no hidden
 // parts on clients, a round takes 150 s at most. Log for people: studio/results/party-rounds-<date>-<clients>x<rounds>.txt
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -13,7 +13,7 @@ const release = path.join(ROBLOX, '../release/DropIt.rbxl'), copy = path.join(OU
 fs.copyFileSync(release, copy);
 const inject = [{ into: 'game:GetService("ServerScriptService")', class: 'Script', name: 'Test', source: read('studio/party-game.server.luau') }, { into: 'game:GetService("StarterPlayer").StarterPlayerScripts', class: 'LocalScript', name: 'Test', source: read('studio/party-game.client.luau') }];
 const began = new Date(), P = Number(players), N = Number(rounds);
-const r = await studio(copy, { players: P, minutes: 4 + 2.5 * N, inject, args: JSON.stringify({ players: P, rounds: N, change: has('change'), boom: has('boom') ? 2 : 0, idle: has('idle') ? P : 0 }) });
+const r = await studio(copy, { players: P, minutes: 4 + 2.5 * N, inject, args: JSON.stringify({ players: P, rounds: N, change: has('change'), boom: has('boom') ? 2 : 0, idle: has('idle') ? P : 0, lag: has('lag') ? 1 : 0 }) });
 fs.writeFileSync(path.join(RAW, 'party-game.json'), JSON.stringify(r));
 const out = [], say = (t) => { out.push(t); console.log(t); };
 let bad = 0; const ok = (yes, text) => { if (!yes) bad++; say(`${yes ? 'ok ' : 'BAD'} ${text}`); };
@@ -24,7 +24,7 @@ let k = 0, block = [], times = [];
 for (const l of [...r.lines, 'END']) {
   const t = l.match(/^phase (\w+) took ([\d.]+) s/);
   if (t) times.push([t[1], Number(t[2])]);
-  else if (/^(fall \d|computed|leaves|one joins|walked|Party round|memory|taps|peak|joined)/.test(l)) block.push(l);
+  else if (/^(fall \d|computed|leaves|one joins|walked|Party round|memory|taps|peak|joined|quality)/.test(l)) block.push(l);
   if (l === 'END' || (t && t[1] === 'next' && k + block.length > 0 && block.some((b) => b.startsWith('Party round')))) {
     k++; say(''); say(`== Round ${k}`);
     for (const b of block) say('   ' + b);
@@ -41,6 +41,10 @@ for (const l of [...r.lines, 'END']) {
 }
 say(''); say('== Whole run');
 for (const l of r.lines.filter((l) => l.startsWith('check '))) ok(l.endsWith('yes'), l);
+const steps = r.lines.filter((l) => l.startsWith('quality ')), of = (who) => steps.filter((l) => l.startsWith(`quality ${who}:`) && l.includes('->'));
+ok(steps.filter((l) => l.includes(': start ')).every((l) => l.includes('start high')), 'every client on this PC starts on high');
+if (has('lag')) ok(of('Player1').some((l) => l.includes('high -> middle')) && of('Player1').some((l) => / (low -> middle|middle -> high):/.test(l)), `the slow client went down and up again: ${of('Player1').length} steps`);
+ok(steps.every((l) => !l.includes('->') || (has('lag') && l.startsWith('quality Player1:'))), 'no smooth client changed its quality');
 for (const l of r.lines.filter((l) => l.startsWith('walked '))) ok(!l.includes('NOT'), l);
 const sum = {}; for (const l of r.lines.filter((l) => l.startsWith('taps '))) for (const [q, v] of Object.entries(JSON.parse(l.slice(l.indexOf('{'))))) sum[q] = (sum[q] ?? 0) + v;
 if (sum.tapped) { ok(sum.exact + sum.near >= sum.tapped * 0.8, `taps on the house at 844 x 390: ${sum.tapped}; the support meant ${sum.exact}, one beside it on the same floor ${sum.near}, another one or none ${sum.far}`); ok(sum.threw >= sum.ran * 0.8, `taps on supports out of reach: ${sum.ran}; ran there and threw ${sum.threw}, in ${(sum.way / Math.max(1, sum.threw)).toFixed(1)} s on average`); ok(sum.back > 0 && sum.backOk === sum.back, `taps on an own bomb: ${sum.back}, taken back ${sum.backOk}`); }
