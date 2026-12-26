@@ -95,7 +95,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     }
   };
 
-  function noiseBurst({ buf = white, type = 'lowpass', freq = 1800, to = null, q = 0.8, gain = 0.5, at = 0, attack = 0.003, decay = 0.25, pan = 0 }) {
+  function noiseBurst({ buf = white, type = 'lowpass', freq = 1800, to = null, q = 0.8, gain = 0.5, at = 0, attack = 0.003, decay = 0.25, pan = 0, from = rand(1.4) }) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
@@ -110,7 +110,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     g.gain.exponentialRampToValueAtTime(0.0001, at + attack + decay);
     src.connect(f).connect(g);
     route(g, pan);
-    src.start(at, rand(1.4));
+    src.start(at, from);
     src.stop(at + attack + decay + 0.04);
   }
 
@@ -138,7 +138,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
   const recentBlasts = [];
-  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9;
+  let lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9;
   const lastHall = [-9, -9]; // boards, plaster
   const recentHits = []; // [arrival, strength] of the landings of the last half second
 
@@ -158,11 +158,27 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     }
   }
 
+  // what is broken in this fall: panes so far, crashes played, how hard the building has landed
+  const dice = makeRng(seed + 7); // its own, so that glass changes nothing in the other sounds
+  const glass = { last: -99, crash: -9, dist: 35, panes: 0, crashes: 0, landed: 0, when: -9 };
+  /** Glass that breaks: a short crash of noise, then few dry clinks that thin out. Noise and very short, out of tune: nothing rings. size: 0.3 one pane, 1 a front of windows */
+  function shards({ t, dist, size, pan = 0, seconds = 0.35 + 0.5 * size }) {
+    const lvl = (0.15 + 0.27 * size) * Math.min(1, 36 / Math.max(14, dist)), n = Math.round(5 + 13 * size);
+    noiseBurst({ buf: white, type: 'highpass', freq: 2600, gain: 0.55 * lvl, at: t, attack: 0.001, decay: 0.05 + 0.1 * size, pan, from: dice(1.4) });
+    noiseBurst({ buf: white, type: 'bandpass', freq: 3400, to: 1500, q: 0.7, gain: 0.8 * lvl, at: t + 0.004, attack: 0.002, decay: 0.07 + 0.16 * size, pan, from: dice(1.4) });
+    noiseBurst({ buf: pink, type: 'bandpass', freq: 420, q: 0.9, gain: 0.6 * lvl, at: t, attack: 0.002, decay: 0.06, pan, from: dice(1.4) });
+    for (let i = 0; i < n; i++) {
+      const k = dice() ** 1.8, s = t + 0.03 + seconds * k, f = dice(8200, 2300), g = lvl * dice(0.5, 0.15) * (1 - 0.75 * k), p = pan + dice(0.45, -0.45);
+      noiseBurst({ buf: white, type: 'bandpass', freq: f, to: f * 0.8, q: dice(3, 1.2), gain: g, at: s, attack: 0.001, decay: dice(0.03, 0.007), pan: p, from: dice(1.4) });
+      if (i % 4 === 0) for (const r of [1, dice(1.71, 1.37)]) pitchTone({ freq: f * 0.8 * r, to: null, gain: g * 0.16, at: s, attack: 0.001, decay: dice(0.022, 0.01), pan: p });
+    }
+  }
+
   const api = {
     output: limiter,
 
     /** how loud the town is, 0 to 1, and how long it takes to get there */
-    town(level, seconds = 1, at = ctx.currentTime) { hum(); town.gain.cancelScheduledValues(at); town.gain.setTargetAtTime(level, at, seconds / 3); },
+    town(level, seconds = 1, at = ctx.currentTime) { hum(); if (!level) glass.last = -99; town.gain.cancelScheduledValues(at); town.gain.setTargetAtTime(level, at, seconds / 3); },
     /** some birds within the next seconds */
     birds({ at = ctx.currentTime, seconds = 4 } = {}) {
       for (let n = 1 + Math.floor(rand(3)); n > 0; n--) {
@@ -285,23 +301,20 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       return { arriveAt: t, level };
     },
 
-    /** Crystalline sparkling glass rain pattering down onto the street */
+    /**
+     * Glass breaks: one call is one pane, or the windows of one blast. Glass falls for as long as a building does, but one hears it only
+     * twice: a crash when the windows go (at most three, each softer), and once more when the building lands (see impact). In between nothing.
+     */
     glassRain({ dist = 35, amount = 0.8, pan = 0, at = ctx.currentTime } = {}) {
-      const t0 = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (Math.abs(at - lastGlass) < 0.09) return;
-      lastGlass = at;
-      const distGain = Math.min(1.0, 36 / Math.max(14, dist));
-      const count = Math.max(3, Math.min(10, Math.round(4 + amount * 6)));
-      for (let i = 0; i < count; i++) {
-        const dt = rand(0.85, 0.02) + i * 0.055;
-        const f = rand(7600, 2900);
-        const g = rand(0.075, 0.025) * amount * distGain;
-        const p = Math.max(-0.85, Math.min(0.85, pan + rand(0.45, -0.45)));
-        pitchTone({ type: 'sine', freq: f, to: f * rand(0.98, 0.91), gain: g, at: t0 + dt, attack: 0.001, decay: rand(0.085, 0.024), pan: p });
-        if (i % 2 === 0) {
-          noiseBurst({ buf: white, type: 'bandpass', freq: f * 0.92, q: 14, gain: g * 1.4, at: t0 + dt, attack: 0.001, decay: rand(0.038, 0.014), pan: p });
-        }
-      }
+      const g = glass, t = at + Math.max(0, dist) / SPEED_OF_SOUND;
+      if (at - g.last > 4) Object.assign(g, { panes: 0, crashes: 0, landed: 0 });
+      g.last = at; g.dist = dist; g.panes++;
+      if (g.landed || g.crashes > 2 || at - g.crash < 0.4) return;
+      // the first pane is one pane; when more follow at once, it is a whole front of windows
+      if (g.panes === 1) { shards({ t, dist, size: 0.3 * Math.min(2, amount), pan }); return; }
+      if (g.panes < 4) return;
+      g.crash = at;
+      shards({ t, dist, size: 1 / (1 + 0.5 * g.crashes++), pan });
     },
 
     /** Deep structural steel/concrete groaning as supports lean and yield */
@@ -355,12 +368,15 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       while (recentHits.length && recentHits[0][0] < t - 0.5) recentHits.shift();
       const crowd = recentHits.length;
       recentHits.push([t, s]);
+      // the building lands: what is left of the glass breaks with it, thins out and is over. Once more only for a much heavier landing (first the foot, then the tower)
+      const mass = recentHits.reduce((sum, h) => sum + h[1], 0);
+      if (crowd > 3 && s > 0.5 && glass.panes > 3 && at - glass.last < 9 && mass > 1.7 * glass.landed && t - glass.when > 1.5) { glass.landed = mass; glass.when = t; shards({ t: t + 0.03, dist: glass.dist, size: 1.3, pan, seconds: 1.5 }); }
       // many landings in a row stay many: each a little softer and shorter, so that they do not grow over the blasts
       const lvl = ((0.45 + 0.55 * s) * distGain) / Math.pow(1 + crowd * 0.08, 0.5), tight = Math.max(0.6, 1 / (1 + crowd * 0.1));
 
       const free = Math.max(t, lastBlast + 0.35); // the blast keeps its room
       weight.gain.cancelScheduledValues(free);
-      weight.gain.setTargetAtTime(1 - 0.2 * Math.min(1, s), free, 0.006);
+      weight.gain.setTargetAtTime(1 - 0.28 * Math.min(1, s), free, 0.006);
       weight.gain.setTargetAtTime(1, free + 0.25, 0.3);
 
       // Deep belly sub-bass punch (58 Hz -> 21 Hz)
