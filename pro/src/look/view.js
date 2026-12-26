@@ -34,7 +34,7 @@ export function createView(canvas, building, options = {}) {
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#cfe4ff', '#c2b196', 0.8);
+  const fill = new THREE.HemisphereLight();
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
@@ -428,7 +428,7 @@ export function createView(canvas, building, options = {}) {
     post.final.focus.value = cameras.distance();
     // indoors the bounced light from floor and windows carries the ceiling; a plan with the lid off must stay readable
     const open = cut !== null || xray;
-    fill.intensity = inside ? 1.7 : open ? 0.7 : 0.26;
+    fill.intensity = inside ? 1.7 : open ? 0.7 : 0.5;
     fill.groundColor.set(inside ? '#d6cab8' : '#b2a692');
     fill.color.set(inside ? '#fff6e8' : '#cce4ff');
     scene.environmentIntensity = inside ? 0.45 : open ? 0.8 : 0.55;
