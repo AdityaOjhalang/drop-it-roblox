@@ -223,6 +223,7 @@ export const kit = { clamp, soft, mix, mix3, away, look, outline, project, roomy
 const TASTE = [ // what the three versions of a film like: low tripods; from above, a crane or a drone; far away with a long lens
   { side: 1, tall: 0.0, far: 1.0 }, { side: -1, tall: 1.0, far: 1.05 }, { side: 1, tall: 0.25, far: 1.7 },
 ];
+const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first film sees that from the air beside it
 
 /** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
@@ -230,7 +231,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
   const f = facts(run, building);
   // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
-  const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
+  const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, slim = f.high > 50 && f.high <= 100, taste = (slim ? SLIM : TASTE)[take % 3];
   const g = place.ground, t = { b0: f.b0 === null ? 0 : whenOf(clock, f.b0), b1: f.b1 === null ? 0 : whenOf(clock, f.b1), big: whenOf(clock, f.tick), land: whenOf(clock, f.land) };
   const film = { place, clock, seconds, shots: [], facts: f, t, take, short, rest: [seconds, seconds] };
   const size = max(f.high, f.half[0] * 1.4), tower = f.high > 50;
@@ -239,7 +240,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   const shapes = new Map(), shape = (tick) => { const k = floor(tick / 2) * 2; if (!shapes.has(k)) shapes.set(k, outline(run, f, k)); return shapes.get(k); };
   const cube = (p, r) => [[p[0] - r, p[1] - r, p[2]], [p[0] + r, p[1] - r, p[2]], [p[0] - r, p[1] + r, p[2]], [p[0] + r, p[1] + r, p[2]], [p[0], p[1], p[2] - r], [p[0], p[1], p[2] + r]];
   const focusSize = max(f.floor * 1.6, f.high * 0.05);
-  film.focus = { t: t.big, tick: f.tick, kind: f.kind, storey: f.storey, member: f.member ?? null, at: f.at, size: focusSize * 2 };
+  film.focus = { t: t.big, tick: f.tick, kind: f.kind, storey: f.storey, member: f.member ?? null, at: f.at, size: slim && !f.stands ? f.floor * 5 : focusSize * 2 }; // a slim tower: the five storeys round the hinge, so that all of it fits in the picture
 
   // ---------------- the scenes: when, what is in the picture, where the camera may stand
   const lastCut = seconds;
@@ -255,7 +256,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   if (!short && !held) {
     // the pile and the dust: from a moment before the mass lands
     const c3 = min(max(t.big + KEEP + 0.4, t.land - (tower ? 1.5 : 0.9)), (near ? seconds : end) - 2.4);
-    if (c3 - t.big > 3.2) cuts.push(t.big + 1.3); // a long fall has time for one more place
+    if (c3 - t.big > 3.2 && !slim) cuts.push(t.big + 1.3); // a long fall has time for one more place
     if (c3 > t.big + KEEP) cuts.push(c3);
   }
   // a short film is one shot; only when the house still stands and its result is seen from far away it takes two
@@ -294,11 +295,12 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
         const s = scene.name === 'break' ? skin(f, f.at, pos) : null;
         if (s) {
           const c = look(pos, cube(s.p, focusSize * (held ? 1.05 : 1.5)), place, 0);
-          if (tower && !held && !short) c.half = max(c.half, tan(13 * RAD)); // the storeys above and below the cut, and sky beside them
+          if (tower && !slim && !held && !short) c.half = max(c.half, tan(13 * RAD)); // the storeys above and below the cut, and sky beside them
           const most = short ? (tight ? 0.8 : tower ? 0.5 : 0.4) : held ? 1 : tower ? 0.85 : 0.6, time = max(0.5, t.big - scene.from);
           from ??= short ? 0 : clamp(most - time * 0.75 / max(0.1, log(half / c.half)), 0.25, most);
           const near = mix(from, most, soft((at - scene.from) / time)) * (short ? 1 - soft((at - t.big - 0.4) / 2.4) : 1);
-          aim = mix3(aim, c.at, near); half = exp(mix(log(half), log(c.half), near));
+          // a slim tower stays in the picture as a whole: which way it goes is seen at its top
+          if (!slim || held || short) aim = mix3(aim, c.at, near), half = exp(mix(log(half), log(c.half), near));
         }
       }
       half = clamp(half, tan(2.2 * RAD), tan(fMax * RAD / 2));
@@ -326,6 +328,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
       if (!arriving && !roomy(g, c.pos)) return bad(`no room at ${at.toFixed(1)}`);
       if (!untouched(run, building, c.pos, tick)) return bad(`too near to the house at ${at.toFixed(1)}`);
       if (!arriving && dusty(f, pile, c.pos, tick)) return bad(`in the dust at ${at.toFixed(1)}`);
+      if (slim && !held && !short && shot.name === 'break' && shape(tick).some((p) => abs(project(c, p, place.aspect).y) > 0.98)) return bad('the top is cut off');
       lens += c.fov / (n + 1);
       if (!arriving && i % 3 === 0) near = max(near, clutter(g, c, place.aspect));
       if (near > crowd) return bad(`things in front of it at ${at.toFixed(1)}`);
