@@ -33,7 +33,7 @@ export function createView(canvas, building, options = {}) {
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
   sun.castShadow = true;
-  const fill = new THREE.HemisphereLight('#cce4ff', '#b2a692', 0.26);
+  const fill = new THREE.HemisphereLight('#cfe4ff', '#c2b196', 0.8);
   scene.add(sun, sun.target, fill);
 
   const auto = !options.quality || options.quality === 'auto';
