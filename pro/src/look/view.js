@@ -45,7 +45,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
-  let ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -211,7 +211,9 @@ export function createView(canvas, building, options = {}) {
     await renderer.compileAsync(scene, camera);
     await renderer.compileAsync(overlay, camera);
     fx.warm(() => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); });
+    drawAll();
     if (chooser) measure();
+    else post.render(scene, camera, overlay);
     renderer.setAnimationLoop(loop);
     return api;
   })();
@@ -289,6 +291,30 @@ export function createView(canvas, building, options = {}) {
     if (ms && chooser?.frame(ms, calmEnough() && !late)) { level = chooser.step; applyQuality(true); }
     settleQuality(dt);
     frame(dt);
+  }
+
+  /**
+   * Everything is drawn once, also what is hidden or has nothing to draw yet. A shader is only really ready, and a shape or a
+   * picture only on the card, after its first draw; without this that happens at its first appearance, in the middle of the fall.
+   */
+  function drawAll() {
+    const undo = [];
+    for (const root of [scene, overlay]) root.traverse((o) => {
+      const g = o.geometry, was = { visible: o.visible, culled: o.frustumCulled, count: o.count, instances: g?.instanceCount };
+      o.visible = true;
+      o.frustumCulled = false;
+      if (o.isInstancedMesh && !o.count) o.count = 1;
+      if (g?.isInstancedBufferGeometry && !g.instanceCount) g.instanceCount = 1;
+      undo.push(() => {
+        o.visible = was.visible; o.frustumCulled = was.culled;
+        if (o.isInstancedMesh) o.count = was.count;
+        if (g?.isInstancedBufferGeometry) g.instanceCount = was.instances;
+      });
+    });
+    renderer.shadowMap.needsUpdate = true;
+    post.render(scene, camera, overlay);
+    for (const back of undo) back();
+    dirtyShadow = true;
   }
 
   /**
@@ -485,7 +511,8 @@ export function createView(canvas, building, options = {}) {
       if (next) {
         sound.warm();
         fit();
-        // upload the prebuilt broken non-slab meshes and warm particles before playback starts
+        // the broken meshes of this fall are made and uploaded now, while the siren sounds
+        if (next !== warmed) { warmed = next; drawAll(); }
         renderer.shadowMap.needsUpdate = true;
         post.render(scene, camera, overlay);
       }

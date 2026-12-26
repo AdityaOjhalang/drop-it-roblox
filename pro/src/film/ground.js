@@ -41,12 +41,3 @@ export function readGround(renderer, scene) {
   }
   return { x0: X0, z0: Z0, w: W, h: H, unit: TOP / 255, data };
 }
-
-/** Every shader is ready before the plunger comes up, also of the effects that are only seen later. */
-export function warmShaders(renderer, scene, camera) {
-  const picture = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }), was = renderer.getRenderTarget(); // the effects draw into such a picture, not on the screen
-  renderer.setRenderTarget(picture);
-  renderer.compile(scene, camera);
-  renderer.setRenderTarget(was);
-  picture.dispose();
-}

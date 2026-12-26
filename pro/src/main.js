@@ -23,7 +23,7 @@ import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
 import { plan as direct, poseAt, tickAt } from './film/director.js';
-import { readGround, warmShaders } from './film/ground.js';
+import { readGround } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
 import { stage } from './look/sound.js';
 import { lensOf } from './look/cameras.js';
@@ -901,10 +901,12 @@ function prepare() {
     blastTick: firstBlast,
     hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
+  // the cords and charges as the film's close look shows them: there when everything is drawn once (view.setRun), gone again
+  rigs.sync(new Map(ui.fired.charges.map((c) => [c.id, { type: c.type, delay: c.delay }])), 99);
   view.setRun(ui.run);
+  rigs.sync(null);
   view.setSiteDamage?.(ui.runDamage);
   ui.take = 0;
-  warmShaders(view.renderer, view.scene, view.camera);
   // the letters of the result, too: laid out once where nobody sees it
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:%−★☆✓✗', dry = document.createElement('div');
   dry.className = 'paper';
