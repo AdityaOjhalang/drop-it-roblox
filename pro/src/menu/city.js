@@ -11,7 +11,7 @@ import { blockAt, buildTown } from './town.js';
 import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
 import { calm as reduced } from '../film/motion.js';
 
-const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0] };
+const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -68,7 +68,8 @@ function shell(building, M, H = harbourHouse(building)) {
     g.add(mesh);
   }
   const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
-  for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(cx - ix, y + 0.05, -iz, cx + ix, y + storey - 0.3, iz, 'x', { skip: [2, 3] }));
+  const low = building.front ? building.front.storeys * storey : h; // the theatre: over the hall only the stage tower goes on
+  for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(cx - ix, y + 0.05, -iz, cx + ix, y + storey - 0.3, y < low - 0.1 ? iz : building.grid.z[1], 'x', { skip: [2, 3] }));
   const dark = new THREE.MeshStandardMaterial({ color: '#4b4640', roughness: 0.95, envMapIntensity: 0.25 });
   dark.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vO = position;');

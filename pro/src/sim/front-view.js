@@ -36,11 +36,12 @@ export function holding(building, plan = {}) {
 }
 /**
  * The view before firing, per strip, 1 = it tips.
- * stand: how near the wall is to tipping now. pull: how hard the ties that are left would pull if the house goes, against what the strip takes.
+ * stand: how near the wall is to tipping now. alone: with nothing but its props, the house gone. pull: when the house goes, first with the ties that are left pulling, then alone: the worse of the two.
  */
 export function frontView(building, plan) {
   const { front: f, grid: { letters: L } } = building, { cut, props } = holding(building, plan), list = strips(f), gone = new Set(cut);
   const left = (i) => Array.from({ length: f.storeys }, (_, k) => k + 1).filter((k) => !gone.has(tieId(L[i], k))).reduce((s, k) => s + f.tie.force * k * f.height, 0);
   const own = list.map((s, i) => s.own + (props.includes(L[i]) ? f.prop.force * f.prop.at : 0));
-  return { stand: share(list.map((s) => s.lean), own.map((v, i) => v + left(i)), f.bond), pull: share(list.map((s, i) => s.lean - left(i)), own, f.bond) };
+  const alone = share(list.map((s) => s.lean), own, f.bond), pull = share(list.map((s, i) => s.lean - left(i)), own, f.bond).map((u, i) => max(u, alone[i]));
+  return { stand: share(list.map((s) => s.lean), own.map((v, i) => v + left(i)), f.bond), pull, alone };
 }

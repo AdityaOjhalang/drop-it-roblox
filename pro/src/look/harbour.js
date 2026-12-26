@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { box, bar, raw, seeded } from './geo.js';
 import { streetHouse } from './street.js';
 import { OLD, oldHouse } from './old-houses.js';
+import { theatreHouse } from './theatre.js';
 
 const SLAB = 0.18, OUT = 0.28;
 
@@ -77,6 +78,7 @@ STYLES.default = STYLES['harbour-house'];
 
 export function harbourHouse(building) {
   if (building.houses) return streetHouse(building, harbourHouse);
+  if (building.front) return theatreHouse(building, fallsOf);
   const { x: xs, z: zs, storeys: F, height: H, letters, numbers } = building.grid;
   const levels = building.grid.levels ?? Array.from({ length: F + 1 }, (_, i) => i * H);
   const PLATE = building.grid.plate ?? 0.42;
@@ -1112,6 +1114,13 @@ export function harbourHouse(building) {
     skin = 0;
   }
 
+  const R = style.roof;
+  const roofTop = top + (R.crown ? R.crown.h1 + R.crown.h2 + R.crown.mastH : R.plantRoom ? R.plantRoom.h + 11 : 4);
+  return { falls: fallsOf(parts), parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top, roofTop }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ }, belts: building.belts ?? null, style: building.style ?? building.id };
+}
+
+/** what comes off a body on the way down: body -> its loose pieces, the first ones first */
+function fallsOf(parts) {
   const falls = new Map();
   for (const p of parts) {
     if (!p.skin || p.bd < 0 || p.glass || p.k === 'raw') continue;
@@ -1128,8 +1137,5 @@ export function harbourHouse(building) {
     (falls.get(p.bd) ?? falls.set(p.bd, []).get(p.bd)).push({ u: p.skin, c, size, quat, m: p.m, roof: !!p.roof });
   }
   for (const list of falls.values()) list.sort((a, c) => a.u - c.u);
-
-  const R = style.roof;
-  const roofTop = top + (R.crown ? R.crown.h1 + R.crown.h2 + R.crown.mastH : R.plantRoom ? R.plantRoom.h + 11 : 4);
-  return { falls, parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top, roofTop }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ }, belts: building.belts ?? null, style: building.style ?? building.id };
+  return falls;
 }

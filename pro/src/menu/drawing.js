@@ -7,7 +7,7 @@ const W = 360, INK = '#29415f', RED = '#c63d22';
 const n = (v) => +v.toFixed(1);
 
 export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where the words stand above it
-  const b = level.building(), side = laySideOf(b, job.goal), zone = b.zones[job.goal], tall = b.grid.levels.at(-1);
+  const b = level.building(), front = b.front, side = front ? 'z-' : laySideOf(b, job.goal), zone = b.zones[job.goal], tall = b.grid.levels.at(-1);
   // seen from the front, or from the side when it falls to the front
   const alongZ = side === 'z+' || side === 'z-', axis = alongZ ? 'z' : 'x', other = alongZ ? 'x' : 'z';
   const u = b.grid[axis], v = b.grid[other], a = u[0], c = u.at(-1), z0 = zone[`${axis}0`], z1 = zone[`${axis}1`];
@@ -28,7 +28,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   for (let x = p0 + 4; x < p1; x += 7) hatch.push(`M${n(x)} ${ground + 1}l-6 9`);
   out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="${RED}" opacity=".16"/><path d="${hatch.join('')}" stroke="${RED}" stroke-width="1.2"/>`
     + `<path d="M${p0} ${ground - 3}V${ground + 14}M${p1} ${ground - 3}V${ground + 14}" stroke="${RED}" stroke-width="1.8"/>`
-    + `<text x="${n((p0 + p1) / 2)}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${side ? 'LAND HERE' : 'ON ITS OWN GROUND'} · ${Math.round(z1 - z0)} m</text>`;
+    + `<text x="${n((p0 + p1) / 2)}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${side ? 'LAND HERE' : 'ON ITS OWN GROUND'}${front ? '' : ` · ${Math.round(z1 - z0)} m`}</text>`;
   out += line(6, ground, W - 6, ground, `stroke="${INK}" stroke-width="2"`);
 
   for (const o of near) {
@@ -52,7 +52,10 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   return house + frame(x0, top, x1, ground, 3);
   };
   const spans = (b.houses ?? [b]).map(({ grid }) => [X(grid.x[0]), X(grid.x.at(-1)), Y(grid.levels.at(-1)), grid.x.at(-1) - grid.x[0]]);
-  const house = spans.map((o) => elevation(...o)).join('');
+  // a wall that must stay is seen from the side: the hall is lower than the stage tower, and the wall stands on its own before them
+  const house = !front ? spans.map((o) => elevation(...o)).join('')
+    : elevation(X(a), X(u[1]), top, u[1] - a) + elevation(X(u[1]), x1, Y(front.storeys * front.height), c - u[1])
+      + `<rect x="${X(front.z - 0.6)}" y="${Y(front.storeys * front.height + 2)}" width="${n(Math.max(6, 1.5 * s))}" height="${n(ground - Y(front.storeys * front.height + 2))}" fill="${INK}" stroke-width="2"/>${line(X(front.z), top - 18, X(front.z), Y(front.storeys * front.height + 3), 'stroke-width="1.2"')}<text x="${W - 6}" y="${n(top - 23)}" text-anchor="end" fill="${INK}" stroke="none">THIS WALL STAYS</text>`;
 
   let way = '';
   const arrow = (x, y, deg) => `<path d="M0 0L-9 -4.5L-7 0L-9 4.5Z" transform="translate(${n(x)} ${n(y)}) rotate(${n(deg)})" fill="${RED}" stroke="none"/>`;
@@ -61,6 +64,10 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
     const [, foot, roof] = spans[1], back = spans[1][0], turn = 17;
     way += `<g transform="rotate(${turn} ${foot} ${ground})" stroke="${RED}" stroke-width="1.5" stroke-dasharray="4 3"><path d="M${foot} ${ground}V${roof}H${back}V${ground}"/></g>`;
     for (const k of [1, 2]) { const from = (spans[k][0] + spans[k][1]) / 2, to = (spans[k + 1][0] + spans[k + 1][1]) / 2, y = top - 9; way += `<path d="M${n(from)} ${n(y)}Q${n((from + to) / 2)} ${n(y - 20)} ${n(to - 3)} ${n(y - 2)}" stroke="${RED}" stroke-width="2.2"/>${arrow(to, y, 38)}`; }
+  } else if (front) { // away from the wall: into the yard, or down into the hall
+    const y0 = top - 8, y1 = Y(front.storeys * front.height) - 8, room = job.goal === 'yard';
+    if (room) way = `<path d="M${n(x0 + 6)} ${n(y0)}Q${n(X(a - 8))} ${n(y0 - 6)} ${n(X(a - 12))} ${n(Y(8))}" stroke="${RED}" stroke-width="2.4"/>${arrow(X(a - 12), Y(7), 100)}`;
+    else for (const m of [(u[1] + u[2]) / 2, (u[2] + u[3]) / 2]) way += line(X(m), y1 - 4, X(m), Y(5), `stroke="${RED}" stroke-width="2.4"`) + arrow(X(m), Y(4), 90);
   } else if (side) {
     // it turns round its foot; the arc shows the way, not how far it reaches
     const dir = side.endsWith('+') ? 1 : -1, foot = dir > 0 ? x1 : x0, back = dir > 0 ? x0 : x1, lean = 26;
@@ -77,5 +84,6 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   // how high it is
   const m = 22;
   const size = `<g stroke="${INK}" stroke-width=".9">${line(m, top, m, ground)}${line(m - 5, top + 5, m + 5, top - 5)}${line(m - 5, ground + 5, m + 5, ground - 5)}${line(m + 6, top, x0 - 6, top, 'opacity=".45" stroke-dasharray="2 3"')}</g><text x="${m}" y="${n(top - 10)}" text-anchor="middle">${Math.round(tall)} m</text>`;
-  return `<svg class="drawing" viewBox="0 ${b.houses ? n(top - 48) : 0} ${W} ${b.houses ? n(H - top + 48) : H}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !b.houses ? way + house : house + way}</g>${size}</svg>`;
+  const y0 = b.houses ? n(top - 48) : front ? n(Math.min(0, top - 44)) : 0; // words over the house need their room
+  return `<svg class="drawing" viewBox="0 ${y0} ${W} ${n(H - y0)}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !b.houses && !front ? way + house : house + way}</g>${size}</svg>`;
 }

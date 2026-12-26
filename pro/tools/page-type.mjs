@@ -143,6 +143,20 @@ try {
     if (await page.locator('[data-act="money"]').count()) { await act('money'); await page.evaluate(() => { const t = document.querySelector('#tray'); t.scrollTop = t.scrollHeight; }); await check('result-money'); }
     await act('why'); await check('remarks');
     await click('[data-act="cause 0"]'); await check('inspection');
+
+    // the theatre: a wall that must stay, with its ties, its props and its two bars
+    await page.evaluate(() => localStorage.setItem('dropit-pro-1', JSON.stringify({ level: 'theatre', job: 'yard', plans: {}, protect: {}, stars: { 'street:row': 1 } })));
+    await page.goto(file);
+    await scene('start'); await click('#menu [data-go="board"]'); await scene('board');
+    await click('#menu [data-go="house theatre"]'); await scene('house'); await check('theatre-contract', 1500);
+    await click('#menu [data-go="take"]');
+    await page.waitForFunction(() => window.menu.scene === 'off' && window.game?.level.id === 'theatre', null, { timeout: 90000 });
+    await check('theatre-briefing', 2500);
+    await act('step prepare'); await check('theatre-prepare');
+    await act('fitrow 3'); await act('fit P-B'); await check('theatre-cut');
+    await act('step charges'); await check('theatre-charges'); await act('brush'); await check('theatre-order');
+    await act('step protect'); await act('toggle street'); await act('step fire'); await check('theatre-ready');
+    await act('step job'); await act('job theatre workshop'); await check('theatre-workshop', 1500);
     await context.close();
   }
 } finally {

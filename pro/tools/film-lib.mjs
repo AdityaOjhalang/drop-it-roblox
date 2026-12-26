@@ -11,7 +11,7 @@ export const root = fileURLToPath(new URL('..', import.meta.url));
 export const OUT = `${root}out/film`;
 mkdirSync(OUT, { recursive: true });
 const few = { goal: 'footprint', prep: [], charges: ['B4', 'C4', 'B3'].map((c, k) => ({ id: `${c}-0`, type: 'cut', delay: k * 0.3 })) };
-const of = (b, goal) => { const p = levelPlans[b][goal]; return { good: p.good[0][1], bad: p.obvious[0][1], few: p.few[0][1] }; };
+const of = (b, goal) => { const p = levelPlans[b][goal]; return { good: p.good[0][1], bad: p.obvious[0][1], few: p.few[0]?.[1] }; };
 /** [name, level, job, plans]: good, bad (it falls, but wrong, or stays up) and few (it stays up) */
 export const JOBS = [
   ['harbour-fold', 'harbour', 'footprint', { good: { goal: 'footprint', ...examples.foldWell }, bad: { goal: 'footprint', ...examples.allAtOnce }, few }],
@@ -24,6 +24,8 @@ export const JOBS = [
   ['glass-park', 'glass', 'park', of('glass-tower', 'gap')],
   ['street-row', 'street', 'row', { ...of('old-street', 'row'), roll: levelPlans['old-street'].row.second[1][1], bakery: levelPlans['old-street'].row.obvious[3][1] }],
   ['street-one', 'street', 'one', of('old-street', 'one')],
+  ['theatre-yard', 'theatre', 'yard', of('old-theatre', 'yard')],
+  ['theatre-workshop', 'theatre', 'workshop', { ...of('old-theatre', 'workshop'), few: { ...levelPlans['old-theatre'].yard.few[0][1], goal: 'workshop' } }],
 ];
 // all, all2, all3: every support of 1, 2 or 3 floors at one moment, what a new player tries first
 const ID = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower' };

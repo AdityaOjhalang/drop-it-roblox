@@ -200,7 +200,7 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  *                                            building. loose: storeys where something would come down
  *   previewPrep(plan, {id, action}): {use, moved, warning, warningText}   what would happen if this were done as well
  *   checkPlan(plan): Check
- *   frontView(building, plan): {stand, pull}   the wall that is held, before firing, per strip, 1 = it tips. stand: now. pull: if the house goes and the ties that are left pull
+ *   frontView(building, plan): {stand, pull, alone}   the wall that is held, before firing, per strip, 1 = it tips. stand: now. pull: when the house goes (the ties that are left pull, then the wall is alone). alone: the second half of that
  *   spiralView(building, plan): {storey, use, by, chain}[]   before firing, per turn from the ground up. use: load of its busiest column (hand cuts are done).
  *                                            by: 'hand'|'charge'|null, how this plan cuts it. chain: [from, to] if it stays whole together with a turn next to it, else null
  *   prices: those of Harbour House. Better: getBuilding(id).prices

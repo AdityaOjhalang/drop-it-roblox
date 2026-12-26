@@ -10,7 +10,8 @@ export function createPlan(canvas, building, front) {
   const padX0 = bal?.side === 'x-' ? bal.depth + 0.8 : 1.6;
   const padX1 = bal?.side === 'x+' ? bal.depth + 0.8 : 1.6;
   const padZ0 = bal?.side === 'z-' ? bal.depth + 1.0 : 1.7;
-  const padZ1 = bal?.side === 'z+' ? bal.depth + 1.6 : 2.3;
+  const wall = building.front; // a wall that must stay, before the first row
+  const padZ1 = wall ? wall.z - fore + 3 : bal?.side === 'z+' ? bal.depth + 1.6 : 2.3;
   const X0 = left - padX0, X1 = right + padX1, Z0 = back - padZ0, Z1 = fore + padZ1; // metres shown
   // the stair lies between the core walls
   const cores = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
@@ -73,9 +74,11 @@ export function createPlan(canvas, building, front) {
     xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), Math.max(8, Math.min(pz(back - 1.2), pz(back) - size / 2.6 - 9))); });
     zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); });
     g.setLineDash([]);
-    g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
+    g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (wall ? wall.z - fore + 1.9 : bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
     g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
     g.strokeRect(px(left - 0.4), pz(back - 0.4), (right - left + 0.8) * scale, (fore - back + 0.8) * scale);
+
+    if (wall) { const wide = wall.width * wall.strips.length; g.fillStyle = '#f1e4c8'; g.fillRect(px(-wide / 2), pz(wall.z - wall.thick / 2), wide * scale, wall.thick * scale); }
 
     // balconies and heavy floor bays (water tanks, laundry) for the current floor
     for (const b of building.bodies) {

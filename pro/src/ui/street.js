@@ -17,7 +17,7 @@ export function pushes(building, plan) {
 
 /** Has the player done what the tip says? Then it goes away. */
 export function tipDone(building, { kind, meta = {} }, plan, protect) {
-  const push = pushes(building, plan), member = (id) => building.members[building.index.get(id)], of = (k) => plan.charges.filter((c) => member(c.id).house === k);
+  const push = building.houses ? pushes(building, plan) : [], member = (id) => building.members[building.index.get(id)], of = (k) => plan.charges.filter((c) => member(c.id).house === k);
   switch (kind) {
     case 'windows_wrap': return protect.wrap;
     case 'windows_screen': return protect.screen;

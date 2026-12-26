@@ -12,13 +12,15 @@ const MISS = {
   next: ['', `<path d="M14 54V26l19-13 19 13v28z"/><path d="M23 28l8 4M43 28l-8 4M25 36v2M41 36v2M25 48q8-7 16 0"/><path ${RED} d="M60 10l-3 9 7 1-4 9M9 14l-4 5"/>`],
   hill: ['The town has a new hill.', `<path d="M4 54l13-20 6 5 11-25 10 17 6-4 16 27z"/><path ${RED} d="M34 14V2l13 5-13 4"/>`],
   walk: ['It is down. It just went for a walk.', `<path d="${HEAP}" transform="translate(4 -10)"/><path d="M28 44v10h6M46 44v10h6M31 34v2M41 34v2"/><path ${RED} d="M4 14h16M14 8l7 6-7 6"/>`],
+  front: ['The front was meant to stay.', `<path d="M10 54V20h30v34z"/><path d="M16 27h6v7h-6zM28 27h6v7h-6zM16 41h6v7h-6zM28 41h6v7h-6z"/><path ${RED} d="M46 16q14 4 18 24M59 35l5 6 4-7M5 12l40 46"/>`],
   wish: ['So close. The client sighs.', `<circle cx="34" cy="32" r="21"/><path d="M22 27q4-4 8 0M38 27q4-4 8 0M27 43h14"/><path ${RED} d="M58 22q7-3 5-9M60 32q9-1 9-9"/>`],
 };
 function miss(r, neighbour) {
   if (r.early) return 'early';
   if (r.ball) return 'ball';
   if (!r.down) return 'up';
-  if (!r.goal) return r.pileOk === false ? 'hill' : 'walk';
+  if (!r.goal && r.front && r.front.why !== 'neighbour') return 'front';
+  if (!r.goal && !r.front) return r.pileOk === false ? 'hill' : 'walk';
   if (!r.clean) { MISS.next[0] = `The ${neighbour} would like a word.`; return 'next'; }
   return r.wish ? null : 'wish';
 }

@@ -275,7 +275,7 @@ export const LEVELS = [
         intro: 'The front wall has to stay. All that is behind it goes.',
         hintNotes: [
           'Steel ties join the front wall to the house. They hold it today. When the house falls, they pull.',
-          'Two bars show how near the front is to tipping: now, and when the ties pull. Cut ties and set props until both are low.',
+          'Two bars show how near the front is to falling: now, and when the house goes. Cut ties and set props until both are low.',
           'The house should fall away from the front. The yard is behind the stage.',
         ],
         waveMode: 'along', per: 0.07, order: [0, 0.5, 1, 1.5], spare: ['A', 'D'],

@@ -114,6 +114,42 @@ p.note{margin-top:12px}
 .streetsketch svg{display:block;width:100%;font:var(--t-label)}
 #timeline b{position:absolute;bottom:20px;white-space:nowrap;font:var(--t-label)}
 @media (max-width:820px),(max-height:520px){#tray:has(.street) #chargeBox{gap:66px}.street{gap:2px;align-items:flex-start}.street small{white-space:normal}.street>*{padding:2px 0 3px}}
+/* a wall that must stay: its strips from the side, every tie and prop a button, and how near it is to falling */
+#timeline.named{bottom:-52px}
+#tray.plan .side:has(.tipbars){min-height:0}
+.strips{display:grid;grid-template-columns:58px repeat(4,1fr);gap:0 8px;width:470px;flex:none}
+.strips>p{grid-column:1/-1;margin-top:6px}
+.rowcuts{display:flex;flex-direction:column}
+.rowcuts b,.strip>b{height:24px;font:var(--t-button);text-align:center}
+.rowcuts .btn{height:44px;min-height:0;margin:3px 0;padding:0 2px;font:var(--t-label)}
+.strip{display:grid;grid-template:24px 200px/1fr 12px 1.15fr;border-bottom:4px solid #6f6a60}
+.strip>b{grid-column:1/-1}
+.strip>div{display:flex;flex-direction:column;justify-content:flex-end}
+.strip>u{background:var(--c);border:2px solid var(--ink);border-bottom:0;position:relative}
+.strip.heavy>u::after{content:"";position:absolute;left:100%;top:4px;width:12px;height:26px;background:#cdbf9d;border:2px solid var(--ink);border-left:0;border-radius:0 7px 7px 0}
+.strip button{border:0;background:none;padding:0;position:relative;color:var(--ink);font:var(--t-label)}
+.strip .tie{height:50px;border-left:3px solid #8d8574;background:linear-gradient(#8d8574,#8d8574) 0 100%/100% 3px no-repeat}
+.strip .tie i{position:absolute;left:0;right:-3px;top:17px;height:9px;background:#d98a1f;border:2px solid var(--ink);border-width:2px 0}
+.strip .tie.done i{background:linear-gradient(90deg,#8b949b 26%,transparent 26% 82%,#8b949b 82%);border-color:transparent}
+.strip .tie.done i::after{content:"✗";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:var(--t-button);font-style:normal;color:var(--marker)}
+.strip .prop{height:132px;clip-path:inset(0 -8px 0 0)}
+.strip .prop i{position:absolute;left:-6px;bottom:-5px;width:9px;height:121px;transform-origin:50% 100%;transform:translateX(38px) rotate(-22deg);border:2px dashed #8d8574}
+.strip .prop.done i{background:#c8641e;border:2px solid var(--ink)}
+.strip .prop span{position:absolute;right:-5px;left:0;top:0;text-align:center}
+.strip .prop.done span{color:#8a3d0c}
+.strip button:hover i{filter:brightness(1.18)}
+.tipbars{margin:2px 0 10px;max-width:440px}
+.tipbar{display:grid;grid-template-columns:100px 1fr 66px;gap:0 8px;align-items:center;margin-top:5px}
+.tipbar i{height:20px;border:2px solid var(--ink);background:linear-gradient(90deg,transparent calc(66.7% - 1px),var(--marker) calc(66.7% - 1px) calc(66.7% + 2px),transparent calc(66.7% + 2px)),#f7f1e0;position:relative}
+.tipbar em{position:absolute;left:0;top:0;bottom:0;opacity:.85;transition:width .25s}
+.tipbar b{font:var(--t-button);text-align:right;white-space:nowrap}
+.tipbar b.over{color:var(--marker)}
+.tipbar small{display:none}
+.tipmark{margin:0 74px 0 108px;font:var(--t-label);color:var(--marker);text-align:right}
+.rowtimes{margin:6px 0}
+.rowtime{display:grid;grid-template-columns:18px 1fr 52px 44px 44px;gap:6px;align-items:center;padding:2px 0;border-bottom:1px solid rgba(70,110,150,.3)}
+.rowtime b{font:var(--t-button);white-space:nowrap}
+@media (max-width:820px),(max-height:520px){#chargeBox:has(.named){gap:66px}#chargeBox:has(.strips){gap:8px}.tipbar{grid-template-columns:92px 1fr 58px}.tipmark{margin:0 66px 0 100px}.strips{width:100%;grid-template-columns:50px repeat(4,1fr);gap:0 5px}.rowcuts .btn{height:48px;margin:1px 0}.rowtime{grid-template-columns:18px 1fr 48px 52px 52px}#tray.plan .side:has(.rowtimes),#tray.plan .strips~.side{flex:none;width:100%}}
 #chargeBox{display:flex;gap:14px;align-items:flex-start;min-height:286px}
 #planwrap{position:relative;width:470px;height:250px;flex:none;border-radius:3px;background:var(--blue) radial-gradient(90% 80% at 50% 40%,#22507c,transparent);box-shadow:inset 0 0 30px rgba(0,0,0,.45),0 0 0 6px #f7f1e0}
 #plan{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
