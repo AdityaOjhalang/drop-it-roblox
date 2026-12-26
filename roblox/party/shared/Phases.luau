@@ -162,5 +162,7 @@ export type Actions = {
 -- 25 Dec (B): look.cheer. party/client/Helper.luau shows the first round without words; only Look and Hud use it.
 -- 25 Dec (A): the fence of Street.luau has no collision any more: scripted players on their way out got stuck on it. Please
 --         no solid things between the house and the line. Hands: a tap on a far support makes the player run there.
+-- 25 Dec (A): Result.best and Result.sentence are filled now (party/shared/Story.luau). best is nil with 0 stars. The longest
+--         sentence has about 100 letters: please leave room for two lines. Row.counted: bombs that hit a support that still stood.
 
 return Phases

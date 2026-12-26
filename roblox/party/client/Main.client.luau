@@ -121,6 +121,9 @@ local function enter(name, new, late)
 	if name == "run" and site and not late then
 		Sound.at("plunger", site.plunger.Position)
 	elseif name == "result" then
+		if new.best then
+			new.best.mine = new.best.userId == me.UserId
+		end
 		if new.failed then
 			look.cancel()
 		else

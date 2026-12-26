@@ -81,6 +81,7 @@ task.spawn(function()
 		task.wait(0.3)
 	end
 end)
+local hung = {} -- support id -> true: somebody's bomb is there
 local bombs, mine, slotOf = 0, {}, {} -- mine: [slot] = support id, slotOf: the other way
 net.Tell.OnClientEvent:Connect(function(what, a, b, userId)
 	if what == "bomb" and userId == me.UserId then
@@ -88,6 +89,7 @@ net.Tell.OnClientEvent:Connect(function(what, a, b, userId)
 	elseif what == "phase" and a == "result" then
 		print(`DROPIT peak {me.Name} round {round}: {Blast.peak or 0} puffs (budget {Blast.budget}), {mostParts} parts, {math.round(spent / math.max(frames, 1) * 1000)} ms a frame in the falls`)
 	end
+	if what == "bomb" then hung[b] = true elseif what == "phase" and a == "next" then table.clear(hung) end
 	if what == "bomb" and userId == me.UserId then mine[a], slotOf[b] = b, a elseif what == "unbomb" and mine[a] then slotOf[mine[a]], mine[a] = nil, nil elseif what == "phase" and a == "next" then table.clear(mine) table.clear(slotOf) end
 	if what == "state" then
 		phase, houseNo, round = a.phase, a.houseNo, a.round
@@ -163,6 +165,7 @@ local function tapOne() -- any free support that is on the screen, also far away
 	taps.ran += 1
 	local t = os.clock()
 	while os.clock() - t < 9.5 and hands.left == left and hands.active do task.wait(0.05) end
+	if hands.left >= left and (not hands.active or hung[got.id]) then taps.ran -= 1 return end -- the round went on, or somebody else was faster
 	if hands.left < left then taps.threw += 1 taps.way += os.clock() - t end
 end
 local function tapBack() -- a tap on my own bomb

@@ -8,6 +8,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local Phases = require(ReplicatedStorage:WaitForChild("Party"):WaitForChild("Phases"))
 local Plans = require(ReplicatedStorage.Party:WaitForChild("Plans"))
+local Story = require(ReplicatedStorage.Party:WaitForChild("Story"))
 local Recording = require(ReplicatedStorage:WaitForChild("DropIt"):WaitForChild("Recording"))
 local Fall = require(ServerScriptService:WaitForChild("DropIt"):WaitForChild("Fall"))
 local Takes = require(ServerScriptService.DropIt:WaitForChild("Takes"))
@@ -256,12 +257,22 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	if mine.number then
 		tellAll("complete", mine.number, #mine.chunks)
 	end
-	local heights = {}
+	local heights, last, wasted = {}, {}, {}
 	for i, cf in lastPoses do
 		heights[i] = cf.Y
+		last[i] = { cf.Y, cf.UpVector.Y }
+	end
+	for _, e in run.log do
+		if e.type == "wasted" then
+			wasted[house.members[e.member].id] = true
+		end
+	end
+	local down, best, stands = Plans.down(house, heights, run.smashed), nil, false
+	if Plans.stars(down, run.neighbours) > 0 then
+		best, stands = Story.best(plan, wasted, task.wait)
 	end
 	mine.length, mine.settled = run.fallTime, math.min(run.fallTime, math.max(settle.last, Phases.LEAD + #plan.charges * Phases.STEP) + 1)
-	mine.run = { down = Plans.down(house, heights, run.smashed), neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
+	mine.run = { best = best and plan.charges[best].id, wasted = wasted, sentence = Story.sentence(house, plan, down, best, stands, last, run.smashed), down = down, neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
 end
 -- Computes the fall for the bombs that hang, if that is not going on already. The same plan as before: the same fall
 local function prepare(again) -- again: also if this very plan has failed before
@@ -429,8 +440,21 @@ local function game_()
 	until fall()
 	local run = take.run
 	local stars = Plans.stars(run.down, run.neighbours)
-	setPhase("result", { percent = math.floor(run.down + 0.5), stars = stars, sentence = "", failed = false })
-	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB, first bang {string.format("%.1f", take.at + Phases.LEAD - take.pressed)} s after the plunger, fall {string.format("%.1f", take.length)} s, result after {string.format("%.1f", take.settled)} s{if take.again then ", used again" else ""}`)
+	local best = nil
+	for _, b in bombs do
+		local p = people[b.player] -- nil: gone
+		if p and not run.wasted[b.id] then
+			p.counted += 1
+		end
+		if b.id == run.best then
+			best = { name = b.player.DisplayName, userId = b.userId, color = Phases.COLORS[b.color], id = b.id }
+			if p then
+				p.best += 1
+			end
+		end
+	end
+	setPhase("result", { percent = math.floor(run.down + 0.5), stars = stars, best = best, sentence = run.sentence, failed = false })
+	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB, first bang {string.format("%.1f", take.at + Phases.LEAD - take.pressed)} s after the plunger, fall {string.format("%.1f", take.length)} s, result after {string.format("%.1f", take.settled)} s{if take.again then ", used again" else ""}, best {if best then `{best.id} of {best.name}` else "nobody"}: {run.sentence}`)
 	tellAll("list", rows())
 	task.wait(RESULT)
 
