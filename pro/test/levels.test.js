@@ -7,7 +7,7 @@ await loadSim();
 const go = (plan) => { const run = createRun(plan); while (!run.done) run.advance(50); return run; };
 
 for (const [id, goals] of Object.entries(levelExamples)) {
-  const B = getBuilding(id), ids = new Set(B.members.map((m) => m.id));
+  const B = getBuilding(id), ids = new Set([...B.members.map((m) => m.id), ...(B.fittings?.keys() ?? [])]);
   test(`${id}: untouched it carries itself with reserve`, () => {
     const { use, loose } = liveUse({ building: id });
     for (const m of B.members) if (m.kind !== 'partition') assert.ok(use[m.id] > 0 && use[m.id] <= 0.6, `${m.id} ${use[m.id]}`);

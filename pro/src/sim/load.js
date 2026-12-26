@@ -45,10 +45,11 @@ export function createLoad(building) {
     carries.fill(0); loose.fill(0); given.clear();
     let arrive = new Float64Array(N);
     for (let s = S - 1; s >= 0; s--) {
-      for (const b of floorsOf[s]) for (const n of bodies[b].nodes) arrive[n] += bodies[b].mass * press[b] / 4;
+      for (const b of floorsOf[s]) for (const n of bodies[b].nodes) arrive[n] += bodies[b].mass * press[b] / bodies[b].nodes.length; // a balcony hangs on two crossings, not on four
       const lost = [];
       for (let n = 0; n < N; n++) {
         const l = s * N + n;
+        if (building.bare?.[l] && !arrive[n]) continue; // a hall has crossings where nothing ever stood
         // 1. straight down, shared by strength
         let sum = 0;
         for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') sum += strength(m) / members[m].nodes.length;

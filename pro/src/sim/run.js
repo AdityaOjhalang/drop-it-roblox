@@ -3,6 +3,8 @@ import { POSE_STRIDE, TICK_HZ } from '../contract.js';
 import { getBuilding } from './building.js';
 import { explain } from './explain.js';
 import { explainStreet } from './explain-street.js';
+import { explainTheatre } from './explain-theatre.js';
+import { createFront } from './front.js';
 import { G } from './load.js';
 import { checkPlan, prepared } from './plan.js';
 import { KNOCK, LOAD, PHYS } from './tune.js';
@@ -13,6 +15,7 @@ import { KNOCK, LOAD, PHYS } from './tune.js';
 // and which columns lean too much.
 // createRun owns the world, the ground, the neighbours and the clock; createHouse is one building in it. In a street the
 // houses know nothing of each other: they only meet as bodies, and the load rules feel that (rule "knock").
+// A building with `front` has a wall that must stay (front.js): its own pieces, ties and props in the same world.
 
 const DT = 1 / TICK_HZ, LEAD = 30; // half a second of standing before delay 0
 const { abs, imul, max, min, sqrt, floor } = Math;
@@ -35,9 +38,9 @@ function turn(q, k, x, y, z, out) { // rotate a vector by the quaternion stored 
 }
 
 /** One building in the world of createRun: its pieces, joints and load. All its numbers start at 0; bodies0 and members0 say where they stand in the lists of the street. */
-function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, events, changes, owner, lastCharge, chain, ghost }) {
+function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, events, changes, owner, lastCharge, chain, wall, ghost }) {
   const { members, bodies, grid, number = 0, members0 = 0, bodies0 = 0 } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
-  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, shakeHigh: chain ? Infinity : LOAD.shakeHigh, ...BUILDING.ties }; // the light houses of a street do not shake the ground
+  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, barTime: PHYS.barTime, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, shakeHigh: chain ? Infinity : LOAD.shakeHigh, ...BUILDING.ties }; // the light houses of a street do not shake the ground
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, first = bodies0 * POSE_STRIDE;
   const NZ = grid.z.length, NODES = grid.x.length * NZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
@@ -57,7 +60,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   const box = (p, size) => RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setTranslation(p[0], p[1], p[2]).setFriction(PHYS.friction).setRestitution(0);
   function shell(p, size, density, i) {
     const desc = box(p, size).setDensity(density);
-    if (!chain) return world.createCollider(desc, rigid[i]);
+    if (!chain && !wall) return world.createCollider(desc, rigid[i]);
     const c = world.createCollider(desc.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(KNOCK.least), rigid[i]);
     owner.set(c.handle, [number, i]);
     if (ghost) c.setCollisionGroups((1 << number) << 16 | 1 << number);
@@ -257,7 +260,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   }
   const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
   const supports = members.filter((m) => m.storey === 0 && m.kind !== 'partition' && m.kind !== 'stair').length;
-  const small = chain ? max(1, KNOCK.usual / supports) : 1; // a slim house has few supports, each one counts more
+  const small = chain || wall ? max(1, KNOCK.usual / supports) : 1; // a slim house has few supports, each one counts more
   const lost = Array.from({ length: S }, () => []);
   /** Rule "pull": every support that goes lets the floors above swing towards the side that went before it. High floors swing more. */
   function pull(d) {
@@ -289,6 +292,9 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
     if (!open[k] && belts.section.some((o, l) => o === k && belts.over[l] < 0 && lost[l].length > supports * belts.share)) { open[k] = 1; log.push({ type: 'open', tick, section: k }); }
     return open[k] ? 1 : belts.feel;
   };
+  // in a high hall a column carries the next column, not a floor
+  const plated = (d) => d.nodes.some((l) => nodeBodies[d.storey * NODES + l].some((i) => bodies[i].kind === 'slab'));
+  const rides = BUILDING.bare ? (d, i) => bodies[i].kind === 'slab' || bodies[i].storey > d.storey && !smashed[i] && !plated(d) : (d, i) => bodies[i].kind === 'slab';
   const was = new Float64Array(B);
   /** A floor was stopped hard: that wears the columns below it, the more they carry the more. */
   function land() {
@@ -299,7 +305,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
       const d = members[m];
       if (load.gone[m] || d.kind === 'stair' || d.kind === 'partition') continue;
       let stop = 0, n = 0;
-      for (const l of d.nodes) for (const i of nodeBodies[d.storey * NODES + l]) if (bodies[i].kind === 'slab' && moving[i]) { stop += max(0, vel[i * 3 + 1] - old[i * 3 + 1] - 0.4); n++; }
+      for (const l of d.nodes) for (const i of nodeBodies[d.storey * NODES + l]) if (rides(d, i) && moving[i]) { stop += max(0, vel[i * 3 + 1] - old[i * 3 + 1] - 0.4); n++; }
       if (!n) continue;
       // an untouched core that carries little (high up) stays whole, unless its storey landed flat, or its section between two belts breaks up
       if (d.kind === 'core' && load.weak[m] === 1 && rest[m] < LOAD.coreWhole && !flat.some(Boolean) && !(belts && feels(d.storey) === 1)) continue;
@@ -363,7 +369,9 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
         if (n.by.has(bodies0 + i)) break;
         n.by.add(bodies0 + i);
         if (!n.tick) { n.tick = tick; n.first = bodies0 + i; }
-        n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000 / (n.tough ?? 1));
+        // rule "blow": a thick wall that must stay takes slow rubble at its foot, not fast pieces. The energy counts (speed twice), not the momentum
+        if (n.blow) { const add = bodies[i].mass * (smashed[i] ? ties.rubble : 1) * speed / 2 / n.blow; n.hit += add; n.list.push({ tick, body: i, y: poses[p + 1], speed: sqrt(speed), add }); }
+        else n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000 / (n.tough ?? 1));
         break;
       }
     }
@@ -399,7 +407,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
         log.push({ type: 'hinge', tick, joint: j }); }
       turn(poses, a + 3, j.la.x, j.la.y, j.la.z, at); turn(poses, b + 3, j.lb.x, j.lb.y, j.lb.z, at2);
       const dx = poses[a] + at.x - poses[b] - at2.x, dy = poses[a + 1] + at.y - poses[b + 1] - at2.y, dz = poses[a + 2] + at.z - poses[b + 2] - at2.z;
-      const tired = j.bent && j.node >= 0 && tick - j.bent > PHYS.barTime * TICK_HZ && (bodies[j.a].kind === 'slab' || bodies[j.b].kind === 'slab') && !stands(j.a) && !stands(j.b); // a floor does not hang on bent bars for ever, unless a support that stands upright holds them
+      const tired = j.bent && j.node >= 0 && tick - j.bent > ties.barTime * TICK_HZ && (bodies[j.a].kind === 'slab' || bodies[j.b].kind === 'slab') && !stands(j.a) && !stands(j.b); // a floor does not hang on bent bars for ever, unless a support that stands upright holds them
       const slabs = j.node >= 0 && bodies[j.a].kind === 'slab' && bodies[j.b].kind === 'slab', stop = slabs ? max(vel[j.a * 3 + 1] - old[j.a * 3 + 1], vel[j.b * 3 + 1] - old[j.b * 3 + 1]) : 0;
       if (tired || stop > PHYS.tearHit || w < j.cos || dx * dx + dy * dy + dz * dz > PHYS.tearGap * PHYS.tearGap) {
         drop(j);
@@ -514,7 +522,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
     if ((calm === 15 || tick > lastCharge + 600 && tick % 60 === 0) && dangle()) calm = 0;
   }
   return {
-    before, after, feel, log, knocks, swing, knock, load, absent, smashed, joints, early, rest,
+    before, after, feel, log, knocks, swing, knock, load, absent, smashed, joints, early, rest, moving, rigid, nodeBodies,
     get calm() { return calm; },
     get hash() { return hash; },
     mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0),
@@ -526,9 +534,9 @@ export function createRun(plan, { ghost = false } = {}) {
   if (!ready) throw new Error('call loadSim() first');
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
-  const BUILDING = getBuilding(plan.building), chain = !!BUILDING.houses, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
+  const BUILDING = getBuilding(plan.building), chain = !!BUILDING.houses, wall = BUILDING.front ?? null, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
   const lastCharge = LEAD + max(0, ...(plan.charges ?? []).map((c) => Math.round(c.delay * 10) * 6));
-  const MAX_TICKS = chain ? lastCharge + 22 * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
+  const MAX_TICKS = chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
   const poses = new Float32Array((MAX_TICKS + 1) * stride), uses = new Float32Array((MAX_TICKS + 1) * M), events = [], changes = [];
   const hits = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0])).map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
 
@@ -538,8 +546,11 @@ export function createRun(plan, { ghost = false } = {}) {
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   world.createCollider(RAPIER.ColliderDesc.cuboid(chain ? 300 : 200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
   for (const n of hits) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
-  const owner = new Map(), queue = chain ? new RAPIER.EventQueue(true) : null; // owner: collider -> [house, body]
-  const houses = (BUILDING.houses ?? [BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, ghost }));
+  const owner = new Map(), queue = chain || wall ? new RAPIER.EventQueue(true) : null; // owner: collider -> [house, body], or ['front', piece]
+  // the rule for neighbours also counts what rubble does to the wall that must stay. It has its own bodies
+  if (wall) { const wide = wall.width * wall.strips.length / 2; hits.push({ id: 'front', name: wall.name, x0: -wide, x1: wide, z0: wall.z - wall.thick / 2, z1: wall.z + wall.thick / 2, height: wall.storeys * wall.height, blow: wall.blow, hit: 0, tick: 0, by: new Set(), list: [] }); }
+  const houses = (BUILDING.houses ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost }));
+  const front = wall && createFront(BUILDING, { plan, world, owner, poses, stride, events, changes });
   let tick = 0, done = false, result = null;
 
   const force = { x: 0, y: 0, z: 0 };
@@ -548,21 +559,24 @@ export function createRun(plan, { ghost = false } = {}) {
     const a = owner.get(e.collider1()), b = owner.get(e.collider2());
     if (!a || !b || a[0] === b[0]) return;
     e.totalForce(force); // on the second one
+    if (front) { if (a[0] === 'front') front.feel(a[1], -force.z); else front.feel(b[1], force.z); return; }
     houses[a[0]].feel(a[1], -force.x, -force.z, b[0]);
     houses[b[0]].feel(b[1], force.x, force.z, a[0]);
   }
   function step() {
     for (const h of houses) h.before();
-    if (chain) { world.step(queue); queue.drainContactForceEvents(meet); } else world.step();
+    front?.before(houses[0]);
+    if (queue) { world.step(queue); queue.drainContactForceEvents(meet); } else world.step();
     tick++;
     for (const h of houses) h.after();
-    if (houses.every((h) => h.calm > 50) || tick === MAX_TICKS) finish();
+    front?.after();
+    if (houses.every((h) => h.calm > 50) && (!front || front.calm > 50) || tick === MAX_TICKS) finish();
   }
 
   function finish() {
     events.push({ tick, type: 'settled', x: 0, y: 0, z: 0, strength: 0, body: -1, member: null, storey: 0 });
     const facts = { plan, check, BUILDING, poses, tick, stride, hits, LEAD };
-    result = chain ? explainStreet({ ...facts, houses }) : explain({ ...facts, ...houses[0] });
+    result = chain ? explainStreet({ ...facts, houses }) : front ? explainTheatre({ ...facts, front, house: houses[0], events }) : explain({ ...facts, ...houses[0] });
     done = true;
     dispose();
   }
@@ -577,11 +591,11 @@ export function createRun(plan, { ghost = false } = {}) {
     fireTick: LEAD,
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, houses,
+    events, changes, houses, front,
     get log() { return houses[0].log; }, // in a street every house has its own: houses[k].log
     knocks: houses[0].knocks, swing: houses[0].swing,
     get result() { return result; },
-    get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } return (x >>> 0).toString(16).padStart(8, '0'); },
+    get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } if (front) x = imul(imul(0x811c9dc5 ^ houses[0].hash, 16777619) ^ front.hash, 16777619); return (x >>> 0).toString(16).padStart(8, '0'); },
     dispose,
   };
 }

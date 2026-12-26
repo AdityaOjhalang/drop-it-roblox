@@ -4,6 +4,9 @@ import pencilOffice from './buildings/pencil-office.js';
 import harbourHouse from './buildings/harbour-house.js';
 import glassTower from './buildings/glass-tower.js';
 import oldStreet from './buildings/old-street.js';
+import oldTheatre from './buildings/old-theatre.js';
+import { frontBodies, propId, tieId } from './front-view.js';
+import { createLoad } from './load.js';
 
 export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
 
@@ -111,13 +114,54 @@ function expandStreet(table) {
   return { id, name, grid, houses, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: {}, index: new Map(members.map((m, i) => [m.id, i])) };
 }
 
+/**
+ * A hall: a table with `rows` of different height and `plates` that may span the whole house or hang on one side only.
+ * With `front` a wall stands before it that must stay (front.js). Its pieces come after those of the house; `inner` is the house alone.
+ * fittings: what holds the wall, ties and props. They are no members: they carry no floor and take no charge, but the plan prepares them like parts.
+ */
+function expandHall(table) {
+  const { x: X, z: Z, letters: LX, numbers: LZ, storeys: S, height: H, plate: P } = table.grid, nz = Z.length, last = X.length - 1, N = X.length * nz, c = table.column;
+  const node = (i, j) => i * nz + j, members = [], bodies = [], rooms = [], bare = new Uint8Array(S * N); // bare: crossings where no column was ever planned
+  const levels = Array.from({ length: S + 1 }, (_, s) => s * H), names = Array.from({ length: S }, (_, s) => floorName(s));
+  const add = (b) => bodies.push({ parts: [{ pos: [0, 0, 0], size: b.size }], material: 'concrete', rebar: true, facade: [], beams: [], rooms: [], member: null, ...b }) - 1;
+  for (let s = 0; s < S; s++) {
+    for (let i = 0; i <= last; i++) for (let j = 0; j < nz; j++) {
+      if (!table.rows[j].on.includes(LX[i]) || s >= table.rows[j].to) { bare[s * N + node(i, j)] = 1; continue; }
+      const short = `${LX[i]}${LZ[j]}`, id = `${short}-${s}`, pos = [X[i], s * H + (H - P) / 2, Z[j]], nodes = [node(i, j)];
+      members.push({ id, kind: 'column', name: `${short}, ${names[s]}`, short, storey: s, nodes, strength: 1, prep: ['weaken'], charges: 1, pos,
+        body: add({ id, member: id, kind: 'column', storey: s, pos, size: [c.size, H - P, c.size], mass: c.mass, nodes, holds: true }) });
+    }
+    for (const p of table.plates) if (p.floors.includes(s)) {
+      const [j, k] = p.rows, z = (Z[j] + Z[k]) / 2, d = Z[k] - Z[j] - 0.06, y = (s + 1) * H - P / 2;
+      const put = (name, x, w, nodes) => {
+        const id = `${p.id}${s}-${name}${LZ[k]}`, room = `R-${id}`;
+        rooms.push({ id: room, name: p.name, storey: s, x0: x - w / 2, x1: x + w / 2, z0: Z[j], z1: Z[k], y0: levels[s], y1: levels[s + 1] - P });
+        add({ id, part: p.id, say: p.say, kind: 'slab', storey: s, pos: [x, y, z], size: [w, P, d], mass: Math.round(w * d * p.load), floors: 1, nodes, rooms: [room] });
+      };
+      if (p.span) put('AD', (X[0] + X[last]) / 2, X[last] - X[0] - 0.06, [node(0, j), node(last, j), node(0, k), node(last, k)]);
+      else if (p.deep) { put('A', X[0] + p.deep / 2, p.deep, [node(0, j), node(0, k)]); put('D', X[last] - p.deep / 2, p.deep, [node(last, j), node(last, k)]); }
+      else for (let i = 0; i < last; i++) put(LX[i], (X[i] + X[i + 1]) / 2, X[i + 1] - X[i] - 0.06, [node(i, j), node(i + 1, j), node(i, k), node(i + 1, k)]);
+    }
+  }
+  const { id, name, neighbours, zones, goals, prices, front } = table, grid = { ...table.grid, floors: S, levels, names, rowNames: table.rows.map((r) => r.name) };
+  const inner = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, bare, front, index: new Map(members.map((m, i) => [m.id, i])) };
+  const load = createLoad(inner).flow(); // every column is as strong as its load at rest asks for
+  members.forEach((m, i) => { m.strength = Math.max(c.least, load.carries[i] / c.use); });
+  if (!front) return inner;
+  const fittings = [
+    ...LX.flatMap((l, i) => Array.from({ length: front.storeys }, (_, s) => ({ id: tieId(l, s + 1), kind: 'tie', action: 'untie', strip: i, storey: s, name: `Tie ${l}, ${names[s]}`, pos: [X[i], (s + 1) * front.height - 0.3, (Z.at(-1) + front.z) / 2] }))),
+    ...LX.map((l, i) => ({ id: propId(l), kind: 'prop', action: 'prop', strip: i, storey: 0, name: `Prop ${l}`, pos: [X[i], 0, front.z + front.prop.at * 0.75] })),
+  ];
+  return { ...inner, inner, bodies: [...bodies, ...frontBodies(front, table.grid)], fittings: new Map(fittings.map((f) => [f.id, f])) };
+}
+
 const tables = new Map(), made = new Map();
 export const addBuilding = (table) => { tables.set(table.id, table); made.delete(table.id); return getBuilding(table.id); };
 export function getBuilding(id = harbourHouse.id) {
   if (!made.has(id)) {
     if (!tables.has(id)) throw new Error(`There is no building called ${id}.`);
     const table = tables.get(id);
-    made.set(id, table.houses ? expandStreet(table) : expand(table));
+    made.set(id, table.houses ? expandStreet(table) : table.rows ? expandHall(table) : expand(table));
   }
   return made.get(id);
 }
@@ -126,3 +170,4 @@ addBuilding(brickHouse);
 addBuilding(pencilOffice);
 addBuilding(glassTower);
 addBuilding(oldStreet);
+addBuilding(oldTheatre);

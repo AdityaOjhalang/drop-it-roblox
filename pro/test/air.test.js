@@ -11,8 +11,8 @@ for (const [name, p] of plans) test(`${name}: at the end nothing floats`, () => 
   const run = go(p), { floating, open } = air(p, run), r = run.result;
   assert.deepEqual(floating, []);
   const B = getBuilding(p.building), slabs = B.bodies.filter((b) => b.kind === 'slab').length;
-  // the plates of the Glass Tower are 8 m wide: they bridge more of the rubble
-  if (r.stars === 3) assert.ok(open.length <= (p.building === 'glass-tower' ? 0.15 : 0.12) * slabs, `${open.length} of ${slabs} plates still look like a storey`);
+  // the plates of the Glass Tower are 8 m wide, those over the hall of the theatre 21 m: they bridge more of the rubble
+  if (r.stars === 3) assert.ok(open.length <= (['glass-tower', 'old-theatre'].includes(p.building) ? 0.15 : 0.12) * slabs, `${open.length} of ${slabs} plates still look like a storey`);
 });
 
 test('numbers above 200 % are not shown, and the core is only named when it towers over the pile', () => {

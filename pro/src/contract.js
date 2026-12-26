@@ -23,13 +23,23 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {number} charges       how many charges it needs when untouched (0: takes none). A core wall needs 2, or 1 once weakened
  * @property {[number,number,number]} pos   centre: for labels and for clicking
  * @property {number} [house]       in a street: index in building.houses. Bodies and rooms have it too
+ *
+ * Only where a wall is held (building.front): a tie or a prop. It is no member, but a plan names it in prep the same way.
+ * @typedef {object} Fitting
+ * @property {string} id            'T-B4' tie on strip B at the top of storey 4 of the wall, 'P-B' prop on strip B
+ * @property {'tie'|'prop'} kind
+ * @property {'untie'|'prop'} action   what the preparation does with it: cut the tie, put the prop in
+ * @property {number} strip         index in building.front.strips and grid.x
+ * @property {number} storey
+ * @property {string} name
+ * @property {[number,number,number]} pos
  */
 
 /**
  * A rigid piece. Its index is its number everywhere (poses, events).
  * @typedef {object} Body
  * @property {string} id
- * @property {'column'|'slab'|'core'|'wall'|'partition'} kind
+ * @property {'column'|'slab'|'core'|'wall'|'partition'|'front'} kind   front: a piece of the wall that is held, with strip and storey. They stand at the end of the list
  * @property {string|null} member   member id. Slabs have none: they are always there
  * @property {number} storey        a slab belongs to the storey it is the CEILING of
  * @property {[number,number,number]} pos     centre at the start (all pieces start unrotated)
@@ -66,6 +76,8 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {object} prices        per action and kind
  * @property {Building[]} [houses]  a street: each house alone, with number (its place in the row), members0 and bodies0 (where its own begin in the
  *                                  lists of the street). The ids are the same in both. Houses only meet when one falls on the next
+ * @property {object} [front]       the wall that must stay, as in the building table (strips, ties, props, z, height). Then there are also
+ *                                  inner (the building without that wall) and fittings (Map id -> Fitting)
  * @property {{footprint:Zone, carpark:Zone}} zones   where the rubble should end, per goal
  * @typedef {{x0:number,x1:number,z0:number,z1:number}} Zone
  */
@@ -74,7 +86,7 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @typedef {object} Plan
  * @property {string} [building]                      default 'harbour-house'
  * @property {'footprint'|'carpark'} [goal]           default 'footprint'
- * @property {{id:string, action:'remove'|'weaken'}[]} prep
+ * @property {{id:string, action:'remove'|'weaken'|'untie'|'prop'}[]} prep
  * @property {{id:string, type:'cut'|'push', delay:number}[]} charges   delay 0 to 6 s in steps of 0.1.
  *                                  A core wall that needs 2 charges gets two entries with its id
  */
@@ -143,11 +155,15 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {number} stars         0..3
  * @property {string} advice       what is missing for the next star, or ''
  * @property {Cause[]} causes       in order of time: the chain that explains the fall
- * @property {string} [summary]     streets only: one sentence that says what decided it
+ * @property {string} [summary]     streets and the theatre: one sentence that says what decided it
  * @property {{id:string, name:string, down:boolean, left:number, move:number, start:number|null, land:number|null, storey:number|null,
  *   cause:'charges'|'preparation'|number|null, hit:number|null, by:number|null, used:number, charges:number, why:string|null}[]} [houses]
  *                                  streets only, house by house, seconds from the plunger. cause, by: a number is the house that pushed. used: share of
  *                                  its strength the ground floor carried after the preparation. move: metres to the right (left: below 0)
+ * @property {{kept:boolean, stands:boolean, why:'weak'|'early'|'tie'|'suck'|'rubble'|'lean'|'swing'|'struck'|'hangs'|'stands'|'neighbour'|null,
+ *   strip:string|null, tie:string|null, struck:number, most:number[], rowsLeft:number[], part:string|null}} [front]
+ *                                  only where a wall is held. kept: it stands and is whole. why: what decided it, null when won. strip: the first that fell.
+ *                                  struck: what rubble did to it, 1 = it cracks. most: how hard each strip worked, over 1 for long = it tips. rowsLeft: 1 = the back row
  * @property {{house:number, why:'few'|'high'|'straight'|'firm'|'weak'|'away'|'alone', by:number|null}|null} [stop]   the house that ended the row
  */
 
@@ -175,6 +191,7 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  *                                            building. loose: storeys where something would come down
  *   previewPrep(plan, {id, action}): {use, moved, warning, warningText}   what would happen if this were done as well
  *   checkPlan(plan): Check
+ *   frontView(building, plan): {stand, pull}   the wall that is held, before firing, per strip, 1 = it tips. stand: now. pull: if the house goes and the ties that are left pull
  *   prices: those of Harbour House. Better: getBuilding(id).prices
  *   createRun(plan): Run
  *   examples: {allAtOnce, middleFirst, foldWell, carpark}   ready plans. The first two have the same charges, only other delays

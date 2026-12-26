@@ -41,6 +41,12 @@ export const PHYS = {
   pull: 1.8, // m/s at the roof for one support that goes a whole building width away from the ones before it
   push: 2.2, // m/s, on the floors above a 'push'
 };
+/** The wall that must stay (front.js). What it can take stands in the building table. */
+export const FRONT = {
+  calm: 20, // it is at rest below this (tonnes x (m/s)^2)
+  off: 0.6, // m: a strip whose top stands further out of line than this counts as fallen
+  near: 0.15, // a neighbour hit harder than this was hit
+};
 /** Rule "knock": a standing house of a street is hit by pieces of the next one. */
 export const KNOCK = {
   least: 20, // kN: weaker touches are not counted

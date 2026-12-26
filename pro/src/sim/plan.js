@@ -49,6 +49,13 @@ export function checkPlan(plan) {
   const prep = plan.prep ?? [], charges = plan.charges ?? [];
   const member = (id) => building.members[building.index.get(id)];
   for (const p of prep) {
+    const f = building.fittings?.get(p.id); // a tie or a prop of the wall that must stay
+    if (f) {
+      if (p.action !== f.action) errors.push(`${f.name}: this cannot be done here.`); else price += prices[f.action][f.kind];
+      if (seen.has(p.id)) errors.push(`${f.name} is prepared twice.`);
+      seen.add(p.id);
+      continue;
+    }
     const m = member(p.id);
     if (!m) { errors.push(`There is no part called ${p.id}.`); continue; }
     if (!m.prep.includes(p.action)) errors.push(`${m.name}: this cannot be done here.`);
