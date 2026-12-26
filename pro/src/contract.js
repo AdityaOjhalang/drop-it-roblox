@@ -13,7 +13,7 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @typedef {object} Member
  * @property {string} id            'B2-0' column on axes B and 2, ground floor. 'K1-0', 'K2-0' core walls. 'WA-0' gable wall,
  *                                  'P1-0' partition, 'S-0' stair and lift
- * @property {'column'|'core'|'wall'|'partition'|'stair'} kind
+ * @property {'column'|'core'|'wall'|'partition'|'stair'|'ramp'} kind   ramp: a quarter of a turn of the spiral ('R1-0' to 'R4-9'), with axis and quarter
  * @property {string} name          'B2, ground floor'
  * @property {string} short         'B2', 'Wall B back', 'Core front wall': the same without the floor, for labels
  * @property {number} storey        0 = ground floor
@@ -39,13 +39,14 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * A rigid piece. Its index is its number everywhere (poses, events).
  * @typedef {object} Body
  * @property {string} id
- * @property {'column'|'slab'|'core'|'wall'|'partition'|'front'} kind   front: a piece of the wall that is held, with strip and storey. They stand at the end of the list
+ * @property {'column'|'slab'|'core'|'wall'|'partition'|'front'|'ramp'} kind   front: a piece of the wall that is held, with strip and storey. They stand at the end of the list
  * @property {string|null} member   member id. Slabs have none: they are always there
  * @property {number} storey        a slab belongs to the storey it is the CEILING of
  * @property {[number,number,number]} pos     centre at the start (all pieces start unrotated)
  * @property {[number,number,number]} size
  * @property {{pos:[number,number,number], size:[number,number,number]}[]} parts   the solid boxes inside, relative to pos.
- *                                  A slab is one plate that includes the height of its beams. A core wall is a U of three walls
+ *                                  A slab is one plate that includes the height of its beams. A core wall is a U of three walls.
+ *                                  In a round building a part can have hull: the corner points of a convex shape, relative to pos. Then size is only its outline
  * @property {number} mass
  * @property {number} [floors]      slabs: real floors in this piece, normally 1
  * @property {'concrete'|'brick'} material
@@ -78,8 +79,12 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  *                                  lists of the street). The ids are the same in both. Houses only meet when one falls on the next
  * @property {object} [front]       the wall that must stay, as in the building table (strips, ties, props, z, height). Then there are also
  *                                  inner (the building without that wall) and fittings (Map id -> Fitting)
+ * @property {object} [ring]        a round building: axes, radii (inner and outer ring of columns), inside (radius of the hole), radius, nodes. Its grid.x and
+ *                                  grid.z are only the outline
+ * @property {object} [spiral]      the ramp that carries as well: r0, r1, thick, share. One turn per storey, four quarters per turn. A turn carries while its quarters are whole
+ * @property {object} [vault]       {name, x0, x1, z0, z1, goals}: under this ground lies something that must not be buried
  * @property {{footprint:Zone, carpark:Zone}} zones   where the rubble should end, per goal
- * @typedef {{x0:number,x1:number,z0:number,z1:number}} Zone
+ * @typedef {{x0:number,x1:number,z0:number,z1:number,round?:number}} Zone   round: a circle with this radius around the middle instead
  */
 
 /**
@@ -164,6 +169,10 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  *   strip:string|null, tie:string|null, struck:number, most:number[], rowsLeft:number[], part:string|null}} [front]
  *                                  only where a wall is held. kept: it stands and is whole. why: what decided it, null when won. strip: the first that fell.
  *                                  struck: what rubble did to it, 1 = it cracks. most: how hard each strip worked, over 1 for long = it tips. rowsLeft: 1 = the back row
+ * @property {{why:'early'|'nothing'|'hangs'|'few'|'chain'|'high'|'late'|'outer'|'once'|'neighbour'|'wrong'|'vault'|'wide'|null, whole:number[], chains:number[][],
+ *   byHand:number[], byCharge:number[], onVault:number, columns:number, rest:number, end:number}} [spiral]
+ *                                  only with a spiral. why: what decided it, null when won. whole: turns that are whole at the end. chains: [from, to] of those
+ *                                  in a row. onVault: share of the floors that lies on the vault. rest: seconds until all is quiet
  * @property {{house:number, why:'few'|'high'|'straight'|'firm'|'weak'|'away'|'alone', by:number|null}|null} [stop]   the house that ended the row
  */
 
@@ -192,6 +201,8 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  *   previewPrep(plan, {id, action}): {use, moved, warning, warningText}   what would happen if this were done as well
  *   checkPlan(plan): Check
  *   frontView(building, plan): {stand, pull}   the wall that is held, before firing, per strip, 1 = it tips. stand: now. pull: if the house goes and the ties that are left pull
+ *   spiralView(building, plan): {storey, use, by, chain}[]   before firing, per turn from the ground up. use: load of its busiest column (hand cuts are done).
+ *                                            by: 'hand'|'charge'|null, how this plan cuts it. chain: [from, to] if it stays whole together with a turn next to it, else null
  *   prices: those of Harbour House. Better: getBuilding(id).prices
  *   createRun(plan): Run
  *   examples: {allAtOnce, middleFirst, foldWell, carpark}   ready plans. The first two have the same charges, only other delays

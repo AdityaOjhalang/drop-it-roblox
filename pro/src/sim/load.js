@@ -10,11 +10,12 @@ export const G = 9.81;
  *   gone[m]     1: the member no longer carries
  *   weak[m]     share of the strength that is left
  *   press[b]    how heavy body b presses now: 1 at rest, 0 in free fall, more than 1 while it is being stopped
+ *   whole(s)    rule "spiral": do all quarters of the turn in storey s still stand? (not a state, call it)
  *   sink[l]     how far a node has come down, l = storey * nodes + node (top of that storey)
  */
 export function createLoad(building) {
-  const { members, bodies, grid } = building;
-  const M = members.length, S = grid.storeys, nz = grid.z.length, N = grid.x.length * nz;
+  const { members, bodies, grid, ring } = building;
+  const M = members.length, S = grid.storeys, nz = grid.z.length, N = ring ? ring.nodes : grid.x.length * nz;
   const load = {
     gone: new Uint8Array(M), weak: new Float64Array(M).fill(1), harm: new Float64Array(M),
     press: new Float64Array(bodies.length).fill(1), sink: new Float64Array(S * N),
@@ -27,11 +28,16 @@ export function createLoad(building) {
   const stair = members.map((m) => (m.kind === 'core' ? index.get(m.stair) : -1));
   const own = Array.from({ length: S * N }, () => []), floor = Array.from({ length: S }, () => []);
   members.forEach((m, i) => { for (const n of m.nodes) own[m.storey * N + n].push(i); if (m.nodes.length) floor[m.storey].push(i); });
-  const near = (a, b) => { // squared distance in bays
+  const near = ring?.near ?? ((a, b) => { // squared distance in bays
     const dx = floorDiv(a) - floorDiv(b), dz = a % nz - b % nz;
     return dx * dx + dz * dz;
-  };
+  });
   function floorDiv(n) { return (n - n % nz) / nz; }
+
+  // rule "spiral": a turn of the ramp is a chain. It carries only while all its quarters are whole
+  const turn = Array.from({ length: S }, (_, s) => members.map((m, i) => i).filter((i) => members[i].kind === 'ramp' && members[i].storey === s));
+  load.whole = (s) => s >= 0 && s < S && turn[s].length > 0 && turn[s].every((i) => !load.gone[i]);
+  const idle = (i) => load.gone[i] || members[i].kind === 'partition' || members[i].kind === 'ramp' && !load.whole(members[i].storey);
 
   function strength(i) {
     const m = members[i];
@@ -52,15 +58,15 @@ export function createLoad(building) {
         if (building.bare?.[l] && !arrive[n]) continue; // a hall has crossings where nothing ever stood
         // 1. straight down, shared by strength
         let sum = 0;
-        for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') sum += strength(m) / members[m].nodes.length;
+        for (const m of own[l]) if (!idle(m)) sum += strength(m) / members[m].nodes.length;
         if (sum > 0) {
-          for (const m of own[l]) if (!gone[m] && members[m].kind !== 'partition') carries[m] += arrive[n] * strength(m) / members[m].nodes.length / sum;
+          for (const m of own[l]) if (!idle(m)) carries[m] += arrive[n] * strength(m) / members[m].nodes.length / sum;
           continue;
         }
         // 2. the support is gone: over to the neighbours, strong ones take more, far ones much less (two bays: a sixteenth)
         const help = [], belt = building.belts?.over[s] >= 0; // close under a belt every support of the storey helps, however far away
         for (const m of floor[s]) {
-          if (gone[m] || members[m].kind === 'partition') continue;
+          if (idle(m)) continue;
           let d = 99, at = 0;
           for (const o of members[m].nodes) if (near(n, o) < d) { d = near(n, o); at = o; }
           if (d > LOAD.reach * LOAD.reach && !belt || abs(sink[l] - sink[s * N + at]) > LOAD.fallApart) continue;
@@ -78,7 +84,7 @@ export function createLoad(building) {
         if (gone[m]) { use[m] = -1; continue; }
         const b = members[m].body;
         const all = carries[m] + bodies[b].mass * press[b];
-        use[m] = carries[m] / strength(m);
+        use[m] = members[m].kind === 'ramp' && idle(m) ? 0 : carries[m] / strength(m);
         for (const n of members[m].nodes) arrive[n] += all / members[m].nodes.length;
       }
       // the braces of a belt spread the load again: below a cut close under a belt every support gets its usual share
@@ -100,6 +106,10 @@ export function createLoad(building) {
 
   /** Do all supports that are left in a storey stand in one row? Then the building turns on them like a door on its hinge. */
   function oneLine(s) {
+    if (ring) { // around a ring: do they stand on one side, on three axes next to each other?
+      const axes = [...new Set(floor[s].filter((m) => !idle(m)).flatMap((m) => members[m].nodes.map((n) => n >> 1)))];
+      return axes.length > 0 && axes.length <= 3 && axes.some((from) => axes.every((v) => (v - from + ring.axes) % ring.axes < 3));
+    }
     let x = -1, z = -1, sameX = true, sameZ = true, count = 0;
     for (const m of floor[s]) {
       if (load.gone[m] || members[m].kind === 'partition') continue;

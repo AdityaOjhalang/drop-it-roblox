@@ -5,8 +5,10 @@ import harbourHouse from './buildings/harbour-house.js';
 import glassTower from './buildings/glass-tower.js';
 import oldStreet from './buildings/old-street.js';
 import oldTheatre from './buildings/old-theatre.js';
+import theDrum from './buildings/the-drum.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
+import { expandRing } from './ring.js';
 
 export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
 
@@ -161,7 +163,7 @@ export function getBuilding(id = harbourHouse.id) {
   if (!made.has(id)) {
     if (!tables.has(id)) throw new Error(`There is no building called ${id}.`);
     const table = tables.get(id);
-    made.set(id, table.houses ? expandStreet(table) : table.rows ? expandHall(table) : expand(table));
+    made.set(id, table.houses ? expandStreet(table) : table.rows ? expandHall(table) : table.ring ? expandRing(table) : expand(table));
   }
   return made.get(id);
 }
@@ -171,3 +173,4 @@ addBuilding(pencilOffice);
 addBuilding(glassTower);
 addBuilding(oldStreet);
 addBuilding(oldTheatre);
+addBuilding(theDrum);
