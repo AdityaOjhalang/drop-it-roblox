@@ -192,14 +192,15 @@ function Street.build(building, line)
 	end
 
 	-- low houses all around, then hills
-	for k = 0, 27 do
-		local a = k / 28 * 2 * math.pi + random:NextNumber(-0.06, 0.06)
+	for k = 0, 23 do
+		local a = k / 24 * 2 * math.pi + random:NextNumber(-0.06, 0.06)
 		local far = random:NextNumber(230, 340)
 		local x, z = math.sin(a) * far, math.cos(a) * far
 		if math.abs(z - middle) > 45 then -- the street runs on
 			local w, d, h = random:NextNumber(24, 46), random:NextNumber(20, 30), random:NextNumber(12, 26)
 			box(x - w / 2, x + w / 2, 0, h, z - d / 2, z + d / 2, { Enum.Material.Plaster, Style.walls[k % #Style.walls + 1] })
-			roof(x - w / 2 - 1, x + w / 2 + 1, h, 8, z - d / 2 - 1, z + d / 2 + 1, Style.roofs[k % #Style.roofs + 1])
+			-- one sloping roof is enough at this distance
+			part(V(w + 2, 8, d + 2), CFrame.new(x, h + 4, z) * CFrame.Angles(0, if z > 0 then math.pi else 0, 0), { Enum.Material.Slate, Style.roofs[k % #Style.roofs + 1] }, nil, false, "WedgePart")
 		end
 	end
 	local H = Style.hill

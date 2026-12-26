@@ -203,6 +203,15 @@ function House.build(b, party)
 			end
 		end
 	end
+	local function name(piece, e) -- the name of the house on the front of this part
+		local face = Instance.new("SurfaceGui")
+		face.Face, face.SizingMode, face.PixelsPerStud, face.LightInfluence = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.PixelsPerStud, 20, 0.4
+		local words = Instance.new("TextLabel")
+		words.Size, words.BackgroundTransparency, words.TextScaled = UDim2.fromScale(1, 1), 1, true
+		words.Font, words.TextColor3, words.Text = Enum.Font.BuilderSansExtraBold, party.signText, string.upper(party.name or b.name)
+		words.Parent, face.Parent = face, e.part
+		table.insert(piece.signs, face)
+	end
 	for i, body in b.bodies do
 		local look = LOOK[body.kind]
 		local piece = { rest = CFrame.new(vec(body.pos)), list = {}, glass = {}, skin = {}, signs = {}, kind = body.kind, size = vec(body.size) }
@@ -214,24 +223,47 @@ function House.build(b, party)
 			all += 1
 			return e
 		end
+		local balcony = body.balcony
 		for k, p in body.parts do
-			local size = vec(p.size)
+			local size, at = vec(p.size), vec(p.pos)
 			if body.kind == "slab" then -- close the small gaps between the plates that only the physics needs
 				size += V(0.05, 0, 0.05)
 			end
-			if k > 1 and body.balcony then
-				add(size, vec(p.pos), Enum.Material.Concrete, PALE)
+			if party and body.kind == "core" then -- a core piece is one block: its inside is never seen from outside
+				add(vec(body.size) - V(0, 0.02, 0), V(0, 0, 0), look[1], look[2])
+				break
+			end
+			if party and balcony then -- the floor and its balcony are one plate
+				local other = vec(body.parts[2].size)
+				local depth = if balcony.side:sub(1, 1) == "x" then other.X else other.Z
+				local out = if balcony.side:sub(2, 2) == "+" then 1 else -1
+				if balcony.side:sub(1, 1) == "x" then
+					add(size + V(depth, 0, 0), at + V(out * depth / 2, 0, 0), look[1], look[2])
+				else
+					add(size + V(0, 0, depth), at + V(0, 0, out * depth / 2), look[1], look[2])
+				end
+				break
+			end
+			if k > 1 and balcony then
+				add(size, at, Enum.Material.Concrete, PALE)
 			else
-				add(size, vec(p.pos), look[1], look[2])
+				add(size, at, look[1], look[2])
 			end
 		end
-		if body.balcony then -- the railing
+		if body.balcony then -- the railing (party: a solid parapet, in place of the band behind it)
 			local p = body.parts[2]
 			local x = body.balcony.side:sub(1, 1) == "x"
 			local out = if body.balcony.side:sub(2, 2) == "+" then 1 else -1
 			local at, size = vec(p.pos), vec(p.size)
 			local e = add(if x then V(0.08, 1, size.Z) else V(size.X, 1, 0.08), at + V(if x then out * size.X / 2 else 0, 0.6, if x then 0 else out * size.Z / 2), Enum.Material.SmoothPlastic, PALE)
 			table.insert(piece.skin, e)
+			if party then
+				e.part.Material, e.part.Color = Enum.Material.Concrete, PALE -- as the railing was, only solid
+				if body.storey == 0 and body.pos[1] == frontMiddle then -- the middle one carries the name
+					e.part.Material, e.part.Color = Enum.Material.SmoothPlastic, party.sign
+					name(piece, e)
+				end
+			end
 		end
 		for _, f in body.facade do
 			local x = f.side:sub(1, 1) == "x"
@@ -245,17 +277,26 @@ function House.build(b, party)
 			local top = PLATE / 2
 			local last = body.storey == b.grid.storeys - 1
 			local low = -(b.grid.height - PLATE / 2)
-			table.insert(piece.skin, sheet(0.2, -0.5, if last then top + 0.5 else top + 0.75, Enum.Material.Brick, BRICK, 0.32))
 			local shop = f.material == "glass"
 			local glass = rgb(64, 98, 122)
-			if not shop and wallBehind(body, x, sign) then
+			local door = party and balcony and f.side == balcony.side -- glass doors onto the balcony, from floor to ceiling
+			local back = party and f.side == "z-" and not shop and not door -- never seen from the street: one plain sheet
+			local behind = not shop and wallBehind(body, x, sign)
+			if back and not behind and body.storey > 0 then
+				table.insert(piece.skin, sheet(0.2, low + 0.75, if last then top + 0.5 else top + 0.75, Enum.Material.Brick, BRICK, 0.32))
+			elseif not door or last then
+				table.insert(piece.skin, sheet(0.2, -0.5, if last then top + 0.5 else top + 0.75, Enum.Material.Brick, BRICK, 0.32))
+			end
+			if back and not behind and body.storey > 0 then
+				-- that was all
+			elseif behind then
 				local g = add(if x then V(0.08, 1.4, 1.2) else V(1.2, 1.4, 0.08), out * (half + 0.3) + V(0, -1.3, 0), Enum.Material.Glass, glass)
 				table.insert(piece.glass, g)
 			elseif not (open and body.storey == 0) then
-				local g = sheet(0.06, low + (if shop then 0.05 else 0.75), -0.5, Enum.Material.Glass, glass, 0.26)
+				local g = sheet(0.06, if door then low else low + (if shop then 0.05 else 0.75), if door then -top else -0.5, Enum.Material.Glass, glass, if door then 0.02 else 0.26)
 				g.part.Reflectance, g.part.Transparency, g.part.CastShadow = 0.12, clear, false
 				table.insert(piece.glass, g)
-				if open and not shop and f.side == "z+" then -- a bar in the middle of the front windows
+				if open and not shop and not door and f.side == "z+" then -- a bar in the middle of the front windows
 					local tall = -0.5 - low - 0.75
 					table.insert(piece.skin, add(V(0.14, tall, 0.1), out * (half + 0.31) + V(0, (low + 0.75 - 0.5) / 2, 0), Enum.Material.SmoothPlastic, party.frame))
 				end
@@ -275,16 +316,10 @@ function House.build(b, party)
 					table.insert(piece.skin, add(size, out * (half + 0.36) + V(0, top + 0.64, 0), Enum.Material.Concrete, party.coping))
 				end
 				-- the name over the entrance: on the front piece in the middle of the ground floor
-				if f.side == "z+" and body.storey == 0 and body.pos[1] == frontMiddle then
+				if f.side == "z+" and body.storey == 0 and body.pos[1] == frontMiddle and not balcony then
 					local e = add(V(long * 0.98, 1.15, 0.12), out * (half + 0.48) + V(0, 0.02, 0), Enum.Material.SmoothPlastic, party.sign)
-					local face = Instance.new("SurfaceGui")
-					face.Face, face.SizingMode, face.PixelsPerStud, face.LightInfluence = Enum.NormalId.Back, Enum.SurfaceGuiSizingMode.PixelsPerStud, 20, 0.4
-					local words = Instance.new("TextLabel")
-					words.Size, words.BackgroundTransparency, words.TextScaled = UDim2.fromScale(1, 1), 1, true
-					words.Font, words.TextColor3, words.Text = Enum.Font.BuilderSansExtraBold, party.signText, string.upper(party.name or b.name)
-					words.Parent, face.Parent = face, e.part
 					table.insert(piece.skin, e)
-					table.insert(piece.signs, face)
+					name(piece, e)
 				end
 			end
 		end
