@@ -13,23 +13,23 @@ import { SUN_DIR } from '../sky.js';
 const SPECIES = {
   // shape: how wide the crown is from its foot (0) to its top (1); limbs, open: how steep they rise at the foot and at the top; flat: height of a leaf mass
   lime: { trunk: [0.30, 0.42], fork: [2.3, 3.0], rad: [2.5, 3.3], half: [2.9, 3.7], mid: [5.4, 6.4], limbs: 8, droop: 0.1, clump: 0.92, flat: 0.8, card: 0.86, cards: 1350, bark: 0x8d857a,
-    shape: [0.85, 1.0, 0.95, 0.75, 0.45], leaves: [[0.243, 0.50, 0.29], [0.235, 0.50, 0.30], [0.254, 0.46, 0.26]] },
+    shape: [0.85, 1.0, 0.95, 0.75, 0.45], leaves: [[0.257, 0.50, 0.29], [0.249, 0.50, 0.30], [0.268, 0.46, 0.26]] },
   plane: { trunk: [0.40, 0.56], fork: [3.0, 3.8], rad: [3.4, 4.5], half: [2.3, 3.0], mid: [6.0, 7.0], limbs: 7, droop: 0.0, clump: 1.12, flat: 0.62, card: 0.95, cards: 1400, bark: 0xaea690, mottle: 0x746b56,
-    shape: [0.6, 0.9, 1.0, 0.9, 0.6], leaves: [[0.249, 0.40, 0.30], [0.238, 0.42, 0.31], [0.257, 0.38, 0.27]] },
+    shape: [0.6, 0.9, 1.0, 0.9, 0.6], leaves: [[0.263, 0.40, 0.30], [0.252, 0.42, 0.31], [0.271, 0.38, 0.27]] },
   maple: { trunk: [0.26, 0.36], fork: [2.0, 2.6], rad: [2.3, 3.0], half: [2.0, 2.6], mid: [4.4, 5.3], limbs: 7, droop: 0.0, clump: 0.86, flat: 0.72, card: 0.82, cards: 1250, bark: 0x6e655c,
-    shape: [0.9, 1.0, 0.9, 0.7, 0.4], leaves: [[0.270, 0.42, 0.25], [0.285, 0.38, 0.23], [0.250, 0.46, 0.27]], autumn: 0.16 },
+    shape: [0.9, 1.0, 0.9, 0.7, 0.4], leaves: [[0.270, 0.42, 0.25], [0.285, 0.38, 0.23], [0.264, 0.46, 0.27]], autumn: 0.16 },
   birch: { trunk: [0.17, 0.24], fork: [2.8, 3.6], rad: [1.6, 2.2], half: [2.9, 3.7], mid: [5.8, 6.9], limbs: 9, droop: 0.9, clump: 0.58, flat: 1.25, card: 0.62, cards: 1000, bark: 0xe6e2d8, pale: true, mottle: 0x3b3a36,
-    shape: [0.8, 1.0, 0.85, 0.6, 0.3], leaves: [[0.238, 0.50, 0.33], [0.232, 0.46, 0.34]], autumn: 0.12 },
+    shape: [0.8, 1.0, 0.85, 0.6, 0.3], leaves: [[0.252, 0.50, 0.33], [0.246, 0.46, 0.34]], autumn: 0.12 },
   poplar: { trunk: [0.24, 0.32], fork: [1.3, 1.9], rad: [1.1, 1.5], half: [3.9, 4.9], mid: [6.0, 7.0], limbs: 15, droop: -1.0, clump: 0.62, flat: 1.5, card: 0.70, cards: 1150, bark: 0x7d7468,
-    shape: [0.75, 1.0, 0.95, 0.8, 0.35], leaves: [[0.260, 0.40, 0.24], [0.260, 0.38, 0.27]] },
+    shape: [0.75, 1.0, 0.95, 0.8, 0.35], leaves: [[0.274, 0.40, 0.24], [0.274, 0.38, 0.27]] },
   pine: { trunk: [0.24, 0.34], fork: [4.2, 5.4], rad: [2.5, 3.4], half: [1.2, 1.7], mid: [6.6, 7.8], limbs: 7, droop: -0.1, clump: 0.86, flat: 0.42, card: 0.86, cards: 560, bark: 0x8a5f46, mottle: 0x5a3e30, needle: true,
     shape: [0.8, 1.0, 1.0, 0.8, 0.5], leaves: [[0.360, 0.26, 0.30], [0.340, 0.30, 0.32]] },
   spruce: { trunk: [0.22, 0.30], fork: [5.0, 6.5], rad: [1.8, 2.5], half: [3.6, 4.7], mid: [4.8, 5.9], limbs: 0, droop: 0.3, clump: 0.62, flat: 0.4, card: 0.92, cards: 620, bark: 0x6a5a4c, needle: true,
     shape: [1], leaves: [[0.380, 0.26, 0.26], [0.350, 0.30, 0.28]] },
   young: { trunk: [0.09, 0.13], fork: [1.8, 2.2], rad: [1.0, 1.5], half: [1.3, 1.9], mid: [3.2, 3.9], limbs: 6, droop: -0.2, clump: 0.46, flat: 0.8, card: 0.58, cards: 480, bark: 0x97897a,
-    shape: [0.8, 1.0, 0.9, 0.7, 0.4], leaves: [[0.243, 0.50, 0.31], [0.257, 0.46, 0.29]] },
+    shape: [0.8, 1.0, 0.9, 0.7, 0.4], leaves: [[0.257, 0.50, 0.31], [0.271, 0.46, 0.29]] },
   shrub: { trunk: [0.04, 0.06], fork: [0.2, 0.3], rad: [0.8, 1.3], half: [0.5, 0.75], mid: [0.6, 0.85], limbs: 5, droop: 0, clump: 0.42, flat: 0.8, card: 0.5, cards: 200, bark: 0x6e6254,
-    shape: [1, 1, 0.9, 0.7], leaves: [[0.260, 0.40, 0.28], [0.246, 0.42, 0.26], [0.300, 0.34, 0.26], [0.230, 0.36, 0.28]] },
+    shape: [1, 1, 0.9, 0.7], leaves: [[0.274, 0.40, 0.28], [0.260, 0.42, 0.26], [0.300, 0.34, 0.26], [0.244, 0.36, 0.28]] },
 };
 /** four sprays of leaves on their twigs, drawn here: the tone of each leaf only, the tree gives the colour. Smaller pictures keep
  * as much leaf as the big one, so that a tree does not get thin far away. */
@@ -48,15 +48,15 @@ function sprayTexture() {
         const x1 = x + Math.cos(a) * step, y1 = y + Math.sin(a) * step;
         g.strokeStyle = 'rgb(120,96,74)'; g.lineWidth = w * (1 - i / n * 0.7); g.beginPath(); g.moveTo(x, y); g.lineTo(x1, y1); g.stroke();
         if (deep && i < 9) twig(x1, y1, a + (i % 2 ? 1 : -1) * r(1.05, 0.5), len * r(0.56, 0.34) * (1 - i * 0.055), w * 0.5, 0);
-        if (!deep || i > 5) for (const s of [-1, 1]) if (r() < 0.9) leaves.push([x1, y1, a + s * r(1.15, 0.45), r(47, 30)]);
+        if (!deep || i > 5) for (const s of [-1, 1]) if (r() < 0.74) leaves.push([x1 + r(9, -9), y1 + r(9, -9), a + s * r(1.7, 0.3), r(37, 20)]);
         x = x1; y = y1; a += r(0.16, -0.16);
       }
-      leaves.push([x, y, a, 42]);
+      leaves.push([x, y, a, 34]);
     };
     twig(C / 2, C - 4, -Math.PI / 2 + r(0.14, -0.14), C * r(0.80, 0.70), 6, 1);
     leaves.sort(() => r() - 0.5);
     for (const [x, y, a, l] of leaves) {
-      const v = r(1.02, 0.62) * (0.86 + 0.14 * (1 - y / C)), warm = r(0.12, -0.03), w = l * r(0.42, 0.28);
+      const v = r(1.02, 0.62) * (0.86 + 0.14 * (1 - y / C)), warm = r(0.12, -0.03), w = l * r(0.56, 0.36);
       g.save(); g.translate(x, y); g.rotate(a);
       const col = (q) => `rgb(${Math.min(255, 224 * v * q * (1 + warm)) | 0},${Math.min(255, 236 * v * q) | 0},${Math.min(255, 205 * v * q * (1 - warm)) | 0})`;
       for (const s of [-1, 1]) { // two halves of the blade, one turned more to the light
@@ -299,6 +299,11 @@ varying float vOuter;`)
     diffuseColor.rgb = mix(diffuseColor.rgb, autCol, clamp(vAutumn * 1.35, 0.0, 0.95));
   }
   diffuseColor.rgb *= vLeafAO;
+  { // a spray seen from its edge would draw its leaves into threads: near the eye it is left out, there the sky shows through
+    float edge = abs(dot(normalize(cross(dFdx(vWorldP), dFdy(vWorldP))), normalize(cameraPosition - vWorldP)));
+    float near = 1.0 - smoothstep(22.0, 48.0, distance(cameraPosition, vWorldP));
+    diffuseColor.a *= mix(1.0, smoothstep(0.26, 0.48, edge), near);
+  }
   // Earthy grey-brown demolition dust on upper leaves only when the cloud arrives — keeps green visible
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.33, 0.29), vDustAmt);`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
@@ -307,12 +312,12 @@ varying float vOuter;`)
   vec3 viewD = normalize(cameraPosition - vWorldP);
   float backLight = pow(max(0.0, 0.25 + 0.75 * dot(-viewD, uSunDir)), 2.0) * vOuter;
   float sunWrap = max(0.0, dot(normalize(vCrownW), uSunDir)) * vOuter;
-  vec3 sssTint = mix(vec3(0.36, 0.52, 0.10), vec3(0.70, 0.40, 0.06), clamp(vAutumn, 0.0, 1.0));
+  vec3 sssTint = mix(vec3(0.27, 0.50, 0.13), vec3(0.70, 0.40, 0.06), clamp(vAutumn, 0.0, 1.0));
   // light that comes through: yellow-green, on the side away from the sun and where one looks towards it
   float through = max(0.0, -dot(normalize(vCrownW), uSunDir)) * 0.35 + backLight;
   totalEmissiveRadiance += diffuseColor.rgb * (0.03 + sunWrap * 0.10) * (1.0 - vDustAmt * 0.7) + (sssTint * 1.6 + 0.35) * diffuseColor.rgb * through * vOuter * (1.0 - vDustAmt * 0.7);`);
   };
-  mat.customProgramCacheKey = () => `foliage-v4-${key}`;
+  mat.customProgramCacheKey = () => `foliage-v5-${key}`;
   return mat;
 }
 
