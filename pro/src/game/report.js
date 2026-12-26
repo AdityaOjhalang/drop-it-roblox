@@ -74,7 +74,7 @@ export function summarizeFall(building, res = {}, m = {}) {
     summary = core ? 'The core still stood, so the building hung on it.' : 'One side held on longest, so the building twisted around it.';
     fallback = core ? 'Weaken the core and charge it too.' : 'Charge the support that held on longest.';
   } else if (how === 'folded') {
-    summary = res.first === 'middle' ? 'The middle went first and pulled the sides in.' : 'It sank into its own ground.';
+    summary = res.first === 'middle' ? 'The middle went first and pulled the sides in.' : res.stub ? 'It sank into its own ground, but part of the stair core still stands.' : 'It sank into its own ground.';
     fallback = (m.neighbours ?? 0) > 0
       ? 'Paint a slower order, so the middle has time to pull the walls in.'
       : (m.top ?? 0) > 10 ? 'Add charges on an upper floor to break up the top.' : '';
