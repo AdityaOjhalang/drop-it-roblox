@@ -75,7 +75,7 @@ task.spawn(function()
 		local n = 0
 		for _, d in workspace:GetDescendants() do if d:IsA("BasePart") then n += 1 end end
 		mostParts = math.max(mostParts, n)
-		if Helper and phase == "place" and Helper.teaching() then check("helper throws before the first own bomb", seen("Helper", "Helper")) end
+		if Helper and phase == "place" and Helper.teaching() then task.wait(0.2) if Helper.teaching() then check("helper throws before the first own bomb", seen("Helper", "Helper")) end end -- (the figure comes a frame after the phase)
 		if Helper and phase == "plunger" and not Helper.over then task.wait(0.2) if phase == "plunger" then check("arrows lead to the plunger", seen("Helper", "Way")) end end
 		if Helper and phase == "next" and round > 0 then task.wait(1.6) check("crane brings the next house", seen("Crane")) end
 		task.wait(0.3)
