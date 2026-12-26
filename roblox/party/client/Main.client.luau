@@ -69,7 +69,7 @@ end
 
 -- the screen ---------------------------------------------------------------------------------
 local function bangs() -- how many bombs have fired
-	return if at then math.clamp(math.floor((now() - at - 0.5) / Phases.STEP) + 1, 0, #bombs) else 0
+	return if at then math.clamp(math.floor((now() - at - Phases.LEAD) / Phases.STEP) + 1, 0, #bombs) else 0
 end
 local function picture() -- the data of hud.phase, as the contract wants it
 	local seconds = math.max(0, math.ceil((data.ends or 0) - now()))
@@ -84,7 +84,7 @@ local function picture() -- the data of hud.phase, as the contract wants it
 		return d
 	elseif phase == "run" then
 		local root = rootOf(me)
-		return { number = math.clamp(math.ceil((at or now()) - now()), 1, Phases.RUN), by = data.by, inside = root ~= nil and site ~= nil and Plans.inside(site.line, root.Position, 0) }
+		return { number = math.clamp(math.ceil((at or now()) + Phases.LEAD - now()), 1, Phases.RUN), by = data.by, inside = root ~= nil and site ~= nil and Plans.inside(site.line, root.Position, 0) }
 	elseif phase == "fall" then
 		return { number = bangs() }
 	elseif phase == "result" then
@@ -221,6 +221,7 @@ function on.state(s)
 	enter(s.phase, s.data, true)
 end
 
+local flying = false
 -- the gust: this device moves its own player, in a bow to the place that the server names
 local function fly(place)
 	local character, root = me.Character, rootOf(me)
@@ -228,6 +229,7 @@ local function fly(place)
 	if not root or not hum then
 		return
 	end
+	flying = true
 	local from, t = character:GetPivot(), 0
 	local high = 14 + (place - from.Position).Magnitude * 0.12
 	while t < 1 and root.Parent do
@@ -237,7 +239,7 @@ local function fly(place)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	character:PivotTo(CFrame.lookAt(place, Vector3.new(0, place.Y, 0))) -- lands with the eyes on the house
-	hum.Sit = true
+	hum.Sit, flying = true, false
 	task.delay(1.6, function()
 		hum.Sit = false
 	end)
@@ -249,6 +251,22 @@ function on.carry(userId, place)
 	end
 	if player == me then
 		task.spawn(fly, place)
+	end
+end
+
+-- while it falls the line is a wall for the own player: nobody runs back in
+local function keepOut()
+	local root = rootOf(me)
+	if phase ~= "fall" or flying or not root or not Plans.inside(site.line, root.Position, 0) then
+		return
+	end
+	local l, at_ = site.line, root.Position
+	local ways = { { at_.X - l.x0, l.x0, at_.Z }, { l.x1 - at_.X, l.x1, at_.Z }, { at_.Z - l.z0, at_.X, l.z0 }, { l.z1 - at_.Z, at_.X, l.z1 } }
+	table.sort(ways, function(a, b)
+		return a[1] < b[1]
+	end)
+	if ways[1][1] < 6 then -- further in: the server sends the gust
+		me.Character:PivotTo(CFrame.new(ways[1][2], at_.Y, ways[1][3]) * root.CFrame.Rotation)
 	end
 end
 
@@ -268,6 +286,7 @@ RunService.Heartbeat:Connect(function()
 		aimed = id
 		look.aim(id)
 	end
+	keepOut()
 	draw()
 end)
 ask:FireServer("hello")

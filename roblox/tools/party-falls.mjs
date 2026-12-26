@@ -6,7 +6,7 @@ import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
 import { KINDS, planOf, random, throws } from './party-plans.mjs';
 import { getBuilding } from '../../pro/src/sim/index.js';
 const [house, bombs, n = '40', seed = '1'] = process.argv.slice(2), B = getBuilding(house);
-const jobs = Array.from({ length: Number(n) }, (_, k) => { const kind = KINDS[k % 5], rnd = random(Number(seed) * 100003 + Math.floor(k / 5) * 7919 + Number(bombs) * 31 + (k % 5)); return { plan: kind, name: `${k}`, quiet: true, limit: 25, own_plan: planOf(B, throws(B, kind, Number(bombs), rnd, false), 1) }; });
+const jobs = Array.from({ length: Number(n) }, (_, k) => { const kind = KINDS[k % 5], rnd = random(Number(seed) * 100003 + Math.floor(k / 5) * 7919 + Number(bombs) * 31 + (k % 5)); return { plan: kind, name: `${k}`, quiet: true, limit: 25, still: 2, own_plan: planOf(B, throws(B, kind, Number(bombs), rnd, false), 1) }; });
 const file = place('party-falls', (t) => { t.ServerScriptService.DropIt = { $className: 'Folder', Fall: { $path: path.join(ROBLOX, 'server/Fall.luau') } }; t.ServerScriptService.Test = { $path: path.join(ROBLOX, 'studio/hidden-fall.server.luau') }; t.StarterPlayer = { $className: 'StarterPlayer' }; return t; });
 const r = await studio(file, { args: JSON.stringify(jobs), minutes: 40 });
 fs.writeFileSync(path.join(RAW, `party-falls-${house}.json`), JSON.stringify(r));

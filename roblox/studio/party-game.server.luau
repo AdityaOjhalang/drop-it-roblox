@@ -16,7 +16,7 @@ Fall.run = function(plan, o)
 	local list = {}
 	for _, c in plan.charges do table.insert(list, c.id) end
 	print(`DROPIT fall {n} {plan.building} {#list} bombs after {string.format("%.1f", os.clock() - started)} s: {table.concat(list, " ")}`)
-	if args.boom == n then
+	if args.boom >= n then -- the one before the plunger, and the second try after it
 		task.wait(4)
 		error("boom (test)")
 	end
@@ -24,20 +24,39 @@ Fall.run = function(plan, o)
 	print(`DROPIT computed {n}: {r.result.how} {string.format("%.0f %% down, fall %.1f s in %.1f s, longest stop %.2f s, %d stops", r.result.fallenPct, r.fallTime, r.computeTime, r.longestFrame, r.freezes)}`)
 	return r
 end
+game:GetService("LogService").MessageOut:Connect(function(text) -- the line of each round
+	if text:sub(1, 12) == "Party round " then print("DROPIT " .. text) end
+end)
 -- who is inside the line while pieces fall? Looked at from the server, from 0.3 s after the first bang on
 local houseNo = 1
 local state = game:GetService("ServerScriptService").Party.Main
 state:GetAttributeChangedSignal("phase"):Connect(function()
 	local phase = state:GetAttribute("phase")
 	houseNo = state:GetAttribute("house")
-	if phase == "place" then started = os.clock() end
+	if phase == "place" then
+		started = os.clock()
+		if args.change and over == 1 then
+			task.wait(6)
+			local list = Players:GetPlayers()
+			table.sort(list, function(a, b) return a.Name < b.Name end)
+			print("DROPIT leaves:", list[#list].Name)
+			list[#list]:Kick("test")
+			task.wait(3)
+			print("DROPIT one joins")
+			Test:AddPlayers(1)
+		end
+	end
 	if phase == "fall" then
+		local since = workspace:GetServerTimeNow()
 		task.wait(0.4)
 		local inside, site = {}, Plans.site(houseNo)
 		while state:GetAttribute("phase") == "fall" do
 			for _, p in Players:GetPlayers() do
 				local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-				if r and Plans.inside(site.line, r.Position, -4) then inside[p.Name] = (inside[p.Name] or 0) + 0.1 end
+				if r and Plans.inside(site.line, r.Position, -4) then
+					inside[p.Name] = (inside[p.Name] or 0) + 0.1
+					print(`DROPIT {p.Name} at {r.Position}, {string.format("%.2f", workspace:GetServerTimeNow() - since)} s after the fall began`)
+				end
 			end
 			task.wait(0.1)
 		end

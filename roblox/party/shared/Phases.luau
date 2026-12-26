@@ -13,6 +13,7 @@ local Phases = {
 	PLACE = 45, -- seconds until the plunger lights up, also with bombs left
 	ALONE = 90, -- seconds until it goes down by itself, if a bomb hangs
 	RUN = 10, -- the countdown
+	LEAD = 0.5, -- every recording begins with half a second of silence: it starts at "1", and the first bang comes at zero
 	NEXT = 3, -- seconds from "rubble goes away" to "you can throw"
 	PLUNGER = 16, -- studs: so near a player must be to push it
 }

@@ -53,7 +53,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local frames, bodies = {}, house.bodies
 	local far = { 0, 0, 0, 0 } -- how far pieces get, in metres: x-, x+, z-, z+
 	local ok, run = pcall(Fall.run, plan, {
-		limit = job.limit,
+		limit = job.limit, still = job.still,
 		parent = secret, group = "Hidden", origin = Vector3.new(0, 0, job.far or 8000), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
 			local s = table.create(#bodies)
@@ -104,7 +104,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
 	send({ job = job, far = far, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
-		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then {} else frames })
+		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then { frames[#frames] } else frames })
 	task.wait(0.5)
 end
 Test:EndTest("done")

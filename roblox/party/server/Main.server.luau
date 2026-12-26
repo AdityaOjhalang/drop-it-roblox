@@ -36,7 +36,8 @@ local building, supports, site -- of the house that stands there
 local bombs = {} -- in the order of the bangs: { slot, id, player, userId, color, position, normal }
 local slots = 0
 local phase = { name = "next", data = {} }
-local take = nil -- the recording of this round: { number, chunks, complete, at }
+local take = nil -- the recording of this round: { number, chunks, complete, at }. Nil until the plunger goes down
+local job = nil -- the computation for the bombs that hang now. It begins when the plunger lights up, long before somebody pushes
 local takes = 0
 local pushedBy = nil
 
@@ -194,42 +195,52 @@ local function flat(cframes)
 	end
 	return out
 end
-local function compute(plan, mine) -- mine: this round's take. Fills mine.run or mine.problem
+-- When can the screens begin? The rest of the recording must be there before anybody gets there. Later than planned: say so
+local function schedule(mine)
+	if mine.at and mine.soonest and mine.soonest > mine.at + 0.2 and now() < mine.at - 1 then
+		mine.at = math.min(mine.soonest, mine.pressed + 30)
+		tellAll("start", mine.number, mine.at)
+	end
+end
+local function compute(plan, mine) -- fills mine.run or mine.problem
 	local rest = {}
 	for _, b in building.bodies do
 		for _, v in { b.pos[1], b.pos[2], b.pos[3], 0, 0, 0, 1 } do
 			table.insert(rest, v)
 		end
 	end
+	local house = building
 	local writer, clock, pictures, need, built = Recording.writer(rest), os.clock(), 0, 0, nil
-	local began = now()
+	local began, lastPoses = now(), nil
 	local function push()
 		local b = writer.flush()
 		if b then
 			b = EncodingService:CompressBuffer(b, Enum.CompressionAlgorithm.Zstd, 9)
 			mine.bytes += buffer.len(b)
 			table.insert(mine.chunks, b)
-			tellAll("data", mine.number, #mine.chunks, b)
+			if mine.number then
+				tellAll("data", mine.number, #mine.chunks, b)
+			end
 		end
 	end
 	local ok, run = pcall(Fall.run, plan, {
-		parent = secret, origin = FAR, speed = SPEED, group = "Hidden", limit = LIMIT,
+		parent = secret, origin = FAR, speed = SPEED, group = "Hidden", limit = LIMIT, still = 2,
 		onEvent = writer.event,
 		onShot = function(t, cframes)
+			if mine.stop then
+				error("stopped")
+			end
 			writer.picture(t, flat(cframes))
+			lastPoses = cframes
 			pictures += 1
 			if pictures % 5 == 0 then
 				push()
 			end
-			-- does the countdown leave enough time? If not, it lasts longer (the rest must be there before anybody gets there)
 			local wall = os.clock() - clock
 			need, built = math.max(need, wall - t), built or wall
-			if t >= 0.5 and now() < mine.at - 1.5 then
-				local at = began + math.max(need, built + ((wall - built) / t - 1) * 12) + 1
-				if at > mine.at + 0.3 then
-					mine.at = math.min(at, mine.pressed + 30)
-					tellAll("start", mine.number, mine.at)
-				end
+			if t >= 0.5 then
+				mine.soonest = began + math.max(need, built + ((wall - built) / t - 1) * 12) + 0.5
+				schedule(mine)
 			end
 		end,
 	})
@@ -239,34 +250,67 @@ local function compute(plan, mine) -- mine: this round's take. Fills mine.run or
 	end
 	push()
 	mine.complete = true
-	tellAll("complete", mine.number, #mine.chunks)
+	if mine.number then
+		tellAll("complete", mine.number, #mine.chunks)
+	end
+	local heights = {}
+	for i, cf in lastPoses do
+		heights[i] = cf.Y
+	end
 	mine.length = run.fallTime
-	mine.run = { down = run.result.fallenPct, neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
+	mine.run = { down = Plans.down(house, heights, run.smashed), neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
 end
--- the fall for the bombs that hang. The same plan as before: the same fall
-local function begin()
+-- Computes the fall for the bombs that hang, if that is not going on already. The same plan as before: the same fall
+local function prepare(again) -- again: also if this very plan has failed before
 	local ids = {}
 	for k, b in bombs do
 		ids[k] = b.id
 	end
 	local plan = Plans.plan(building, ids)
 	local key = Takes.key("party", building.id, plan)
-	takes += 1
-	local mine = { number = takes, chunks = {}, bytes = 0, complete = false, pressed = now(), at = now() + Phases.RUN, key = key }
-	take = mine
-	tellAll("take", mine.number)
-	tellAll("start", mine.number, mine.at)
+	if job and job.key == key and not (again and job.problem) then
+		return
+	end
+	local before = job
+	if before then
+		before.stop = true
+	end
+	local mine = { key = key, chunks = {}, bytes = 0, complete = false }
+	job = mine
 	local old = Takes.find(key)
 	if old then
 		mine.chunks, mine.bytes, mine.length, mine.run, mine.complete, mine.again = old.chunks, old.bytes, old.length, old.run, true, true
-		for k, b in mine.chunks do
-			tellAll("data", mine.number, k, b)
-		end
-		tellAll("complete", mine.number, #mine.chunks)
-	else
-		task.spawn(compute, plan, mine)
+		mine.thread = before and before.thread
+		return
 	end
-	return mine
+	mine.thread = task.spawn(function()
+		while before and before.thread and coroutine.status(before.thread) ~= "dead" do -- never two hidden houses at once
+			task.wait()
+		end
+		if not mine.stop then
+			local ok, problem = pcall(compute, plan, mine)
+			if not ok then
+				mine.problem = problem
+			end
+		end
+	end)
+end
+local function begin() -- the plunger goes down: from now on the clients get the recording
+	prepare(true)
+	takes += 1
+	take = job
+	take.number, take.pressed = takes, now()
+	take.at = take.pressed + Phases.RUN - Phases.LEAD
+	tellAll("take", take.number)
+	tellAll("start", take.number, take.at)
+	for k, b in take.chunks do
+		tellAll("data", take.number, k, b)
+	end
+	if take.complete then
+		tellAll("complete", take.number, #take.chunks)
+	end
+	schedule(take)
+	return take
 end
 
 -- a round ---------------------------------------------------------------------------------------
@@ -308,7 +352,18 @@ local function place() -- until somebody pushes the plunger with a bomb on the h
 		end
 		pushedBy = nil
 		setPhase("plunger", { house = building.name, houseNo = houseNo, round = round, ends = math.max(started + Phases.ALONE, now() + 20) })
+		local hung, since = "", 0
 		while now() < phase.data.ends and not pushedBy do
+			local list = {}
+			for k, b in bombs do
+				list[k] = b.slot
+			end
+			local text = table.concat(list, " ")
+			if text ~= hung then -- another bomb: wait a moment, more may come
+				hung, since = text, os.clock()
+			elseif #bombs > 0 and os.clock() - since > 0.3 then
+				prepare()
+			end
 			task.wait(0.05)
 		end
 		if #bombs > 0 then
@@ -342,7 +397,7 @@ local function fall() -- true if it worked
 	end
 	if mine.problem then
 		warn("Party: the computation failed: " .. tostring(mine.problem))
-		take = nil
+		take, job = nil, nil
 		setPhase("result", { failed = true, percent = 0, stars = 0, sentence = "" })
 		task.wait(3)
 		return false
@@ -356,7 +411,7 @@ local function game_()
 		task.wait(0.2)
 	end
 	round += 1
-	bombs, take = {}, nil
+	bombs, take, job = {}, nil, nil
 	shareOut()
 	tellAll("list", rows())
 	repeat
@@ -365,7 +420,7 @@ local function game_()
 	local run = take.run
 	local stars = Plans.stars(run.down, run.neighbours)
 	setPhase("result", { percent = math.floor(run.down + 0.5), stars = stars, sentence = "", failed = false })
-	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB{if take.again then ", used again" else ""}`)
+	print(`Party round {round}: {building.id}, {#bombs} bombs, {run.how}, {math.floor(run.down + 0.5)} % down, {stars} stars, computed in {string.format("%.1f", run.compute)} s, longest stop {string.format("%.2f", run.freeze)} s, {take.bytes // 1024} KB, first bang {string.format("%.1f", take.at + Phases.LEAD - take.pressed)} s after the plunger{if take.again then ", used again" else ""}`)
 	tellAll("list", rows())
 	task.wait(RESULT)
 
@@ -379,7 +434,7 @@ local function game_()
 		end
 		setHouse(houseNo % #Plans.HOUSES + 1)
 	end
-	bombs, take = {}, nil
+	bombs, take, job = {}, nil, nil
 	setPhase("next", { house = building.name, houseNo = houseNo, same = same, more = if same then 1 else 0 })
 	local ends = now() + Phases.NEXT
 	while now() < ends do
@@ -480,7 +535,10 @@ while true do
 	local ok, problem = pcall(game_)
 	if not ok then -- must not happen; but the evening goes on
 		warn("Party: a round broke: " .. tostring(problem))
-		bombs, take = {}, nil
+		if job then
+			job.stop = true
+		end
+		bombs, take, job = {}, nil, nil
 		setPhase("next", { house = building.name, houseNo = houseNo, same = true, more = 0 })
 		task.wait(Phases.NEXT)
 	end

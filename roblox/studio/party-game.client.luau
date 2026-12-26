@@ -9,7 +9,7 @@ local Plans = require(RepS:WaitForChild("Party"):WaitForChild("Plans"))
 local V = Vector3.new
 while not Hands.current do task.wait() end
 local hands = Hands.current
-local phase, houseNo, began = nil, 1, os.clock()
+local phase, houseNo, round, began = nil, 1, 0, os.clock()
 local slow = tonumber(me.Name:match("%d+")) == test:GetAttribute("slow")
 local first = me.Name == "Player1"
 local sent = 0
@@ -53,26 +53,27 @@ end
 local bombs = 0
 net.Tell.OnClientEvent:Connect(function(what, a, b)
 	if what == "state" then
-		phase, houseNo = a.phase, a.houseNo
+		phase, houseNo, round = a.phase, a.houseNo, a.round
 	elseif what == "bomb" then
 		bombs += 1
 	elseif what == "phase" then
 		if first then print(`DROPIT phase {phase} took {string.format("%.1f", os.clock() - began)} s, now {a}`) end
 		phase, began = a, os.clock()
-		houseNo = b.houseNo or houseNo
+		houseNo, round = b.houseNo or houseNo, b.round or round
 		if a == "fall" then
 			local n = 0
 			for _, d in workspace:GetDescendants() do if d.Name == "HiddenRun" then n += #d:GetDescendants() end end
 			if n > 0 then print(`DROPIT check {me.Name} has no hidden parts: no, {n}`) end
-			local seen, film = 0, Playback.current
+			local seen, film, late = 0, Playback.current, -1 -- late: from zero to the first bang on this screen
 			while phase == "fall" do
 				if film.playing then seen += 1 end
-				task.wait(0.1)
+				if late < 0 and film.playing and film.fired > 0 then late = workspace:GetServerTimeNow() - b.at - 0.5 end
+				task.wait()
 			end
-			send({ kind = "fall", frames = seen, waited = film.waited, fired = film.fired, played = film.clock })
+			send({ kind = "fall", round = round, late = late, frames = seen, waited = film.waited, fired = film.fired, played = film.clock })
 		elseif a == "result" and not b.failed then
 			task.wait(3)
-			send({ kind = "rubble", stars = b.stars, percent = b.percent, list = rubble() })
+			send({ kind = "rubble", round = round, stars = b.stars, percent = b.percent, list = rubble() })
 		end
 	end
 end)

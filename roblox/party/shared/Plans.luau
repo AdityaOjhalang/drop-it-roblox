@@ -82,6 +82,19 @@ function Plans.share(k, players, more, lap)
 	return math.max(1, math.min(math.ceil(all / players) + more, Plans.MOST // players))
 end
 
+-- How much came down, in % of the mass, as the eye sees it: a piece counts when it lies a third lower than it was, or is
+-- rubble. (A house that sank by one floor in one piece still stands there.) heights: of the middle of each piece, metres
+function Plans.down(building, heights, smashed)
+	local all, down = 0, 0
+	for i, b in building.bodies do
+		all += b.mass
+		if smashed[i] ~= 0 or heights[i] < b.pos[2] * 2 / 3 then
+			down += b.mass
+		end
+	end
+	return down / all * 100
+end
+
 -- stars by the measured limits (PARTY-NUMBERS.md). down: % that came down; hit: how hard the neighbours were hit, 0 to 1
 Plans.DOWN, Plans.NEARLY, Plans.HIT = 50, 85, 0.5
 function Plans.stars(down, neighbours)
