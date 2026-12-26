@@ -1,0 +1,14 @@
+// node ../roblox/tools/party-falls.mjs <house> <bombs> [n] [seed]   (in pro/, through tools/turn.mjs)
+// Random bomb sets of party-plans.mjs through the real hidden run in Studio, with the time limit of the game. -> studio/raw/party-falls-<house>.json
+import fs from 'node:fs';
+import path from 'node:path';
+import { RAW, ROBLOX, place, studio } from './studio-lib.mjs';
+import { KINDS, planOf, random, throws } from './party-plans.mjs';
+import { getBuilding } from '../../pro/src/sim/index.js';
+const [house, bombs, n = '40', seed = '1'] = process.argv.slice(2), B = getBuilding(house);
+const jobs = Array.from({ length: Number(n) }, (_, k) => { const kind = KINDS[k % 5], rnd = random(Number(seed) * 100003 + Math.floor(k / 5) * 7919 + Number(bombs) * 31 + (k % 5)); return { plan: kind, name: `${k}`, quiet: true, limit: 25, own_plan: planOf(B, throws(B, kind, Number(bombs), rnd, false), 1) }; });
+const file = place('party-falls', (t) => { t.ServerScriptService.DropIt = { $className: 'Folder', Fall: { $path: path.join(ROBLOX, 'server/Fall.luau') } }; t.ServerScriptService.Test = { $path: path.join(ROBLOX, 'studio/hidden-fall.server.luau') }; t.StarterPlayer = { $className: 'StarterPlayer' }; return t; });
+const r = await studio(file, { args: JSON.stringify(jobs), minutes: 40 });
+fs.writeFileSync(path.join(RAW, `party-falls-${house}.json`), JSON.stringify(r));
+if (r.trouble.length) console.log(r.trouble.slice(0, 12).join('\n'));
+for (const x of r.results) console.log(`${x.job.name} ${x.job.plan}: ${x.how} down ${x.fallen.toFixed(0)} % zone ${x.zone.toFixed(0)} height ${x.height.toFixed(0)} next door ${x.neighbourList.map((h) => h.hit.toFixed(2)).join(' ')} far ${x.far.map((v) => v.toFixed(0)).join(' ')} | fall ${x.numbers.fallTime.toFixed(1)} s in ${x.numbers.computeTime.toFixed(1)} s, longest frame ${(x.numbers.longestFrame * 1000).toFixed(0)} ms, ${x.numbers.freezes} freezes${x.numbers.cut ? ' CUT' : ''}`);

@@ -51,12 +51,16 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local plan = job.own_plan or PLANS[job.plan]() -- own_plan: a whole plan, to try one that the game does not have
 	local house = Building.getBuilding(plan.building)
 	local frames, bodies = {}, house.bodies
+	local far = { 0, 0, 0, 0 } -- how far pieces get, in metres: x-, x+, z-, z+
 	local ok, run = pcall(Fall.run, plan, {
+		limit = job.limit,
 		parent = secret, group = "Hidden", origin = Vector3.new(0, 0, job.far or 8000), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
 			local s = table.create(#bodies)
 			for i, b in bodies do
 				local cf = poses[i]
+				far[1], far[2] = math.min(far[1], cf.X), math.max(far[2], cf.X)
+				far[3], far[4] = math.min(far[3], cf.Z), math.max(far[4], cf.Z)
 				local p, axis, angle = cf.Position, cf:ToAxisAngle()
 				local q = axis * math.sin(angle / 2)
 				s[i] = cm(p.X) .. cm(p.Y) .. cm(p.Z) .. unit(q.X) .. unit(q.Y) .. unit(q.Z) .. unit(math.cos(angle / 2))
@@ -99,7 +103,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 		end
 	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
-	send({ job = job, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+	send({ job = job, far = far, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
 		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then {} else frames })
 	task.wait(0.5)
 end

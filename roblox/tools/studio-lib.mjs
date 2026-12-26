@@ -17,8 +17,8 @@ const family = (pid) => {
 const studios = () => (execFileSync('tasklist', ['/FI', 'IMAGENAME eq RobloxStudioBeta.exe', '/FO', 'CSV', '/NH'], { encoding: 'utf8' }).match(/"RobloxStudioBeta\.exe","(\d+)"/g) ?? []).map((s) => Number(s.match(/(\d+)"$/)[1]));
 
 /** The game's own project plus extra files and properties for a test. Returns the place file. */
-export function place(name, change = (tree) => tree) {
-  const project = JSON.parse(fs.readFileSync(path.join(ROBLOX, 'default.project.json'), 'utf8'));
+export function place(name, change = (tree) => tree, base = 'default.project.json') {
+  const project = JSON.parse(fs.readFileSync(path.join(ROBLOX, base), 'utf8'));
   const full = (o) => { for (const [k, v] of Object.entries(o)) if (k === '$path') o[k] = path.resolve(ROBLOX, v); else if (v && typeof v === 'object') full(v); return o; };
   const proj = path.join(OUT, `${name}.project.json`), file = path.join(OUT, `${name}.rbxl`);
   fs.mkdirSync(OUT, { recursive: true });

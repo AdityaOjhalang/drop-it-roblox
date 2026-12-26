@@ -136,11 +136,12 @@ export type Actions = {
 -- The net: ReplicatedStorage.PartyNet.Ask and .Tell (only A) ----------------------------------------
 -- Ask, from a client:  "hello" | "throw", support id | "take", support id | "push"
 -- Tell, from the server (first the name, then these):
---   "state"    everything for a player who comes: { round, phase, house, color, bombs, ends, at, take }
+--   "state"    everything for a player who comes: { round, phase, data, houseNo, bombs, take, at }
 --   "phase"    name, data
---   "bomb"     slot, id, userId, order, position, normal, from
+--   "bomb"     slot, id, userId, color number, order, position, normal, from
 --   "unbomb"   slot
 --   "bag"      left, most          only to this player
+--   "total"    bombs of all, thrown or not
 --   "list"     rows
 --   "take"     number              a new recording begins
 --   "data"     number, k, buffer

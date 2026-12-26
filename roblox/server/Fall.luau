@@ -36,6 +36,7 @@ end
 	soft       how easily corners bend (1 = as in the web version)
 	own        true: the server keeps every hidden part (false only for a test on a client)
 	onShot     function(seconds, cframes in metres, moving) ten times per second of the fall
+	limit      seconds of computing: then the fall ends where it is (nil: no limit)
 	onEvent    function(seconds, "blast" | "smash" | "hit", body)
 ]]
 local function run(plan, options, made) -- made: what must be gone afterwards, also after an error
@@ -897,7 +898,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 	local started, last = os.clock(), os.clock()
 	local nextCharge, calm, owed, batchTicks = 1, 0, 0, math.max(1, math.round(batch * 60))
 	local ok, problem = pcall(function()
-		while calm <= 50 and tick < MAX_TICKS do
+		while calm <= 50 and tick < MAX_TICKS and os.clock() - started < (options.limit or math.huge) do
 			-- 1. the rules, one step per 1/60 s of the fall
 			owed += simulated * speed * 60
 			simulated = 0
@@ -1005,7 +1006,7 @@ local function run(plan, options, made) -- made: what must be gone afterwards, a
 		result = result, neighbours = pushed, price = check.price, log = log, releaseTick = releaseTick, released = released,
 		fallTime = tick / 60, computeTime = seconds, buildTime = buildTime, longestFrame = longestFrame, longestStep = longestStep,
 		longestScript = longestScript, freezes = freezes, changes = changes, parts = partCount, pieces = B, joints = jointCount,
-		smashed = smashed, absent = absent,
+		smashed = smashed, absent = absent, cut = calm <= 50,
 	}
 end
 
