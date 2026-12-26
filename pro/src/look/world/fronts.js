@@ -63,7 +63,7 @@ function patched(key, params, head, color, extra = {}) {
 // wall: aF = [kind 0 plaster 1 brick 2 stone 3 panel, metres below a sill (-1 none), metres below the eaves, seed]
 const wallMaterial = () => patched('town-front-wall', { roughness: 0.9, envMapIntensity: 0.9 }, '', /* glsl */`
   {
-    float kind = floor(vF.x + 0.5), under = vF.y, top = vF.z, seed = vF.w;
+    float kind = floor(vF.x + 0.5), under = vF.y, top = vF.z, seed = floor(vF.w * 512.0 + 0.5) / 512.0;
     vec2 q = vM + seed * vec2(17.0, 5.0);
     float fw = max(fwidth(vM.x), fwidth(vM.y));
     vec3 c = diffuseColor.rgb;
@@ -107,7 +107,7 @@ const trimMaterial = () => patched('town-front-trim', { roughness: 0.72 }, '', /
 // kind: 0 sash, 1 casement, 2 arched, 3 wide, 4 shop, 5 curtain wall, 6 french door
 const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMapIntensity: 1.0 }, 'float gPane, gLit;', /* glsl */`
   {
-    float rnd = vF.x, kind = floor(vF.y + 0.5); vec2 size = vF.zw, p = vM, s = p / size;
+    float rnd = floor(vF.x * 512.0 + 0.5) / 512.0, kind = floor(vF.y + 0.5); vec2 size = vF.zw, p = vM, s = p / size;
     float fw = max(fwidth(p.x), fwidth(p.y));
     float t = kind == 5.0 ? 0.045 : 0.075;
     float edge = min(min(p.x, size.x - p.x), min(p.y, size.y - p.y));
@@ -125,8 +125,8 @@ const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMap
       room = mix(room, vec3(0.20, 0.15, 0.10) * (0.5 + k2), clamp(shelf, 0.0, 1.0) * 0.8);
     } else if (kind != 5.0) {
       vec3 cloth = k3 < 0.33 ? vec3(0.42, 0.39, 0.33) : k3 < 0.6 ? vec3(0.50, 0.50, 0.48) : k3 < 0.75 ? vec3(0.22, 0.13, 0.11) : k3 < 0.9 ? vec3(0.19, 0.23, 0.25) : vec3(0.32, 0.29, 0.20);
-      if (k1 < 0.26) { float w = 0.12 + 0.2 * k2 + 0.04 * (1.0 - s.y); if (s.x < w || s.x > 1.0 - w * (0.5 + k3)) room = cloth * (0.8 + 0.2 * sin(p.x * 55.0)); }
-      else if (k1 < 0.44) { if (s.y > 1.0 - (0.2 + 0.6 * k2)) room = mix(cloth, vec3(0.7), 0.4) * (0.82 + 0.18 * step(0.5, fract(p.y * 9.0)) * (1.0 - smoothstep(0.02, 0.08, fw))); }
+      if (k1 < 0.26) { float w = 0.12 + 0.2 * k2 + 0.04 * (1.0 - s.y); if (s.x < w || s.x > 1.0 - w * (0.5 + k3)) room = cloth * (0.9 + 0.1 * sin(p.x * 21.0 + 2.0 * sin(p.x * 6.0)) * (1.0 - smoothstep(0.02, 0.06, fw))); }
+      else if (k1 < 0.44) { if (s.y > 1.0 - (0.2 + 0.6 * k2)) room = mix(cloth, vec3(0.6), 0.3) * (0.82 + 0.18 * s.y); }
       else if (k1 < 0.56) room = mix(room, cloth * 0.35, step(s.y, 0.4 + 0.25 * step(0.5, fract(s.x * 2.0 + k2))) * 0.7); // furniture by the window
     } else {
       if (k1 < 0.3 && s.y > 1.0 - 0.7 * k2) room = vec3(0.45, 0.46, 0.44);
@@ -142,7 +142,7 @@ const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMap
   dithering_fragment: /* glsl */`
   if (gPane > 0.02) {
     vec3 fv = normalize(cameraPosition - vWp);
-    vec3 fn = normalize(vWn + (vec3(h21(vec2(vF.x, 2.0)), h21(vec2(vF.x, 3.0)), h21(vec2(vF.x, 5.0))) - 0.5) * 0.07);
+    vec3 fn = normalize(vWn + (vec3(h21(vec2(floor(vF.x * 512.0 + 0.5), 2.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 3.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 5.0))) - 0.5) * 0.07);
     float fres = 0.05 + 0.95 * pow(1.0 - max(dot(fn, fv), 0.0), 4.0);
     vec3 fr = reflect(-fv, fn);
     vec3 sky = mix(vec3(0.40, 0.50, 0.62), vec3(0.14, 0.30, 0.55), smoothstep(0.0, 0.55, fr.y));

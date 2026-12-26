@@ -16,7 +16,7 @@ const SPECIES = {
     leaves: [[0.23, 0.40, 0.34], [0.26, 0.36, 0.31], [0.20, 0.44, 0.35]] },
   maple: { trunk: [0.26, 0.36], fork: [2.2, 2.8], rad: [2.5, 3.1], half: [2.2, 2.8], mid: [4.6, 5.4], limbs: 6, droop: 0.0, clump: 0.85, card: 0.70, cards: 500, bark: 0x6e655c,
     leaves: [[0.30, 0.45, 0.25], [0.33, 0.36, 0.23], [0.28, 0.50, 0.28]], autumn: 0.16 },
-  birch: { trunk: [0.17, 0.24], fork: [3.0, 3.8], rad: [1.8, 2.4], half: [2.6, 3.4], mid: [5.6, 6.6], limbs: 4, droop: 0.55, clump: 0.62, card: 0.58, cards: 380, bark: 0xe6e2d8, mottle: 0x3b3a36,
+  birch: { trunk: [0.17, 0.24], fork: [3.0, 3.8], rad: [1.8, 2.4], half: [2.6, 3.4], mid: [5.6, 6.6], limbs: 4, droop: 0.55, clump: 0.62, card: 0.58, cards: 380, bark: 0xe6e2d8, pale: true, mottle: 0x3b3a36,
     leaves: [[0.21, 0.48, 0.40], [0.19, 0.42, 0.42]], autumn: 0.12 },
   poplar: { trunk: [0.24, 0.32], fork: [1.6, 2.2], rad: [1.3, 1.7], half: [3.6, 4.6], mid: [5.8, 6.8], limbs: 7, droop: -0.7, clump: 0.78, card: 0.66, cards: 440, bark: 0x7d7468,
     leaves: [[0.27, 0.42, 0.29], [0.30, 0.36, 0.26]] },
@@ -276,7 +276,7 @@ export function buildTrees(M, r, {
     const n = g.toNonIndexed(); g.dispose();
     const c = new THREE.Color(sp.bark), m = new THREE.Color(sp.mottle ?? sp.bark), p = n.attributes.position.count, col = new Float32Array(p * 3);
     for (let i = 0; i < p; i += 3) {
-      const k = sp.mottle && r() < 0.28 ? m : c, v = 0.85 + r() * 0.3;
+      const k = sp.mottle && r() < 0.28 ? m : c, v = (0.85 + r() * 0.3) * (sp.pale ? 0.9 : 0.45); // street bark is dark; birch stays pale
       for (let j = i; j < i + 3; j++) { col[j * 3] = k.r * v; col[j * 3 + 1] = k.g * v; col[j * 3 + 2] = k.b * v; }
     }
     n.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -290,7 +290,7 @@ export function buildTrees(M, r, {
     const sp = SPECIES[spName];
     const s = scale * lerp(0.86, 1.14, r());
     const rad = pickRange(sp.rad) * s, half = pickRange(sp.half) * s, mid = pickRange(sp.mid) * s;
-    const fork = pickRange(sp.fork) * s, trunk = pickRange(sp.trunk) * s;
+    const fork = pickRange(sp.fork) * s, trunk = pickRange(sp.trunk) * s * (spName === 'shrub' ? 1 : 0.68);
     const totalH = mid + half * 1.1;
     if (!forceKeep && !isSpotClear(x, z, spName === 'shrub' ? rad * 0.65 : rad * 0.85, totalH, obstacles)) return false;
 
@@ -354,12 +354,20 @@ export function buildTrees(M, r, {
       if (spName === 'poplar') for (let i = 0; i < 7; i++) clumps.push([v3(x + lerp(-0.2, 0.2, r()), mid + lerp(-0.75, 0.9, i / 6) * half, z + lerp(-0.2, 0.2, r())), rad * 0.62 * (i === 6 ? 0.6 : 1)]);
     }
 
+    // close the crown: small masses over its surface, between the limbs' own
+    if (spName !== 'pine' && spName !== 'spruce' && spName !== 'shrub' && spName !== 'poplar') {
+      for (let i = 0, a = r() * 6.3; i < 14; i++, a += 2.39996) {
+        const u = 0.9 - (i / 13) * 1.4, f = Math.sqrt(1 - u * u) * lerp(0.6, 0.78, r());
+        clumps.push([v3(x + leanX + Math.cos(a) * f * rad, mid + u * half * 0.72, z + leanZ + Math.sin(a) * f * rad), sp.clump * s * 0.85]);
+      }
+    }
+
     // leaves: cards in every mass, lit as part of the mass and of the whole crown
     const isAutumn = !!sp.autumn && r() < sp.autumn;
     const pal = sp.leaves[(r() * sp.leaves.length) | 0];
     const autumnVal = isAutumn ? lerp(0.5, 0.95, r()) : 0;
     const share = (lod === 0 ? 1 : lod === 1 ? 0.4 : 0.14) * (detail < 1 ? 0.4 : 1);
-    const count = Math.max(24, Math.round(sp.cards * share));
+    const count = Math.max(24, Math.round(sp.cards * share * (lod === 0 ? 1.6 : 1.25)));
     const sizeMul = lod === 0 ? 1 : lod === 1 ? 1.4 : 2.1;
     const total = clumps.reduce((a, c) => a + c[1] * c[1], 0);
     const targetCards = sp.needle ? coniferCards : broadCards;
@@ -381,7 +389,7 @@ export function buildTrees(M, r, {
         targetCards.push({
           x: lx, y: ly, z: lz,
           rx: lerp(-3.14, 3.14, r()), ry: lerp(-3.14, 3.14, r()), rz: lerp(-3.14, 3.14, r()),
-          scale: sp.card * s * sizeMul * lerp(0.8, 1.25, r()),
+          scale: sp.card * s * sizeMul * lerp(0.8, 1.25, r()) * (lod === 0 ? 0.8 : 0.92),
           dir, outer, color: col, rootX: x, rootZ: z, hNorm, autumn: autumnVal,
         });
       }

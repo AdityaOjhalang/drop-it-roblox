@@ -195,10 +195,10 @@ export function createCrew(view, rigs, { sounds, gone }) {
         const gait = run > 0.6 ? 1 : run > 0 ? 0.6 : 0;
         const leg = (side) => {
           const p = w.step * 0.9 + side * Math.PI;
-          let h = -Math.sin(p) * 0.75 * gait, k = gait ? 0.12 + Math.max(0, Math.cos(p)) * 1.5 * gait : 0.04;
-          h += kneel * (side ? -1.55 : -0.25) - (w.i === 2 ? calm * (side ? 0.1 : -0.05) : 0);
-          k += kneel * (side ? 1.6 : 1.9);
-          if (w.leap) { h = side ? -1.1 : -0.3; k = side ? 1.5 : 0.9; }
+          let h = -Math.sin(p) * 0.42 * gait, k = gait ? 0.1 + Math.max(0, Math.cos(p)) * 0.9 * gait : 0.04;
+          h = h * (1 - kneel) + kneel * (side ? -1.4 : -1.15) - (w.i === 2 ? calm * (side ? 0.1 : -0.05) : 0);
+          k = k * (1 - kneel) + kneel * (side ? 2.2 : 2.1);
+          if (w.leap) { h = side ? -0.75 : -0.45; k = side ? 1.25 : 1.0; }
           return { h, k };
         };
         const legs = [leg(0), leg(1)], reach = ({ h, k }) => THIGH * Math.cos(h) + SHIN * Math.cos(h + k);

@@ -57,7 +57,7 @@ async function shoot(level) {
       // close to each worker, from the middle of the floor
       await page.waitForTimeout(3000);
       for (let n = 0; n < 4; n++) {
-        await page.evaluate((n) => { const g = window.game, w = g.crew.crew[n], b = g.view.building, y = b.levels[g.ui.floor], dx = (b.xs[0] + b.xs.at(-1)) / 2 - w.x, dz = (b.zs[0] + b.zs.at(-1)) / 2 - w.z, d = Math.hypot(dx, dz) || 1; g.view.setCamera([w.x + (dx / d) * 2.6, y + 1.9, w.z + (dz / d) * 2.6 + 0.3], [w.x, y + 0.95, w.z]); }, n);
+        await page.evaluate((n) => { const g = window.game, w = g.crew.crew[n], b = g.view.building, y = b.levels[g.ui.floor], dx = (b.xs[0] + b.xs.at(-1)) / 2 - w.x, dz = (b.zs[0] + b.zs.at(-1)) / 2 - w.z, d = Math.hypot(dx, dz) || 1; g.view.setCamera([w.x + (dx / d) * 1.5, y + 3.4, w.z + (dz / d) * 1.5 + 0.3], [w.x, y + 0.95, w.z]); }, n);
         await page.waitForTimeout(80);
         await shot('crew' + n);
       }

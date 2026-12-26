@@ -84,7 +84,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   const shade = (k = 0.1) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
   const slab = (x0, z0, x1, z1, y, m, extra, into = parts) => add(box(x0, y - 0.3, z0, x1, y, z1, m, { skip: [3], ...extra }), into);
   // a mown lawn: 4 m stripes, two greens
-  const mown = (x0, z0, x1, z1, y, into = parts) => { for (let x = x0, i = 0; x < x1 - 0.01; x += 4, i++) slab(x, z0, Math.min(x1, x + 4), z1, y, 'grass', { t: i % 2 ? 0x8fb354 : 0x9cc05e }, into); };
+  const mown = (x0, z0, x1, z1, y, into = parts) => { for (let x = x0, i = 0; x < x1 - 0.01; x += 4, i++) slab(x, z0, Math.min(x1, x + 4), z1, y, 'grass', { t: i % 2 ? 0x9db570 : 0xa9bf7a }, into); };
   /** a solid from corner points */
   const hull = (pts, m, t, into = parts) => {
     const g = new ConvexGeometry(pts.map((p) => new THREE.Vector3(...p)));
@@ -363,7 +363,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       const planter = (x, z, s = 1.15) => {
         if (inSight(x, z)) return;
         add(box(x - 1.9, 0.04, z - 1.9, x + 1.9, 0.56, z + 1.9, 'stone', { t: 0xd6d1c8 }), sp);
-        add(box(x - 1.55, 0.5, z - 1.55, x + 1.55, 0.58, z + 1.55, 'grass', { t: 0x567f30 }), sp);
+        add(box(x - 1.55, 0.5, z - 1.55, x + 1.55, 0.58, z + 1.55, 'grass', { t: 0x85a850 }), sp);
         sqTrees.push([x, z, s]);
       };
       for (const z of [-26, -12, 12, 26]) {
@@ -401,7 +401,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     {
       const pp = [], pkTrees = [];
       // Broad manicured green park lawn filling the entire civic parcel around the tower forecourt
-      slab(-63.5, -41.5, 63.5, 131.5, 0.04, 'grass', { t: 0x5f8f34 }, pp);
+      mown(-63.5, -41.5, 63.5, 131.5, 0.04, pp);
       // Clean granite terrace around the tower footprint
       pave(-22, -22, 22, 15.5, 0.058, 0xd8d4cb, pp);
       // Perimeter & lakeside stone paths framing the open central landing meadow (x in [-27, 27], z in [0, 87])

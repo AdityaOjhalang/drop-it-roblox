@@ -122,7 +122,7 @@ export async function loadMaterials(renderer) {
     lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#b4b5b3', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
     gravel: pbr('rubble', 3.4, { color: '#c4bfb6', sat: 0.48, blotch: 0.5, normal: 1.6 }),
     paving: paveWeather(pbr('pave', 2.4, { color: '#dad6ce', sat: 0.35, blotch: 0.24, normal: 1.15, rough: 0.88 })),
-    grass: grassWeather(pbr('grass', 3.2, { color: '#d6e2a2', sat: 1.0, rough: 0.96, normal: 1.35, env: 0.25 })),
+    grass: grassWeather(pbr('grass', 3.2, { color: '#dde2b2', sat: 0.86, rough: 0.96, normal: 1.35, env: 0.25 })),
     earth: pbr('rubble', 8.5, { color: '#8a8573', sat: 0.58, blotch: 0.6 }),
     line: lineWeather(plain('#ded9c6', 0.88)),
     // things
@@ -458,9 +458,9 @@ function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
     // tyre marks: pieces of wide arcs
     vec2 cellT = floor(p / 17.0), mid = (cellT + 0.5) * 17.0 + (vec2(h21(cellT + 2.0), h21(cellT + 9.0)) - 0.5) * 9.0;
     float R = 4.0 + 5.0 * h21(cellT + 4.0), dist = abs(length(p - mid) - R);
-    float skid = max(1.0 - smoothstep(0.07, 0.13, dist), 1.0 - smoothstep(0.07, 0.13, abs(dist - 1.45))) * step(0.55, h21(cellT + 7.0))
+    float skid = max(1.0 - smoothstep(0.07, 0.13, dist), 1.0 - smoothstep(0.07, 0.13, abs(dist - 1.45))) * step(0.8, h21(cellT + 7.0))
       * smoothstep(0.45, 0.65, fbm(p * 0.12 + cellT)) * (0.6 + 0.4 * vnoise(p * 14.0));
-    diffuseColor.rgb *= (1.0 - 0.5 * skid) * (1.0 - 0.45 * sealed);
+    diffuseColor.rgb *= (1.0 - 0.28 * skid) * (1.0 - 0.22 * sealed);
     float big = fbm(p * 0.085 + 2.3), med = fbm(p * 0.36 + 7.1), fine = fbm(p * 1.9);
     // 1. Tarmac repair patches (slightly darker/newer rectangular-ish slabs)
     vec2 patchCell = floor(p * vec2(0.11, 0.17));
@@ -473,9 +473,9 @@ function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
     // 2. Branching tar cracks (ridge noise)
     float cr1 = abs(fbm(p * 0.42 + vec2(3.1, 8.7)) - 0.50);
     float cr2 = abs(fbm(p * 1.15 + vec2(12.4, 1.9)) - 0.50);
-    float crack = (1.0 - smoothstep(0.004, 0.017, cr1)) * smoothstep(0.32, 0.68, big)
-                + (1.0 - smoothstep(0.003, 0.013, cr2)) * 0.55 * smoothstep(0.45, 0.75, med);
-    diffuseColor.rgb *= 1.0 - clamp(crack, 0.0, 0.85) * 0.62;
+    float crack = (1.0 - smoothstep(0.0015, 0.007, cr1)) * smoothstep(0.5, 0.75, big) * smoothstep(0.42, 0.62, vnoise(p * 1.3 + 4.0))
+                + (1.0 - smoothstep(0.001, 0.005, cr2)) * 0.45 * smoothstep(0.55, 0.8, med) * smoothstep(0.5, 0.7, vnoise(p * 2.6));
+    diffuseColor.rgb *= 1.0 - clamp(crack, 0.0, 0.85) * 0.45;
     // 3. Longitudinal tyre wear tracks along both X and Z road lanes
     float trackX = pow(0.5 + 0.5 * cos(p.y * 2.15), 4.0) * smoothstep(0.25, 0.75, fbm(p * 0.09));
     float trackZ = pow(0.5 + 0.5 * cos(p.x * 2.15), 4.0) * smoothstep(0.25, 0.75, fbm(p * 0.09 + 5.0));

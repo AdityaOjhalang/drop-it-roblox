@@ -31,7 +31,7 @@ float dustN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
     float n = dustN(vDustP.xz * 0.35) * 0.6 + dustN(vDustP.xz * 2.3 + vDustP.y) * 0.4;
     float lie = uTownDust.w * (1.0 - smoothstep(0.55, 1.0, reach + (n - 0.5) * 0.45))
       * (0.22 + 0.78 * smoothstep(0.1, 0.9, vDustUp)) * (1.0 - 0.6 * smoothstep(8.0, 40.0, vDustP.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.47, 0.43, 0.37) * (0.8 + 0.4 * n), clamp(lie * (0.55 + 0.8 * n), 0.0, 0.88));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.315, 0.27) * (0.8 + 0.4 * n), clamp(lie * (0.55 + 0.8 * n), 0.0, 0.76));
   }
 #include <roughnessmap_fragment>`);
     };
