@@ -1063,6 +1063,19 @@ async function triggerEarlyFall() {
   sound.thump();
   render();
 }
+let drySheet = false;
+/** The sheet of the result, once a session, really drawn but too pale to be seen. Its paper, stars and buttons need programs of the graphics
+    card, and building them under the first result stopped the picture for a tenth of a second */
+function rehearseSheet() {
+  drySheet = true;
+  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:%−★☆✓✗', dry = document.createElement('div');
+  dry.id = 'tray'; dry.inert = true; dry.className = 'paper inspect landed fresh';
+  dry.style.cssText = 'position:fixed;opacity:.004;pointer-events:none;left:0;top:0;width:460px;z-index:9';
+  const r = { stars: 1, pay: 1000000, goal: true, down: true, wish: true, clean: false }, row = (ok, i) => `<li class="${ok}"><i>${i}</i><b>Goal</b><span>${abc}</span></li>`, line = `<tr><td>${abc.slice(0, 30)}</td><td>−1</td></tr>`;
+  dry.innerHTML = `<p class="verdict">The front wall stands.</p>${award.html(r, level.neighbour)}<p class="tryline"><b>Try this:</b> ${abc}</p><div class="row keys">${btn('', 'Change', 'red big')}${btn('', 'Jobs', 'steel')}${btn('', 'Next: the one after')}</div>
+    <ul class="starlist">${row('ok', '✓')}${row('miss', '✗')}</ul><div class="row">${btn('', 'Money', 'on steel small')}${btn('', 'Show why', 'steel small')}</div><table>${line.repeat(4)}<tr class="total"><td>Your pay</td><td>1</td></tr></table><ul class="causes"><li><b>${abc}</b></li></ul>`;
+  document.body.append(dry); award.rehearse(dry, r); setTimeout(() => dry.remove(), 1200);
+}
 /** everything that takes time, while the siren still sounds: the effects, the pieces and the film */
 function prepare() {
   const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
@@ -1077,12 +1090,7 @@ function prepare() {
   rigs.sync(null);
   view.setSiteDamage?.(ui.runDamage);
   ui.take = 0;
-  // the letters of the result, too: laid out once where nobody sees it
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 .,:%−★☆✓✗', dry = document.createElement('div');
-  dry.className = 'paper';
-  dry.style.cssText = 'position:fixed;visibility:hidden;left:0;top:0;width:400px';
-  dry.innerHTML = `<p class="verdict">${abc}</p><p class="note">${abc}</p>${award.html({ stars: 1, pay: 0 }, abc)}<p class="tryline"><b>${abc}</b> ${abc}</p><div class="row">${btn('', abc, 'red big')}${btn('', abc, 'steel small')}</div><ul class="causes"><li><b>${abc}</b></li></ul><table><tr><td>${abc}</td></tr><tr class="total"><td>${abc}</td></tr></table>`;
-  document.body.append(dry); dry.offsetHeight; dry.remove();
+  if (!drySheet) rehearseSheet();
   ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf(ui.run)) : null };
 }
 let fired0 = 0; // when the plunger was down

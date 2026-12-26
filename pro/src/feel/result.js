@@ -36,12 +36,12 @@ export function saidTwice(a, b) {
 
 export function createResult({ sounds, crowd, money }) {
   let show = null; // { t0, stars, pay, n: stamped, coin, done }
-  const crumbs = (x, y, n) => {
+  const crumbs = (x, y, n, into) => {
     for (let i = 0; i < n; i++) {
       const c = document.createElement('i'), s = 2 + Math.random() * 5, dx = (Math.random() - 0.5) * 90;
       c.className = 'crumb';
       c.style.cssText = `left:${x + (Math.random() - 0.5) * 36}px;top:${y}px;width:${s}px;height:${s * 0.8}px;rotate:${Math.random() * 90}deg`;
-      document.body.append(c);
+      into.append(c);
       c.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx * 0.6}px,-14px)`, offset: 0.25, easing: 'cubic-bezier(.5,0,1,.7)' }, { transform: `translate(${dx}px,${110 + Math.random() * 90}px) rotate(200deg)`, opacity: 0.2 }], { duration: 480 + Math.random() * 260, easing: 'ease-out' }).onfinish = () => c.remove();
     }
   };
@@ -50,6 +50,8 @@ export function createResult({ sounds, crowd, money }) {
       const n = r.ball ? 0 : r.stars, kind = miss(r, neighbour);
       return `<div class="score">${kind ? `<svg viewBox="0 0 72 60" aria-hidden="true">${MISS[kind][1]}</svg>` : ''}<div><span class="stars">${[0, 1, 2].map((i) => `<i class="${i < n ? 'got' : ''}">${i < n ? '★' : '☆'}</i>`).join('')}</span>${kind ? `<em>${MISS[kind][0]}</em>` : ''}</div><b class="pay ${r.pay < 0 ? 'red' : ''}">${money(r.pay)}</b></div>`;
     },
+    /** the same ceremony without a sound on a sheet nobody sees: the graphics card builds its programs for it now, not under the first result */
+    rehearse(sheet, r) { show = { t0: performance.now(), stars: r.stars, pay: r.pay, n: 0, coin: 0, row: sheet.querySelector('.score'), quiet: true }; },
     /** the first time the sheet is seen */
     begin(r) {
       show = null;
@@ -59,7 +61,7 @@ export function createResult({ sounds, crowd, money }) {
     },
     frame(now) {
       if (!show) return;
-      const { row, stars, pay } = show, t = (now - show.t0) / 1000;
+      const { row, stars, pay, quiet } = show, play = quiet ? () => {} : sounds.work, t = (now - show.t0) / 1000;
       if (!row?.isConnected) { show = null; return; } // the player has gone on: nothing is left over
       const all = row.querySelectorAll('.stars i');
       if (!show.hid) { show.hid = true; all.forEach((s) => { s.style.opacity = 0; }); }
@@ -69,19 +71,20 @@ export function createResult({ sounds, crowd, money }) {
         if (i < stars) {
           s.animate([{ scale: 3.4, rotate: '-34deg', opacity: 0 }, { scale: 0.86, rotate: '3deg', opacity: 1, offset: 0.62 }, { scale: 1.08, rotate: '-2deg', offset: 0.82 }, { scale: 1, rotate: '0deg' }], { duration: 200, easing: 'cubic-bezier(.5,0,.8,.6)' });
           row.animate([{ translate: '0' }, { translate: '0 3px' }, { translate: '0' }], { duration: 110, delay: 110 });
-          sounds.work('star', { pitch: step(i * 2), at: 0.1 });
-          crumbs(r.left + r.width / 2, r.top + r.height * 0.6, 7);
+          play('star', { pitch: step(i * 2), at: 0.1 });
+          crumbs(r.left + r.width / 2, r.top + r.height * 0.6, 7, quiet ? row : document.body);
         } else {
           // it hangs on one corner, thinks about it, and stays an empty outline
           s.animate([{ translate: '0 -16px', rotate: '0deg', opacity: 0 }, { translate: '0', rotate: '26deg', opacity: 1, offset: 0.3 }, { rotate: '-20deg', offset: 0.55 }, { rotate: '12deg', offset: 0.78 }, { rotate: '0deg' }], { duration: 420 });
-          if (i === stars) sounds.work('slip', { at: 0.05 });
+          if (i === stars) play('slip', { at: 0.05 });
         }
       }
       const k = Math.min(1, Math.max(0, (t - 0.12) / 0.55)), b = row.querySelector('.pay');
       b.textContent = money(k < 1 ? Math.round((pay * (1 - (1 - k) ** 2.2)) / 10) * 10 : pay);
-      if (k < 1 && t - show.coin > 0.055 && pay) { show.coin = t; sounds.work('coin', { pitch: 0.9 + k * 0.5 }); }
+      if (k < 1 && t - show.coin > 0.055 && pay) { show.coin = t; play('coin', { pitch: 0.9 + k * 0.5 }); }
       if (k === 1 && show.n === 3) {
-        if (pay > 0) { b.animate([{ scale: 1.22 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' }); sounds.work('till'); }
+        if (pay > 0) { b.animate([{ scale: 1.22 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' }); play('till'); }
+        if (quiet) { show = null; return; }
         if (stars === 3) crowd(true, 0.05); else if (!stars) crowd(false, 0.05);
         show = null;
       }
