@@ -714,6 +714,7 @@ function Look.new()
 		end
 	end)
 
+	look.tune = tune -- the tests fire the tuning keys through this
 	return look
 end
 
