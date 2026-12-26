@@ -2,12 +2,13 @@
 // 64 moments of a burst ("ball", "torn") and of a jet out of an opening ("jet"), with the light from three sides, the heat and the
 // way the smoke moves. Between two moments the smoke is moved, not faded, so slow motion shows no steps.
 import * as THREE from 'three';
+import { seeded } from '../geo.js';
 import ballLight from '../../../assets/blast_ball_light.webp'; import ballFire from '../../../assets/blast_ball_fire.webp'; import ballMove from '../../../assets/blast_ball_move.webp';
 import tornLight from '../../../assets/blast_torn_light.webp'; import tornFire from '../../../assets/blast_torn_fire.webp'; import tornMove from '../../../assets/blast_torn_move.webp';
 import jetLight from '../../../assets/blast_jet_light.webp'; import jetFire from '../../../assets/blast_jet_fire.webp'; import jetMove from '../../../assets/blast_jet_move.webp';
 
 const MAX = 420, LAMPS = 8, LAST = 63;
-const BALL = 0, JET = 1, TORN = 2, FLASH = 3;
+const BALL = 0, JET = 1, TORN = 2, FLASH = 3, GRIT = 4;
 /** seconds of the simulation -> picture (they lie close together at the start) */
 const picture = (t) => LAST * Math.min(1, Math.max(0, t / 1.8) ** 0.625);
 
@@ -27,6 +28,33 @@ export async function loadBlastSheets(small) {
   return Promise.all([ballLight, ballFire, ballMove, jetLight, jetFire, jetMove, tornLight, tornFire, tornMove].map(load));
 }
 
+/** 64 x 64 x 64, repeating: grit, noise of five sizes laid over each other, no round lumps in it */
+function gritBlock() {
+  const S = 64, r = seeded(91), sum = new Float32Array(S * S * S);
+  let weight = 0.42;
+  for (const cells of [4, 8, 16, 32]) {
+    const grid = Float32Array.from({ length: cells ** 3 }, () => r()), w = S / cells, m = cells - 1;
+    const at = (x, y, z) => grid[(x & m) + ((y & m) + (z & m) * cells) * cells];
+    for (let z = 0, o = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
+      const ix = (x / w) | 0, iy = (y / w) | 0, iz = (z / w) | 0;
+      let a = x / w - ix, b = y / w - iy, c = z / w - iz;
+      a *= a * (3 - 2 * a); b *= b * (3 - 2 * b); c *= c * (3 - 2 * c);
+      const low = (at(ix, iy, iz) * (1 - a) + at(ix + 1, iy, iz) * a) * (1 - b) + (at(ix, iy + 1, iz) * (1 - a) + at(ix + 1, iy + 1, iz) * a) * b;
+      const high = (at(ix, iy, iz + 1) * (1 - a) + at(ix + 1, iy, iz + 1) * a) * (1 - b) + (at(ix, iy + 1, iz + 1) * (1 - a) + at(ix + 1, iy + 1, iz + 1) * a) * b;
+      sum[o] += (low * (1 - c) + high * c) * weight;
+    }
+    weight *= 0.68;
+  }
+  const mean = sum.reduce((a, b) => a + b, 0) / sum.length;
+  const t = new THREE.Data3DTexture(Uint8Array.from(sum, (v) => Math.max(0, Math.min(255, 127 + (v - mean) * 420))), S, S, S);
+  t.format = THREE.RedFormat;
+  t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights, noise, pale }) {
   const res = { value: new THREE.Vector2(1, 1) };
   const sun = sunDir.clone().normalize();
@@ -37,22 +65,23 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   const iPos = attr('iPos', 3), iRight = attr('iRight', 3), iUp = attr('iUp', 3);
   const iData = attr('iData', 4); // picture, heat, cover, kind
   const iTint = attr('iTint', 4); // colour of the smoke, how much sun reaches it
-  const attrs = [iPos, iRight, iUp, iData, iTint];
+  const iMore = attr('iMore', 3); // number of its own, how much wind and grit tear it, age in seconds
+  const attrs = [iPos, iRight, iUp, iData, iTint, iMore];
   quad.instanceCount = 0;
 
   const { uBlastPos, uBlastCol } = puffLights;
   const material = new THREE.ShaderMaterial({
     uniforms: {
       lightA: { value: sheets[0] }, fireA: { value: sheets[1] }, moveA: { value: sheets[2] }, lightB: { value: sheets[3] }, fireB: { value: sheets[4] }, moveB: { value: sheets[5] }, lightC: { value: sheets[6] }, fireC: { value: sheets[7] }, moveC: { value: sheets[8] },
-      dustNoise: { value: noise }, time: { value: 0 }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
+      dustNoise: { value: noise }, gritNoise: { value: gritBlock() }, time: { value: 0 }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
     },
     transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       varying vec3 sunWorld;
-      attribute vec3 iPos, iRight, iUp; attribute vec4 iData, iTint;
+      attribute vec3 iPos, iRight, iUp; attribute vec4 iData, iTint; attribute vec3 iMore;
       uniform vec3 sun;
-      varying vec2 vAt; varying vec3 vW, vSun; varying float vZ, vThick; varying vec4 vData, vTint;
+      varying vec2 vAt; varying vec3 vW, vSun; varying float vZ, vThick; varying vec4 vData, vTint; varying vec3 vMore;
       void main() {
         vW = iPos + iRight * position.x + iUp * position.y;
         vec4 mv = viewMatrix * vec4(vW, 1.0);
@@ -60,26 +89,28 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         vZ = -mv.z; vThick = length(iUp) * 0.6;
         vec3 eye = normalize(cameraPosition - iPos);
         vSun = vec3(dot(sun, normalize(iRight)), dot(sun, normalize(iUp)), dot(sun, eye));
-        vData = iData; vTint = iTint; sunWorld = sun;
+        vData = iData; vTint = iTint; vMore = iMore; sunWorld = sun;
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
-      uniform sampler3D dustNoise; uniform float time;
+      uniform sampler3D dustNoise, gritNoise; uniform float time;
       uniform sampler2D lightA, fireA, moveA, lightB, fireB, moveB, lightC, fireC, moveC, tDepth;
       uniform vec2 res; uniform float near, far; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
-      varying vec2 vAt; varying vec3 vW, vSun, sunWorld; varying float vZ, vThick; varying vec4 vData, vTint;
+      varying vec2 vAt; varying vec3 vW, vSun, sunWorld; varying float vZ, vThick; varying vec4 vData, vTint; varying vec3 vMore;
       vec2 cell(float n, vec2 at) { return (vec2(mod(n, 8.0), 7.0 - floor(n / 8.0)) + clamp(at, 0.006, 0.994)) / 8.0; }
       float eyeZ() { float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
-      #define SHOW(L, F, M) vec2 a = vAt - (texture2D(M, cell(f0, vAt)).xy - 0.502) * 0.24 * t, b = vAt + (texture2D(M, cell(f1, vAt)).xy - 0.502) * 0.24 * (1.0 - t); \
-        lit = mix(texture2D(L, cell(f0, a)), texture2D(L, cell(f1, b)), t); fire = mix(texture2D(F, cell(f0, a)).rgb, texture2D(F, cell(f1, b)).rgb, t);
+      // sheet: where in the picture, bent by its own noise. wide: the same body without its hard edge
+      #define SHOW(L, F, M) vec2 a = sheet - (texture2D(M, cell(f0, sheet)).xy - 0.502) * 0.24 * t, b = sheet + (texture2D(M, cell(f1, sheet)).xy - 0.502) * 0.24 * (1.0 - t); \
+        lit = mix(texture2D(L, cell(f0, a)), texture2D(L, cell(f1, b)), t); fire = mix(texture2D(F, cell(f0, a)).rgb, texture2D(F, cell(f1, b)).rgb, t); \
+        wide = textureLod(F, (vec2(mod(f0, 8.0), 7.0 - floor(f0 / 8.0)) + clamp(a, 0.05, 0.95)) / 8.0, 3.6).g;
       void main() {
         float kind = vData.w;
         float gap = eyeZ() - vZ;
         float soft = clamp((gap + vThick * 0.55) / (vThick * 0.8), 0.0, 1.0) * smoothstep(0.8, 5.0, vZ) * smoothstep(-0.1, 0.8, vW.y + 0.25);
         if (kind > 0.5 && kind < 1.5) soft *= smoothstep(0.0, 0.11, vAt.x);
         if (soft < 0.004) discard;
-        if (kind > 2.5) {
+        if (kind > 2.5 && kind < 3.5) {
           // the flash: a hard heart, a glow and a few uneven rays
           vec2 p = vAt * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x) + vData.x;
           float ray = pow(abs(sin(a * 3.0) * sin(a * 5.0 + 1.3) * sin(a * 2.0 + 0.4)), 1.5);
@@ -88,6 +119,30 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
           gl_FragColor = vec4(mix(vec3(1.0, 0.76, 0.34), vec3(1.0, 0.93, 0.78), clamp(g * 1.4, 0.0, 1.0)) * g * vData.y * soft, 0.0);
           return;
         }
+        float seed = vMore.x, grit = vMore.y, age = vMore.z;
+        if (kind > 3.5) {
+          // grit: a fan of streaks out of the opening, long along their way and thin across; no body, no outline
+          vec2 p = vec2(vAt.x, vAt.y * 2.0 - 1.0);
+          float slope = p.y / max(p.x, 0.03), go = vData.x;
+          float wideRay = texture(gritNoise, vec3(slope * 0.30 + seed, seed * 2.3, 0.31)).r;
+          vec3 way = vec3(slope * 0.55 + seed * 3.1, p.x * 0.14 - go * 0.25, seed * 1.7);
+          float streaks = texture(gritNoise, way).r * 0.5 + texture(gritNoise, way * vec3(3.1, 4.0, 1.0)).r * 0.3 + texture(gritNoise, vW * 0.45).r * 0.2;
+          float front = go * (0.45 + 0.95 * wideRay);
+          float body = smoothstep(front, front * 0.45, p.x) * smoothstep(0.0, 0.05 + 0.25 * go, p.x) * (1.0 - smoothstep(0.35, 0.95, abs(slope) + (wideRay - 0.5) * 0.5));
+          float a = smoothstep(0.50, 0.74, streaks - (1.0 - body) * 0.22) * body * 0.8 * vData.z * soft;
+          if (a < 0.004) discard;
+          vec3 day = vec3(1.0, 0.9, 0.77) * 1.2 * vTint.a * (0.3 + 0.8 * streaks) + vec3(0.28, 0.30, 0.33), hot = vec3(0.0);
+          for (int i = 0; i < 4; i++) { float d = max(0.0, 1.0 - distance(uBlastPos[i].xyz, vW) / max(1.0, uBlastPos[i].w)); hot += uBlastCol[i] * d * d * d; }
+          day += min(hot, vec3(1.5, 0.85, 0.36)) * exp(-age * 5.0);
+          gl_FragColor = vec4(vTint.rgb * day * a, a);
+          return;
+        }
+        // no two pictures alike: each is bent by a noise of its own, most in the middle of its sides, not at the mouth of a jet
+        vec3 own = vec3(vAt * 0.55 + seed * vec2(3.7, 1.9), seed * 5.3 + age * 0.05);
+        vec3 far1 = texture(dustNoise, own).gba, far2 = texture(dustNoise, own * 3.1 + far1 * 0.2).gba;
+        vec2 room = smoothstep(vec2(0.0), vec2(0.22), vAt) * smoothstep(vec2(1.0), vec2(0.78), vAt);
+        vec2 sheet = vAt + ((far1.xy - 0.46) * 0.14 + (far2.xy - 0.46) * 0.05) * room.x * room.y * (kind > 0.5 && kind < 1.5 ? 0.6 : 1.0);
+        float wide = 0.0;
         float f0 = floor(vData.x), f1 = min(63.0, f0 + 1.0), t = vData.x - f0;
         vec4 lit; vec3 fire;
         if (kind < 0.5) { SHOW(lightA, fireA, moveA) } else if (kind < 1.5) { SHOW(lightB, fireB, moveB) } else { SHOW(lightC, fireC, moveC) }
@@ -100,9 +155,22 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float dense = fire.g + (lumps - 0.46) * 0.6 * (1.0 - fire.g * 0.45);
         float torn0 = (1.0 - keep) * 0.75;
         float cover = mix(smoothstep((1.0 - keep) * 0.7 - 0.02, (1.0 - keep) * 0.7 + 0.85, dense) * smoothstep(0.0, 0.3, fire.g), smoothstep(torn0, torn0 + 0.25 + 0.75 * keep, fire.g), hot) * min(1.0, keep * 1.6) * soft;
+        // wind and grit tear the rim: threads as fine as a hand, drawn out along the way the blast threw them, thin veils outside
+        vec2 flung = kind > 0.5 && kind < 1.5 ? vAt - vec2(0.0, 0.36) : vAt - 0.5;
+        float gone = length(flung);
+        vec3 ray = vec3(flung / max(gone, 0.02) * 0.62 + seed, gone * 0.5 - age * 0.5);
+        vec3 pull = texture(dustNoise, vW * 0.07 + seed).gba - 0.45, grain = vW * 0.17 + pull * 0.12 + vec3(0.0, -age * 0.04, seed);
+        float coarse = texture(gritNoise, grain).r, threads = coarse * 0.68 + texture(gritNoise, grain * 4.7).r * 0.32;
+        threads = mix(threads, texture(gritNoise, ray).r * 0.6 + texture(gritNoise, ray * vec3(2.3, 2.3, 1.4)).r * 0.4, 0.55 * (1.0 - smoothstep(0.2, 0.75, age)));
+        float ragged = smoothstep(0.30, 0.86, wide * 1.12 + (threads - 0.52) * 1.15) * smoothstep(0.02, 0.2, wide) * min(1.0, keep * 1.5) * soft;
+        float veil = smoothstep(0.02, 0.45, wide) * (1.0 - smoothstep(0.35, 0.75, wide)) * smoothstep(0.40, 0.80, threads) * 0.30 * keep * soft;
+        cover = mix(cover, max(ragged * mix(1.0, cover / max(soft, 0.01), 0.35), veil), grit);
         float side = vSun.x > 0.0 ? lit.r * vSun.x : lit.g * -vSun.x;
         float direct = side * 0.95 + lit.b * max(0.0, vSun.y) * 1.1 + fire.b * max(0.0, vSun.z) * 0.7 + (1.0 - fire.g) * max(0.0, -vSun.z) * 0.4;
         float relief = clamp(0.6 + (lumps - lumpsSun) * 2.6, 0.15, 1.35);
+        // the same threads on its face, so that a round fold is dust and not a ball
+        float fineSun = texture(gritNoise, grain + sunWorld * 0.05).r - coarse;
+        direct = clamp(direct * (1.0 + (threads - 0.52) * 1.1 * grit) - fineSun * 0.8 * grit, 0.0, 1.3);
         vec3 light = mix(vec3(1.0, 0.9, 0.77) * mix(direct, 0.55, 0.3) * relief * 2.1 * vTint.a
             + mix(vec3(0.17, 0.155, 0.145), vec3(0.42, 0.45, 0.5), lit.b) * (0.35 + 0.65 * fire.b) * (0.55 + 0.6 * lumps) * 1.2,
           vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + mix(vec3(0.6, 0.52, 0.44), vec3(0.43, 0.46, 0.5), smoothstep(0.15, 0.85, fire.g)) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b), hot);
@@ -143,7 +211,8 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
           }
           cover *= mix(1.0, smoothstep(0.05, 0.85, wide), against);
         }
-        body = mix(body, vec3(1.07, 1.0, 0.92) * (0.16 + luma * 0.9), thin * 0.85);
+        body = mix(body, vec3(1.07, 1.0, 0.92) * (0.24 + luma * 0.85), thin * 0.9);
+        body += vec3(1.0, 0.92, 0.82) * 1.1 * cover * (1.0 - cover) * cold * smoothstep(5.0, 11.0, vW.y); // half through black smoke the sky would look blue as ink
         gl_FragColor = vec4(body * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,
   });
@@ -175,10 +244,11 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   }
 
   /** o: kind, x y z, size (the box of the simulation in metres), dir (jets), heat, tint, rate, wait, fade: [from, to] in seconds, out: drift in m/s */
+  const own = seeded(311);
   function take(o) {
     const p = list[(next = (next + 1) % MAX)];
     p.dir.set(0, 0, 0); p.color.set(o.tint ?? '#4a4642');
-    Object.assign(p, { live: true, age: -(o.wait ?? 0), wide: 1, tall: 1, behind: 0, mirror: 1, tilt: 0, rate: 1, heat: 1, cover: 1, fade: [0.7, 1.5], vx: 0, vy: 0, vz: 0, drag: 3 }, o, { dir: p.dir, color: p.color });
+    Object.assign(p, { live: true, age: -(o.wait ?? 0), wide: 1, tall: 1, behind: 0, mirror: 1, tilt: 0, rate: 1, heat: 1, cover: 1, seed: own(), grit: 0.8, fade: [0.7, 1.5], vx: 0, vy: 0, vz: 0, drag: 3 }, o, { dir: p.dir, color: p.color });
     if (o.dir) p.dir.set(...o.dir);
     p.lit = sunAt(p.x + p.dir.x * p.size * 0.4, p.y, p.z + p.dir.z * p.size * 0.4);
   }
@@ -195,40 +265,46 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   }
 
   function spawn(b) {
-    const { power, farBoost, openings, rand, budget } = b, first = openings[0];
-    const size = b.size, smokeTint = b.smoke, dusty = b.dusty, share = 1 / Math.sqrt(Math.max(1, b.salvo * 0.7)); // blasts at one moment share the light
+    const { power, openings, rand, budget, look: L } = b, first = openings[0], late = b.late;
+    const size = b.size, share = 1 / Math.sqrt(Math.max(1, b.salvo * 0.7)); // blasts at one moment share the light
     // the flash and its light on street, house fronts and dust
     const ahead = 0.8 + size * 0.1;
-    take({ kind: FLASH, x: first.x + first.nx * ahead, y: Math.max(0.8, first.y), z: first.z + first.nz * ahead, size: size * 1.7, heat: (6 + 4 * power) * share, picture: rand(6.28), fade: [0, 0.16] });
-    glow(first.x + first.nx * (1.6 + size * 0.22), Math.max(1.6, first.y + 0.5), first.z + first.nz * (1.6 + size * 0.22), (ctx.isTower ? 6.5 : 11) * size * size * (0.5 + 0.5 * power) * share, size * 7, 0.2 + 0.12 * power);
+    take({ kind: FLASH, x: first.x + first.nx * ahead, y: Math.max(0.8, first.y), z: first.z + first.nz * ahead, size: size * 1.7 * L.flash, heat: (6 + 4 * power) * share * L.flash, picture: rand(6.28), wait: late, fade: [0, 0.16] });
+    glow(first.x + first.nx * (1.6 + size * 0.22), Math.max(1.6, first.y + 0.5), first.z + first.nz * (1.6 + size * 0.22), (ctx.isTower ? 6.5 : 11) * size * size * (0.5 + 0.5 * power) * share * L.flash, size * 7, 0.2 + 0.12 * power);
     const near = Math.min(1.25, (size * 3.2) / b.camDist);
     if (clock - lastJump > 0.32) { jump = Math.min(0.42, jump + 0.4 * near * power); veil = Math.min(0.05, veil + 0.04 * near * power); lastJump = clock; }
     else { jump = Math.max(jump, 0.12 * near); } // a salvo keeps the light up, it does not flicker
+    const flip = () => (rand() < 0.5 ? -1 : 1), rich = quality > 0.5 && budget > 0.4;
 
+    // streaks of grit: they are there first, all round the mouth of the opening, some of them high up
+    for (let i = 0, n = quality > 0.5 ? Math.max(1, Math.round(L.streaks * Math.sqrt(budget))) : L.streaks > 2 ? 1 : 0; i < n; i++) {
+      const o = openings[i % openings.length], turn = rand(1.35, -1.35), c = Math.cos(turn), s = Math.sin(turn), rise = i % 2 ? rand(1.5, 0.35) : rand(0.3, 0.02);
+      take({ kind: GRIT, x: o.x, y: Math.max(0.5, o.y - 0.4), z: o.z, size: size * rand(1.25, 0.6), tall: rand(0.6, 0.3), dir: [o.nx * c - o.nz * s, rise, o.nx * s + o.nz * c], tint: rand() < 0.35 ? b.smoke : pale, rate: rand(1.3, 0.7), wait: late + rand(0.03), cover: rand(1, 0.65), behind: rand() < 0.4 ? 1 : 0, fade: [0.12, rand(0.95, 0.5)] });
+    }
     // jets of fire out of the openings
-    const jets = Math.min(openings.length, power > 0.85 && budget > 0.5 ? 2 : 1);
+    const jets = Math.min(openings.length, budget > 0.5 || quality > 0.9 ? L.jets : Math.min(1, L.jets));
     for (let i = 0; i < jets; i++) {
       // it bursts out in a fan; the tongue that shows its side to the eye is the one drawn
-      const o = openings[i], wide = rand(0.95, 0.25), turn = front(o, wide) < front(o, -wide) ? wide : -wide, c = Math.cos(turn), s = Math.sin(turn), k = i ? rand(0.8, 0.55) : rand(1.1, 0.92);
+      const o = openings[i], wide = rand(1.25, 0.25), turn = front(o, wide) < front(o, -wide) ? wide : -wide, c = Math.cos(turn), s = Math.sin(turn), k = (i ? rand(0.8, 0.55) : rand(1.15, 0.85)) * L.reach;
       const dir = [o.nx * c - o.nz * s, 0, o.nx * s + o.nz * c];
-      take({ kind: JET, x: o.x - o.nx * 0.5, y: Math.max(0.9, o.y - 0.1), z: o.z - o.nz * 0.5, size: size * k * 1.05, dir, heat: b.fire * rand(1.15, 0.85), tint: smokeTint, rate: rand(1.25, 1.02), wait: i * rand(0.05, 0.02), fade: [0.72, 1.55] });
+      take({ kind: JET, x: o.x - o.nx * 0.5, y: Math.max(0.9, o.y - 0.1), z: o.z - o.nz * 0.5, size: size * k * 1.05, tall: rand(1.2, 0.8), dir, heat: b.fire * rand(1.2, 0.85), tint: b.smoke, rate: rand(1.3, 0.95), wait: late + i * rand(0.07, 0.02), fade: [0.72, 1.55] });
       // grey dust is blown out of the same opening, a little later and lower
-      if (quality > 0.5 && budget > 0.45) take({ kind: JET, x: o.x - o.nx * 0.3, y: Math.max(0.6, o.y - 1.0), z: o.z - o.nz * 0.3, size: size * k * dusty, dir: [o.nx * c + o.nz * s * 1.6, 0, o.nz * c - o.nx * s * 1.6], heat: 0.02, behind: 1, tint: pale, rate: rand(1.0, 0.8), wait: 0.07 + rand(0.05), fade: [0.4, 1.3], cover: 0.8 });
+      if (rich) take({ kind: JET, x: o.x - o.nx * 0.3, y: Math.max(0.6, o.y - 1.0), z: o.z - o.nz * 0.3, size: size * k * b.dusty, tall: rand(0.9, 0.55), dir: [o.nx * c + o.nz * s * 1.6, 0, o.nz * c - o.nx * s * 1.6], heat: 0.02, behind: 1, tint: pale, rate: rand(1.0, 0.75), wait: late + 0.05 + rand(0.07), fade: [0.4, 1.3], cover: 0.8, grit: 1 });
     }
-    // the burst itself, right in front: round, torn, or only the jets
-    const bursts = b.reach < 0.3 && front(first, 0) < 0.6 ? 0 : power > 1.1 && budget > 0.5 ? 2 : 1;
+    // the burst itself, right in front
+    const bursts = L.bursts > 1 && !(power > 1.1 && budget > 0.5) ? 1 : L.bursts;
     for (let i = 0; i < bursts; i++) {
-      const o = openings[Math.min(i, openings.length - 1)], away = size * rand(0.24, 0.12), wide = rand(1.25, 0.9);
-      take({ kind: rand() < 0.42 ? BALL : TORN, x: o.x + o.nx * away + o.nz * rand(1, -1) * size * 0.14, y: Math.max(size * 0.2, o.y + size * rand(0.12, 0.0)), z: o.z + o.nz * away + o.nx * rand(1, -1) * size * 0.14, size: size * (i ? rand(0.75, 0.5) : rand(1.02, 0.78)), wide, tall: 1.02 / wide, heat: b.fire * rand(1.2, 0.9), tint: smokeTint,
-        mirror: rand() < 0.5 ? -1 : 1, tilt: rand(0.6, -0.6), rate: rand(1.35, 1.05), wait: i * rand(0.07, 0.03), fade: [0.6, 1.4], vx: o.nx * size * 0.5, vz: o.nz * size * 0.5, vy: 0.4 });
+      const o = openings[Math.min(i, openings.length - 1)], away = size * rand(0.24, 0.1), wide = L.wide * rand(1.2, 0.85);
+      take({ kind: rand() < L.round ? BALL : TORN, x: o.x + o.nx * away + o.nz * rand(1, -1) * size * 0.18, y: Math.max(size * 0.2, o.y + size * rand(0.12, 0.0) * L.tall), z: o.z + o.nz * away + o.nx * rand(1, -1) * size * 0.18, size: size * (i ? rand(0.75, 0.5) : rand(1.05, 0.8)), wide, tall: L.tall * rand(1.1, 0.9), heat: b.fire * rand(1.2, 0.9), tint: b.smoke,
+        mirror: flip(), tilt: rand(1.1, -1.1), rate: rand(1.4, 0.95), wait: late + i * rand(0.1, 0.03), grit: rand(1, 0.7), fade: [0.6, rand(1.55, 1.2)], vx: o.nx * size * 0.5, vz: o.nz * size * 0.5, vy: 0.4 + 1.4 * (L.tall - 1) });
     }
     // black smoke stands above and beside the fire
-    if (quality > 0.5 && budget > 0.45) {
-      const side = rand(1, -1) * size * 0.5;
-      take({ kind: TORN, x: first.x + first.nx * size * 0.25 + first.nz * side, y: first.y + size * rand(0.75, 0.5), z: first.z + first.nz * size * 0.25 - first.nx * side, size: size * rand(0.8, 0.6), heat: 0, tint: smokeTint, mirror: rand() < 0.5 ? -1 : 1, tilt: rand(0.5, -0.5), rate: 1.1, behind: 1, wait: 0.06 + rand(0.05), cover: 0.85, fade: [0.5, 1.4], vy: 1.2 });
+    for (let i = 0; i < (rich ? L.soot : 0); i++) {
+      const side = flip() * size * rand(0.6, 0.25), high = i ? rand(1.1, 0.8) : rand(0.75, 0.45);
+      take({ kind: rand() < 0.3 ? BALL : TORN, x: first.x + first.nx * size * 0.25 + first.nz * side, y: first.y + size * high * L.tall, z: first.z + first.nz * size * 0.25 - first.nx * side, size: size * rand(0.9, 0.55), wide: rand(1.1, 0.7), tall: rand(1.3, 0.85), heat: 0, tint: b.smoke, mirror: flip(), tilt: rand(3.1, -3.1), rate: rand(1.2, 0.8), behind: 1, wait: late + 0.05 + rand(0.09), cover: 0.85, grit: 1, fade: [0.45, rand(1.6, 1.2)], vy: rand(3, 1) });
     }
-    // dust that is knocked off the wall and rolls low along the ground
-    if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.13, z: first.z + first.nz * size * 0.2, size: size * dusty * 1.1, wide: rand(1.7, 1.25), tall: rand(0.95, 0.7), heat: 0, tint: pale, mirror: rand() < 0.5 ? -1 : 1, tilt: 0, rate: 0.95, behind: 1, wait: 0.09, cover: 0.7, fade: [0.3, 1.35], vx: first.nx * size * 0.9, vz: first.nz * size * 0.9 });
+    // dust that is knocked off the wall and is pressed out flat along the ground
+    if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.07, z: first.z + first.nz * size * 0.2, size: size * b.dusty * 1.15, wide: rand(2.1, 1.4), tall: rand(0.62, 0.4), heat: 0, tint: pale, mirror: flip(), rate: rand(1.1, 0.8), behind: 1, wait: late + rand(0.05), cover: 0.75, grit: 1, fade: [0.3, 1.35], vx: first.nx * size * 1.1, vz: first.nz * size * 1.1 });
   }
 
   function update(dt) {
@@ -270,7 +346,15 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
     order.forEach((p, i) => {
       const half = p.size / 2;
       let x = p.x, y = p.y, z = p.z, heat = p.heat, shot = p.kind === FLASH ? p.picture : picture(p.age * p.rate);
-      if (p.kind === JET) {
+      if (p.kind === GRIT) {
+        // it lies along its way and faces the eye; it shoots out and stands still at once
+        shot = 1 - Math.exp(-p.age * p.rate * 9);
+        r.copy(p.dir).normalize();
+        up.crossVectors(r, look).normalize();
+        const flat = Math.sqrt(Math.max(0.12, 1 - r.dot(look) ** 2));
+        x += r.x * half; y += r.y * half; z += r.z * half;
+        up.multiplyScalar(0.5 + 0.5 * flat);
+      } else if (p.kind === JET) {
         // the picture lies along the jet; seen from the front it is turned a little so that it never becomes a line
         const along = p.dir.dot(camRight), flat = Math.sqrt(Math.max(0, 1 - p.dir.dot(look) ** 2));
         r.copy(p.dir);
@@ -291,6 +375,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       iData.setXYZW(i, shot, heat, p.cover * (p.behind ? Math.min(1, p.age / 0.16) : 1) * gone * gone * (3 - 2 * gone), p.kind);
       const thin = 1 + 1.6 * (1 - gone); // old smoke thins out to grey, it does not stay a dark stain in the sky
       iTint.setXYZW(i, p.color.r * thin, p.color.g * thin, p.color.b * thin, p.lit);
+      iMore.setXYZ(i, p.seed, p.grit, p.age);
     });
     quad.instanceCount = order.length;
     for (const a of attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, order.length * a.itemSize); a.needsUpdate = true; }

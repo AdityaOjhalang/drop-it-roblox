@@ -2,6 +2,16 @@
 // and facade-opening jet geometry. Zero real-world explosive values.
 import { seeded } from '../geo.js';
 
+/** What kind of blast it is, for the eye only. Neighbours in a salvo never get the same one.
+ * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach), soot: dark smoke above; streaks of grit; dusty */
+const LOOKS = [
+  { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, soot: 1, streaks: 2, dusty: 0.9, smoke: '#4b453f' }, // a ball of fire
+  { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, soot: 0, streaks: 5, dusty: 1.0, smoke: '#6b645b' }, // nearly all flash and grit
+  { size: 1.02, fire: 0.95, flash: 0.9, bursts: 1, round: 0.3, wide: 0.78, tall: 1.5, jets: 0, reach: 1, soot: 2, streaks: 1, dusty: 0.85, smoke: '#35322f' }, // a tall column of thick smoke
+  { size: 0.98, fire: 1.3, flash: 1.15, bursts: 0, round: 0, wide: 1, tall: 1, jets: 2, reach: 1.35, soot: 1, streaks: 3, dusty: 0.95, smoke: '#4b453f' }, // tongues far out to the side
+  { size: 1.08, fire: 0.6, flash: 0.75, bursts: 1, round: 0, wide: 1.55, tall: 0.72, jets: 1, reach: 0.8, soot: 0, streaks: 3, dusty: 1.35, smoke: '#6b645b' }, // low and broad, full of dust
+];
+
 /** Pre-index building openings (windows/facade bays) and member metadata for fast per-blast lookup. */
 export function createBlastContext(H) {
   const halfW = H.size.w / 2, halfD = H.size.d / 2;
@@ -130,12 +140,13 @@ export function createBlastContext(H) {
     // Find 1-3 nearest facade openings on this storey so fire & dark smoke visibly jet out through windows/doors
     const openings = findOpenings(ev.x, ev.y, ev.z, ev.storey ?? info?.storey ?? 0, ox, oz, rand);
 
-    // not every blast is the same picture: bright, sooty or full of dust; a light one has less fire
-    const kind = rand(), size = (isSky ? 15 : isTower ? 16 : isTall ? 12 : 10.5) * Math.pow(power, 0.85) * farBoost * rand(1.12, 0.9) * (1 + 0.3 * Math.max(0, Math.min(1, (salvo - 8) / 12))); // many at one moment rise as one wall of fire
-    const fire = (kind < 0.5 ? 1.15 : kind < 0.78 ? 0.7 : 0.45) * Math.min(1.2, 0.45 + 0.6 * power);
+    // not every blast is the same picture; a light one has less fire
+    const look = salvo <= 1.2 ? LOOKS[[0, 3, 2][(rand() * 3) | 0]] : LOOKS[(idx * 2 + Math.floor(idx / 5)) % 5]; // a lone one is never a poor one
+    const size = look.size * rand(1.16, 0.86) * (isSky ? 15 : isTower ? 16 : isTall ? 12 : 10.5) * Math.pow(power, 0.85) * farBoost * (1 + 0.3 * Math.max(0, Math.min(1, (salvo - 8) / 12))); // many at one moment rise as one wall of fire
+    const fire = look.fire * Math.min(1.2, 0.45 + 0.6 * power);
     return {
-      size, fire, reach: rand(), dusty: kind < 0.78 ? rand(1.05, 0.85) : rand(1.35, 1.15),
-      smoke: kind < 0.5 ? '#4b453f' : kind < 0.78 ? '#35322f' : '#6b645b', dust: isBrick ? '#6e5648' : '#6d625a',
+      size, fire, look, late: salvo <= 1.2 ? 0 : rand(0.09), dusty: look.dusty * rand(1.1, 0.9),
+      smoke: look.smoke, dust: isBrick ? '#6e5648' : '#6d625a',
       x: ev.x, y: ev.y, z: ev.z,
       ox, oz,
       storey: ev.storey ?? info?.storey ?? 0,
