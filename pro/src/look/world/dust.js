@@ -29,9 +29,11 @@ float dustN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f
         .replace('#include <roughnessmap_fragment>', `if (uTownDust.w > 0.001) {
     float reach = length(vDustP.xz - uTownDust.xy) / max(1.0, uTownDust.z);
     float n = dustN(vDustP.xz * 0.35) * 0.6 + dustN(vDustP.xz * 2.3 + vDustP.y) * 0.4;
-    float lie = uTownDust.w * (1.0 - smoothstep(0.55, 1.0, reach + (n - 0.5) * 0.45))
+    // thickest by the pile, thinner and thinner outwards, with a torn edge and bare patches
+    float torn = dustN(vDustP.xz * 0.11);
+    float lie = uTownDust.w * (1.0 - smoothstep(0.12, 1.0, reach + (n - 0.5) * 0.35 + (torn - 0.5) * 0.7))
       * (0.22 + 0.78 * smoothstep(0.1, 0.9, vDustUp)) * (1.0 - 0.6 * smoothstep(8.0, 40.0, vDustP.y));
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.315, 0.27) * (0.8 + 0.4 * n), clamp(lie * (0.55 + 0.8 * n), 0.0, 0.76));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.35, 0.315, 0.27) * (0.8 + 0.4 * n), clamp(lie * (0.15 + 1.1 * n + 0.6 * torn), 0.0, 0.72));
   }
 #include <roughnessmap_fragment>`);
     };

@@ -7,6 +7,7 @@ import { createBlast } from './blast/index.js';
 import { createDustVolume } from './dust/volume.js';
 import { planDust, dustAt } from './dust/plan.js';
 import { houseMap } from './dust/ground.js';
+import { tornBox } from './pieces.js';
 
 const MAX_DUST = 2600, MAX_GLASS = 4200, MAX_PAPER = 720;
 
@@ -87,7 +88,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
-  const pale = isBrickBuilding ? '#83695f' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
+  const pale = isBrickBuilding ? '#7c736b' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
     pale, smoke: '#26221f', roll: H.size.h * 0.25 });
   // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells
@@ -153,7 +154,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     for (const [k, t] of Object.entries(set)) { maps[k] = t.clone(); maps[k].repeat.set(rx, ry); }
     return new THREE.MeshStandardMaterial({ ...maps, color, roughness: 0.95, envMapIntensity: 0.4, ...more });
   };
-  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const unitBox = tornBox(5);
   const rubbleSets = {
     brick: pool(unitBox, tex('brick', 1, 0.5, isBrickBuilding ? '#cf8568' : '#b8a89d'), isBrickBuilding ? 2600 : 1400, true),
     plaster: pool(unitBox, tex('plaster', 0.5, 0.3, '#bfb9ae'), 700, true),
@@ -225,7 +226,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   }
   /** where rubble comes to rest: a broad talus mound over and around the footprint, flat ground outside */
   const heap = (x, z) => {
-    const d = Math.max(Math.abs(x) / (halfW + 5.8), Math.abs(z) / (halfD + 5.8));
+    // only on the footprint: outside it there may be nothing under a lump, and it would hang in the air
+    const d = Math.max(Math.abs(x) / (halfW + 0.6), Math.abs(z) / (halfD + 0.6));
     if (d >= 1) return 0.02;
     const slope = (1 - d) * (1 - d * 0.45);
     return Math.max(0.02, slope * rand(2.3, 0.25));
@@ -397,7 +399,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         return this.blast(ev);
       }
       if (type === 'impact') {
-        const impCol = isBrickBuilding ? (y < 4 ? '#756864' : '#80726e') : (y < 4 ? '#8d8981' : '#9a968e');
+        const impCol = isBrickBuilding ? (y < 4 ? '#726c66' : '#7c7670') : (y < 4 ? '#8d8981' : '#9a968e');
         // keep early-fall impact puffs compact & short-lived (on skyscrapers, skip high-altitude puffs so structure stays clear)
         if (!isSky || y < 12) {
           burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + (isSky ? 3 : 6) * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
@@ -408,7 +410,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (strength > 0.45 && y < 6) {
           // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
           const nRoll = plan ? (isSky ? 5 : isTower ? 10 : 8) : (isTower ? 36 : 28);
-          const rollCol = isBrickBuilding ? '#786a66' : '#8b877f';
+          const rollCol = isBrickBuilding ? '#767069' : '#8b877f';
           for (let i = 0; i < nRoll * amount; i++) {
             const a = Math.atan2(z / halfD, x / halfW) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
             puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.2, 1.2), rollCol, 1.1);
@@ -420,15 +422,15 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#827470' : '#9c9890', 0.42, 0.3);
+        if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#7e7872' : '#9c9890', 0.42, 0.3);
         stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
       } else if (type === 'creak') {
-        if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#837571' : '#a8a296', 0.2);
+        if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#7f7973' : '#a8a296', 0.2);
       } else if (type === 'release') {
-        if (!isSky) burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#7a6c68' : '#96928a', 1.1, 3.5);
+        if (!isSky) burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#767069' : '#96928a', 1.1, 3.5);
         for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },

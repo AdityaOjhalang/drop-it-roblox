@@ -183,7 +183,7 @@ export function planDust(run, H, high) {
   /** how far the dust has come over the ground at time t: the street, cars and roofs turn pale that far */
   const ground = (t) => {
     const age = t - main;
-    return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r, amount: strength * (1 - Math.exp(-age / 4)) };
+    return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r * 0.5, amount: strength * (1 - Math.exp(-age / 4)) };
   };
   return { list, cx, cz, spanX, spanZ, end: endT, ground };
 }
