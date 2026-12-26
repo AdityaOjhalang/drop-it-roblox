@@ -643,8 +643,8 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices }) {
   const the = (k) => `the ${houses[k].name}`, of = (k) => charges.filter((c) => member.get(c.id).house === k);
   const tip = (house, step, kind, text, more) => ({ text, step, kind, meta: { house, ...more } });
   /** one house with its own push: three rows, the last one stays */
-  const push = (k, to) => `Charge ${the(k)} on the ground floor and paint the order from ${to === 'left' ? 'left to right' : 'right to left'}. The row on the ${to === 'left' ? 'right' : 'left'} stays without charges.`;
-  const lay = (k, to, why) => tip(k, 'charges', 'street_push', `${why} ${push(k, to)}`, { to });
+  const push = (k, to, only = '') => { const [a, b, c] = to === 'left' ? houses[k].grid.letters : [...houses[k].grid.letters].reverse(); return `harge ${only}rows ${a}, ${b} and ${c} on the ground floor of ${the(k)}, ${a} first`; };
+  const lay = (k, to, why) => tip(k, 'charges', 'street_push', `${why} C${push(k, to)}.`, { to });
   const extra = [...new Set(charges.map((c) => member.get(c.id).house))];
 
   if (res.early) return tip(res.houses.findIndex((h) => h.early), 'prepare', 'street_early', res.advice);
@@ -654,8 +654,8 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices }) {
   if (hurt) {
     const right = near.x0 > 0, k = right ? last : 0, to = right ? 'left' : 'right', name = near.name.toLowerCase();
     if (of(k).length) return lay(k, to, `${houses[k].name} fell towards the ${name}: turn it round.`);
-    if (job.ends > 1) return lay(k, to, `The last push had nowhere to go but the ${name}. Let ${the(k)} fall the other way.`);
-    return tip(k, 'charges', 'street_turn', `Every push goes on to the end of the row. Take the charges out and start at the ${name}, so that all fall away from it. ${push(k, to)}`, { to, clear: extra });
+    if (job.ends > 1) return lay(k, to, `The last push had nowhere to go but the ${name}: let ${the(k)} fall the other way.`);
+    return tip(k, 'charges', 'street_turn', `Every push goes on to the end of the row, so start at the ${name}. Take the other charges out and c${push(k, to)}.`, { to, clear: extra });
   }
   if (res.stop) {
     const { house, why, by } = res.stop, h = houses[house];
@@ -664,7 +664,7 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices }) {
     if (why === 'straight') return tip(by, of(by).length ? 'order' : 'charges', 'street_order', res.advice, { to: by < house ? 'right' : 'left' });
     if (why === 'firm' || why === 'weak') {
       const far = by > house ? 0 : last; // the end that has not pushed yet
-      if (job.ends > 1 && !of(far).length) return lay(far, far ? 'left' : 'right', `One push was not enough for ${the(house)}. Let it have one from the other end too.`);
+      if (job.ends > 1 && !of(far).length) return lay(far, far ? 'left' : 'right', `One push was not enough for ${the(house)}: it needs one from the other end too.`);
       const firm = h.members.filter((o) => o.storey === 0 && o.prep.includes('weaken') && !prep.some((p) => p.id === o.id));
       if (firm.length) return tip(house, 'prepare', 'street_weaken', `${res.houses[house].used < 0.35 ? `${h.name} is the firm one: it uses only ${Math.round(res.houses[house].used * 100)} % of its strength. ` : ''}Weaken every ${h.members[0].kind === 'wall' ? 'wall' : 'column'} on the ground floor of ${the(house)}.`, { ids: firm.map((o) => o.id) });
     }
@@ -681,7 +681,7 @@ function streetTip({ building, job, plan, fired, protect, res, s, prices }) {
   const idle = [...new Set(extra)].filter((k) => k > 0 && k < last && extra.length > job.ends);
   if (idle.length) return tip(idle[0], 'charges', 'street_idle', `${have} ${houses[idle[0]].name} gets a push anyway: take its charges off.`, { clear: idle });
   const hinge = extra.find((k) => new Set(of(k).map((c) => member.get(c.id).pos[0])).size > 3);
-  if (hinge !== undefined && new Set(of(hinge).map((c) => c.delay)).size < 2) return lay(hinge, hinge ? 'left' : 'right', `${have} A house that falls over needs no charges in its last row.`);
+  if (hinge !== undefined && new Set(of(hinge).map((c) => c.delay)).size < 2) { const to = hinge ? 'left' : 'right'; return tip(hinge, 'charges', 'street_push', `${have} C${push(hinge, to, 'only ')}: the last row breaks by itself.`, { to }); }
   if (hinge !== undefined) return tip(hinge, 'charges', 'street_hinge', `${have} The last row in ${the(hinge)} breaks by itself: take its charges off.`);
   const spare = [...new Set(prep.map((p) => member.get(p.id).house))].filter((k) => k !== job.firm);
   if (spare.length) return tip(spare[0], 'prepare', 'street_spare', `${have} ${houses[spare[0]].name} gives way without help: leave it whole.`, { spare });
