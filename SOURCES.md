@@ -58,14 +58,19 @@ All 1K JPG PBR sets (diffuse, OpenGL normal, roughness) are from Poly Haven (htt
 
 ## Fonts
 
-No font files are bundled in `pro/src/look`. Canvas textures request system/browser fonts by CSS family name:
+The lettering of the game is embedded in the page (`build.mjs`), cut down to the characters the game shows. Licence text: `pro/assets/fonts/OFL.txt`.
+
+| Font | File | Source | Licence |
+|---|---|---|---|
+| Barlow 500 and 700 | `pro/assets/fonts/barlow-500.woff2`, `barlow-700.woff2` | Google Fonts, The Barlow Project Authors (github.com/jpt/barlow) | SIL Open Font License 1.1 |
+| Barlow Condensed 700 | `pro/assets/fonts/barlow-condensed-700.woff2` | the same project | SIL Open Font License 1.1 |
+| Signs (stars, ticks, arrows, triangles) | `pro/assets/fonts/signs.ttf` | made by our own code (`pro/tools/make-signs.mjs`) | project code |
+
+Shop signs painted on houses in the world still request system fonts by CSS family name:
 
 | Font stack | Used in | Source | Licence |
 |---|---|---|---|
-| `"Arial Narrow", Arial` | `pro/src/look/view.js` (`labelMesh`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
 | `Georgia, serif` | `pro/src/look/materials.js` (`sign`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
-| `Arial` | `pro/src/look/marks.js` (`textSprite`) | Host OS / browser system font (not bundled) | not known (depends on host OS/browser) |
-| `--type`: `"Courier New", ui-monospace, monospace`; `--hand`: `"Segoe Print", "Bradley Hand", "Comic Sans MS", cursive`; body: `"Segoe UI", system-ui, sans-serif` | `pro/index.html` | Host OS / browser system fonts (not bundled) | not known (depends on host OS/browser) |
 
 ## Interface sound and drawings
 
