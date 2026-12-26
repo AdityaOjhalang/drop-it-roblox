@@ -46,6 +46,7 @@ export const FRONT = {
   calm: 20, // it is at rest below this (tonnes x (m/s)^2)
   off: 0.6, // m: a strip whose top stands further out of line than this counts as fallen
   near: 0.15, // a neighbour hit harder than this was hit
+  lean: 1.2, slow: 1, hang: 20, // a loose strip whose top is this far (m) out over its foot and slower than this ((m/s)^2) for so many ticks: nothing holds it any more
 };
 /** Rule "knock": a standing house of a street is hit by pieces of the next one. */
 export const KNOCK = {

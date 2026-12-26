@@ -11,7 +11,7 @@ const { abs, floor, imul, max, min, sqrt, sign } = Math, DT = 1 / TICK_HZ;
 export function createFront(building, { plan, world, owner, poses, stride, events, changes }) {
   const { front: f, grid } = building, first = building.inner.bodies.length, bodies = building.bodies.slice(first), L = grid.letters, X = grid.x;
   const N = f.strips.length, K = f.storeys, B = bodies.length, list = strips(f), bits = new Uint32Array(poses.buffer), log = [];
-  const rigid = [], loose = new Uint8Array(N), harm = new Float64Array(N), took = new Float64Array(N), use = new Float64Array(N), most = new Float64Array(N), trace = [];
+  const rigid = [], loose = new Uint8Array(N), harm = new Float64Array(N), took = new Float64Array(N), use = new Float64Array(N), most = new Float64Array(N), trace = [], hung = new Uint8Array(N);
   let tick = 0, hash = 0x811c9dc5 | 0, calm = 0;
   const at = (b, t = tick) => t * stride + (first + b) * POSE_STRIDE;
   const emit = (type, b, strength, member = null) => { const o = at(b); events.push({ tick, type, x: poses[o], y: poses[o + 1], z: poses[o + 2], strength: max(0, min(1, strength)), body: first + b, member, storey: bodies[b].storey }); };
@@ -115,6 +115,15 @@ export function createFront(building, { plan, world, owner, poses, stride, event
       energy += bodies[b].mass * (v.x * v.x + v.y * v.y + v.z * v.z);
       if (v.y - vy[b] > 2) { emit('impact', b, (v.y - vy[b]) / 12 * sqrt(bodies[b].mass / 27)); for (const j of joints) if (j.a === b || j.b === b) crack(j); } // it hit something: the masonry breaks
       vy[b] = v.y;
+    }
+    // a strip that has let go and leans does not stay like that on a last tie or a heap: what still holds it gives, and it breaks at its floors
+    for (let i = 0; i < N; i++) {
+      const v = rigid[i * K + K - 1].linvel();
+      if (!loose[i] || hung[i] >= FRONT.hang || abs(poses[at(i * K + K - 1) + 2] - poses[at(i * K) + 2]) < FRONT.lean || poses[at(i * K + K - 1) + 1] < f.height * 2) continue;
+      hung[i] = v.x * v.x + v.y * v.y + v.z * v.z < FRONT.slow ? hung[i] + 1 : 0;
+      if (hung[i] < FRONT.hang) continue;
+      for (const t of [...ties, ...props]) if (t.i === i) t.alive = false;
+      for (const j of joints) if (j.up && floor(j.a / K) === i) crack(j);
     }
     for (const j of joints) if (j.alive && !j.up) { const a = at(j.a), b = at(j.b); if (abs(poses[a + 2] - poses[b + 2]) > 1.2 || abs(poses[a + 1] - poses[b + 1]) > 0.8) crack(j); }
     for (let k = at(0); k < at(B); k++) hash = imul(hash ^ bits[k], 16777619);
