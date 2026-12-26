@@ -6,6 +6,7 @@
 //   place: { ground, aspect, free: [fx, fy], rest: { pos, at, fov } }   ground: see ground.js, rest: the view of the result sheet
 
 import { plan as directTheatre } from './theatre.js';
+import { plan as directDrum } from './drum.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
@@ -215,8 +216,8 @@ export function poseAt(film, t) {
   return { pos: v.slice(0, 3), at: v.slice(3, 6), fov: 2 * atan(exp(v[6])) / RAD, shot };
 }
 
-/** the tools of this crew, for the film of a street (street.js) */
-export const kit = { clamp, soft, mix, mix3, away, look, project, roomy, clear, clutter, untouched, whenOf };
+/** the tools of this crew, for the films of a street, a theatre and a drum */
+export const kit = { clamp, soft, mix, mix3, away, look, outline, project, roomy, clear, clutter, dusty, untouched, whenOf };
 
 // ---------------- the film
 const TASTE = [ // what the three versions of a film like: low tripods; from above, a crane or a drone; far away with a long lens
@@ -226,6 +227,7 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 /** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
+  if (building.ring) return directDrum(run, building, place, { take, short, slow });
   const f = facts(run, building);
   // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
   const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];

@@ -11,7 +11,7 @@ import { plan as directStreet } from '../src/film/street.js';
 
 await sim.loadSim();
 const places = JSON.parse(gunzipSync(readFileSync(new URL('./film-places.json.gz', import.meta.url))));
-const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower', street: 'old-street', theatre: 'old-theatre' };
+const HOUSE = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower', street: 'old-street', theatre: 'old-theatre', drum: 'the-drum' };
 const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 function check(film, run, place, name) {
@@ -86,6 +86,24 @@ test('the film of a wall that must stay: no longer than ten seconds; it ends on 
       if (front.kept) assert.ok(end.pos[2] > f.z + 20 && end.pos[1] < 12, `${name} ${kind} ${size}: ends at ${end.pos}`);
       else assert.ok(Math.abs(film.focus.tick - front.tips[0].tick) < 30);
       for (const x of front.kept ? [-14, 14] : []) for (const y of [0, 18]) { const p = project({ ...end }, [x, y, f.z], film.place.aspect); assert.ok(Math.abs(p.x) < 1 && Math.abs(p.y) < 1, `${name} ${size}: the front is cut off`); }
+    }
+  }
+});
+
+test('the film of the round house: first wide, then nearer, no longer than ten seconds; the falling ring is slow and in the picture', () => {
+  const house = sim.getBuilding('the-drum');
+  for (const [name, , , plans] of JOBS.filter((j) => j[1] === 'drum')) for (const kind of ['good', 'bad']) {
+    const { ground, places: list } = places[name], g = { ...ground, data: Uint8Array.from(Buffer.from(ground.data, 'base64')) }, run = sim.createRun({ building: 'the-drum', ...plans[kind] });
+    while (!run.done) run.advance(999);
+    for (const size of ['pc', 'tall', 'wide']) {
+      const film = direct(run, house, { ...list[`${size} ${kind}`], ground: g }), { big } = film.t, wide = film.shots[0], c = poseAt(film, big);
+      assert.ok(film.seconds <= 10, `${name} ${kind}: ${film.seconds} s`);
+      assert.deepEqual(film.shots.map((s) => s.name), ['wide', 'near', 'after']);
+      assert.ok(film.shots.every((s) => !s.safe), `${name} ${kind} ${size}: no place found`);
+      assert.ok(tickAt(film, big) - tickAt(film, big - 1 / 60) < 0.45, `${name} ${kind}: not slow`);
+      // one metre at the ring is larger in the near picture than at the end of the wide one
+      const scale = (p) => 1 / (Math.hypot(...p.pos) * Math.tan(p.fov * Math.PI / 360));
+      assert.ok(scale(c) > scale(poseAt(film, wide.to - 0.02)) * 1.05 && Math.hypot(...c.pos) < Math.hypot(...poseAt(film, wide.to - 0.02).pos) * 0.75, `${name} ${kind} ${size}: not nearer`);
     }
   }
 });

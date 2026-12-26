@@ -26,6 +26,8 @@ export const JOBS = [
   ['street-one', 'street', 'one', of('old-street', 'one')],
   ['theatre-yard', 'theatre', 'yard', of('old-theatre', 'yard')],
   ['theatre-workshop', 'theatre', 'workshop', { ...of('old-theatre', 'workshop'), few: { ...levelPlans['old-theatre'].yard.few[0][1], goal: 'workshop' } }],
+  ['drum-down', 'drum', 'down', { ...of('the-drum', 'down'), few: levelPlans['the-drum'].down.obvious[1][1] }],
+  ['drum-vault', 'drum', 'vault', { ...of('the-drum', 'vault'), few: levelPlans['the-drum'].vault.obvious[1][1] }],
 ];
 // all, all2, all3: every support of 1, 2 or 3 floors at one moment, what a new player tries first
 const ID = { harbour: 'harbour-house', brick: 'brick-house', pencil: 'pencil-office', glass: 'glass-tower' };
