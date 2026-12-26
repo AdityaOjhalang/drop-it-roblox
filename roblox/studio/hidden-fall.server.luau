@@ -8,6 +8,8 @@ local Failures = require(Shared.Failures)
 local Jobs = require(Shared.Jobs)
 local Judge = require(Shared.Judge)
 local Building = require(Shared.Building)
+local Party = game:GetService("ReplicatedStorage"):FindFirstChild("Party")
+local Plans = Party and require(Party:WaitForChild("Plans")) -- only in party-falls
 local PLANS = {} -- the plans of the game, by the names in tools/brick-web.mjs
 for k, name in { "middle few", "side", "brick-long brick-middle brick-nocore", "brick-right brick-again" } do
 	for n, short in name:split(" ") do
@@ -51,11 +53,15 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 	local plan = job.own_plan or PLANS[job.plan]() -- own_plan: a whole plan, to try one that the game does not have
 	local house = Building.getBuilding(plan.building)
 	local frames, bodies = {}, house.bodies
+	local settle = Plans and Plans.settle(house)
 	local far = { 0, 0, 0, 0 } -- how far pieces get, in metres: x-, x+, z-, z+
 	local ok, run = pcall(Fall.run, plan, {
 		limit = job.limit, still = job.still,
 		parent = secret, group = "Hidden", origin = Vector3.new(0, 0, job.far or 8000), speed = job.speed, batch = job.batch, pull = job.pull, soft = job.soft, own = job.own,
 		onShot = function(t, poses)
+			if settle then
+				settle.see(t, poses)
+			end
 			local s = table.create(#bodies)
 			for i, b in bodies do
 				local cf = poses[i]
@@ -103,7 +109,7 @@ for n, job in HTTP:JSONDecode(Test:GetTestArgs()) do
 		end
 	end
 	run.log, run.smashed, run.absent, run.result = nil, nil, nil, nil
-	send({ job = job, far = far, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
+	send({ job = job, far = far, settled = settle and settle.last, how = r.how, title = r.title, zone = r.inZonePct, fallen = r.fallenPct, height = r.heightLeftPct, lead = r.middleLead, move = r.move, shock = r.shock, simStars = r.stars, game = game_, neighbourList = r.neighbours, causes = causes, sameAsTrace = same,
 		numbers = run, counts = counts, smashed = smashed, frames = if job.quiet then { frames[#frames] } else frames })
 	task.wait(0.5)
 end

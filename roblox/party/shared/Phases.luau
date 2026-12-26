@@ -160,5 +160,7 @@ export type Actions = {
 --         rest itself. Look builds the street on the client only: the server needs its own floor (top at y = 0).
 --         look.add takes the decompressed buffer. Hud.push is called on finger down and up. Sound is silent until step 5.
 -- 25 Dec (B): look.cheer. party/client/Helper.luau shows the first round without words; only Look and Hud use it.
+-- 25 Dec (A): the fence of Street.luau has no collision any more: scripted players on their way out got stuck on it. Please
+--         no solid things between the house and the line. Hands: a tap on a far support makes the player run there.
 
 return Phases

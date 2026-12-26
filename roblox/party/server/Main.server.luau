@@ -16,7 +16,6 @@ local SPEED = 2
 local FAR = Vector3.new(0, 0, 8000)
 local LIMIT = 25 -- seconds of computing
 local RESULT = 9 -- seconds
-local QUIET, HIGH = 0.6, 5 -- metres per second, metres: the house has settled, only rubble still rolls
 local V = Vector3.new
 
 workspace.Gravity = Fall.G * Fall.K * SPEED * SPEED
@@ -213,26 +212,8 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	end
 	local house = building
 	local writer, clock, pictures, need, built = Recording.writer(rest), os.clock(), 0, 0, nil
-	local began, lastPoses, lastTime = now(), nil, 0
-	local mass, settled = 0, 0 -- settled: the last moment in which much of the house moved, or a big piece high up
-	for _, b in house.bodies do
-		mass += b.mass
-	end
-	local function watch(t, cframes)
-		if lastPoses and t > lastTime then
-			local loose, high = 0, false
-			for i, b in house.bodies do
-				if (cframes[i].Position - lastPoses[i].Position).Magnitude > QUIET * (t - lastTime) then
-					loose += b.mass
-					high = high or b.kind ~= "partition" and cframes[i].Y > HIGH and b.mass > 5
-				end
-			end
-			if loose > mass * 0.05 or high then
-				settled = t
-			end
-		end
-		lastPoses, lastTime = cframes, t
-	end
+	local began, lastPoses = now(), nil
+	local settle = Plans.settle(house)
 	local function push()
 		local b = writer.flush()
 		if b then
@@ -252,7 +233,8 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 				error("stopped")
 			end
 			writer.picture(t, flat(cframes))
-			watch(t, cframes)
+			lastPoses = cframes
+			settle.see(t, cframes)
 			pictures += 1
 			if pictures % 5 == 0 then
 				push()
@@ -278,7 +260,7 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	for i, cf in lastPoses do
 		heights[i] = cf.Y
 	end
-	mine.length, mine.settled = run.fallTime, math.min(run.fallTime, math.max(settled, Phases.LEAD + #plan.charges * Phases.STEP) + 1)
+	mine.length, mine.settled = run.fallTime, math.min(run.fallTime, math.max(settle.last, Phases.LEAD + #plan.charges * Phases.STEP) + 1)
 	mine.run = { down = Plans.down(house, heights, run.smashed), neighbours = run.result.neighbours, how = run.result.how, compute = run.computeTime, freeze = run.longestFrame, freezes = run.freezes, cut = run.cut }
 end
 -- Computes the fall for the bombs that hang, if that is not going on already. The same plan as before: the same fall

@@ -73,14 +73,14 @@ function Street.build(building, line)
 			for i = 0, posts do
 				local s = a + (b - a) * i / posts
 				local x, z = if alongX then s else fixed, if alongX then fixed else s
-				box(x - 0.3, x + 0.3, 0, 4, z - 0.3, z + 0.3, F, nil, true)
+				box(x - 0.3, x + 0.3, 0, 4, z - 0.3, z + 0.3, F, nil, false)
 			end
 			for k, y in { 2.2, 3.4 } do
 				local c = if k == 1 then F.rail else F[2]
 				if alongX then
-					box(a, b, y, y + 0.55, fixed - 0.12, fixed + 0.12, F, c, true)
+					box(a, b, y, y + 0.55, fixed - 0.12, fixed + 0.12, F, c, false)
 				else
-					box(fixed - 0.12, fixed + 0.12, y, y + 0.55, a, b, F, c, true)
+					box(fixed - 0.12, fixed + 0.12, y, y + 0.55, a, b, F, c, false)
 				end
 			end
 		end

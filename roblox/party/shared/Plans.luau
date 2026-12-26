@@ -99,6 +99,33 @@ function Plans.down(building, heights, smashed)
 	return down / all * 100
 end
 
+-- When has the house settled, so that only rubble still rolls? Give see() every picture (metres). last: the last moment in
+-- which more than 5 % of the mass moved, or a big piece above the rubble
+local QUIET = 0.6 -- metres per second
+function Plans.settle(building)
+	local mass, high = 0, building.grid.levels[building.grid.storeys + 1] * 0.45
+	for _, b in building.bodies do
+		mass += b.mass
+	end
+	local settle, before, at = { last = 0 }, nil, 0
+	function settle.see(t, cframes)
+		if before and t > at then
+			local loose, up = 0, false
+			for i, b in building.bodies do
+				if (cframes[i].Position - before[i].Position).Magnitude > QUIET * (t - at) then
+					loose += b.mass
+					up = up or b.mass > 5 and cframes[i].Y > high
+				end
+			end
+			if loose > mass * 0.05 or up then
+				settle.last = t
+			end
+		end
+		before, at = cframes, t
+	end
+	return settle
+end
+
 -- stars by the measured limits (PARTY-NUMBERS.md). down: % that came down; hit: how hard the neighbours were hit, 0 to 1
 Plans.DOWN, Plans.NEARLY, Plans.HIT = 30, 85, 0.5 -- 30: half of the house is gone, the stair tower stands
 function Plans.stars(down, neighbours)
