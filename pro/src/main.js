@@ -1498,7 +1498,7 @@ function trayInspect() {
   const teach = r.learned && tutor === 1 ? btn('own', phone() ? 'Place your own' : 'Now place your own, with fewer', 'red big') : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], done = !r.ball && r.stars >= 3 && !teaching();
-  const [toLevel, toJob] = after ? [level, after] : done && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
+  const [toLevel, toJob] = after ? [level, after] : r.goal && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
   const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, done ? 'red big' : '') : '';
   const again = btn('change', 'Change one thing', teach || (done && next) ? 'steel' : 'red big');
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
