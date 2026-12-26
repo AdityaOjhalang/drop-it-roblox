@@ -141,7 +141,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         vec3 own = vec3(vAt * 0.55 + seed * vec2(3.7, 1.9), seed * 5.3 + age * 0.05);
         vec3 far1 = texture(dustNoise, own).gba, far2 = texture(dustNoise, own * 3.1 + far1 * 0.2).gba;
         vec2 room = smoothstep(vec2(0.0), vec2(0.22), vAt) * smoothstep(vec2(1.0), vec2(0.78), vAt);
-        vec2 sheet = vAt + ((far1.xy - 0.46) * 0.14 + (far2.xy - 0.46) * 0.05) * room.x * room.y * (kind > 0.5 && kind < 1.5 ? 0.6 : 1.0);
+        vec2 sheet = vAt + ((far1.xy - 0.46) * 0.055 + (far2.xy - 0.46) * 0.013) * room.x * room.y * (kind > 0.5 && kind < 1.5 ? 0.6 : 1.0);
         float wide = 0.0;
         float f0 = floor(vData.x), f1 = min(63.0, f0 + 1.0), t = vData.x - f0;
         vec4 lit; vec3 fire;
@@ -165,6 +165,10 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float ragged = smoothstep(0.30, 0.86, wide * 1.12 + (threads - 0.52) * 1.15) * smoothstep(0.02, 0.2, wide) * min(1.0, keep * 1.5) * soft;
         float veil = smoothstep(0.02, 0.45, wide) * (1.0 - smoothstep(0.35, 0.75, wide)) * smoothstep(0.40, 0.80, threads) * 0.30 * keep * soft;
         cover = mix(cover, max(ragged * mix(1.0, cover / max(soft, 0.01), 0.35), veil), grit);
+        // all of it is gone before the border of its picture, along a line that the noise pushes to and fro
+        vec2 brim = min(vAt, 1.0 - vAt) + (threads - 0.5) * 0.10;
+        if (kind > 0.5 && kind < 1.5) brim.x = max(brim.x, 1.0 - vAt.x > 0.5 ? 1.0 : 0.0);
+        cover *= smoothstep(0.02, 0.15, min(brim.x, brim.y));
         float side = vSun.x > 0.0 ? lit.r * vSun.x : lit.g * -vSun.x;
         float direct = side * 0.95 + lit.b * max(0.0, vSun.y) * 1.1 + fire.b * max(0.0, vSun.z) * 0.7 + (1.0 - fire.g) * max(0.0, -vSun.z) * 0.4;
         float relief = clamp(0.6 + (lumps - lumpsSun) * 2.6, 0.15, 1.35);
@@ -184,7 +188,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         // the fire is torn: a few soft white holes and a little black smoke right beside them
         float torn = texture(dustNoise, vW * 0.21 + vec3(0.0, -time * 0.45, 0.0)).g * 0.65 + small * 0.35;
         light *= 1.0 - 0.45 * (1.0 - smoothstep(0.2, 0.42, torn)) * hot;
-        heat *= mix(0.75, 1.8, smoothstep(0.25, 0.65, torn));
+        heat *= mix(0.75, 1.8, smoothstep(0.25, 0.65, torn)) * mix(1.0, mix(0.55, 1.4, smoothstep(0.36, 0.62, coarse * 0.6 + threads * 0.4)), grit * smoothstep(0.12, 0.4, age));
         // no drawn outline: the thin cold rim of a burning ball is clear air, only thick black smoke stays
         cover *= 1.0 - hot * (1.0 - smoothstep(0.03, 0.45, heat)) * (1.0 - smoothstep(0.4, 0.9, fire.g));
         // cold smoke is thinner and greyer than the fire's black, so that it goes over into the dust
@@ -192,7 +196,8 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         cover *= 1.0 - 0.22 * cold;
         light = light * (1.0 + 0.15 * cold) + vec3(0.14, 0.13, 0.125) * cold;
         vec3 glow = vec3(heat * 2.2, pow(heat, 1.3) * 0.86, pow(heat, 2.0) * 0.2);
-        vec3 body = vTint.rgb * light * mix(vec3(1.5, 1.36, 1.08), vec3(1.0), smoothstep(0.0, 0.7, cover));
+        float sunny = smoothstep(0.32, 0.85, direct * relief) * vTint.a * cold;
+        vec3 body = mix(vTint.rgb, vec3(0.52, 0.47, 0.39), sunny * 0.7) * light * mix(vec3(1.5, 1.36, 1.08), vec3(1.0), max(cold, smoothstep(0.0, 0.7, cover)));
         // thin old smoke is grey: a dark or coloured veil would stand as blue or orange spots in the sky
         float high = smoothstep(12.0, 28.0, vW.y), luma = dot(body, vec3(0.3, 0.6, 0.1));
         float thin = (1.0 - smoothstep(0.02, 0.4, heat)) * max(1.0 - smoothstep(0.15, 0.75, cover), high);
@@ -211,7 +216,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
           }
           cover *= mix(1.0, smoothstep(0.05, 0.85, wide), against);
         }
-        body = mix(body, vec3(1.07, 1.0, 0.92) * (0.24 + luma * 0.85), thin * 0.9);
+        body = mix(body, vec3(1.07, 1.0, 0.92) * (mix(0.05, 0.24, high) + luma * mix(0.75, 0.85, high)), thin * 0.9);
         body += vec3(1.0, 0.92, 0.82) * 1.1 * cover * (1.0 - cover) * cold * smoothstep(5.0, 11.0, vW.y); // half through black smoke the sky would look blue as ink
         gl_FragColor = vec4(body * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,

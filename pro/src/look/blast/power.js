@@ -5,11 +5,11 @@ import { seeded } from '../geo.js';
 /** What kind of blast it is, for the eye only. Neighbours in a salvo never get the same one.
  * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach), soot: dark smoke above; streaks of grit; dusty */
 const LOOKS = [
-  { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, soot: 1, streaks: 2, dusty: 0.9, smoke: '#4b453f' }, // a ball of fire
-  { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, soot: 0, streaks: 5, dusty: 1.0, smoke: '#6b645b' }, // nearly all flash and grit
+  { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, soot: 1, streaks: 2, dusty: 0.9, smoke: '#5d554c' }, // a ball of fire
+  { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, soot: 0, streaks: 5, dusty: 1.0, smoke: '#857c6f' }, // nearly all flash and grit
   { size: 1.02, fire: 0.95, flash: 0.9, bursts: 1, round: 0.3, wide: 0.78, tall: 1.5, jets: 0, reach: 1, soot: 2, streaks: 1, dusty: 0.85, smoke: '#35322f' }, // a tall column of thick smoke
-  { size: 0.98, fire: 1.3, flash: 1.15, bursts: 0, round: 0, wide: 1, tall: 1, jets: 2, reach: 1.35, soot: 1, streaks: 3, dusty: 0.95, smoke: '#4b453f' }, // tongues far out to the side
-  { size: 1.08, fire: 0.6, flash: 0.75, bursts: 1, round: 0, wide: 1.55, tall: 0.72, jets: 1, reach: 0.8, soot: 0, streaks: 3, dusty: 1.35, smoke: '#6b645b' }, // low and broad, full of dust
+  { size: 0.98, fire: 1.3, flash: 1.15, bursts: 0, round: 0, wide: 1, tall: 1, jets: 2, reach: 1.35, soot: 1, streaks: 3, dusty: 0.95, smoke: '#5d554c' }, // tongues far out to the side
+  { size: 1.08, fire: 0.6, flash: 0.75, bursts: 1, round: 0, wide: 1.55, tall: 0.72, jets: 1, reach: 0.8, soot: 0, streaks: 3, dusty: 1.35, smoke: '#857c6f' }, // low and broad, full of dust
 ];
 
 /** Pre-index building openings (windows/facade bays) and member metadata for fast per-blast lookup. */
