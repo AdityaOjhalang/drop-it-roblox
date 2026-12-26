@@ -7,6 +7,7 @@ const brick = () => getBuilding('brick-house');
 const pencil = () => getBuilding('pencil-office');
 const glass = () => getBuilding('glass-tower');
 const street = () => getBuilding('old-street');
+const theatre = () => getBuilding('old-theatre');
 const pile = (b, goal) => b.goals[goal].pile * 100;
 // the share of the weight that has to end in the zone: what the building itself asks for two stars
 const need = (b, goal) => b.goals[goal].two;
@@ -247,6 +248,54 @@ export const LEVELS = [
           'One push has to get through three houses. Compare how hard they work, and weaken the firm one before you fire.',
         ],
         waveMode: 'along', per: 0.17, ends: 1, firm: 2,
+      },
+    ],
+  },
+  {
+    id: 'theatre',
+    name: 'The Old Theatre',
+    blurb: 'An old, empty theatre. The city keeps the front wall and builds a new house behind it. Everything else must go.',
+    building: theatre,
+    floors: theatre().grid.names,
+    neighbour: 'houses next door',
+    front: 'the front wall stays',
+    mentor: 'Marta',
+    unlock: { key: 'street:row', minStars: 1, text: 'Win the goal star of The Old Street job 1 to open.' },
+    prices: { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 },
+    jobs: [
+      {
+        id: 'yard', goal: 'yard', title: 'The front stays',
+        client: 'Mrs. Lund, city architect',
+        place: 'The Old Theatre, a long empty yard behind it',
+        brief: 'Bring down the whole house behind the front wall. The front wall must stand at the end, whole.',
+        wish: 'Spend at most 23,000.', wishMaxSpent: 23000, wishMet: (m) => m.spent <= 23000,
+        budget: 28000, fee: 46000, need: 0,
+        start: () => fromSim(levelExamples['old-theatre'].yard.bad, theatre().grid.storeys),
+        startNote: 'On the desk lies a quick plan: the back wall goes first, two props hold the front. Fire it, or do better.',
+        intro: 'The front wall has to stay. All that is behind it goes.',
+        hintNotes: [
+          'Steel ties join the front wall to the house. They hold it today. When the house falls, they pull.',
+          'Two bars show how near the front is to tipping: now, and when the ties pull. Cut ties and set props until both are low.',
+          'The house should fall away from the front. The yard is behind the stage.',
+        ],
+        waveMode: 'along', per: 0.07, order: [0, 0.5, 1, 1.5], spare: ['A', 'D'],
+      },
+      {
+        id: 'workshop', goal: 'workshop', title: 'No room behind',
+        client: 'Mrs. Lund again',
+        place: 'The Old Theatre, with a workshop close behind the stage',
+        brief: 'The front wall must stand at the end, whole. This time a workshop stands close behind the stage. Nothing may fall into it.',
+        wish: 'Spend at most 27,000.', wishMaxSpent: 27000, wishMet: (m) => m.spent <= 27000,
+        budget: 30000, fee: 52000, need: 0,
+        start: () => fromSim(levelExamples['old-theatre'].workshop.bad, theatre().grid.storeys),
+        startNote: 'On the desk lies the order for a long yard: back wall first, row by row to the front.',
+        intro: 'Now there is no yard. The front stays, the workshop too. So where can it all fall?',
+        hintNotes: [
+          'The hall is one big empty room. What falls into it hits nobody.',
+          'The row that goes first pulls the others towards it.',
+          'Rubble spreads to the sides too. Look at the props on strips A and D.',
+        ],
+        waveMode: 'along', per: 0.07, order: [0.6, 0.3, 0, 0.6], spare: [],
       },
     ],
   },

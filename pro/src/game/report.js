@@ -2,6 +2,7 @@
 // give is measured here from the final poses and the log, so it only says what really happened.
 import { activeNeighbours, money, windowCauses } from './rules.js';
 import { notch } from './floor.js';
+import { theatreTip } from './theatre.js';
 
 const SIDE = { 'z+': 'to the front', 'z-': 'to the back', 'x+': 'to the right', 'x-': 'to the left' };
 const SIDE_END = { 'z+': 'front', 'z-': 'back', 'x+': 'right end', 'x-': 'left end' };
@@ -210,10 +211,13 @@ export function measure(building, run, goal, floors) {
     inZonePct: res.inZonePct ?? (inside / all) * 100,
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
     top, heightLeftPct, dx: dx / slabs, dz: dz / slabs,
-    neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > 0.1).length : neighbourHits.filter((n) => n.hit > 0.1).length,
-    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses,
+    neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > hurts(res)).length : neighbourHits.filter((n) => n.hit > 0.1).length,
+    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses, front: res.front,
   };
 }
+
+/** From how hard a hit on a neighbour counts. Broken columns that roll against a wall are nothing yet: a held front is lost from the same number on */
+export const hurts = (res) => (res.front ? 0.149 : 0.1);
 
 /** Side of the building facing a neighbour box ('x-'|'x+'|'z-'|'z+'). */
 function neighbourSide(building, n) {
@@ -250,6 +254,11 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
 
   if (building.houses) {
     const tip = streetTip({ building, job, plan, fired, protect, res, s, prices, misses });
+    if (tip) return tip;
+  }
+
+  if (res.front) {
+    const tip = theatreTip({ building, job, plan, fired, protect, res, s, prices, misses });
     if (tip) return tip;
   }
 
@@ -785,7 +794,7 @@ export function report(building, run, plan, m, floors, tipCtx = null) {
   if (res.title && res.causes?.length) {
     const together = plan.charges.length > 8 && new Set(plan.charges.map((c) => c.delay)).size === 1;
     const effective = together && m.fallenPct >= 75 ? { ...res, how: 'dropped', first: 'all' } : res;
-    const { summary, tryThis: fallbackTip } = res.houses ? { summary: res.summary, tryThis: res.advice } : summarizeFall(building, effective, m); // a street tells its own story
+    const { summary, tryThis: fallbackTip } = res.summary ? { summary: res.summary, tryThis: res.advice } : summarizeFall(building, effective, m); // a street and a theatre tell their own story
     const tip = tipCtx ? planTip({ building, job: tipCtx.job, plan: tipCtx.plan, fired: plan, protect: tipCtx.protect, res: effective, m, s: tipCtx.score, prices: tipCtx.prices, misses: tipCtx.misses }) : null;
     const title = res.title;
     return { title, summary, tryThis: tip ? tip.text : fallbackTip, tip, causes: res.causes };

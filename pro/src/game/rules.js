@@ -92,7 +92,7 @@ export function score(job, plan, fired, protect, m, prices) {
   const dust = protect.water ? 0 : Math.round((prices.dust * m.fallenPct) / 100 / 100) * 100;
   const down = m.fallenPct >= 75 && !m.houses?.some((h) => !h.down); // in a street every house has to come down
   const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
-  const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk; // fell during the preparation: the contract is lost
+  const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk && !m.front?.why; // fell during the preparation: the contract is lost. A wall that must stay: the simulation says why it is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;
   const spent = m.price + protectPrice(plan, protect, prices) + (m.surcharge ?? 0);
   const wishRaw = !!job.wishMet({ spent, charges: plan.charges.length });
