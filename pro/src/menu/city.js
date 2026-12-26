@@ -1,4 +1,4 @@
-// The harbour city: the contract board as a place. All four buildings stand here, in the sun of the morning.
+// The harbour city: the contract board as a place. All buildings stand here, in the sun of the morning.
 // It has its own canvas and renderer, so closing the menu gives everything back to the graphics card.
 import * as THREE from 'three';
 import { loadMaterials } from '../look/materials.js';
@@ -11,7 +11,7 @@ import { blockAt, buildTown } from './town.js';
 import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
 import { calm as reduced } from '../film/motion.js';
 
-const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0] };
+const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -57,7 +57,7 @@ function shell(building, M, H = harbourHouse(building)) {
     : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0] - cx), Math.abs(p.b[0] - cx)), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
   for (const p of H.parts) {
     const o = p.k === 'raw' && p.roof ? [0, h, 0] : reach(p); // the gables of the old street
-    if (!o || p.d || (!p.roof && o[0] < x && o[2] < z && o[1] < h - 0.1)) continue;
+    if (building.ring ? p.d : !o || p.d || (!p.roof && o[0] < x && o[2] < z && o[1] < h - 0.1)) continue;
     (by.get(p.m) ?? by.set(p.m, []).get(p.m)).push(p);
   }
   const g = new THREE.Group();
@@ -67,6 +67,7 @@ function shell(building, M, H = harbourHouse(building)) {
     mesh.receiveShadow = true;
     g.add(mesh);
   }
+  if (building.ring) return { group: g, size: H.size }; // no rooms: one looks through between its floors
   const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
   const low = building.front ? building.front.storeys * storey : h; // the theatre: over the hall only the stage tower goes on
   for (let y = 0; y < h - 0.5; y += storey) rooms.push(box(cx - ix, y + 0.05, -iz, cx + ix, y + storey - 0.3, y < low - 0.1 ? iz : building.grid.z[1], 'x', { skip: [2, 3] }));
@@ -159,10 +160,10 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };
-    if (!h) return tall ? { target: [50, 72, -30], yaw: -0.30, pitch: 0.17, dist: fit(68, 95, 0.9, 0.9) } : { target: [46, 71, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.8) };
+    if (!h) return tall ? { target: [33, 64, -30], yaw: -0.30, pitch: 0.20, dist: fit(102, 95, 0.9, 0.9) } : { target: [46, 71, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.8) };
     const top = h.size.roofTop > h.size.h + 20 ? h.size.roofTop - 8 : h.size.h + 5, small = innerWidth <= 820 || innerHeight <= 520;
     const fx = low ? 0.4 : small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
-    return { target: [h.x, top * 0.49, h.z], yaw: -0.52, pitch: h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
+    return { target: [h.x, top * 0.49, h.z], yaw: h.id === 'drum' ? -0.03 : -0.52, pitch: h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
   }
   let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0;
   const mix = (a, b, t) => a + (b - a) * t;

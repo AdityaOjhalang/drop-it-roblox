@@ -5,6 +5,7 @@ import { box, bar, raw, seeded } from './geo.js';
 import { streetHouse } from './street.js';
 import { OLD, oldHouse } from './old-houses.js';
 import { theatreHouse } from './theatre.js';
+import { drumHouse } from './drum.js';
 
 const SLAB = 0.18, OUT = 0.28;
 
@@ -79,6 +80,7 @@ STYLES.default = STYLES['harbour-house'];
 export function harbourHouse(building) {
   if (building.houses) return streetHouse(building, harbourHouse);
   if (building.front) return theatreHouse(building, fallsOf);
+  if (building.ring) return drumHouse(building, fallsOf);
   const { x: xs, z: zs, storeys: F, height: H, letters, numbers } = building.grid;
   const levels = building.grid.levels ?? Array.from({ length: F + 1 }, (_, i) => i * H);
   const PLATE = building.grid.plate ?? 0.42;

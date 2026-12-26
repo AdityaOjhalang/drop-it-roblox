@@ -28,10 +28,10 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   for (let x = p0 + 4; x < p1; x += 7) hatch.push(`M${n(x)} ${ground + 1}l-6 9`);
   out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="${RED}" opacity=".16"/><path d="${hatch.join('')}" stroke="${RED}" stroke-width="1.2"/>`
     + `<path d="M${p0} ${ground - 3}V${ground + 14}M${p1} ${ground - 3}V${ground + 14}" stroke="${RED}" stroke-width="1.8"/>`
-    + `<text x="${n((p0 + p1) / 2)}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${side ? 'LAND HERE' : 'ON ITS OWN GROUND'}${front ? '' : ` · ${Math.round(z1 - z0)} m`}</text>`;
+    + `<text x="${n(Math.max((p0 + p1) / 2, b.ring && side ? X(b.vault.x1) + 82 : 0))}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${side ? 'LAND HERE' : 'ON ITS OWN GROUND'}${front ? '' : ` · ${Math.round(z1 - z0)} m`}</text>`;
   out += line(6, ground, W - 6, ground, `stroke="${INK}" stroke-width="2"`);
 
-  for (const o of near) {
+  for (const o of near.map((o) => (b.ring ? { ...o, name: 'houses' } : o))) {
     const x0 = X(o[`${axis}0`]), x1 = X(o[`${axis}1`]), top = Y(o.height), left = o[`${axis}1`] <= a && x1 > 30 + o.name.length * 7.6; // the name grows away from the house
     out += `<g stroke="${INK}" stroke-width="1.1"><rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#c9d3da" opacity=".75" stroke="none"/>${frame(x0, top, x1, ground, 2)}${line(x0, ground, x1, top, 'opacity=".5"')}</g>`;
     const edge = !left && x0 + o.name.length * 7.6 > W - 6; // no room to the right: it ends at the edge of the paper
@@ -51,9 +51,20 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   }
   return house + frame(x0, top, x1, ground, 3);
   };
+  /** a round car park: open floors with low walls, and the ramp that winds up in the middle */
+  const round = () => {
+    const step = (ground - top) / floors, mid = (x0 + x1) / 2, r = b.spiral.r1 * s, wall = step * 0.36;
+    let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#5d7388" stroke="none"/>`;
+    for (const k of [-0.93, -0.62, 0.62, 0.93]) house += line(mid + k * (x1 - mid), top, mid + k * (x1 - mid), ground, 'stroke-width="2.6"');
+    house += `<rect x="${n(mid - r)}" y="${top}" width="${n(2 * r)}" height="${n(ground - top)}" fill="#33485c" stroke="none"/>`;
+    for (let f = 0; f <= floors; f++) house += `<rect x="${x0}" y="${n(ground - step * f - wall * 0.75)}" width="${n(x1 - x0)}" height="${n(wall)}" fill="#f4efe0" stroke-width=".8"/>`;
+    // each turn: up in front, and round behind
+    for (let f = 0; f < floors; f++) { const y = ground - step * f; house += line(mid - r, y - step * 0.05, mid + r, y - step * 0.55, 'stroke="#e0a21c" stroke-width="3.4"') + line(mid + r, y - step * 0.55, mid - r, y - step * 1.05, 'stroke="#e0a21c" stroke-width="1.4" stroke-dasharray="3 2"'); }
+    return house + frame(x0, top, x1, ground, 3) + (b.vault?.goals.includes(job.goal) ? (() => { const a0 = X(b.vault.x0), a1 = X(b.vault.x1), y = ground + 12; return `<path d="M${a0} ${ground + 28}V${y + 8}Q${n((a0 + a1) / 2)} ${ground - 4} ${a1} ${y + 8}V${ground + 28}" stroke="#a5552f" stroke-width="2.4" fill="#e9cdb4"/><text x="${n(a0 - 5)}" y="${ground + 26}" text-anchor="end" fill="#a5552f" stroke="none">VAULT</text>`; })() : '');
+  };
   const spans = (b.houses ?? [b]).map(({ grid }) => [X(grid.x[0]), X(grid.x.at(-1)), Y(grid.levels.at(-1)), grid.x.at(-1) - grid.x[0]]);
   // a wall that must stay is seen from the side: the hall is lower than the stage tower, and the wall stands on its own before them
-  const house = !front ? spans.map((o) => elevation(...o)).join('')
+  const house = b.ring ? round() : !front ? spans.map((o) => elevation(...o)).join('')
     : elevation(X(a), X(u[1]), top, u[1] - a) + elevation(X(u[1]), x1, Y(front.storeys * front.height), c - u[1])
       + `<rect x="${X(front.z - 0.6)}" y="${Y(front.storeys * front.height + 2)}" width="${n(Math.max(6, 1.5 * s))}" height="${n(ground - Y(front.storeys * front.height + 2))}" fill="${INK}" stroke-width="2"/>${line(X(front.z), top - 18, X(front.z), Y(front.storeys * front.height + 3), 'stroke-width="1.2"')}<text x="${W - 6}" y="${n(top - 23)}" text-anchor="end" fill="${INK}" stroke="none">THIS WALL STAYS</text>`;
 

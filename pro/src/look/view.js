@@ -8,6 +8,7 @@ import { createSky, SUN_DIR } from './sky.js';
 import { createPost } from './post.js';
 import { createCameras } from './cameras.js';
 import { createMarks } from './marks.js';
+import { drumMarks } from './drum-marks.js';
 import { createFx } from './fx.js';
 import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
@@ -202,7 +203,7 @@ export function createView(canvas, building, options = {}) {
     scene.add(site);
     await pause();
     scene.add((screens = buildScreens(M, building)));
-    marks = createMarks({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
+    marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();
@@ -284,6 +285,7 @@ export function createView(canvas, building, options = {}) {
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
+    site?.userData.pose?.(next); // what falls against the houses next door
     bodies.pose(next, tick, (e, vy) => {
       const blast = jumped ? null : fx.event(e, vy);
       if (!jumped) feel(e, blast?.power);
@@ -555,6 +557,7 @@ export function createView(canvas, building, options = {}) {
       tick = 0;
       playing = false;
       bodies.setRun(next);
+      site?.userData.setRun?.(next);
       fx.reset();
       fx.setRun(next, next?.plan);
       site?.userData?.damage?.reset();

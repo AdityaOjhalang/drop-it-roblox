@@ -2,6 +2,7 @@
 // so that no two walls look the same. Painted by canvas: everything that has a shape of its own.
 import * as THREE from 'three';
 import { theatreMaterials } from './theatre-paint.js';
+import { drumMaterials } from './drum-paint.js';
 import { seeded } from './geo.js';
 
 const files = {};
@@ -435,7 +436,7 @@ export async function loadMaterials(renderer) {
   M.leafConiferTex = leafConiferTex;
   M.grassTuftTex = grassTuftTex;
   M.textures = sets;
-  return theatreMaterials(M, pbr);
+  return drumMaterials(theatreMaterials(M, pbr));
 }
 
 /** Realistic asphalt shader: tarmac repair patches, branching tar cracks, tyre tracks, oil stains, and shallow sky-mirroring puddles. */

@@ -124,9 +124,9 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
       return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + 74, p[1]) };
-    }).sort((a, b) => a.y - b.y);
-    // two tags never cover each other: the lower one goes further down
-    list.forEach((t, i) => { for (const o of list.slice(0, i)) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 6 && t.y - o.y < t.h + 8) t.y = o.y + t.h + 8; });
+    }).sort((a, b) => b.y - a.y);
+    // two tags never cover each other: the higher one goes further up, into the sky, and the houses stay free
+    list.forEach((t, i) => { for (const o of list.slice(0, i)) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 6 && o.y - t.y < t.h + 8) t.y = o.y - t.h - 8; });
     for (const t of list) t.el.style.transform = `translate(${Math.round(t.x - t.w / 2)}px,${Math.round(t.y - t.h)}px)`;
   }
 

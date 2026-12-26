@@ -33,6 +33,8 @@ export function turns(building, plan, by) {
 
 export const drumStyle = `
 #planwrap.ring{height:300px}
+#chargeBox:has(.drumdesk),#tray.plan .drumdesk+.side{min-height:0}
+#tray.plan:has(.drumdesk){padding-bottom:16px}
 .drumdesk{display:flex;flex-direction:column;gap:12px;width:470px;flex:none}
 .turns{background:#f7f1e0;border:2px solid var(--ink);border-radius:3px}
 .turns>div{position:relative;display:flex;height:150px}
@@ -55,7 +57,7 @@ export const drumStyle = `
 .turns button>b{bottom:1px;font:var(--t-button)}
 .turns>p{display:flex;justify-content:space-between;padding:1px 8px 3px;font:var(--t-label);color:var(--soft);max-width:none}
 @media (min-width:901px) and (max-width:1420px) and (min-height:521px){.drumdesk{width:420px}#planwrap.ring{height:240px}}
-@media (max-width:820px),(max-height:520px){.drumdesk{width:100%}.turns em{padding:2px 0;border-width:1px;min-width:34px}#planwrap.ring{height:auto;aspect-ratio:1.25/1}}
+@media (max-width:820px),(max-height:520px){#chargeBox:has(.drumdesk){gap:8px}.drumdesk{width:100%}.turns em{padding:2px 0;border-width:1px;min-width:34px}#planwrap.ring{height:auto;aspect-ratio:1.25/1}}
 `;
 
 // ---------------- the ring from above

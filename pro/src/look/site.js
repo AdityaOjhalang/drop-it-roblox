@@ -11,8 +11,10 @@ import { buildStreetProps } from './world/props.js';
 import { buildSkyline, buildHorizon } from './world/distance.js';
 import { Fronts, setFrontDetail } from './world/fronts.js';
 import { createDust } from './world/dust.js';
+import { drumSite } from './drum-site.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
+  if (building?.ring) return drumSite(M, { detail, trees, building, goal });
   const isHarbour = !building || building.id === 'harbour-house';
   const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
   const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
