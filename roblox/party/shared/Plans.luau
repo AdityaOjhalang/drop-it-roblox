@@ -87,12 +87,13 @@ function Plans.share(all, players, i, round)
 end
 
 -- How much came down, in % of the mass, as the eye sees it: a piece counts when it lies a third lower than it was, or is
--- rubble. (A house that sank by one floor in one piece still stands there.) heights: of the middle of each piece, metres
-function Plans.down(building, heights, smashed)
+-- rubble. (A house that sank by one floor in one piece still stands there.)
+-- last: for each piece { height in metres, up (1 = upright, 0 = on its side) }
+function Plans.down(building, last, smashed)
 	local all, down = 0, 0
 	for i, b in building.bodies do
 		all += b.mass
-		if smashed[i] ~= 0 or heights[i] < b.pos[2] * 2 / 3 then
+		if smashed[i] ~= 0 or last[i][1] < b.pos[2] * 2 / 3 or last[i][2] < 0.5 then -- (0.5: a house that lies on its side is down)
 			down += b.mass
 		end
 	end
@@ -101,7 +102,7 @@ end
 
 -- When has the house settled, so that only rubble still rolls? Give see() every picture (metres). last: the last moment in
 -- which more than 5 % of the mass moved, or a big piece above the rubble
-local QUIET = 0.6 -- metres per second
+local QUIET = 1.2 -- metres per second. Slower than that is rubble that settles: it goes on behind the result
 function Plans.settle(building)
 	local mass, high = 0, building.grid.levels[building.grid.storeys + 1] * 0.45
 	for _, b in building.bodies do

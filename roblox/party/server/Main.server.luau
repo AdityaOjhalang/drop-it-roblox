@@ -257,9 +257,8 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 	if mine.number then
 		tellAll("complete", mine.number, #mine.chunks)
 	end
-	local heights, last, wasted = {}, {}, {}
+	local last, wasted = {}, {}
 	for i, cf in lastPoses do
-		heights[i] = cf.Y
 		last[i] = { cf.Y, cf.UpVector.Y }
 	end
 	for _, e in run.log do
@@ -267,7 +266,7 @@ local function compute(plan, mine) -- fills mine.run or mine.problem
 			wasted[house.members[e.member].id] = true
 		end
 	end
-	local down, best, sentence = Plans.down(house, heights, run.smashed), nil, ""
+	local down, best, sentence = Plans.down(house, last, run.smashed), nil, ""
 	local fine, problem = pcall(function() -- a fall without a sentence is better than none
 		local stands = false
 		if Plans.stars(down, run.result.neighbours) > 0 then

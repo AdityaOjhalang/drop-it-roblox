@@ -22,10 +22,9 @@ local falls = {}
 ${falls.map((f) => `falls[#falls+1]=${f}`).join('\n')}
 for _, f in falls do
 	local b = MODULES.Building.getBuilding(f.plan.building)
-	local smashed, heights = table.create(#b.bodies, 0), {}
+	local smashed = table.create(#b.bodies, 0)
 	for _, i in f.smashed do smashed[i] = 1 end
-	for i, v in f.last do heights[i] = v[1] end
-	local down = Plans.down(b, heights, smashed)
+	local down = Plans.down(b, f.last, smashed)
 	local best, stands = nil, false
 	if down >= Plans.DOWN then best, stands = Story.best(f.plan, {}) end
 	local ids = {}

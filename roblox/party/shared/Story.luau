@@ -130,7 +130,7 @@ function Story.sentence(building, plan, percent, best, stands, last, smashed)
 		end
 		local mass, x, z = 0, 0, 0 -- where is what did not come down?
 		for i, b in building.bodies do
-			if smashed[i] == 0 and last[i][1] >= b.pos[2] * 2 / 3 then
+			if smashed[i] == 0 and last[i][1] >= b.pos[2] * 2 / 3 and last[i][2] >= 0.5 then
 				mass += b.mass
 				x += b.mass * b.pos[1]
 				z += b.mass * b.pos[3]
