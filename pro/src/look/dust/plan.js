@@ -124,7 +124,7 @@ export function planDust(run, H, high) {
   // a thin haze stays over the pile, some of it for good
   for (let i = 0; i < 46; i++) {
     const x = cx + r(spanX, -spanX) * 1.25, z = cz + r(spanZ, -spanZ) * 1.25;
-    add({ layer: 3, t0: main + r(1.4, -0.3), x, z, y0: r(2.6, 0.8), climb: climb * r(0.3, 0.05), r0: size * r(3.4, 2.2), r1: size * r(7.0, 4.0), alpha: r(0.22, 0.12) * (0.6 + 0.4 * strength), tone: r(0.25), phase: r(6.28), stays: i % 3 === 0 });
+    add({ layer: 3, t0: main + r(1.4, -0.3), x, z, y0: r(2.6, 0.8), climb: climb * r(0.3, 0.05), r0: size * r(3.4, 2.2), r1: size * r(7.0, 4.0), alpha: r(0.22, 0.12) * (0.6 + 0.4 * strength) * [1, 0.8, 0.22][k], tone: r(0.25), phase: r(6.28), stays: i % (k === 2 ? 6 : 3) === 0 }); // the big tower cloud must not veil its pile
   }
 
   // where a storey closes, the air in it shoots out of the openings and takes its dust along
