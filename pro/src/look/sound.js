@@ -137,7 +137,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
   const recentBlasts = [];
-  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastImpact = -9;
+  let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9;
+  const recentHits = []; // [arrival, strength] of the landings of the last half second
 
   // The town around: a far hum and birds. It holds its breath before the first charge and comes back when the dust sinks
   const town = ctx.createGain(), deep = ctx.createGain();
@@ -203,6 +204,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       while (recentBlasts.length && recentBlasts[0] < t - 0.55) recentBlasts.shift();
       const crowd = recentBlasts.length;
       recentBlasts.push(t);
+
 
       // Distance attenuation + air absorption (far skyscraper blasts sound deeper & more cavernous)
       const refDist = isSky ? 62 : 34;
@@ -281,7 +283,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Crystalline sparkling glass rain pattering down onto the street */
     glassRain({ dist = 35, amount = 0.8, pan = 0, at = ctx.currentTime } = {}) {
       const t0 = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (t0 - lastGlass < 0.09) return;
+      if (Math.abs(t0 - lastGlass) < 0.09) return;
       lastGlass = t0;
       const distGain = Math.min(1.0, 36 / Math.max(14, dist));
       const count = Math.max(3, Math.min(10, Math.round(4 + amount * 6)));
@@ -300,7 +302,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Deep structural steel/concrete groaning as supports lean and yield */
     groan({ dist = 35, strength = 0.8, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (t - lastGroan < 0.28) return;
+      if (Math.abs(t - lastGroan) < 0.28) return;
       lastGroan = t;
       const distGain = Math.min(1.0, 44 / Math.max(16, dist));
       const f = rand(105, 58);
@@ -313,7 +315,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Concrete & masonry tearing / cracking snaps */
     crack({ dist = 35, strength = 0.7, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (t - lastCrack < 0.075) return;
+      if (Math.abs(t - lastCrack) < 0.075) return;
       lastCrack = t;
       const distGain = Math.min(1.0, 42 / Math.max(14, dist));
       const lvl = (0.22 + 0.32 * strength) * distGain;
@@ -327,7 +329,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Rising cascading roar as the structure lets go and falls */
     fallRoar({ dist = 40, strength = 1, isTower = false, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (t - lastRoar < 0.85) return;
+      if (Math.abs(t - lastRoar) < 0.85) return;
       lastRoar = t;
       const distGain = Math.min(1.0, (isTower ? 68 : 42) / Math.max(18, dist));
       const dur = isTower ? 2.6 : 1.7;
@@ -340,12 +342,15 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Heavy mass landing in the belly: visceral sub-bass thump + seismic ground roll */
     impact({ dist = 40, strength = 1, isTower = false, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (t - lastImpact < 0.06) return;
-      lastImpact = t;
       const refDist = isTower ? 70 : 40;
       const distGain = Math.min(1.15, Math.pow(refDist / Math.max(14, dist), 0.52));
       const s = Math.max(0.25, Math.min(1.4, strength));
+      // two landings within 60 ms are one sound, but a light one never swallows a heavy one
+      if (recentHits.some(([at, was]) => Math.abs(t - at) < 0.06 && s < 1.3 * was)) return;
+      while (recentHits.length && recentHits[0][0] < t - 0.5) recentHits.shift();
+      recentHits.push([t, s]);
       const lvl = (0.45 + 0.55 * s) * distGain;
+
 
       // Deep belly sub-bass punch (58 Hz -> 21 Hz)
       pitchTone({ type: 'sine', freq: 58 + s * 14, to: 21, gain: 0.92 * lvl, at: t, attack: 0.004, decay: isTower ? 0.95 : 0.62, pan: pan * 0.25 });

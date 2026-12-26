@@ -6,7 +6,7 @@
 // Then it renders the notes with the engine (--from: another version of sound.js) at 48 kHz and measures. All dB; "heard": K-weighted as in ITU-R BS.1770.
 //   peak      the highest sample            LUFS     the whole film, with the gates of BS.1770
 //   bang      loudest 0.1 s of the charges  over quiet: against the 0.4 s before the first one
-//   landing   loudest 0.1 s of the first landing, and "falls": the loudest 0.1 s from there on; against the bang
+//   landing   loudest 0.1 s of the first landing, and "falls": the loudest 0.1 s from there on without the 0.4 s after each charge; against the bang
 //   low, mid  the 0.4 s of the bang, 30 to 120 Hz and over 150 Hz (what a phone can give), against all of it. lowL, midL: the same for the landings
 //   into      the highest sample on its way into the soft clipper: over 0 dB the wave gets a flat top. cut ms: how long, all of it and the longest piece
 //   steps     jumps in the wave that do not belong to the beginning of a sound
@@ -68,7 +68,7 @@ function pass(type, f, q = Math.SQRT1_2) { const w = (2 * Math.PI * f) / RATE, c
 const twice = (x, type, f) => filter(filter(x, pass(type, f, 0.541)), pass(type, f, 1.307));
 /** power of both channels, summed, as a running total: power(a, b) between two times */
 function meter(chans) { const n = chans[0].length, sum = new Float64Array(n + 1); for (let i = 0; i < n; i++) { let s = 0; for (const c of chans) s += c[i] * c[i]; sum[i + 1] = sum[i] + s; } const at = (t) => Math.max(0, Math.min(n, Math.round(t * RATE))); return (a, b) => (at(b) > at(a) ? (sum[at(b)] - sum[at(a)]) / (at(b) - at(a)) : 0); }
-function loudest(power, a, b, len = 0.1) { let best = 0, when = a; for (let t = a; t < Math.max(b, a + 0.005); t += 0.01) { const p = power(t, t + len); if (p > best) { best = p; when = t; } } return { db: -0.691 + db(best), at: when }; }
+function loudest(power, a, b, not = [], len = 0.1) { let best = 0, when = a; for (let t = a; t < Math.max(b, a + 0.005); t += 0.01) { if (not.some((n) => t > n - len && t < n + 0.4)) continue; const p = power(t, t + len); if (p > best) { best = p; when = t; } } return { db: -0.691 + db(best), at: when }; }
 function lufs(power, a, b) { const p = []; for (let t = a; t + 0.4 <= b; t += 0.1) p.push(power(t, t + 0.4)); const mean = (l) => l.reduce((s, v) => s + v, 0) / Math.max(1, l.length), up = p.filter((v) => -0.691 + db(v) > -70), gate = mean(up) / 10; return -0.691 + db(mean(up.filter((v) => v > gate))); }
 /** pieces of the wave before the soft clipper that are out of its range: ms in all, longest */
 function over(chans, top) { let all = 0, most = 0; for (const c of chans) { let run = 0, sum = 0; for (let i = 0; i < c.length; i++) if (Math.abs(c[i]) > top) { run++; sum++; most = Math.max(most, run); } else run = 0; all = Math.max(all, sum); } return [all / RATE * 1000, most / RATE * 1000]; }
@@ -97,15 +97,14 @@ try {
     window.pack = (f) => { const all = []; for (let c = 0; c < f.numberOfChannels; c++) { const u = new Uint8Array(f.getChannelData(c).buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); all.push(btoa(s)); } return all; };
     // four channels: what one hears, and the wave on its way into the soft clipper
     window.sheet = async (notes, seconds, pre) => {
-      const R = 48000, x = new OfflineAudioContext(4, Math.ceil(R * seconds), R), merge = x.createChannelMerger(4), out = x.createGain(), starts = [], tops = [], heardAt = [];
+      const R = 48000, x = new OfflineAudioContext(4, Math.ceil(R * seconds), R), merge = x.createChannelMerger(4), out = x.createGain(), starts = [], heardAt = [];
       merge.connect(x.destination);
       const two = (node, first) => { const s = x.createChannelSplitter(2); const wide = x.createGain(); wide.channelCount = 2; wide.channelCountMode = 'explicit'; node.connect(wide).connect(s); s.connect(merge, 0, first); s.connect(merge, 1, first + 1); };
       two(out, 0);
-      const press = x.createDynamicsCompressor.bind(x), shape = x.createWaveShaper.bind(x); let comps = 0;
-      x.createDynamicsCompressor = () => { const c = press(); if (!comps++) two(c, 2); return c; };
-      x.createWaveShaper = () => { const s = shape(); tops.push(s); return s; };
+      const link = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to instanceof WaveShaperNode) two(this, 2); return link.call(this, to, ...r); };
       for (const make of ['createBufferSource', 'createOscillator']) { const real = x[make].bind(x); x[make] = () => { const s = real(), go = s.start.bind(s); s.start = (at = 0, ...r) => { starts.push(at || x.currentTime); return r.length ? go(at, ...r) : go(at); }; return s; }; }
-      const e = window.Engine.createSoundEngine(x, out), at = new Map([[0, [[0, 'town', 1, 0.05]]]]);
+      const e = window.Engine.createSoundEngine(x, out); AudioNode.prototype.connect = link;
+      const at = new Map([[0, [[0, 'town', 1, 0.05]]]]);
       const put = (t, n) => { const k = Math.round(t * 60); (at.get(k) ?? at.set(k, []).get(k)).push(n); };
       put(pre, [0, 'town', 0, 0.4]);
       for (const n of notes) put(pre + n[0], n);
@@ -140,7 +139,7 @@ try {
     const calls = (k) => r.heardAt.filter((h) => h[1] === k && h[2] !== null), blasts = calls('blast').sort((a, b) => a[2] - b[2]), hits = r.heardAt.filter((h) => ['impact', 'thud'].includes(h[1]) && h[2] !== null);
     const b0 = blasts[0], b1 = blasts.at(-1), bang = b0 && loudest(K, b0[2], b1[2] + 0.4), quiet = b0 && -0.691 + db(K(b0[2] - 0.4, b0[2] - 0.005));
     const landing = events.find((e) => e.type === 'impact' && e.strength > 0.3 && seen(e.tick) !== null), l0 = landing && hits.find((h) => h[0] >= seen(landing.tick) - 0.001);
-    const first = l0 && loudest(K, l0[2], l0[2] + 0.3), falls = l0 && loudest(K, l0[2], long - 0.5);
+    const first = l0 && loudest(K, l0[2], l0[2] + 0.3), falls = l0 && loudest(K, l0[2], long - 0.5, blasts.map((h) => h[2]));
     const heavy = events.filter((e) => e.type === 'impact' && e.strength >= 0.5 && seen(e.tick) !== null), gone = heavy.filter((e) => !hits.some((h) => h[3] >= 0.75 * e.strength && Math.abs(h[0] - seen(e.tick)) < 0.06)).length;
     const [cut, longest] = over([preL, preR], 1), jump = steps([L, R], r.starts);
     const top = (list) => { let m = 1e-9; for (const c of list) for (const v of c) m = Math.max(m, Math.abs(v)); return 20 * Math.log10(m); };
