@@ -658,7 +658,6 @@ function Look.new()
 
 	function look.carried(character) -- the gust takes this player out of the line: dust
 		blast.dusty(character)
-		Sound.at("gust", character and character:GetPivot().Position)
 	end
 
 	function look.house()
