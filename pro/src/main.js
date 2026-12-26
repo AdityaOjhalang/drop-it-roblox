@@ -1715,7 +1715,7 @@ function frame(now) {
     ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links : [], aim: hand.aim, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: order && { at: order.at, time: (id) => order.times.get(id) }, charges: charges.keys() });
   }
   // keep --desk-h in sync with the actual drawer height (phone portrait)
-  const deskH = $('#desk').offsetHeight || 0;
+  const deskH = ui.phase === 'playing' ? 0 : $('#desk').offsetHeight || 0;
   if (phone() && !sideways()) document.documentElement.style.setProperty('--desk-h', `${deskH}px`);
   aside(dt, deskH);
   sound.update(dt);

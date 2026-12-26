@@ -7,7 +7,7 @@
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
-const PRE = 0.75, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
+const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
 const FASTEST = 7; // m/s: a drone. A dolly and a crane are slower
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v));
 const soft = (k) => { const t = clamp(k); return t * t * t * (t * (t * 6 - 15) + 10); };
@@ -186,10 +186,10 @@ function untouched(run, building, pos, tick, gap = 3) {
 }
 
 // ---------------- the clock of the film
-function clockOf(f, slowly, whole) {
+function clockOf(f, slowly, whole, short) {
   const list = [], last = whole ? f.end : min(f.end, f.still + 20), wide = f.stands ? 16 : 26;
   const from = slowly ? f.tick - wide * 0.45 : 1e9;
-  for (let i = 0; i < PRE * HZ; i++) list.push(0);
+  for (let i = 0; i < (short ? 0.05 : PRE) * HZ; i++) list.push(0); // a silence before the first charge; a second try waits no longer than without a film
   for (let tick = 0; tick < last;) {
     // softly in, a moment of slow motion, softly out
     const k = min(soft((tick - from + 14) / 18), soft((from + wide - tick + 14) / 18));
@@ -221,7 +221,7 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
   const f = facts(run, building);
   // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
-  const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
+  const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole, short), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
   const g = place.ground, t = { b0: f.b0 === null ? 0 : whenOf(clock, f.b0), b1: f.b1 === null ? 0 : whenOf(clock, f.b1), big: whenOf(clock, f.tick), land: whenOf(clock, f.land) };
   const film = { place, clock, seconds, shots: [], facts: f, t, take, short, rest: [seconds, seconds] };
   const size = max(f.high, f.half[0] * 1.4), tower = f.high > 50;
@@ -355,6 +355,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
       const fall = f.side?.[0] === 'z' ? abs(sin(yaw)) : f.side ? abs(cos(yaw)) : 0.8;
       if (scene.name !== 'charge') like += fall * 0.9;
       if (scene.name === 'charge') { const s = skin(f, first, a); if (!s) continue; like += s.facing * 0.6; }
+      else like -= (1 - free(scene.name, a)) * 3; // no fence, lamp or roof before the place where it happens
       if (before) { const turn = abs(atan2(a[0], a[2]) - before); like -= turn > 1.6 ? (turn - 1.6) * 1.5 : 0; if (turn < 0.2) like -= 0.4; } // a cut needs a new angle, but stays on its side
       if (scene.name !== 'charge') like += (yaw * hand > 0 ? 0.15 : 0) + (abs(yaw - 0.59) < 1.2 ? 0.1 : 0); // its side; the sun behind the camera
       if (scene.name !== 'charge' && f.side?.[0] === 'z' && a[0] * rp[0] < 0) like -= abs(sin(yaw)) * 1.8; // it falls towards us: all from the side of the result, or left becomes right
@@ -382,6 +383,12 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   }
   return film;
 
+  /** how much of the feet of the house (at the break: of the charges that are fired) is open from here */
+  function free(name, a) {
+    let points = [-1, -0.5, 0, 0.5, 1].map((k) => [f.half[0] * k, 1, f.half[1] + 0.3]);
+    if (name === 'break') { const list = f.blasts.map((e) => skin(f, [e.x, e.y, e.z], a)?.p).filter(Boolean).map((p) => [p[0], min(p[1], 1.4 + max(0, p[1] - 1.8)), p[2]]); if (list.length) points = list; }
+    return points.filter((p) => clear(g, a, p)).length / points.length;
+  }
   function reaches(name, lift) {
     if (name === 'charge') return lift > 20 ? [f.half[1] + 22, f.half[1] + 34, f.half[1] + 48, f.half[1] + 70] : [f.half[1] + 9, f.half[1] + 13, f.half[1] + 18, f.half[1] + 26, f.half[1] + 36];
     const s = size * (name === 'landing' ? 0.95 : 1.05) + 18;

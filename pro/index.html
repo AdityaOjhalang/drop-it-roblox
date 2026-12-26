@@ -273,7 +273,8 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   #lastframe{display:none!important}
   body.inspect #clip{display:none}
   body:has(#plunger:not([hidden])) #cams{display:none}
-  body.rolling #desk{display:none} /* the fall has the picture for itself */
+  body.rolling{--desk-h:0px!important}
+  body.rolling #desk{visibility:hidden} /* the fall has the picture for itself; the drawer is up already when the result comes */
   body.rolling #cams{flex-wrap:wrap}
   #plunger{right:auto;left:calc(50% - 110px);bottom:calc(var(--desk-h,var(--drawer,44vh)) + 6px);transform:scale(.82);transform-origin:bottom center}
   #count{top:27%;width:230px;padding:20px 12px 12px}

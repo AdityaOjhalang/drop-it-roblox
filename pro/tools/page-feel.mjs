@@ -215,15 +215,17 @@ const parts = {
     note('half way is not enough', await page.evaluate(() => window.game.ui.phase) === 'plunger');
     await up(); await wait(500);
     note('let go: it comes back up', Number(await page.evaluate(at)) < 0.05);
-    await page.evaluate(() => { window.quiet = new Promise((ok) => { const look = () => { const u = window.game.ui; if (u.phase === 'playing') { window.t0 ??= performance.now(); if (u.tick >= u.runDamage.blastTick) { ok(Math.round(performance.now() - window.t0)); return; } } requestAnimationFrame(look); }; look(); }); });
+    const listen = () => page.evaluate(() => { window.t0 = null; window.quiet = new Promise((ok) => { const look = () => { const u = window.game.ui; if (u.phase === 'playing') { window.t0 ??= performance.now(); if (u.tick >= u.runDamage.blastTick) { ok(Math.round(performance.now() - window.t0)); return; } } requestAnimationFrame(look); }; look(); }); });
+    await listen();
     await down(x, y); await glide([x, y], [x, y + 100], 14); await up(); // 100 of 112 px, then let go: it snaps in
     const quiet = await page.evaluate(() => window.quiet);
-    note('a heartbeat of silence before the blast', quiet > 350 && quiet < 650, `${quiet} ms`);
+    note('a silence before the blast: the film shows the charges first', quiet > 350 && quiet < 1230, `${quiet} ms`);
     await wait(120); await shot('plunger-blast');
     await until(() => window.game.ui.phase === 'done'); await wait(1300); await shot('result-miss');
     if (!touch) { // Space held from the countdown on fires as soon as the plunger is there
-      await act('change'); await wait(300); await act('step fire'); await wait(300); await act('clear'); await wait(200); await page.keyboard.down('Space');
+      await act('change'); await wait(300); await act('step fire'); await wait(300); await act('clear'); await wait(200); await listen(); await page.keyboard.down('Space');
       await until(() => window.game.ui.phase === 'playing', null, 9000); await page.keyboard.up('Space'); note('Space held early fires', true);
+      const again = await page.evaluate(() => window.quiet); note('the second try: only a heartbeat', again > 350 && again < 650, `${again} ms`);
       await until(() => window.game.ui.phase === 'done'); await wait(1300);
     }
     // the second try: one key or one tap

@@ -12,7 +12,8 @@ export function readGround(renderer, scene) {
   eye.position.set(0, 500, 0); eye.up.set(0, 0, -1); eye.lookAt(0, 0, 0);
   const paint = new THREE.ShaderMaterial({
     side: THREE.DoubleSide,
-    vertexShader: 'varying float vY; void main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n p = modelMatrix * p; vY = p.y; gl_Position = projectionMatrix * viewMatrix * p; }',
+    uniforms: { lean: { value: 0 } }, // a thin fence has no width from above: in the second picture everything leans by up to 0.8 m
+    vertexShader: 'uniform float lean; varying float vY; void main() { vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n p = modelMatrix * p; vY = p.y; p.xz += lean * clamp(p.y, 0.0, 3.0); gl_Position = projectionMatrix * viewMatrix * p; }',
     fragmentShader: `varying float vY; void main() { gl_FragColor = vec4(clamp(vY / ${TOP.toFixed(2)}, 0.0, 1.0), 0.0, 0.0, 1.0); }`,
   });
   const was = scene.children.map((o) => o.visible), old = { sky: scene.background, fog: scene.fog, paint: scene.overrideMaterial, target: renderer.getRenderTarget(), shadow: renderer.shadowMap.needsUpdate, tint: renderer.getClearColor(new THREE.Color()), alpha: renderer.getClearAlpha() };
@@ -21,8 +22,11 @@ export function readGround(renderer, scene) {
   renderer.shadowMap.needsUpdate = false;
   renderer.setClearColor(0, 1);
   renderer.setRenderTarget(target);
+  const wipe = renderer.autoClear;
   renderer.clear();
-  renderer.render(scene, eye);
+  renderer.autoClear = false;
+  for (const lean of [0, 0.26]) { paint.uniforms.lean.value = lean; paint.uniformsNeedUpdate = true; renderer.render(scene, eye); } // the higher point wins
+  renderer.autoClear = wipe;
   const px = new Uint8Array(W * FINE * H * FINE * 4);
   renderer.readRenderTargetPixels(target, 0, 0, W * FINE, H * FINE, px);
   renderer.setRenderTarget(old.target); renderer.setClearColor(old.tint, old.alpha);
