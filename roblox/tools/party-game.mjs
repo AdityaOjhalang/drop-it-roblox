@@ -24,7 +24,7 @@ let k = 0, block = [], times = [];
 for (const l of [...r.lines, 'END']) {
   const t = l.match(/^phase (\w+) took ([\d.]+) s/);
   if (t) times.push([t[1], Number(t[2])]);
-  else if (/^(fall \d|computed|leaves|one joins|walked|Party round|memory|taps|peak|joined|quality)/.test(l)) block.push(l);
+  else if (/^(fall \d|computed|leaves|one joins|walked|Party round|memory|taps|tapped|peak|joined|quality)/.test(l)) block.push(l);
   if (l === 'END' || (t && t[1] === 'next' && k + block.length > 0 && block.some((b) => b.startsWith('Party round')))) {
     k++; say(''); say(`== Round ${k}`);
     for (const b of block) say('   ' + b);
@@ -47,7 +47,7 @@ if (has('lag')) ok(of('Player1').some((l) => l.includes('high -> middle')) && of
 ok(steps.every((l) => !l.includes('->') || (has('lag') && l.startsWith('quality Player1:'))), 'no smooth client changed its quality');
 for (const l of r.lines.filter((l) => l.startsWith('walked '))) if (!l.startsWith('walked NOT')) ok(!l.includes('NOT'), l); else say('   ' + l);
 const sum = {}; for (const l of r.lines.filter((l) => l.startsWith('taps '))) for (const [q, v] of Object.entries(JSON.parse(l.slice(l.indexOf('{'))))) sum[q] = (sum[q] ?? 0) + v;
-if (sum.tapped) { ok(sum.exact + sum.near >= sum.tapped * 0.8, `taps on the house at 844 x 390: ${sum.tapped}; the support meant ${sum.exact}, one beside it on the same floor ${sum.near}, another one or none ${sum.far}`); ok(sum.threw >= sum.ran * 0.8, `taps on supports out of reach: ${sum.ran}; ran there and threw ${sum.threw}, in ${(sum.way / Math.max(1, sum.threw)).toFixed(1)} s on average`); ok(sum.back > 0 && sum.backOk === sum.back, `taps on an own bomb: ${sum.back}, taken back ${sum.backOk}`); }
+if (sum.tapped) { ok(sum.exact + sum.near >= sum.tapped * 0.8, `taps on the house at 844 x 390: ${sum.tapped}; the support meant ${sum.exact}, one beside it or in front of it ${sum.near}, another one or none ${sum.far}`); ok(sum.threw >= sum.ran * 0.8, `taps on supports out of reach: ${sum.ran}; ran there and threw ${sum.threw}, in ${(sum.way / Math.max(1, sum.threw)).toFixed(1)} s on average`); ok(sum.back > 0 && sum.backOk === sum.back, `taps on an own bomb: ${sum.back}, taken back ${sum.backOk}`); }
 const memory = {}; for (const m of r.lines.map((l) => l.match(/^memory (\w+) round (\d+): (\d+) MB/)).filter(Boolean)) (memory[m[1]] ??= []).push(Number(m[3]));
 for (const [who, v] of Object.entries(memory)) say(`   memory ${who}: ${v.join(' ')} MB`);
 const own = r.trouble.filter((l) => !/CoreGui|StarterScript|Stack (Begin|End)|boom \(test\)/.test(l));

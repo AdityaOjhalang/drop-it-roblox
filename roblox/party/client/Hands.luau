@@ -113,12 +113,8 @@ function Hands.new(actions)
 		return stuck < 6
 	end
 
-	-- Which support is meant by this place on the house? The one that was hit, else the nearest one on the same floor.
-	function hands.meant(point, body)
-		local direct = body and byBody[body]
-		if direct then
-			return direct
-		end
+	-- Which support is meant by this place on the house? The nearest one on the same floor.
+	function hands.meant(point)
 		local storey = math.max(0, math.floor((point.Y + 0.1) / floor))
 		local best, least = nil, math.huge
 		for _, s in supports do
@@ -170,24 +166,26 @@ function Hands.new(actions)
 			ray = Ray.new(camera.CFrame.Position, camera.CFrame:VectorToWorldSpace(V((x / size.X * 2 - 1) * up * size.X / size.Y, (1 - y / size.Y * 2) * up, -1).Unit))
 		end
 		local model = actions.house()
-		local s = nil
+		local s, touched = nil, nil
 		if model then
 			local params = RaycastParams.new()
 			params.FilterType, params.FilterDescendantsInstances = Enum.RaycastFilterType.Include, { model }
 			local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-			if hit then
-				s = hands.meant(hit.Position, tonumber(hit.Instance.Name))
-			end
+			touched = hit
+			s = hit and byBody[tonumber(hit.Instance.Name) or 0]
 		end
-		if not s then -- beside the house: what is close to the finger
+		if not s then -- a floor, a wall or beside the house: the support closest to the finger, rather one in front
 			local least = FINGER
 			for _, o in supports do
 				local at, seen = onScreen(o.position)
-				local far = (at - Vector2.new(x, y)).Magnitude
+				local far = (at - Vector2.new(x, y)).Magnitude + (o.position - camera.CFrame.Position).Magnitude * 0.1 + (if taken[o.id] == "other" then 30 else 0)
 				if seen and far < least then
 					s, least = o, far
 				end
 			end
+		end
+		if not s and touched then -- nothing near the finger: a big wall close to the eye
+			s = hands.meant(touched.Position)
 		end
 		if not s then
 			return nil

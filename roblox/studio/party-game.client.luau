@@ -196,8 +196,15 @@ local function tapOne() -- any free support that is on the screen, also far away
 	local left, from = hands.left, root().Position
 	local got = hands.tap(c.at.X + random:NextNumber(-12, 12), c.at.Y + random:NextNumber(-12, 12), PHONE)
 	taps.tapped += 1
+	local far = taps.far
 	if not got then taps.far += 1 return end
 	if got.id == c.s.id then taps.exact += 1 elseif got.storey == c.s.storey and (got.position - c.s.position).Magnitude < 24 then taps.near += 1 else taps.far += 1 end
+	if got.id ~= c.s.id then -- one in front of it on the screen is right too: it hides the other
+		local eye, at = workspace.CurrentCamera.CFrame.Position, onPhone(got.position)
+		local off = if at then (at - c.at).Magnitude else 999
+		if (got.position - eye).Magnitude < (c.s.position - eye).Magnitude and off < 45 then taps.far, taps.near = taps.far - (if taps.far > far then 1 else 0), if taps.far > far then taps.near + 1 else taps.near end
+		print(`DROPIT tapped {c.s.id}, meant {got.id}, {math.round(off)} pixels beside, eye {eye}`)
+	end
 	if (got.position - from).Magnitude <= 70 or left < 1 then return end
 	taps.ran += 1
 	local t = os.clock()
@@ -354,7 +361,7 @@ local function tries()
 			local from, t = root().Position, os.clock()
 			local got = try.tap(c.at.X, c.at.Y, PHONE)
 			tapped += 1
-			while not thrown and os.clock() - t < 10 and try.aimed do task.wait() end
+			while not thrown and os.clock() - t < 10 and (try.aimed or os.clock() - t < 0.2) do task.wait() end
 			if thrown then good += 1 else print(`DROPIT walked NOT to {c.s.id}, meant {got and got.id}: from {from} to {root().Position} in {string.format("%.1f", os.clock() - t)} s, house {houseNo}`) end
 		end
 		camera.CameraType = Enum.CameraType.Custom
