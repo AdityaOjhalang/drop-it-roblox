@@ -151,5 +151,10 @@ export type Actions = {
 -- Changes of the contract (newest last):
 -- 25 Dec: first version. Added to the list in party-common.md: look.number, load/add/finish/playing/cancel, carried, house,
 --         "drop" in look.show, "step" in Result. look.play has only the start time, the recording comes through add.
+-- 25 Dec (B): party.project.json needs, next to Main in one folder of StarterPlayerScripts: party/client/*.luau,
+--         client/House.luau, client/Playback.luau (and best party/shared/Style.luau; else anywhere in ReplicatedStorage).
+--         shared/ stays ReplicatedStorage.DropIt. Lighting: only LightingStyle = "Realistic", no Atmosphere; Look sets the
+--         rest itself. Look builds the street on the client only: the server needs its own floor (top at y = 0).
+--         look.add takes the decompressed buffer. Hud.push is called on finger down and up. Sound is silent until step 5.
 
 return Phases

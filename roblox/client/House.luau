@@ -173,7 +173,11 @@ end
 -- The house -----------------------------------------------------------------------------------
 -- One entry per piece: its parts with their place in the piece. The facade hangs on the outer floors: a brick band, glass
 -- and brick piers between the windows. Where a carrying wall stands behind it there is only a small window.
-function House.build(b)
+-- party (nil in the test place): { open: no walls on the ground floor and no window piers, so the supports are seen and
+-- players can walk in, glass: how clear the windows are }
+function House.build(b, party)
+	local open = party and party.open
+	local clear = party and party.glass or 0.1
 	local model = Instance.new("Model")
 	model.Name = b.id
 	local pieces, all = {}, 0
@@ -237,11 +241,11 @@ function House.build(b)
 			if not shop and wallBehind(body, x, sign) then
 				local g = add(if x then V(0.08, 1.4, 1.2) else V(1.2, 1.4, 0.08), out * (half + 0.3) + V(0, -1.3, 0), Enum.Material.Glass, glass)
 				table.insert(piece.glass, g)
-			else
+			elseif not (open and body.storey == 0) then
 				local g = sheet(0.06, low + (if shop then 0.05 else 0.75), -0.5, Enum.Material.Glass, glass, 0.26)
-				g.part.Reflectance, g.part.Transparency, g.part.CastShadow = 0.12, 0.1, false
+				g.part.Reflectance, g.part.Transparency, g.part.CastShadow = 0.12, clear, false
 				table.insert(piece.glass, g)
-				if not shop then
+				if not shop and not open then
 					local wide = long * 0.17
 					for _, side in { -1, 1 } do
 						local along = side * (long - wide) / 2
@@ -298,7 +302,7 @@ function House.build(b)
 				end
 			end
 			for _, g in piece.glass do
-				g.part.Transparency = 0.1
+				g.part.Transparency = clear
 			end
 			for _, e in piece.skin do
 				e.part.Transparency, e.part.CastShadow = 0, true

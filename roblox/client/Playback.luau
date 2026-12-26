@@ -112,7 +112,7 @@ function Playback.new(house, effects, building)
 			end
 		elseif e.kind == "blast" then
 			self.fired += 1
-			effects.blast(where)
+			effects.blast(where, e.body)
 			effects.sound(where, 1.6, 0.9 + e.body % 5 * 0.05)
 		elseif e.kind == "hit" and now - lastDust > 0.08 then
 			lastDust = now
