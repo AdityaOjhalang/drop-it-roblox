@@ -161,11 +161,18 @@ p.note{margin-top:12px}
 #tray.plan .side{width:390px;flex:0 1 390px;min-width:0;min-height:286px;display:flex;flex-direction:column}
 #tray.plan .side .row{margin-top:6px;gap:6px}
 @media (min-width:821px){#tray.plan .side .foot{min-height:118px}} /* the buttons stay where they are when a preview opens */
-@media (min-width:821px) and (min-height:521px){#tray.plan .side{min-height:360px}} /* room for the longest text of the panel: the plan does not jump */
 #tray.plan .side .btn{min-height:40px;padding:5px 10px}
 #tray.plan .side .btn.small{min-height:38px;padding:4px 8px}
 #tray.plan .side .row+p.note,#tray.plan .side .info{margin-top:8px}
 #tray.plan{padding-bottom:54px}
+/* the panel on a PC is only as high as the plan and its texts: the plan stands on the floor of the panel, so it stays in its place when a text grows */
+@media (min-width:821px) and (min-height:521px){
+  #tray.plan #planslot,#tray.plan .strips{align-self:flex-end}
+  #tray.plan .side .row{margin-top:3px}
+  #tray.plan .side p.note,#tray.plan .side .row+p.note{margin-top:5px}
+  #tray.plan .side .btn,#tray.plan .side .btn.small{min-height:36px;padding:3px 10px}
+  #tray.plan:has(.strips){padding-bottom:14px}
+}
 input[type=range]{width:150px;height:32px;accent-color:var(--brass-d)}
 .info{margin-top:6px;padding:8px 10px;background:#fbf4e0;border-left:4px solid var(--marker)}
 .switch{display:flex;align-items:center;gap:10px;min-height:52px;min-width:200px;text-align:left;padding:6px 12px;line-height:1.2}
