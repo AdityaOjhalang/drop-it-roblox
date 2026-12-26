@@ -94,6 +94,7 @@ export function createRigs(view) {
 
   const rigs = new Map(), gone = [], born = new Map(); // born: when a link was laid
   let links = [], loads = [], slack = false, key = '', cut = null, now = 0, pulse = null, laid = false, tags = new Map();
+  let run = null, tick = 0; // a fall on the screen
   const tagOf = (text, type) => {
     const k = `${text}|${type}`;
     if (!tags.has(k)) { const s = textSprite(text, { bg: COLORS[type], size: 0.55 }); tags.set(k, s.material); }
@@ -163,8 +164,9 @@ export function createRigs(view) {
     cable.visible = idx.length > 0;
   }
 
+  const Move = new THREE.Matrix4(), rest = new THREE.Matrix4(); // where its column has gone since
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), S = new THREE.Vector3(), C = new THREE.Color();
-  const put = (mesh, x, y, z, sx, sy, sz, color) => { const i = mesh.count; if (i >= mesh.instanceMatrix.count) return; mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz))); if (color) mesh.setColorAt(i, color); mesh.count = i + 1; };
+  const put = (mesh, x, y, z, sx, sy, sz, color) => { const i = mesh.count; if (i >= mesh.instanceMatrix.count) return; mesh.setMatrixAt(i, M.compose(P.set(x, y, z), Q, S.set(sx, sy, sz)).premultiply(Move)); if (color) mesh.setColorAt(i, color); mesh.count = i + 1; };
 
   const Y = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
   /** one canister with everything on it; Q is its lean, yaw the way its plate looks */
@@ -234,6 +236,8 @@ export function createRigs(view) {
       if (!want) { gone.length = 0; born.clear(); }
       lay();
     },
+    /** a fall (a run of src/sim) at this tick: what has fired is gone, what has not rides on its column. null: all in their places */
+    fall(next, at = 0) { run = next; tick = at; },
     /** the light runs: at = seconds since the first one, times = Map id -> seconds. null: off */
     pulse(at, times) {
       if (at === null) { if (pulse?.own) { pulse = null; lay(); } pulse = null; return; }
@@ -270,7 +274,22 @@ export function createRigs(view) {
       wireMat.uniforms.pulse.value = pulse ? pulse.at : -1;
       if (slack) { slack = false; for (const l of links) if (born.get(l.key) > now + 1000) born.set(l.key, Math.max(l.a.from, l.b.from) === LATER ? LATER : now + 0.1); draw((r) => (pulse?.own ? pulse.times.get(r.id) : null) ?? r.delay); }
       for (const o of loads) { Q.setFromAxisAngle(UP, 0); can(o.type, o.x, o.y, o.z, o.yaw, 1, 1, tint[o.type]); }
-      for (const r of rigs.values()) if (seen(r.floor)) { drawRig(r, clock); const k = smooth((clock - r.since - 0.02) / 0.12) || 0.001; r.tag.scale.set(1.1 * k, 0.55 * k, 1); }
+      const since = run ? (tick - run.fireTick) / 60 : -Infinity, pose = run?.pose(tick);
+      let first = Infinity;
+      for (const r of rigs.values()) {
+        first = Math.min(first, r.delay);
+        if (!seen(r.floor) || r.delay <= since) continue;
+        if (pose) {
+          const body = H.members.get(r.id).body, i = body * 7, p = H.bodies[body].pos;
+          Move.makeRotationFromQuaternion(Y.set(pose[i + 3], pose[i + 4], pose[i + 5], pose[i + 6])).setPosition(pose[i], pose[i + 1], pose[i + 2]).multiply(rest.makeTranslation(-p[0], -p[1], -p[2]));
+        }
+        drawRig(r, clock);
+        Move.identity();
+        const k = smooth((clock - r.since - 0.02) / 0.12) || 0.001;
+        r.tag.scale.set(1.1 * k, 0.55 * k, 1);
+      }
+      // the cable lies loose on the floors: it is there until the first one has gone
+      cable.visible = !!cable.geometry.index?.count && since < first + 0.5;
       // what comes off: it jumps from the column, turns over and is gone
       for (let i = gone.length - 1; i >= 0; i--) {
         const r = gone[i], a = (clock - r.off) / OFF;

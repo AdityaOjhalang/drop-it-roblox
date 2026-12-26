@@ -185,7 +185,9 @@ export function planDust(run, H, high) {
     const age = t - main;
     return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r * 0.5, amount: strength * (1 - Math.exp(-age / 4)) };
   };
-  const plan = { list, cx, cz, spanX, spanZ, end: endT, ground, late: isTower ? main + 3.5 : Infinity };
+  // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows
+  const clearFrom = isTower && H.size.h <= 100 ? Math.min(endT, main + 1.5) : endT;
+  const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, late: isTower ? main + 3.5 : Infinity };
 
   // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
   const q = {};
@@ -247,7 +249,7 @@ export function dustAt(p, t, water, out, plan) {
     // the front stays low while it is pressed out, then it climbs
     y = p.y0 + cloudHeight(age, p.h, p.top) * p.frac * far * ease0 * (p.path ? ease((age - p.lift) / 2) : 1) + age * 0.1;
     y = Math.max(r * 0.28, y);
-    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - plan.end + 1) / (COURSE.clear[0] + (COURSE.clear[1] - COURSE.clear[0]) * ease(Math.hypot((x - plan.cx) / plan.spanX, (z - plan.cz) / plan.spanZ) - 1.2)));
+    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - plan.clearFrom + 1) / (COURSE.clear[0] + (COURSE.clear[1] - COURSE.clear[0]) * ease(Math.hypot((x - plan.cx) / plan.spanX, (z - plan.cz) / plan.spanZ) - 1.2)));
     // old dust spreads out into a veil, it does not stay behind as small balls
     const spread = Math.max(0, age - p.hold * long * 0.7);
     r *= 1 + spread * 0.1;

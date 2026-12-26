@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
 import { HAZE } from '../sky.js';
+import { buildFarGround } from './farground.js';
 import { Quads, createFacadeMaterial, createRoofMaterial } from './neighbours.js';
 
 /**
@@ -181,22 +182,23 @@ export function buildSkyline(maxHeight = null) {
  * Builds layered coastal horizon ridges & a wooded distant treeline ring,
  * tinted with sky-matching blue-green aerial perspective so the horizon dissolves softly into clear daylight air.
  */
-export function buildHorizon(r) {
+export function buildHorizon(r, town = [-232, -226, 232, 222]) {
   const out = new THREE.Group();
+  out.add(buildFarGround(town));
   const layers = [
     // Near wooded treeline silhouette (subtle canopy bumps + green-slate aerial haze)
-    { radius: 410, height: 22, botCol: '#4b6154', topCol: '#5d776a', freq: 58, treeBumps: 0.14, opacity: 0.92 },
+    { radius: 760, height: 41, botCol: '#4b6154', topCol: '#5d776a', freq: 58, treeBumps: 0.14, opacity: 0.92 },
     // Mid coastal hills
-    { radius: 540, height: 42, botCol: '#69859e', topCol: '#7b98b2', freq: 17, treeBumps: 0.04, opacity: 0.86 },
+    { radius: 880, height: 68, botCol: '#69859e', topCol: '#7b98b2', freq: 17, treeBumps: 0.04, opacity: 0.86 },
     // Far blue mountain/hill range melting into the horizon sky
-    { radius: 740, height: 76, botCol: '#85a6c7', topCol: '#9cbbe0', freq: 11, treeBumps: 0.0, opacity: 0.78 },
+    { radius: 1000, height: 102, botCol: '#85a6c7', topCol: '#9cbbe0', freq: 11, treeBumps: 0.0, opacity: 0.78 },
   ];
 
   for (const ly of layers) {
     const g = new THREE.CylinderGeometry(ly.radius, ly.radius, 1, 200, 1, true);
     const p = g.attributes.position;
     const colArr = new Float32Array(p.count * 3);
-    const far = layers.indexOf(ly) * 0.22 + 0.2;
+    const far = layers.indexOf(ly) * 0.2 + 0.4;
     const cBot = new THREE.Color(ly.botCol).lerp(HAZE, far), cTop = new THREE.Color(ly.topCol).lerp(HAZE, far);
     const phase = r(7);
     for (let i = 0; i < p.count; i++) {

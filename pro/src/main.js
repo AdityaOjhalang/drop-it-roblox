@@ -950,6 +950,7 @@ async function allClear() {
   paintPlunger();
   await loaded;
   ui.run = sim.createRun(ui.fired);
+  ui.run.hung = ui.fired.charges;
 }
 async function triggerEarlyFall() {
   ui.phase = 'playing'; ui.step = 'fire';
@@ -972,6 +973,7 @@ async function triggerEarlyFall() {
     await new Promise((r) => setTimeout(r, 0));
   }
   run.plan = ui.fired; // the effects want to know the kind of each charge
+  run.hung = ui.fired.charges;
   ui.run = run;
   ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal) };
   view.setRun(ui.run);
@@ -1138,16 +1140,31 @@ function endShow() {
 function making() { const [a, b] = film.rest, k = Math.max(0, Math.min(1, (filmT - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10); }
 
 // ---------------- marks in the 3D view
-/** in the close look at the first charge they hang on the columns until each of them goes; the cut hides the rest */
-function hanging() {
-  if (!filming() || poseAt(film, filmT).shot.name !== 'charge' || protect().wrap) return null;
-  return new Map(ui.fired.charges.filter((c) => ui.run.fireTick + c.delay * 60 > ui.tick).map((c) => [c.id, { type: c.type, delay: c.delay }]));
+/** from the siren on, the player's charges (or their wraps) stay on the columns until each one fires */
+function hang() {
+  const fell = ui.phase === 'playing' || ui.phase === 'rewind' || ui.step === 'inspect' ? activeRun() : null;
+  const hung = fell ? fell.hung : (ui.phase === 'idle' ? fired() : ui.fired)?.charges, wrapped = protect().wrap;
+  const since = fell ? (ui.tick - fell.fireTick) / 60 : -Infinity, pose = wrapped ? fell?.pose(ui.tick) : null;
+  const left = new Map();
+  for (const c of hung ?? []) {
+    if (c.delay <= since) continue;
+    // the cloth does not ride on a falling column: it goes when the column does
+    const body = pose && view.building.members.get(c.id).body;
+    if (pose && view.building.bodies[body].pos.some((v, k) => Math.abs(pose[body * 7 + k] - v) > 0.15)) continue;
+    left.set(c.id, { type: c.type, delay: c.delay });
+  }
+  if ([...shown.values()].some((s) => s !== 'wrapped')) clearMarks();
+  for (const id of shown.keys()) if (!wrapped || !left.has(id)) { view.mark(id, null); shown.delete(id); }
+  if (wrapped) for (const id of left.keys()) if (!shown.has(id)) { view.mark(id, 'wrapped'); shown.set(id, 'wrapped'); }
+  rigs.fall(fell, ui.tick);
+  rigs.sync(wrapped ? null : left, ui.phase === 'idle' ? ui.floor ?? 99 : 99); // above every floor: without the tags
 }
 const shown = new Map();
 let rigsOf = '';
 function clearMarks() {
   for (const id of shown.keys()) view.mark(id, null);
   shown.clear();
+  rigs.fall(null);
   rigs.sync(null);
   works.clear(); fresh.clear();
   view.setUse(null); view.setXray(false); view.setGhost?.(false);
@@ -1161,10 +1178,10 @@ function syncMarks() {
     return;
   }
   if (ui.phase === 'count' || ui.phase === 'plunger' || ui.phase === 'playing' || ui.phase === 'rewind' || ui.step === 'inspect' || ui.step === 'fire') {
-    if (shown.size) clearMarks();
-    rigs.sync(hanging(), 99); // above every floor: without the tags
+    hang();
     return;
   }
+  rigs.fall(null);
   const want = new Map();
   for (const p of plan().prep) want.set(p.id, [p.action === 'remove' ? 'removed' : 'weakened']);
   const charges = new Map(), wrapped = protect().wrap && ui.step === 'protect';
@@ -1841,6 +1858,7 @@ const filmHook = {
     leaveFall(); clearMarks(); setFloor(null);
     ui.last = null; ui.fired = { building: building.id, ...p };
     const run = ui.run = sim.createRun(ui.fired);
+    run.hung = ui.fired.charges;
     while (!run.done) run.advance(200);
     ui.phase = 'playing'; ui.step = 'fire';
     ui.runDamage = { windows: 0, blastTick: 0, hits: [] };
@@ -1859,7 +1877,7 @@ const filmHook = {
       ui.tick = tickAt(film, filmT);
       view.setPose(Math.min(ui.run.ticks, ui.tick));
       aside(step, 0);
-      rigs.sync(hanging(), 99); rigs.pulse(ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null); rigs.update(filmT);
+      hang(); rigs.pulse(ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null); rigs.update(filmT);
       view.render(step);
     }
     const { shot, ...pose } = poseAt(film, filmT);

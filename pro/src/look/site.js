@@ -669,7 +669,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
 
     group.add(mergeGroup(parts));
     group.add(townGroup);
-    group.add(buildHorizon(r));
+    group.add(buildHorizon(r, [-258, -258, 258, 258]));
     group.add(buildSkyline());
 
     // Detailed data-driven neighbours: left-row, right-row (5 attached varied townhouses each), and tram-depot (goal: sections)
@@ -801,7 +801,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       slab(x - 2.4, -160, x, frontRoadZ - 3.4, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, frontRoadZ - 3.4, 0.09, 'paving');
       for (let z = -150; z < frontRoadZ - 6; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
     }
-    group.add(buildHorizon(r));
+    group.add(buildHorizon(r, [-205, -165, 205, 100]));
     group.add(buildSkyline());
 
     // loose gravel stones around building base
@@ -1060,7 +1060,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     harbourShrubs.push([x, z, r(1.3, 0.72)]);
   }
   for (let x = 14; x <= 40; x += 6) harbourShrubs.push([x + r(1.5, -1.5), -24 + r(3, -3), r(1.25, 0.75)]);
-  group.add(buildHorizon(r));
+  group.add(buildHorizon(r, [-205, -165, 205, 100]));
   group.add(buildSkyline());
   // loose stones on the site
   for (let i = 0; i < 800 * (detail < 1 ? 0.15 : 1); i++) {

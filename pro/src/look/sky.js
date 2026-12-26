@@ -13,7 +13,7 @@ export const SKY = /* glsl */`
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { sun: { value: SUN_DIR }, ground: { value: new THREE.Color('#6f7476') }, ibl: { value: 0 } },
+    uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
       uniform vec3 sun, ground; uniform float ibl; varying vec3 vDir;

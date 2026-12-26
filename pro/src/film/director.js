@@ -187,7 +187,8 @@ function untouched(run, building, pos, tick, gap = 3) {
 
 // ---------------- the clock of the film
 function clockOf(f, slowly, whole, short) {
-  const list = [], last = whole ? f.end : min(f.end, f.still + 20), wide = f.stands ? 16 : 26;
+  const calm = min(f.end, f.still + 20), waits = !short && !f.stands && f.high > 50 && f.high <= 100;
+  const list = [], last = whole ? f.end : waits ? min(f.end, max(calm, min(calm + 4 * HZ, f.land + 8 * HZ - TAIL * HZ))) : calm, wide = f.stands ? 16 : 26;
   const from = slowly ? f.tick - wide * 0.45 : 1e9;
   for (let i = 0; i < (short ? 0.05 : PRE) * HZ; i++) list.push(0); // a silence before the first charge; a second try waits no longer than without a film
   for (let tick = 0; tick < last;) {
