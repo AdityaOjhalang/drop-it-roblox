@@ -83,8 +83,13 @@ export function harbourHouse(building) {
   const hasColumns = building.members.some((m) => m.kind === 'column');
   const parts = [], windows = [], labels = [], members = new Map();
   let id = null, f = 0, b = -1, skin = 0, loose = 0, onRoof = false;
+  // the front goes in ragged patches, a few pieces stay behind: neighbours have nearly the same place in the order
+  const patchy = (p) => {
+    const [x, y, z] = p.c ?? p.a ?? [0, 0, 0], n = 0.5 + 0.3 * Math.sin(x * 0.83 + y * 0.41 + 1.7) * Math.cos(z * 0.71 - y * 0.29) + 0.2 * Math.sin((x + z) * 1.9 + y * 1.3);
+    return skin + (0.99 - skin) * Math.min(1, Math.max(0, n * 0.72 + r() * 0.28));
+  };
   const add = (p) => {
-    const rawSkin = p.skin !== undefined ? p.skin : (skin ? loose || r(0.99, skin) : 0);
+    const rawSkin = p.skin !== undefined ? p.skin : (skin ? loose || patchy(p) : 0);
     // roof pieces sit in [0.84, 0.99] so they stay bolted to the roof until it lands; non-roof skin on the top storey stays <= 0.74
     const s = !rawSkin ? 0 : onRoof ? 0.84 + rawSkin * 0.15 : (f === F - 1 ? Math.min(0.74, rawSkin * 0.75) : rawSkin);
     parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: s, ...(onRoof && { roof: 1 }) });

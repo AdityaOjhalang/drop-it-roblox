@@ -43,7 +43,7 @@ export function createView(canvas, building, options = {}) {
 
   const post = createPost(renderer, SUN_DIR);
   const cameras = createCameras(camera, canvas, options.controls !== false);
-  const bodies = createBodies(building);
+  const bodies = createBodies(building, QUALITY[level].dust);
   const house = new THREE.Group();
   scene.add(house);
 
