@@ -27,7 +27,7 @@ function Hands.new(actions)
 		controls = ok and module and module:GetControls() or nil
 	end)
 	local stepAt, stepFrom, stuck = 0, nil, 0 -- running: the last look at how far I got
-	local lastThrow, holding, pushed = 0, false, false
+	local lastThrow, holding, pushed, onTop = 0, false, false, 0
 
 	function hands.show(building, list, where)
 		supports, byBody, site = list, {}, where
@@ -210,14 +210,16 @@ function Hands.new(actions)
 	local function plunger(dt)
 		local r = root()
 		if not hands.plungerReady or not site or not r then
-			hands.near, hands.hold = false, 0
+			hands.near, hands.hold, onTop = false, 0, 0
 			return
 		end
 		local way = r.Position - site.plunger.Position
 		local flat = (way * V(1, 0, 1)).Magnitude
 		hands.near = flat <= Phases.PLUNGER - 2
 		hands.hold = if hands.near and holding then math.min(1, hands.hold + dt / Phases.HOLD) else 0
-		if (hands.hold >= 1 or flat < 5 and way.Y > 6) and not pushed then -- held long enough, or jumped on it
+		-- on it, on its handle, or in the air over it or right beside it: for 0.2 s. (Its handle keeps many jumps from landing on it.)
+		onTop = if math.abs(way.X) < 6.6 and math.abs(way.Z) < 5.6 and way.Y > 5 then onTop + dt else 0
+		if (hands.hold >= 1 or onTop >= 0.2) and not pushed then
 			pushed = true
 			actions.push()
 			task.delay(1, function()

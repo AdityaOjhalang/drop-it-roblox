@@ -116,7 +116,7 @@ export type Look = {
 	cancel: () -> (), -- the computation failed: the house stands as before, all bombs still hang
 	spot: (id: string, color: Color3) -> (),
 	cheer: (result: Result) -> (), -- 2 s after the result: confetti, the best player jumps
-	carried: (character: Model) -> (), -- the gust takes this player out of the line now (0.8 s in the air, then sits): dust
+	carried: (character: Model) -> (), -- the gust takes this player out of the line now (1.4 s in the air, then sits): dust
 	house: () -> any, -- the house of client/House that is shown (for aiming and the tests)
 }
 -- Look.new() -> Look

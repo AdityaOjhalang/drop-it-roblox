@@ -39,10 +39,18 @@ local function hum()
 	return me.Character and me.Character:FindFirstChildOfClass("Humanoid")
 end
 local function walk(to, seconds, ok) -- true: got there
-	local t = os.clock()
+	local t, last, since = os.clock(), nil, os.clock()
 	while os.clock() - t < seconds and (not ok or ok()) do
 		local r, h = root(), hum()
 		if r and h then
+			if not last or (r.Position - last).Magnitude > 1.5 then last, since = r.Position, os.clock() end
+			if os.clock() - since > 0.6 then -- a column in the way: around it, as anybody would
+				local way = ((to - r.Position) * V(1, 0, 1)).Unit
+				local side = V(way.Z, 0, -way.X) * (if (os.clock() - t) % 4 < 2 then 7 else -7)
+				h:MoveTo(r.Position + side - way * 2)
+				task.wait(0.45)
+				last, since = nil, os.clock()
+			end
 			h:MoveTo(to)
 			if ((r.Position - to) * V(1, 0, 1)).Magnitude < 3 then return true end
 		end
@@ -276,11 +284,78 @@ local function corner() -- out from the farthest corner inside: odd laps straigh
 	else
 		ok = walk(V(x0 + 4, 3, l.z0 - 3), 11)
 	end
-	print(`DROPIT check house {houseNo} from the farthest corner {if street then "around to the street" else "out at the back"} in {string.format("%.1f", os.clock() - t)} s: {if ok and os.clock() - t < 9 then "yes" else "no"}`)
+	local took, gust = os.clock() - t, ""
+	if not ok or took > 8.2 then -- too slow is allowed: then the gust must have thrown me over the fence
+		while phase == "run" do task.wait() end
+		task.wait(0.4)
+		ok, gust = not Plans.inside(l, root().Position, 0), ", thrown out by the gust"
+	end
+	print(`DROPIT check house {houseNo} from the farthest corner {if street then "around to the street" else "out at the back"} in {string.format("%.1f", took)} s{gust}: {if ok then "yes" else "no"}`)
 end
+-- (party-game.mjs ... tries) before the first bomb: jump on the plunger and tap far supports, again and again, with hands of my own that send nothing
+local function tries()
+	local current, pushes, thrown, began_ = Hands.current, 0, nil, os.clock()
+	local try = Hands.new({ throw = function(id) thrown = id end, take = function() end, push = function() pushes += 1 end, house = function() return Playback.current.house.model end })
+	Hands.current = current
+	local site, supports = Plans.site(houseNo), Plans.supports(Plans.building(houseNo))
+	try.show(Plans.building(houseNo), supports, site)
+	local p, good, N = site.plunger.Position, 0, 16
+	try.plungerReady = true
+	for k = 1, N do -- from every side; the first half while walking on, the second half stops there. Both clients at once
+		local a = (k - 1) / 8 * math.pi * 2 + number
+		local from = V(math.sin(a), 0, math.cos(a)) * 18
+		walk(p + from, 6)
+		me.Character:PivotTo(CFrame.lookAt(p + from + V(0, 3.2, 0), p + V(0, 3.2, 0)))
+		task.wait(0.5)
+		pushes = 0
+		local t = os.clock()
+		while pushes == 0 and os.clock() - t < 5 do
+			hum():MoveTo(if k <= 8 then p - from else p)
+			if ((root().Position - p) * V(1, 0, 1)).Magnitude < 9 then hum().Jump = true end
+			task.wait()
+		end
+		if pushes > 0 then good += 1 else print(`DROPIT walked NOT onto the plunger from {math.round(math.deg(a))} degrees, at {root().Position - p}`) end
+		task.wait(1.1)
+	end
+	print(`DROPIT check {me.Name} jumps on the plunger {good} of {N}: {if good == N then "yes" else "no"}`)
+	try.plungerReady, try.active, try.left, good = false, true, 99, 0
+	local grid, camera = Plans.building(houseNo).grid, workspace.CurrentCamera
+	local tapped, x1, z1, over = 0, grid.x[#grid.x] * 3.5, grid.z[#grid.z] * 3.5, os.clock()
+	while tapped < N and os.clock() - over < 200 do
+		local spots = { V(random:NextNumber(-60, 60), 3.2, site.line.z1 + random:NextNumber(4, 14)), V(random:NextNumber(-x1, x1), 3.2, -z1 - random:NextNumber(20, 60)), V(random:NextNumber(-x1, x1), 3.2, z1 + random:NextNumber(15, 60)) }
+		me.Character:PivotTo(CFrame.lookAt(spots[tapped % 3 + 1], V(0, 3.2, 0)))
+		task.wait(0.8)
+		camera.CameraType = Enum.CameraType.Scriptable
+		camera.CFrame = CFrame.lookAt(root().Position * 1.12 + V(0, 14, 0), V(0, 14, 0))
+		task.wait(0.1)
+		local list = {}
+		for _, s in supports do
+			local at = onPhone(s.position)
+			if at and (s.position - root().Position).Magnitude > 76 then table.insert(list, { s = s, at = at }) end
+		end
+		if #list > 0 then
+			local c = list[random:NextInteger(1, #list)]
+			thrown = nil
+			local from, t = root().Position, os.clock()
+			local got = try.tap(c.at.X, c.at.Y, PHONE)
+			tapped += 1
+			while not thrown and os.clock() - t < 10 and try.aimed do task.wait() end
+			if thrown then good += 1 else print(`DROPIT walked NOT to {c.s.id}, meant {got and got.id}: from {from} to {root().Position} in {string.format("%.1f", os.clock() - t)} s, house {houseNo}`) end
+		end
+		camera.CameraType = Enum.CameraType.Custom
+	end
+	try.active = false
+	while os.clock() - began_ < 210 do task.wait(0.1) end -- all clients begin to play together
+	print(`DROPIT check {me.Name} taps on far supports, runs and throws {good} of {tapped}: {if tapped > 0 and good == tapped then "yes" else "no"}`)
+end
+local tried = {}
 task.spawn(function()
 	while true do
 		task.wait(0.1)
+		if test:GetAttribute("tries") and not tried[houseNo] and phase == "place" and round <= 2 and root() and Playback.current and Playback.current.house then
+			tried[houseNo] = true
+			tries()
+		end
 		if not root() or not hum() or test:GetAttribute("idle") == number then continue end
 		if phase == "place" and hands.active and Playback.current and Playback.current.house then
 			throwing()

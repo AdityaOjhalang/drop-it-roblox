@@ -235,11 +235,11 @@ local function fly(place)
 	end
 	flying = true
 	local from, t = character:GetPivot(), 0
-	local high = 14 + (place - from.Position).Magnitude * 0.12
+	local high = 30 + (place - from.Position).Magnitude * 0.12
 	while t < 1 and root.Parent do
-		t = math.min(1, t + RunService.Heartbeat:Wait() / 0.8)
+		t = math.min(1, t + RunService.Heartbeat:Wait() / 1.4)
 		local p = from.Position:Lerp(place, t) + Vector3.new(0, high * 4 * t * (1 - t), 0)
-		character:PivotTo(CFrame.new(p) * from.Rotation)
+		character:PivotTo(CFrame.new(p) * from.Rotation * CFrame.Angles(-math.pi * 2 * t * t * (3 - 2 * t), 0, 0)) -- one somersault
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	character:PivotTo(CFrame.lookAt(place, Vector3.new(0, place.Y, 0))) -- lands with the eyes on the house

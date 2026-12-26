@@ -5,7 +5,7 @@ import path from 'node:path';
 import { OUT, RAW, ROBLOX } from './studio-lib.mjs';
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_', num = (c) => [...c].reduce((v, d) => v * 64 + AZ.indexOf(d), 0), lua = (o) => (Array.isArray(o) ? `{${o.map(lua).join(',')}}` : o && typeof o === 'object' ? `{${Object.entries(o).map(([k, v]) => `[${JSON.stringify(k)}]=${lua(v)}`).join(',')}}` : JSON.stringify(o));
 const falls = [];
-for (const h of ['harbour-house', 'brick-house']) for (const x of JSON.parse(fs.readFileSync(path.join(RAW, `party-falls-${h}.json`), 'utf8')).results) {
+for (const h of ['harbour-house', 'brick-house']) for (const x of JSON.parse(fs.readFileSync(process.argv[2] ? path.join(process.argv[2], `party-falls-${h}.json`) : path.join(RAW, `party-falls-${h}.json`), 'utf8')).results) {
   const p = x.frames.at(-1).p, last = [];
   for (let i = 0; i * 17 < p.length; i++) { const c = p.slice(i * 17, i * 17 + 17), q = (k) => num(c.slice(9 + k * 2, 11 + k * 2)) / 2047 - 1; last.push([(num(c.slice(3, 6)) - 131072) / 100, 1 - 2 * (q(0) ** 2 + q(2) ** 2)]); }
   falls.push(`{name=${JSON.stringify(`${h} ${x.job.name} ${x.job.plan}`)},how="${x.how}",plan=${lua(x.job.own_plan)},last=${lua(last)},smashed=${lua(x.smashed.map((s) => s[0]))}}`);

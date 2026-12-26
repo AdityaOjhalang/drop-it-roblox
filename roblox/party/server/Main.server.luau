@@ -119,13 +119,13 @@ local function carry(player, root)
 	if not p or (p.carried or 0) > os.clock() then
 		return
 	end
-	p.carried = os.clock() + 1.6
+	p.carried = os.clock() + 2.4
 	local place = V(math.clamp(root.Position.X, -50, 50), 3.2, site.line.z1 + 7 + player.UserId % 3 * 4)
 	if math.abs(place.X) < 10 then -- not onto the plunger
 		place = V(if place.X < 0 then -12 else 12, place.Y, place.Z)
 	end
 	tellAll("carry", player.UserId, place)
-	task.delay(1.2, function()
+	task.delay(1.9, function()
 		local again = rootOf(player)
 		if again and (again.Position - place).Magnitude > 25 and player.Character then
 			player.Character:PivotTo(CFrame.new(place))
@@ -411,7 +411,7 @@ local function fall() -- true if it worked
 	end
 	setPhase("run", { at = mine.at, by = pushedBy or "" })
 	while not mine.problem and now() < mine.at do
-		if mine.at - now() < 1.5 then
+		if mine.at - now() < 1.8 then -- the flight takes 1.4 s
 			clear(site.line, 0)
 		end
 		task.wait(0.05)

@@ -29,13 +29,13 @@ function Story.place(building, m)
 		up = "," .. up
 	end
 	if not row then
-		return `a column inside, {if middle then "in the middle" elseif last then `at the {side} end` else `on the {side}`}{up}`
+		return `the column inside, {if middle then "in the middle" elseif last then `at the {side} end` else `on the {side}`}{up}`
 	elseif last then
 		return `the {side} corner column at the {row}{up}`
 	elseif middle then
-		return `a column in the middle of the {row}{up}`
+		return `the column in the middle of the {row}{up}`
 	end
-	return `a column at the {row}, on the {side}{up}`
+	return `the column at the {row}, on the {side}{up}`
 end
 
 local function without(plan, k)
@@ -146,16 +146,20 @@ function Story.sentence(building, plan, percent, best, stands, last, smashed)
 		return "It stopped half way. Hit more supports."
 	end
 	local r = Failures.traceFailures(plan)
-	local top, use = nil, 0.3
-	for _, m in members do
-		if (m.kind == "column" or m.kind == "wall" or m.kind == "core") and not hit[m.id] and m.storey <= 4 and upright(m.body) and r.use[m.id] > use then
-			top, use = m, r.use[m.id]
+	local first = Plan.prepared({ building = building.id, prep = {}, charges = {} }) -- use = load / strength
+	local top, most = nil, 0
+	for i, m in members do
+		if (m.kind == "column" or m.kind == "wall" or m.kind == "core") and not hit[m.id] and m.storey <= 4 and upright(m.body) and first.use[i] > 0 then
+			local carried = r.use[m.id] * first.carries[i] / first.use[i]
+			if carried > most then
+				top, most = m, carried
+			end
 		end
 	end
 	if not top then
 		return "The house still stands. Hit supports next to each other."
 	end
-	return `It still stands. Now {Story.place(building, top)} works hardest. Hit that.`
+	return `It still stands. {string.gsub(Story.place(building, top), "^t", "T")} holds the most now. Hit that.`
 end
 
 return Story
