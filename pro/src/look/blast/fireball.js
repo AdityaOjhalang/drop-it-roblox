@@ -131,6 +131,18 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         // it goes from the edge inwards, and keeps its folds and its light
         cover *= mix(1.0, smoothstep(0.08, 0.75, fire.g + (lumps - 0.5) * 0.5), thin * max(high, 1.0 - keep));
         glow *= 1.0 - high * thin;
+        // smoke against the sky: the edge is thinned from a ring of places round about, pushed to and fro by the noise,
+        // so that it is soft and torn and never cut out
+        float against = high * (1.0 - smoothstep(0.1, 0.6, heat));
+        if (against > 0.0) {
+          vec2 push = (vec2(texture(dustNoise, vW * 0.09).g, texture(dustNoise, vW * 0.09 + 0.37).g) - 0.45) * 0.22;
+          float wide = 0.0;
+          for (int i = 0; i < 6; i++) {
+            vec2 here = cell(f0, vAt + push + 0.075 * vec2(cos(float(i) * 1.047), sin(float(i) * 1.047)));
+            wide += (kind < 0.5 ? textureLod(fireA, here, 1.0) : kind < 1.5 ? textureLod(fireB, here, 1.0) : textureLod(fireC, here, 1.0)).g / 6.0;
+          }
+          cover *= mix(1.0, smoothstep(0.05, 0.85, wide), against);
+        }
         body = mix(body, vec3(1.07, 1.0, 0.92) * (0.16 + luma * 0.9), thin * 0.85);
         gl_FragColor = vec4(body * cover + glow * soft * min(1.0, keep * 2.0), cover);
       }`,

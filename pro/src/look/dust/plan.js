@@ -185,7 +185,21 @@ export function planDust(run, H, high) {
     const age = t - main;
     return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r * 0.5, amount: strength * (1 - Math.exp(-age / 4)) };
   };
-  return { list, cx, cz, spanX, spanZ, end: endT, ground };
+  const plan = { list, cx, cz, spanX, spanZ, end: endT, ground, late: isTower ? main + 3.5 : Infinity };
+
+  // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
+  const q = {};
+  for (const at of [endT - 3, endT, endT + 2]) {
+    const all = [];
+    for (const p of list) if (p.layer < 3 && dustAt(p, at, false, q, plan)) all.push({ p, x: q.x, z: q.z, r: q.r, a: q.a });
+    for (const o of all) {
+      if (o.a < 0.05) continue;
+      let near = 0;
+      for (const n of all) if (n !== o && !n.p.lone && Math.hypot(o.x - n.x, o.z - n.z) < 13) near += n.a;
+      if (near < 2) o.p.lone = true;
+    }
+  }
+  return plan;
 }
 
 /** Puts particle p at time t into out; false when it is not there. water: smaller and shorter. */
@@ -238,6 +252,13 @@ export function dustAt(p, t, water, out, plan) {
     const spread = Math.max(0, age - p.hold * long * 0.7);
     r *= 1 + spread * 0.1;
     a /= (1 + spread * 0.1) ** 3.2; // the same dust in more room
+  }
+  if (p.lone) a *= Math.max(0, 1 - Math.max(0, age - 0.5) / 1.5);
+  // late in the tower's cloud the wind takes hold of it: the upper part is pulled further, and thins first
+  if (t > plan.late && p.layer !== 5) {
+    const l = t - plan.late, pull = (l * l) / (l + 4), up = Math.min(1.5, y / 18);
+    x += COURSE.wind[0] * pull * (0.4 + 1.7 * up); z += COURSE.wind[1] * pull * (0.4 + 1.7 * up);
+    a *= Math.exp(-pull * up * up * 0.2);
   }
   if (a < 0.006) return false;
   out.x = x; out.y = y; out.z = z; out.r = r; out.a = a * (water ? 0.85 : 1); out.tone = tone;

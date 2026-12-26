@@ -560,7 +560,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         grounded = settled.amount > 0;
       }
       volume.time(runTime);
-      globalThis.__dbg = { list: plan?.list, t: runTime, water, plan, dustAt, poured: poured.slice(0, n).map((q) => ({ ...q })) }; /*DBG*/ volume.build(poured, n);
+      volume.build(poured, n);
       jetVolume.time(runTime);
       jetVolume.build(jets, plan ? jetCount : 0);
 
