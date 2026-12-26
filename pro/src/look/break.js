@@ -9,8 +9,9 @@ import { bars, brick, clump, crumple, gravel, heap, plate, rock, section, stub }
 const LINKS = 3, UP = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
 const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/** kind: 'concrete' | 'brick' | 'office' | 'steel'; detail 1 = all, 0.35 = phone; first: its first row in the table of poses */
-export function createBreak(list, kind, detail, first) {
+/** red: for a street, which bodies belong to a brick house (the others are concrete). kind: 'concrete' | 'brick' | 'office' | 'steel'; detail 1 = all, 0.35 = phone; first: its first row in the table of poses */
+export function createBreak(list, kind, detail, first, red = null) {
+  const redStrip = (n) => red && n % 4 === 3;
   const N = list.length, slabs = [...list.keys()].filter((i) => list[i].kind === 'slab'), rim = new Map(slabs.map((i, k) => [i, first + k]));
   const strips = Math.round(4 + 4 * detail), beams = Math.round(3 + 5 * detail), stripRow = first + slabs.length, beamRow = stripRow + strips * LINKS;
   const top = Math.max(...list.map((b) => b.storey)), wide = Math.max(...slabs.map((i) => Math.abs(list[i].pos[0]) + list[i].size[0] / 2)), deep = Math.max(...slabs.map((i) => Math.abs(list[i].pos[2]) + list[i].size[2] / 2));
@@ -35,6 +36,7 @@ export function createBreak(list, kind, detail, first) {
   }
 
   // ---------------- shapes, made once
+  const whole = kind;
   const stone = kind === 'brick' ? 'brickHeap' : 'broken', metal = kind === 'steel' ? 'beltSteel' : kind === 'office' ? 'alu' : 'rust', skin = { concrete: 'broken', brick: 'brickHeap', office: 'panel', steel: 'skySteel' }[kind];
   const put = (geo, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => geo.applyMatrix4(new THREE.Matrix4().compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1)));
 
@@ -55,12 +57,13 @@ export function createBreak(list, kind, detail, first) {
       if (r() < (outer ? 0.75 : 0.2)) {
         const a = r(1.9, 0.9), d = r(1.5, 0.8), tilt = r(1.15, 0.45), u = r(0.3, -0.3) * len;
         add('broken', raw(to(plate(r, a, d, sy * 0.7, 0.35), side, u, -Math.sin(tilt) * d * 0.55, 0.12 + Math.cos(tilt) * d * 0.5, tilt, r(0.25, -0.25)), 'broken', { bd: row }));
-        if (kind === 'brick') add('brickHeap', raw(to(clump(r, 4, 5), side, u + r(0.8, -0.8), -Math.sin(tilt) * d - 0.4, 0.35, 0.2, r(0.5, -0.5)), 'brickHeap', { bd: row }));
+        if (red ? red[i] : kind === 'brick') add('brickHeap', raw(to(clump(r, 4, 5), side, u + r(0.8, -0.8), -Math.sin(tilt) * d - 0.4, 0.35, 0.2, r(0.5, -0.5)), 'brickHeap', { bd: row }));
       }
     }
   }
   /** link k of a hanging strip: it hangs from its own top edge, -y is down, +z is outside */
   function linkParts(n, k, add) {
+    const kind = red ? (redStrip(n) ? 'brick' : 'concrete') : whole;
     const r = seeded(4000 + n * 31 + k), row = stripRow + n * LINKS + k, W = (kind === 'brick' ? r(3, 2.1) : r(2.4, 1.5)) * (k === 2 ? 0.7 : 1), t = (g, m) => add(m, raw(g, m, { bd: row }));
     if (kind === 'brick') { t(put(clump(r, Math.round(W / 0.43), 10, 1.2), 0, -LINK / 2, 0), 'brickHeap'); t(put(bars(r, 2, 0.8, [0, -1, 0], 0.1, 0.3), 0, -LINK * 0.8, 0), 'rust'); }
     else if (kind === 'concrete') {
@@ -85,21 +88,21 @@ export function createBreak(list, kind, detail, first) {
   }
 
   /** six mixtures for the pile in a bay of 6 x 4.2 m: material -> geometries. Every building has its own */
-  function mixtures() {
+  function mixtures(like = kind) {
     return Array.from({ length: 6 }, (_, n) => {
       const r = seeded(6100 + n * 41), out = {}, t = (m, g) => (out[m] ??= []).push(g), D = (k) => Math.max(1, Math.round(k * (0.35 + 0.65 * detail)));
       const fines = heap(r, 5.6, 4.4, r(1.0, 0.65)), lie = (g, up = 0.05, tilt = 0.45) => { const x = r(2.6, -2.6), z = r(1.9, -1.9); return put(g, x, fines.high(x, z) + up, z, r(tilt, -tilt), r(6.28), r(tilt, -tilt)); };
-      t(kind === 'brick' ? 'brickRubble' : 'broken', fines.geo);
+      t(like === 'brick' ? 'brickRubble' : 'broken', fines.geo);
       t('broken', gravel(r, 6.4, 5, D(48), 0.17, (x, z) => Math.max(0, fines.high(x, z))));
       const some = { // plates, stubs, lumps, clumps, bricks, bars, steel, sheets
         concrete: [3, 3, 7, 2, 12, 5, 0, 0], brick: [1, 1, 3, 6, 34, 2, 0, 0], office: [3, 2, 6, 0, 0, 5, 2, 4], steel: [1, 1, 3, 0, 0, 3, 7, 6],
-      }[kind];
+      }[like];
       for (let k = 0; k < some[0]; k++) t('broken', lie(plate(r, r(2.1, 0.9), r(1.5, 0.7), r(0.3, 0.16), 0.38), 0.14, 0.6));
       for (let k = 0; k < some[1]; k++) { const L = r(2.6, 1.1), g = stub(r, L, r(0.42, 0.3), r(0.4, 0.28)); const x = r(2, -2), z = r(1.5, -1.5), a = r(6.28), l = r(0.4, -0.15), y = fines.high(x, z) + 0.2; t('broken', put(g, x, y, z, 0, a, l)); t('rust', put(bars(r, 3, 0.7, [1, 0, 0], 0.3, 0.5), x + Math.cos(a) * L / 2, y + Math.sin(l) * L / 2, z - Math.sin(a) * L / 2, 0, a, 0)); }
       for (let k = 0; k < D(some[2]); k++) t('broken', lie(rock(r, r(0.95, 0.3)), 0.08, 1));
-      const red = kind === 'brick' ? 'brickHeap' : 'pileBrick';
-      for (let k = 0; k < D(some[3]); k++) t(red, lie(put(clump(r, 3 + (r(3) | 0), 3 + (r(4) | 0)), 0, 0, 0, Math.PI / 2 - r(0.5)), 0.14, 0.4));
-      for (let k = 0; k < D(some[4]); k++) t(red, lie(brick(r, 1.3), 0.05, 0.9));
+      const bricks = like === 'brick' ? 'brickHeap' : 'pileBrick';
+      for (let k = 0; k < D(some[3]); k++) t(bricks, lie(put(clump(r, 3 + (r(3) | 0), 3 + (r(4) | 0)), 0, 0, 0, Math.PI / 2 - r(0.5)), 0.14, 0.4));
+      for (let k = 0; k < D(some[4]); k++) t(bricks, lie(brick(r, 1.3), 0.05, 0.9));
       for (let k = 0; k < D(some[5]); k++) t('rust', lie(bars(r, 3, r(1.9, 0.8), [0.8, r(0.7, 0.1), 0.2], 0.7, 0.6), 0.05, 0.3));
       for (let k = 0; k < D(some[6]); k++) t(metal, lie(section(r, r(3.4, 1.5), r(0.34, 0.16), 0.7), 0.25, 0.35));
       for (let k = 0; k < D(some[7]); k++) t(skin, lie(crumple(r, r(1.8, 0.8), r(1.2, 0.5), 0.3), 0.22, 0.6));
@@ -128,6 +131,8 @@ export function createBreak(list, kind, detail, first) {
     chosen.forEach((c) => { const b = list[c.i], half = c.side % 2 ? b.size[0] / 2 : b.size[2] / 2; c.yaw = c.side * Math.PI / 2; c.at = new THREE.Vector3(r(0.25, -0.25) * (c.side % 2 ? b.size[2] : b.size[0]), -b.size[1] / 2, half + 0.12).applyAxisAngle(UP, c.yaw); c.wait = r(40, 6); c.own = r(6.28); c.lie = r(0.5, -0.5); });
     // every third one is a beam
     beamed = chosen.filter((_, k) => k % 3 === 1).slice(0, beams); hung = chosen.filter((_, k) => k % 3 !== 1).slice(0, strips);
+    // in a street a strip of bricks hangs only from the brick house
+    if (red) hung = Array.from({ length: strips }, (_, n) => hung.find((c) => !c.used && red[c.i] === redStrip(n) && (c.used = true)));
   }
 
   const hide = (data, row) => data.fill(0, row * 16, row * 16 + 16);
@@ -143,8 +148,8 @@ export function createBreak(list, kind, detail, first) {
       data[row * 16 + 11] = 1;
     }
     const each = (c, parts, from, make) => {
-      const start = went[c.i] + c.wait;
-      if (went[c.i] < 0 || tick < start) { for (let k = 0; k < parts; k++) hide(data, from + k); return; }
+      const start = c && went[c.i] + c.wait;
+      if (!c || went[c.i] < 0 || tick < start) { for (let k = 0; k < parts; k++) hide(data, from + k); return; }
       const o = c.i * 16, down = hit[c.i] >= 0 ? soft(0, 26, tick - hit[c.i]) : 0, src = hit[c.i] >= 0 ? (c.i + N) * 16 : o;
       turn.set(data[src + 4], data[src + 5], data[src + 6], data[src + 7]);
       w.copy(c.at).applyQuaternion(turn); w.x += data[src]; w.y += data[src + 1]; w.z += data[src + 2];

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { box, bar, raw, seeded } from './geo.js';
 import { streetHouse } from './street.js';
+import { OLD, oldHouse } from './old-houses.js';
 
 const SLAB = 0.18, OUT = 0.28;
 
@@ -70,6 +71,7 @@ export const STYLES = {
     roof: { parapetH: 1.1, parapetMat: 'skySteel', copingMat: 'beltSteel', waterTank: false, liftHouse: false, plantRoom: null, crown: { h1: 6.0, h2: 7.4, mastH: 24.0 }, chimneys: false, vents: 0, antenna: false, drains: false },
   },
 };
+Object.assign(STYLES, OLD);
 STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
 
@@ -193,6 +195,7 @@ export function harbourHouse(building) {
     }
   }
 
+  const oldFace = style.old && oldHouse({ fbox, fpoint, window_, add, r, shade, mulTint }, style);
   for (const m of building.members) members.set(m.id, { id: m.id, kind: m.kind, floor: m.storey, body: m.body });
 
   // ---------------- columns
@@ -237,8 +240,8 @@ export function harbourHouse(building) {
       const bh = style.bandHeight;
       const bandLo = yt - bh + 0.02, bandHi = yt + 0.02;
       const isCurtain = style.windowStyle === 'curtain';
-      const bandMat = isCurtain ? (beltSet.has(f) ? 'beltSteel' : 'skySpandrel') : style.frameMat;
-      const bIn = isCurtain ? 0.06 : 0.17, bOut = isCurtain ? fOut - 0.04 : 0.34;
+      const bandMat = isCurtain ? (beltSet.has(f) ? 'beltSteel' : 'skySpandrel') : style.bandMat ?? style.frameMat;
+      const bIn = isCurtain ? 0.06 : 0.17, bOut = isCurtain ? fOut - 0.04 : style.bandOut ?? 0.34;
       const band = (a, c, d, e) => add(box(a, bandLo, d, c, bandHi, e, bandMat, { t: mulTint(style.wallTint, 0.07), st: 'slab' }));
       const cornerPad = isCurtain ? fOut - 0.04 : hasColumns ? 0.3 : 0.34;
       if (eZ1) band(ax - (eX0 ? cornerPad : 0), bx + (eX1 ? cornerPad : 0), bz + bIn, bz + bOut);
@@ -362,6 +365,12 @@ export function harbourHouse(building) {
     const side = sk.side, along = SIDES[side].axis === 'x', bayNo = along ? bi : bj;
     if (outerWallEdges.has(`${side}|${bayNo}`)) return;
     const nBays = along ? NX : NZ;
+    if (oldFace) {
+      const A = along ? ax : az, C = along ? bx : bz;
+      if (along) oldFace.front(side, A - (bayNo ? 0 : 0.31), C + (bayNo === nBays - 1 ? 0.31 : 0), A, C, y, subH, f, F, bayNo, nBays);
+      else oldFace.end(side, y, subH, f, z1, true);
+      return;
+    }
     const head = style.windowStyle === 'punched'
       ? y + subH - style.bandHeight + 0.03
       : y + subH - Math.max(PLATE, style.bandHeight - 0.02);
@@ -585,11 +594,13 @@ export function harbourHouse(building) {
         const zLo = isOuter ? Math.max(z0 - 0.08, z - len / 2 - 0.12) : z - len / 2 - 0.04;
         const zHi = isOuter ? Math.min(z1 + 0.08, z + len / 2 + 0.12) : z + len / 2 + 0.04;
         const wzLo = Math.max(z0 + 0.02, zLo + 0.04), wzHi = Math.min(z1 - 0.02, zHi - 0.04);
-        if (isOuter && style.windowStyle === 'punched') {
+        const loose1 = isOuter && (style.windowStyle === 'punched' || style.old);
+        if (loose1) {
           brokenWall(x + ox - th / 2, x + ox + th / 2, y, head, zLo, zHi, wzLo, wzHi, outerX0 ? 1 : -1, wallSt, z, y + 1.55);
         } else add(box(x + ox - th / 2, y, zLo, x + ox + th / 2, head, zHi, 'brick', { t: mulTint(style.wallTint, 0.1), st: wallSt }));
-        if (isOuter && style.windowStyle === 'punched') { /* its finish is on the pieces */ } else if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, wzLo, x + ox - th / 2, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
-        if (!outerX1 && !(isOuter && style.windowStyle === 'punched')) add(box(x + ox + th / 2, y, wzLo, x + ox + th / 2 + 0.02, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
+        if (loose1) { /* its finish is on the pieces */ } else if (!outerX0) add(box(x + ox - th / 2 - 0.02, y, wzLo, x + ox - th / 2, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
+        if (style.old && isOuter) { skin = 0.3; oldFace.end(outerX0 ? 'x-' : 'x+', y, y1 - y, f, z1, false); skin = 0; }
+        if (!outerX1 && !loose1) add(box(x + ox + th / 2, y, wzLo, x + ox + th / 2 + 0.02, head, wzHi, style.interior.wallFinish, { t: shade(0.08) }));
         // small gable window on outer brick walls for residential style (proud of outer brick face with recessed dark glass)
         if (isOuter && style.windowStyle === 'punched' && len > 2.5) {
           const faceX = x + ox + (outerX0 ? -th / 2 : th / 2), dir = outerX0 ? -1 : 1;
@@ -902,6 +913,7 @@ export function harbourHouse(building) {
       const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz);
       const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
       add(box(ax - (i === 0 ? 0.25 : 0), top, az - (j === 0 ? 0.25 : 0), bx + (i === NX - 1 ? 0.25 : 0), top + 0.05, bz + (j === NZ - 1 ? 0.25 : 0), 'roof', { skip: [3], skin: 0 }));
+      if (oldFace) { oldFace.roof(i, NX, ax, bx, z1, top); continue; }
       for (const { side } of o.facade) {
         const along = SIDES[side].axis === 'x';
         const a = along ? ax - (i === 0 ? OUT : 0) : az - (j === 0 ? OUT : 0);

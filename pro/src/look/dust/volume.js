@@ -54,7 +54,7 @@ function noiseBlock() {
   return t;
 }
 
-export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke, dims = [96, 32], order = 5, roll = 6 }) {
+export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke, brick = null, dims = [96, 32], order = 5, roll = 6 }) {
   const sun = sunDir.clone().normalize();
   const noise = noiseBlock();
   let NX = dims[0], NY = dims[1], NZ = dims[0], splatGeo = null, at, tq, dirty = false, count = 0;
@@ -66,6 +66,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, sun: { value: sun }, time: { value: 0 }, cell: { value: 1 },
     pale: { value: new THREE.Color(pale) }, smoke: { value: new THREE.Color(smoke) }, uBlastPos: { value: blastPos }, uBlastCol: { value: blastCol },
     near: { value: camera.near }, far: { value: camera.far }, roll: { value: roll },
+    ...(brick && { brick: { value: new THREE.Color(brick.color) }, brickX: { value: new THREE.Vector2(brick.x0, brick.x1) } }), // the red dust round the brick house of a street
   };
   const splatU = { boxMin: marchUniforms.boxMin, boxSize: marchUniforms.boxSize, cells: cellsU, tiles: tilesU };
   const splat = new THREE.ShaderMaterial({
@@ -120,12 +121,18 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const march = new THREE.ShaderMaterial({
-    uniforms: marchUniforms, defines: { STEPS: LEVELS[0][1] }, depthTest: false, depthWrite: false, vertexShader: VERT,
+    uniforms: marchUniforms, defines: { STEPS: LEVELS[0][1], ...(brick && { BRICK: 1 }) }, depthTest: false, depthWrite: false, vertexShader: VERT,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
       uniform sampler3D noise; uniform sampler2D grid, tDepth; uniform vec3 boxMin, boxSize, sun, pale, smoke; uniform mat4 projInv, camWorld;
       uniform float time, cell, near, far, roll; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
       varying vec2 vUv;
+      #ifdef BRICK
+      uniform vec3 brick; uniform vec2 brickX;
+      #define PALE mix(pale, brick, smoothstep(brickX.x - 12.0, brickX.x + 4.0, pw.x) * (1.0 - smoothstep(brickX.y - 4.0, brickX.y + 12.0, pw.x)))
+      #else
+      #define PALE pale
+      #endif
       ${GRID}
       void main() {
         vec4 v = projInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
@@ -179,7 +186,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               }
               // thin dust takes no colour from the light
               light = mix(vec3(1.02, 1.0, 0.97) * dot(light, vec3(0.3, 0.6, 0.1)), light, smoothstep(0.1, 0.8, body));
-              vec3 col = mix(pale * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
+              vec3 col = mix(PALE * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;
               through *= 1.0 - alpha;

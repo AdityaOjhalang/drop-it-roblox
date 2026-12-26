@@ -1,9 +1,9 @@
 // A row of houses for the eye: each house is built as if it stood alone, then all of them are put together as one, with the bodies counted through the street.
-const LOOK = { laundry: 'brick-house' }; // the rest are plain frames
+const LOOK = { bookshop: 'old-bookshop', laundry: 'old-laundry', bank: 'old-bank', hats: 'old-hats' }; // their faces: old-houses.js
 
 /** @param make  harbourHouse(building): the drawing of one house */
 export function streetHouse(building, make) {
-  const subs = building.houses.map((h) => make({ ...h, belts: null, style: LOOK[h.id] ?? 'harbour-house' }));
+  const subs = building.houses.map((h) => make({ ...h, belts: null, style: LOOK[h.id] }));
   const falls = new Map(), parts = [], windows = [], labels = [], members = new Map();
   subs.forEach((s, k) => {
     const { bodies0 } = building.houses[k], on = (b) => (b >= 0 ? b + bodies0 : b);

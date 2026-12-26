@@ -56,7 +56,7 @@ function shell(building, M, H = harbourHouse(building)) {
   const reach = (p) => (p.k === 'box' ? [Math.abs(p.c[0] - cx) + p.s[0] / 2, p.c[1] + p.s[1] / 2, Math.abs(p.c[2]) + p.s[2] / 2]
     : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0] - cx), Math.abs(p.b[0] - cx)), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
   for (const p of H.parts) {
-    const o = reach(p);
+    const o = p.k === 'raw' && p.roof ? [0, h, 0] : reach(p); // the gables of the old street
     if (!o || p.d || (!p.roof && o[0] < x && o[2] < z && o[1] < h - 0.1)) continue;
     (by.get(p.m) ?? by.set(p.m, []).get(p.m)).push(p);
   }

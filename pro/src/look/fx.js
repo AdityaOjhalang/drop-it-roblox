@@ -37,6 +37,10 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const isSky = H.size.h >= 110 || !!H.belts;
   const isTower = H.size.h >= 50;
   const isTall = H.size.h >= 28;
+  // a street: every effect belongs to the nearest house, and that is of brick or not
+  const homes = H.houses?.map((h) => ({ at: (h.xs[0] + h.xs.at(-1)) / 2, w: (h.xs.at(-1) - h.xs[0]) / 2, x0: h.xs[0], x1: h.xs.at(-1), red: h.bodies.some((b) => b.material === 'brick') }));
+  const home = (x) => homes.reduce((a, b) => (Math.abs(b.at - x) < Math.abs(a.at - x) ? b : a)), rel = (x) => (homes ? (x - home(x).at) / home(x).w : x / halfW);
+  const ofBrick = (x) => (homes ? home(x).red : isBrickBuilding), hue = (x, brick, grey) => (ofBrick(x) ? (homes ? '#84746a' : brick) : grey), redHome = homes?.find((h) => h.red);
   const rnd = seeded(5), rand = (a = 1, b = 0) => rnd(a, b);
   const size = { value: new THREE.Vector2(1, 1) }, depthU = { value: depth };
   const near = { value: camera.near }, far = { value: camera.far };
@@ -89,9 +93,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, shards = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
-  const pale = isBrickBuilding ? '#7c736b' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
+  const pale = isBrickBuilding && !homes ? '#7c736b' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
-    pale, smoke: '#26221f', roll: H.size.h * 0.25 });
+    pale, smoke: '#26221f', brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
   // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells
   const jetVolume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value, pale, smoke: '#26221f', dims: [40, 96], order: 4.9, roll: 0 });
   const jets = Array.from({ length: 800 }, () => ({ x: 0, y: 0, z: 0, r: 0, a: 0, tone: 0 }));
@@ -140,7 +144,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     return g;
   }
   const rocks = [
-    pool(lump(1), isBrickBuilding ? M.brickRubble : M.broken, 2000, true),
+    pool(lump(1), isBrickBuilding && !homes ? M.brickRubble : M.broken, 2000, true),
     pool(lump(2), isBrickBuilding ? M.brickHeap : M.pileBrick, 1600, true),
     pool(lump(3), M.broken, 1000, true),
   ];
@@ -163,7 +167,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     wood: pool(unitBox, tex('wood', 1, 1, '#9c9284'), 400, true),
     metal: pool(unitBox, new THREE.MeshStandardMaterial({ color: '#8d918f', roughness: 0.72, metalness: 0.2, envMapIntensity: 0.45 }), 900, true),
   };
-  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood' };
+  const KIND = { brick: 'brick', partition: 'plaster', enamel: 'plaster', render: 'plaster', panel: 'concrete', frame: 'concrete', column: 'concrete', wood: 'wood', floor: 'wood', roof: 'concrete', ceiling: 'concrete', cloth: 'wood', ...(homes && { oldPlaster: 'plaster', wallpaper: 'plaster', oldStone: 'concrete', slate: 'concrete', clay: 'brick' }) };
   const loose = [...Object.values(rubbleSets), looseBars];
   let calm = -1, spraying = 0;
 
@@ -228,16 +232,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   /** where rubble comes to rest: a broad talus mound over and around the footprint, flat ground outside */
   const heap = (x, z) => {
     // only on the footprint: outside it there may be nothing under a lump, and it would hang in the air
-    const d = Math.max(Math.abs(x) / (halfW + 0.6), Math.abs(z) / (halfD + 0.6));
+    const d = homes ? Math.max(Math.abs(x - home(x).at) / (home(x).w + 0.6), Math.abs(z) / (halfD + 0.6)) : Math.max(Math.abs(x) / (halfW + 0.6), Math.abs(z) / (halfD + 0.6));
     if (d >= 1) return 0.02;
     const slope = (1 - d) * (1 - d * 0.45);
     return Math.max(0.02, slope * rand(2.3, 0.25));
   };
   function stones(x, y, z, n, speed, brick, scale = 1, dark = 1, baseVy = null) {
-    const useBrick = brick || isBrickBuilding;
+    const useBrick = brick || isBrickBuilding, redHere = ofBrick(x);
     for (let i = 0; i < n * amount; i++) {
       const a = rand(7), v = rand(speed, speed * 0.2), sizeNow = (Math.pow(rand(), 2.1) * 1.15 + 0.11) * scale;
-      const k = useBrick && rand() < (isBrickBuilding ? 0.72 : 0.65) ? 1 : rand() < (isBrickBuilding ? 0.72 : 0.5) ? 0 : 2;
+      const k = homes ? (rand() < (redHere ? 0.72 : brick ? 0.2 : 0.06) ? 1 : rand() < 0.6 ? 0 : 2) : useBrick && rand() < (isBrickBuilding ? 0.72 : 0.65) ? 1 : rand() < (isBrickBuilding ? 0.72 : 0.5) ? 0 : 2;
       const sx = x + rand(1.4, -1.4), sz = z + rand(1.4, -1.4);
       const vx = Math.cos(a) * v, vz = Math.sin(a) * v;
       // mid-air tears/impacts inherit the body's downward speed and never launch rocks up above the falling building
@@ -246,13 +250,13 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     }
   }
   function footRubble(x, y, z, strength) {
-    const out = Math.hypot(x / halfW, z / halfD) || 1, ox = x / halfW / out, oz = z / halfD / out;
+    const redHere = ofBrick(x), out = Math.hypot(rel(x), z / halfD) || 1, ox = rel(x) / out, oz = z / halfD / out;
     // bigger dusty concrete blocks & brick heaps spilled around the foot of the pile
-    const n = Math.round((8 + (isBrickBuilding ? 24 : 18) * strength) * amount);
+    const n = Math.round((8 + (redHere ? 24 : 18) * strength) * amount);
     for (let i = 0; i < n; i++) {
       const spread = rand(4.8, 0.4), lat = rand(3.2, -3.2);
       const rx = x + ox * spread - oz * lat, rz = z + oz * spread + ox * lat;
-      const sizeNow = rand(1.05, 0.22), k = rand() < (isBrickBuilding ? 0.72 : 0.42) ? 1 : rand() < (isBrickBuilding ? 0.7 : 0.5) ? 0 : 2;
+      const sizeNow = rand(1.05, 0.22), k = rand() < (redHere ? 0.72 : homes ? 0.1 : 0.42) ? 1 : rand() < (redHere ? 0.7 : 0.5) ? 0 : 2;
       rocks[k].take({
         x: x + rand(1.5, -1.5), y: Math.max(0.4, y + rand(0.8)), z: z + rand(1.5, -1.5),
         vx: ox * rand(7.5, 2.0) + rand(2.5, -2.5), vy: rand(3.5, 0.4), vz: oz * rand(7.5, 2.0) + rand(2.5, -2.5),
@@ -365,16 +369,16 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     chunk(piece, pos, quat, rest, v, size, off, ragged = false) {
       const at = p.set(piece.c[0] + off[0] - rest[0], piece.c[1] + off[1] - rest[1], piece.c[2] + off[2] - rest[2]).applyQuaternion(quat);
       const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
-      const out = Math.hypot(x / halfW, z / halfD) || 1, push = rand(2.6, 0.3);
+      const out = Math.hypot(rel(x), z / halfD) || 1, push = rand(2.6, 0.3);
       const kind = KIND[piece.m] ?? 'metal';
       const shrink = kind === 'brick' ? rand(0.76, 0.48) : 1;
       // keep the body's full downward velocity (never damped to 0.7 or kicked upward)
       const vy = Math.min(0.2, v[1]) - rand(0.9, 0);
-      rubbleSets[kind].take({ x, y, z, vx: v[0] + (x / halfW / out) * push + rand(0.6, -0.6), vy, vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
+      rubbleSets[kind].take({ x, y, z, vx: v[0] + (rel(x) / out) * push + rand(0.6, -0.6), vy, vz: v[2] + (z / halfD / out) * push + rand(0.6, -0.6),
         rx: ragged ? rand(0.8, -0.8) : 0, ry: ragged ? rand(0.8, -0.8) : 0, rz: ragged ? rand(0.8, -0.8) : 0, spin: rand(3.5, -3.5), q0: quat.clone().multiply(piece.quat), floor: heap(x, z), sx: size[0] * shrink, sy: size[1] * shrink, sz: size[2] * shrink }, new THREE.Color().setScalar(rand(0.95, 0.7)));
       if (kind === 'brick' && rand() < 0.35) {
         const rs = rand(0.42, 0.16);
-        rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (x / halfW / out) * push * 1.2 + rand(1, -1), vy: Math.min(0.2, v[1]) - rand(0.8, 0), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
+        rocks[rand() < 0.5 ? 1 : 0].take({ x, y, z, vx: v[0] + (rel(x) / out) * push * 1.2 + rand(1, -1), vy: Math.min(0.2, v[1]) - rand(0.8, 0), vz: v[2] + (z / halfD / out) * push * 1.2 + rand(1, -1), floor: heap(x, z), sx: rs * 1.5, sy: rs * 0.75, sz: rs }, new THREE.Color().setScalar(rand(0.95, 0.7)));
       }
       if (y < 14 && rand() < 0.07) puff(x, y, z, rand(2, -2), rand(0.6, -0.8), rand(2, -2), rand(0.75, 0.35), rand(1.3, 0.6), 0.45, rand(2.6, 1.6), '#b8ada0');
     },
@@ -410,20 +414,20 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         return this.blast(ev);
       }
       if (type === 'impact') {
-        const impCol = isBrickBuilding ? (y < 4 ? '#726c66' : '#7c7670') : (y < 4 ? '#8d8981' : '#9a968e');
+        const impCol = y < 4 ? hue(x, '#726c66', '#8d8981') : hue(x, '#7c7670', '#9a968e');
         // keep early-fall impact puffs compact & short-lived (on skyscrapers, skip high-altitude puffs so structure stays clear)
         if (!isSky || y < 12) {
           burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + (isSky ? 3 : 6) * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
         }
-        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, isBrickBuilding || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
+        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, ofBrick(x) || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
         if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.45) calm = 0;
         if (strength > 0.45 && y < 6) {
           // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
           const nRoll = plan ? (isSky ? 5 : isTower ? 10 : 8) : (isTower ? 36 : 28);
-          const rollCol = isBrickBuilding ? '#767069' : '#8b877f';
+          const rollCol = hue(x, '#767069', '#8b877f');
           for (let i = 0; i < nRoll * amount; i++) {
-            const a = Math.atan2(z / halfD, x / halfW) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
+            const a = Math.atan2(z / halfD, rel(x)) + rand(1.3, -1.3), v = rand(isTower ? 22 : 16, 6) * strength;
             puff(x + Math.cos(a) * 2.0, rand(1.0, 0.35), z + Math.sin(a) * 2.0, Math.cos(a) * v, rand(0.3, -0.05), Math.sin(a) * v, rand(1.6, 0.9), rand(1.6, 0.8), rand(0.38, 0.22), rand(2.2, 1.2), rollCol, 1.1);
           }
           if (isTower) {
@@ -433,18 +437,18 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
-        if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, isBrickBuilding ? '#7e7872' : '#9c9890', 0.42, 0.3);
-        stones(x, y, z, 6, 2, isBrickBuilding, 1, 1, y >= 6 ? bodyVy : null);
+        if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, hue(x, '#7e7872', '#9c9890'), 0.42, 0.3);
+        stones(x, y, z, 6, 2, ofBrick(x), 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
       } else if (type === 'knock') { // one house hits the next: bricks and plaster fly out of the gap
         for (let i = 0; i < 4; i++) stones(x, y + rand(2, -4), z + rand(4, -4), 26, 6, i % 2 > 0, 0.8, 1, bodyVy);
-        burst(x, y, 3, Math.round(16 * amount), 7, isBrickBuilding ? '#7e7872' : '#9c9890', 1.1, 1.6);
+        burst(x, y, 3, Math.round(16 * amount), 7, hue(x, '#7e7872', '#9c9890'), 1.1, 1.6);
       } else if (type === 'creak') {
-        if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, isBrickBuilding ? '#7f7973' : '#a8a296', 0.2);
+        if (y < (isSky ? 6 : 14)) for (let i = 0; i < 5; i++) puff(x + rand(0.3, -0.3), y + 1.2, z + rand(0.3, -0.3), 0, -rand(1.2, 0.5), 0, 0.12, 0.22, 0.42, 2.0, hue(x, '#7f7973', '#a8a296'), 0.2);
       } else if (type === 'release') {
-        if (!isSky) burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, isBrickBuilding ? '#767069' : '#96928a', 1.1, 3.5);
+        if (!isSky) burst(x, Math.min(y, 5), z, Math.round(14 * amount), 6, hue(x, '#767069', '#96928a'), 1.1, 3.5);
         for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },

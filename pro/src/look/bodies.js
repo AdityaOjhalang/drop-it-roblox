@@ -335,12 +335,13 @@ export function createBodies(building, detail = 1) {
   const list = building.bodies, N = list.length;
   const maxStorey = Math.max(1, ...list.map((b) => b.storey));
   const isBrickBuilding = list.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
+  const red = building.houses?.flatMap((h) => h.bodies.map(() => !h.columns)) ?? null; // a street: the bodies of the brick houses
   const isSky = !!building.belts || (building.grid.levels?.at(-1) ?? 0) >= 110;
   const isTower = maxStorey >= 12 && !isBrickBuilding;
   const isTall = maxStorey >= 8;
   const BITS = 12, coreRow = new Map(); // a toppled core breaks into this many pieces per body, each with a row of its own
   if (isTower) list.forEach((b, i) => { if (b.kind === 'core' && b.parts?.length === 3) coreRow.set(i, N * 2 + coreRow.size * BITS); });
-  const tearRow = N * 2 + coreRow.size * BITS, tear = createBreak(list, isSky ? 'steel' : isTower ? 'office' : isBrickBuilding ? 'brick' : 'concrete', detail, tearRow);
+  const tearRow = N * 2 + coreRow.size * BITS, tear = createBreak(list, isSky ? 'steel' : isTower ? 'office' : isBrickBuilding ? 'brick' : 'concrete', detail, tearRow, red);
   const ROWS = tearRow + tear.rows;
   const data = new Float32Array(ROWS * 16);
   const tex = new THREE.DataTexture(data, 4, ROWS, THREE.RGBAFormat, THREE.FloatType);
@@ -563,7 +564,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     const archs = createArchetypes();
     const groups = { broken: [], rust: [], steel: [], wood: [], dark: [] };
     // what lies between and on the plates: every building has its own mixture (break.js)
-    const mixed = tear.mixtures().map((mix) => Object.entries(mix).map(([m, geos]) => { const buf = makeBuf(), id = new THREE.Matrix4(); for (const g of geos) { pushGeo(buf, g, id); g.dispose(); } return [m, buf]; }));
+    const mixed = [...tear.mixtures(red ? 'concrete' : undefined), ...(red ? tear.mixtures('brick') : [])].map((mix) => Object.entries(mix).map(([m, geos]) => { const buf = makeBuf(), id = new THREE.Matrix4(); for (const g of geos) { pushGeo(buf, g, id); g.dispose(); } return [m, buf]; }));
     list.forEach((b, i) => {
       if (!isSlab[i]) return;
       const a = archs[(i * 7 + b.storey * 3) % archs.length];
@@ -584,7 +585,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         }
       }
       // a bay of the skyscraper is twice as deep: two mixtures side by side, not one drawn out
-      for (const dz of isSky ? [-2, 2] : [0]) for (const [m, src] of mixed[(i * 5 + b.storey + (dz > 0 ? 2 : 0)) % mixed.length]) (groups[m] ??= []).push({ ...base, src, ...(isSky && { bz: b.pos[2] + dz, sz: 1.1 }) });
+      for (const dz of isSky ? [-2, 2] : [0]) for (const [m, src] of mixed[(i * 5 + b.storey + (dz > 0 ? 2 : 0)) % 6 + (red?.[i] ? 6 : 0)]) (groups[m] ??= []).push({ ...base, src, ...(isSky && { bz: b.pos[2] + dz, sz: 1.1 }) });
       if (b.storey === maxStorey) {
         groups.broken.push({ ...base, src: a.roofExtra });
         if (a.roofMetal.p.length) groups.steel.push({ ...base, src: a.roofMetal });

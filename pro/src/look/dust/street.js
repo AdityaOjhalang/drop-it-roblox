@@ -14,7 +14,8 @@ export function planStreetDust(run, H, high) {
     // each cloud thins once its own house lies, so the next hit and the rubble can be seen
     const hits = events.filter((e) => e.type === 'impact' && e.y < 10 && e.strength > 0.22), all = hits.reduce((s, e) => s + e.strength, 0);
     let sum = 0;
-    plan.clearFrom = Math.min(plan.clearFrom, (hits.find((e) => (sum += e.strength) > all * 0.75)?.tick ?? run.ticks) / 60 + 1.6);
+    plan.clearFrom = Math.min(plan.clearFrom, (hits.find((e) => (sum += e.strength) > all * 0.75)?.tick ?? run.ticks) / 60 + 0.4);
+    plan.spanX *= 1.7; plan.spanZ *= 1.7; // and thins as fast at its rim
     for (const p of plan.list) { p.x += cx; p.own = plan; if (p.path) for (let i = 0; i < p.path.length; i += 2) p.path[i] += cx; }
     plan.cx += cx;
     return { ...plan, at: cx };

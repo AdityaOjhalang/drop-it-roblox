@@ -101,6 +101,8 @@ export async function loadMaterials(renderer) {
     frame: pbr('concrete', 3, { color: '#f4f7fa', sat: 0.15, streak: 0.22, grime: 0.35, blotch: 0.22, chip: '0.17, 0.17, 0.17' }),
     brick: pbr('brick', 1.15, { color: '#ffac80', sat: 1.12, streak: 0.14, grime: 0.3, blotch: 0.3, normal: 1.3 }),
     render: pbr('plaster', 2.4, { color: '#f1efe9', sat: 0.4, streak: 0.22, grime: 0.35, blotch: 0.18, chip: '0.22, 0.12, 0.09' }),
+    oldPlaster: pbr('plaster', 2.4, { color: '#f6f2e8', streak: 0.34, grime: 0.55, blotch: 0.22, chip: '0.27, 0.15, 0.105', chipAt: 0.69 }), // the old street: colour that has faded and flaked
+    oldStone: pbr('plaster', 1.7, { color: '#f4f1ea', sat: 0.8, streak: 0.36, grime: 0.45, blotch: 0.3, normal: 1.6 }),
     paint: pbr('metal', 1.4, { color: '#3d5c64', rough: 0.9, metal: 0.25, blotch: 0.25, streak: 0.3 }),
     roof: pbr('rubble', 3, { color: '#8b8784', blotch: 0.4 }),
     // inside: less of the sky reaches these
@@ -193,6 +195,10 @@ export async function loadMaterials(renderer) {
     roughness: 0.7, vertexColors: true,
   });
   M.bakerySign = sign('BAKERY', '#243b35', '#e8d9ae');
+  M.bookSign = sign('BOOKSHOP', '#2c4d3b', '#efe2b8');
+  M.laundrySign = sign('LAUNDRY', '#e4dcc8', '#34566b');
+  M.bankSign = sign('OLD BANK', '#cfd3d6', '#3a3b40');
+  M.hatSign = sign('HAT SHOP', '#6b262b', '#f1e3c2');
   M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
   M.schoolSign = sign('MUSIC SCHOOL', '#263a4e', '#f4ebd4');

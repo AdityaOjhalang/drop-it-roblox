@@ -209,7 +209,7 @@ const parts = {
     await page.keyboard.press('Enter'); await wait(60);
     note('the first time the countdown runs to its end', await page.evaluate(() => window.game.ui.phase) === 'count');
     await until(() => window.game.ui.phase === 'plunger'); await wait(400); await shot('plunger-up');
-    const b = await page.locator('#handle').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, at = "document.querySelector('#plunger').style.getPropertyValue('--at')";
+    const b = await page.locator('#handle').first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, at = "document.querySelector('#plunger').style.getPropertyValue('--at')";
     await down(x, y); await wait(40);
     await measured('the plunger gives way', at, async () => { await move(x, y + 12); await wait(16); await move(x, y + 26); }, [touch ? 'touchmove' : 'pointermove']);
     await glide([x, y + 26], [x, y + 62], 8); await wait(120); await shot('plunger-half');
@@ -247,7 +247,7 @@ const parts = {
       await act('step fire'); await wait(200); await act('clear'); await wait(400);
       if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');
       await until(() => window.game.ui.phase === 'plunger'); await wait(300);
-      const b = await page.locator('#handle').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+      const b = await page.locator('#handle').first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
       await page.evaluate(() => { window.seen = new Promise((ok) => { const f = () => { if (window.game.ui.phase !== 'done') return requestAnimationFrame(f); const t = performance.now(), v = document.querySelector('.verdict'), r = v?.getBoundingClientRect(); ok({ text: v?.textContent, on: !!r && r.top > 0 && r.bottom < innerHeight, red: !!document.querySelector('#tray .btn.red') }); }; f(); }); });
       await down(x, y); await glide([x, y], [x, y + 150], 12); await up();
       const seen = await page.evaluate(() => window.seen);
@@ -303,7 +303,7 @@ const parts = {
     if (touch) { await down(195, 250); await up(); } else await page.keyboard.press('Space');
     await until(() => window.game.ui.phase === 'plunger'); await wait(200);
     note('calm: nothing moves by itself on the sheets', await moving() === 0);
-    const b = await page.locator('#handle').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
+    const b = await page.locator('#handle').first().boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
     await down(x, y); await glide([x, y], [x, y + 150], 10); await up();
     await until(() => window.game.ui.phase === 'done'); await wait(120);
     note('calm: the result stands there finished', await moving() === 0 && await page.evaluate(() => document.querySelector('.score .pay').textContent === document.querySelector('tr.total td:last-child').textContent));

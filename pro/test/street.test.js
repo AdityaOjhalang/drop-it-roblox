@@ -1,5 +1,6 @@
 // Level 5, the old street: four houses in one world, and what the game says about them.
 import assert from 'node:assert/strict';
+import { harbourHouse } from '../src/look/harbour.js';
 import { test } from 'node:test';
 import { checkPlan, createRun, getBuilding, levelExamples, levelPlans, loadSim } from '../src/sim/index.js';
 import { lay, weaken } from '../src/sim/examples-street.js';
@@ -134,4 +135,19 @@ test('the remark belongs to the long row only, and the save keeps it', () => {
   // nobody is told before
   const said = JSON.stringify([level, ...LEVELS.filter((l) => l !== level).flatMap((l) => l.jobs)], (k, v) => (k === 'secret' ? undefined : v));
   assert.doesNotMatch(said, /roll up|long row|only one house|one house is enough/i);
+});
+
+test('four houses, four faces: everything outside hangs on the body it belongs to', () => {
+  const H = harbourHouse(B);
+  assert.equal(new Set(H.houses.map((h) => h.style)).size, 4);
+  let from = 0;
+  for (const [k, h] of H.houses.entries()) {
+    const roof = h.parts.filter((p) => p.roof), top = h.levels.at(-1);
+    assert.ok(roof.length > 20 && roof.every((p) => p.bd >= 0 && B.houses[k].bodies[p.bd].storey === 8), B.houses[k].name);
+    assert.ok(roof.every((p) => p.k !== 'box' || p.c[1] + p.s[1] / 2 < top + 5));
+    assert.ok(h.parts.some((p) => /Sign$/.test(p.m)), 'its name is on the ground floor');
+    assert.ok(!H.windows.some((w) => /^x/.test(w.side)), 'the side walls are bare');
+    from += h.bodies.length;
+  }
+  assert.equal(from, H.bodies.length);
 });
