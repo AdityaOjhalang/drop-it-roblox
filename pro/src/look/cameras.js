@@ -13,7 +13,7 @@ export function createCameras(camera, canvas, controls) {
   const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
   let aspect = 16 / 9, tween = null, time = 0, follow = null;
-  let film = null, glass = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over
+  let film = null, glass = 0, kept = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over; what the result keeps of them
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
   let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
   const late = []; // jolts on their way: the ground and the air bring them with the sound, not with the light
@@ -107,7 +107,7 @@ export function createCameras(camera, canvas, controls) {
   }
 
   /** a hand on the camera: from here on the player holds it, from the same place */
-  function grab() { tween = follow = null; if (film) { const f = film; film = null; f.taken?.(); } }
+  function grab() { tween = follow = null; kept = 0; if (film) { const f = film; film = null; f.taken?.(); } }
   function toWalk() {
     if (s.mode === 'walk') return;
     s.mode = 'walk';
@@ -213,7 +213,7 @@ export function createCameras(camera, canvas, controls) {
     },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
-      tween = follow = film = null; glass = 0;
+      tween = follow = film = null; glass = kept = 0;
       const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
       const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
       s.mode = inside ? 'walk' : 'orbit';
@@ -224,7 +224,7 @@ export function createCameras(camera, canvas, controls) {
     },
     jump(to, H, seconds) {
       let goal;
-      follow = film = null;
+      follow = film = null; kept = 0;
       // the director's camera: at() tells every frame where it is, { pos, at, fov }; taken(): the player has taken it over
       if (to.film) { film = to.film; tween = null; s.mode = 'orbit'; return; }
       // close and low by the ground floor: where the charges are seen one by one
@@ -248,7 +248,11 @@ export function createCameras(camera, canvas, controls) {
         // to.follow: from here on the picture goes with the falling mass (see chase)
         const roofHead = Math.max(3, (H.size.roofTop ?? H.size.h + 3) - H.size.h);
         const chasing = to.follow && { ...to.follow, high: box.y, roofHead, eye: p.y, at: p, near: Math.min(len * 0.55, 78), from: { target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(d.y / len), dist: len / spread() } };
-        if (seconds <= 0.05 || inside || len < 0.001) { this.set(to.position, to.target); follow = chasing || null; return; }
+        if (seconds <= 0.05 || inside || len < 0.001) {
+          this.set(to.position, to.target); follow = chasing || null;
+          if (to.fov) { glass = kept = to.fov - lens(s.pitch); apply(); } // the last lens of the film
+          return;
+        }
         follow = chasing || null;
         goal = { mode: 'orbit', target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-0.99, Math.min(0.99, d.y / len))), dist: len / spread() };
       }
@@ -287,7 +291,7 @@ export function createCameras(camera, canvas, controls) {
         v.copy(s.pos).sub(s.target).divideScalar(len);
         s.yaw = Math.atan2(v.x, v.z); s.pitch = Math.asin(v.y); s.dist = len / spread();
         glass = c.fov - lens(s.pitch);
-      } else glass *= Math.exp(-dt * 3);
+      } else glass = kept + (glass - kept) * Math.exp(-dt * 3);
       if (tween) {
         tween.t += dt;
         const k = Math.min(1, tween.t / tween.seconds), e = k * k * (3 - 2 * k), { from, goal } = tween;

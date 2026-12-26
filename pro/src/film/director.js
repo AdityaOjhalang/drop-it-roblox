@@ -145,10 +145,33 @@ function clutter(g, cam, aspect) {
   }
   return hits / 54;
 }
+/** how much of the picture is behind the smoke of the charges at this moment (0 to 1): a ball that grows in front of the wall and thins after a second and a half */
+function smoky(f, cam, aspect, tick) {
+  const balls = [];
+  for (const e of f.blasts) {
+    const age = (tick - e.tick) / HZ;
+    if (age < 0.1 || age > 3.2) continue;
+    const s = skin(f, [e.x, e.y, e.z], cam.pos)?.p ?? [e.x, e.y, e.z];
+    balls.push([s[0], s[1] + age * 1.5, s[2], 7.5 * (1 - exp(-age / 0.35)), min(1, (3.2 - age) / 1.7)]);
+  }
+  if (!balls.length) return 0;
+  const l = away(cam.at, cam.pos), w = cam.at.map((v, k) => (v - cam.pos[k]) / l), h = hypot(w[0], w[2]) || 1e-6, r = [-w[2] / h, 0, w[0] / h], u = [-r[2] * w[1], r[2] * w[0] - r[0] * w[2], r[0] * w[1]], t = tan(cam.fov * RAD / 2);
+  let sum = 0;
+  for (let i = -4; i <= 4; i++) for (let j = -3; j <= 3; j++) {
+    const d = w.map((v, k) => v + r[k] * t * aspect * i / 4.5 + u[k] * t * j / 3.5), q = hypot(...d);
+    let free = 1;
+    for (const [x, y, z, size, thick] of balls) {
+      const p = [x - cam.pos[0], y - cam.pos[1], z - cam.pos[2]], along = (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) / q;
+      if (p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - along * along < size * size) free *= 1 - 0.8 * thick;
+    }
+    sum += 1 - free;
+  }
+  return sum / 63;
+}
 /** the cloud: how far it has come from the rubble and how high it stands, as src/look/dust makes it, a little more to be sure */
 function dusty(f, pile, pos, tick) {
   if (f.stands || tick < f.land - 40) return false;
-  const age = (tick - f.land + 40) / HZ, grow = 1 - exp(-age / 1.1), tall = f.high > 50, reach = (tall ? 36 : f.high > 28 ? 25 : 20) * grow, up = (tall ? 0.24 : 0.46) * f.high * (1 - exp(-age / 2)) + 2;
+  const age = (tick - f.land + 40) / HZ, grow = 1 - exp(-age / 1.1), tall = f.high > 50, reach = (tall ? 36 : f.high > 28 ? 25 : 20) * grow, up = (tall ? 0.36 : 0.6) * f.high * (1 - exp(-age / 1.6)) + 2;
   const dx = max(pile.x0 - pos[0], pos[0] - pile.x1, 0), dz = max(pile.z0 - pos[2], pos[2] - pile.z1, 0);
   return hypot(dx, dz) < reach && pos[1] < up * (1 - 0.6 * hypot(dx, dz) / max(1, reach));
 }
@@ -163,8 +186,8 @@ function untouched(run, building, pos, tick, gap = 3) {
 }
 
 // ---------------- the clock of the film
-function clockOf(f, slowly) {
-  const list = [], last = min(f.end, f.still + 20), wide = f.stands ? 16 : 26;
+function clockOf(f, slowly, whole) {
+  const list = [], last = whole ? f.end : min(f.end, f.still + 20), wide = f.stands ? 16 : 26;
   const from = slowly ? f.tick - wide * 0.45 : 1e9;
   for (let i = 0; i < PRE * HZ; i++) list.push(0);
   for (let tick = 0; tick < last;) {
@@ -173,7 +196,7 @@ function clockOf(f, slowly) {
     tick = min(last, tick + 1 - (1 - SLOW) * k);
     list.push(tick);
   }
-  for (let i = 0; i < (f.stands ? 1.5 : TAIL) * HZ; i++) list.push(min(f.end, list.at(-1) + 1));
+  for (let i = 0; i < (f.stands ? 1.5 : whole ? min(2, f.end / HZ + 2.95 - list.length / HZ) : TAIL) * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));
   return Float32Array.from(list);
 }
 export const tickAt = (film, t) => { const c = film.clock, x = clamp(t * HZ, 0, c.length - 1), i = floor(x); return i + 1 < c.length ? mix(c[i], c[i + 1], x - i) : c[i]; };
@@ -196,7 +219,9 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 
 /** opts: { take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, { take = 0, short = false, slow = true } = {}) {
-  const f = facts(run, building), clock = clockOf(f, slow), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
+  const f = facts(run, building);
+  // the cloud of the highest tower thins only when its fall is over: when that is soon, the film waits for the pile
+  const whole = !short && !f.stands && f.high > 100 && f.end - f.still < 450, clock = clockOf(f, slow, whole), seconds = (clock.length - 1) / HZ, taste = TASTE[take % 3];
   const g = place.ground, t = { b0: f.b0 === null ? 0 : whenOf(clock, f.b0), b1: f.b1 === null ? 0 : whenOf(clock, f.b1), big: whenOf(clock, f.tick), land: whenOf(clock, f.land) };
   const film = { place, clock, seconds, shots: [], facts: f, t, take, short, rest: [seconds, seconds] };
   const size = max(f.high, f.half[0] * 1.4), tower = f.high > 50;
@@ -217,7 +242,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   c1 = min(c1, t.big - KEEP - 0.05);
   if (opening && c1 > 0.75) cuts.push(c1);
   // the view of the result is near: a crane goes there. It is far: a last picture of its own, that comes to rest there
-  const near = away(place.rest.pos, place.rest.at) < 75 && !held, end = seconds - (held ? 1.4 : 2.6);
+  const near = away(place.rest.pos, place.rest.at) < 75 && !held, end = seconds - (held ? 1.4 : whole ? 4.8 : 2.6);
   if (!short && !held) {
     // the pile and the dust: from a moment before the mass lands
     const c3 = min(max(t.big + KEEP + 0.4, t.land - (tower ? 1.5 : 0.9)), (near ? seconds : end) - 2.4);
@@ -259,7 +284,9 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
         ({ at: aim, half } = look(pos, [...now, ...later, ...cloud(tick)], place, tower ? 4 : 2.5));
         const s = scene.name === 'break' ? skin(f, f.at, pos) : null;
         if (s) {
-          const c = look(pos, cube(s.p, focusSize * (held ? 1.05 : 1.5)), place, 0), most = short ? (tight ? 0.8 : tower ? 0.5 : 0.4) : held ? 1 : tower ? 0.85 : 0.6, time = max(0.5, t.big - scene.from);
+          const c = look(pos, cube(s.p, focusSize * (held ? 1.05 : 1.5)), place, 0);
+          if (tower && !held && !short) c.half = max(c.half, tan(13 * RAD)); // the storeys above and below the cut, and sky beside them
+          const most = short ? (tight ? 0.8 : tower ? 0.5 : 0.4) : held ? 1 : tower ? 0.85 : 0.6, time = max(0.5, t.big - scene.from);
           from ??= short ? 0 : clamp(most - time * 0.75 / max(0.1, log(half / c.half)), 0.25, most);
           const near = mix(from, most, soft((at - scene.from) / time)) * (short ? 1 - soft((at - t.big - 0.4) / 2.4) : 1);
           aim = mix3(aim, c.at, near); half = exp(mix(log(half), log(c.half), near));
@@ -275,7 +302,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   /** the corners of the cloud that is coming */
   function cloud(tick) {
     if (held || tick < f.land - 20) return [];
-    const k = 0.75 * (1 - exp(-(tick - f.land + 20) / HZ / 1.3)), r = (tower ? 34 : f.high > 28 ? 24 : 19) * k, y = (tower ? 0.24 : 0.46) * f.high * k;
+    const k = 0.75 * (1 - exp(-(tick - f.land + 20) / HZ / 1.3)), r = (tower ? 17 : f.high > 28 ? 14 : 12) * k, y = (tower ? 0.45 : 0.6) * f.high * k; // its thin edge may leave the picture, its top may not
     return [[pile.x0 - r, 0, pile.z0 - r], [pile.x1 + r, 0, pile.z0 - r], [pile.x0 - r, 0, pile.z1 + r], [pile.x1 + r, 0, pile.z1 + r], [pile.x0, y, pile.z0], [pile.x1, y, pile.z0], [pile.x0, y, pile.z1], [pile.x1, y, pile.z1]];
   }
   /** is anything wrong with it? 0: it cannot be used; else how good it is */
@@ -302,7 +329,9 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
     if (shot.from <= t.big && shot.to >= t.big) {
       const p = proof({ ...film, shots: [shot] }, place);
       if (!p.inside || !p.open || p.share < 0.11) return bad(`big moment ${JSON.stringify(p)}`);
-      good += min(1, p.share * 2.5) + p.facing * 0.8;
+      const grey = smoky(f, poseAt(probe, t.big), place.aspect, f.tick);
+      if (grey > (crowd < 0.2 ? 0.45 : 0.6)) return bad(`smoke in front of it ${grey.toFixed(2)}`);
+      good += min(1, p.share * 2.5) + p.facing * 0.8 - grey * 1.6;
     }
     return good - abs(log(lens / (shot.name === 'charge' ? 14 : 34))) * 0.35;
   }
@@ -328,6 +357,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
       if (scene.name === 'charge') { const s = skin(f, first, a); if (!s) continue; like += s.facing * 0.6; }
       if (before) { const turn = abs(atan2(a[0], a[2]) - before); like -= turn > 1.6 ? (turn - 1.6) * 1.5 : 0; if (turn < 0.2) like -= 0.4; } // a cut needs a new angle, but stays on its side
       if (scene.name !== 'charge') like += (yaw * hand > 0 ? 0.15 : 0) + (abs(yaw - 0.59) < 1.2 ? 0.1 : 0); // its side; the sun behind the camera
+      if (scene.name !== 'charge' && f.side?.[0] === 'z' && a[0] * rp[0] < 0) like -= abs(sin(yaw)) * 1.8; // it falls towards us: all from the side of the result, or left becomes right
       if (scene.to === lastCut) like -= max(0, away(a, place.rest.pos) - 10) / FASTEST / max(2, scene.to - scene.from - 0.6) * 1.9;
       list.push({ a, like });
     }

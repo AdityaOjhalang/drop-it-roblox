@@ -971,7 +971,7 @@ function inspect() {
   ui.phase = 'done'; ui.step = 'inspect'; visited().add('inspect'); ui.playing = ui.tick < run.ticks; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.speed = 1; ui.drawer = 'mid';
   ui.beside = !!ui.last;
   if (!filmed && reduced) camera(demo ? 'neighbour' : laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street', 0.01);
-  else if (filmed) view.jump({ position: filmed.place.rest.pos, target: filmed.place.rest.at }, 0.01);
+  else if (filmed) view.jump({ position: filmed.place.rest.pos, target: filmed.place.rest.at, fov: filmed.place.rest.fov }, 0.01);
   else if (demo) camera('neighbour', 1.2);
   else if (laySideOf(building, job.goal)) camera('lay-result', 1.2);
   else camera(ui.last ? 'home' : 'street', 1.2);
@@ -1002,6 +1002,12 @@ function placesOf(run) {
   ui.step = 'inspect'; ui.run = run; ui.result = { ...m, rubble: rubbleBox(building, run.pose(run.ticks)) };
   const where = (name) => { caught = {}; camera(name, 1); const { position: pos, target: at } = caught.to; caught = null; return { pos, at, fov: lensOf(Math.asin((pos[1] - at[1]) / Math.hypot(...pos.map((v, i) => v - at[i]))), innerWidth / innerHeight, view.building.size.h) }; };
   const rest = where(demo ? 'neighbour' : laySideOf(building, job.goal) ? 'lay-result' : ui.last ? 'home' : 'street');
+  // round a tower the cloud reaches further than this view: the camera goes back along its line and takes a longer lens
+  const far = Math.hypot(...rest.pos.map((v, i) => v - rest.at[i]));
+  if (TALL > 100 && far < 150) {
+    rest.fov = Math.max(38, Math.atan(Math.tan((rest.fov * Math.PI) / 360) * (far / 150)) * 360 / Math.PI);
+    rest.pos = rest.pos.map((v, i) => rest.at[i] + (v - rest.at[i]) * (150 / far));
+  }
   ui.step = 'fire';
   const spots = [where('street').pos, where('home').pos]; // the views of today: they are known to be free
   [ui.step, ui.result, ui.run] = was;
@@ -1029,9 +1035,9 @@ function skipFilm() {
 /** "Watch again" is over: the sheet comes back, the camera already stands there */
 function endShow() {
   if (!ui.settled) { ui.settled = true; stage.now?.slow(0); stage.now?.town(1, 3); }
-  const { pos, at } = film.place.rest;
+  const { pos, at, fov } = film.place.rest;
   film = null; ui.showing = false; ui.playing = ui.tick < ui.run.ticks;
-  view.jump({ position: pos, target: at }, 0.01);
+  view.jump({ position: pos, target: at, fov }, 0.01);
   lastTray = lastSheet = ''; // the sheet slides in again
   render();
 }
@@ -1745,6 +1751,7 @@ const filmHook = {
       ui.tick = tickAt(film, filmT);
       view.setPose(Math.min(ui.run.ticks, ui.tick));
       aside(step, 0);
+      rigs.sync(hanging(), 99); rigs.pulse(ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null); rigs.update(filmT);
       view.render(step);
     }
     const { shot, ...pose } = poseAt(film, filmT);
