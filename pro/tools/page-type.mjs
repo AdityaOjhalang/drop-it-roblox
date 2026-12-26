@@ -71,6 +71,13 @@ function look({ phone, main }) {
     // line boxes are higher than the letters: a quarter of the smaller one may touch
     if (w > 2 && h > Math.min(a.v.bottom - a.v.top, b.v.bottom - b.v.top) * 0.25) out.push(`overlap: ${short(a.text)} (${name(a.el)}) and ${short(b.text)} (${name(b.el)})`);
   }
+  // the plan is painted, so it has no letters in the page: nothing may lie over its corners
+  const plan = document.querySelector('#planwrap'), box = plan?.checkVisibility() && plan.getBoundingClientRect();
+  if (box) for (const [x, y] of [[box.left + 6, box.top + 6], [box.right - 6, box.top + 6], [box.left + 6, box.bottom - 6], [box.right - 6, box.bottom - 6]]) {
+    const tray = document.querySelector('#tray').getBoundingClientRect(); // a point scrolled out of the tray is not covered
+    const top = x < innerWidth && y > tray.top && y < tray.bottom && document.elementFromPoint(x, y);
+    if (top && !plan.contains(top) && !top.closest('#hand,#pointer,#tray')) out.push(`the plan is covered by ${name(top)}`);
+  }
   // drawings and the time scale
   for (const span of document.querySelectorAll('#timeline span')) if (span.getClientRects().length && span.getBoundingClientRect().top < span.parentElement.getBoundingClientRect().bottom - 1) out.push(`the seconds “${span.textContent}” sit on their line`);
   // every main action is large on a big screen
@@ -112,7 +119,7 @@ try {
     await check('briefing', 2500);
     await act('step look'); await check('look');
     await act('step prepare'); await check('prepare');
-    await act('step charges'); await act('chargefloor'); await check('charges', 1500);
+    await act('step charges'); await act('chargefloor'); await page.evaluate(() => { const t = document.querySelector('#tray'); t.scrollTop = 0; }); await check('charges', 1500);
     await act('brush'); await check('order');
     await act('step protect'); await act('toggle street'); await check('protect');
     await act('step fire'); await check('ready');

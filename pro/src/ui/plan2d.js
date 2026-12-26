@@ -71,7 +71,7 @@ export function createPlan(canvas, building, front) {
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.setLineDash([4, 5]); g.strokeStyle = 'rgba(210,232,255,0.3)';
     xs.forEach((x, i) => { line(px(x), pz(back - 0.7), px(x), pz(fore + 0.6)); g.fillText(letters[i], px(x), Math.max(8, Math.min(pz(back - 1.2), pz(back) - size / 2.6 - 9))); });
-    zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); g.fillText(numbers[j], Math.max(6, Math.min(px(left - 1.2), px(left) - size / 2 - 7)), pz(z)); });
+    zs.forEach((z, j) => { line(px(left - 0.8), pz(z), px(right + 0.8), pz(z)); });
     g.setLineDash([]);
     g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
     g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
@@ -174,6 +174,10 @@ export function createPlan(canvas, building, front) {
       g.fillText(c.delay.toFixed(1), cx, cy + 0.5);
       if (c.n > 1) { g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(cx + size / 2, cy - size / 3, size * 0.27, 0, 7); g.fill(); g.fillStyle = '#1b130f'; g.fillText(String(c.n), cx + size / 2, cy - size / 3 + 0.5); }
     }
+
+    // the numbers of the rows last, on top: on a narrow plan the outer boxes reach them
+    g.font = lettering('label', Math.max(14, Math.round(scale * 0.75))); g.lineWidth = 3; g.strokeStyle = '#173a5e'; g.fillStyle = '#dcecff';
+    zs.forEach((z, j) => { const x = Math.max(6, Math.min(px(left - 1.2), px(left) - size / 2 - 7)); g.strokeText(numbers[j], x, pz(z)); g.fillText(numbers[j], x, pz(z)); });
 
     if (s.box) {
       const [[ax, az], [bx, bz]] = s.box;
