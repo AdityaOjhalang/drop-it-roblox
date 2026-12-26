@@ -11,6 +11,7 @@ import { buildStreetProps } from './world/props.js';
 import { buildHorizon, buildSkyline } from './world/distance.js';
 import { Fronts, setFrontDetail } from './world/fronts.js';
 import { createDust } from './world/dust.js';
+import { createKnocks, drumDamage, panesOf } from './drum-damage.js';
 
 const TAU = Math.PI * 2, ROAD = 41; // the four streets round the block begin here
 
@@ -31,6 +32,10 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
     }
     return g;
   };
+  // light things in the yard: a piece of the falling house crushes them or pushes them over. Built of parts that move by themselves
+  const things = [], axis = new THREE.Vector3();
+  /** parts of a thing, turning round the point p */
+  const loose = (list, p) => { const inner = mesh(list), o = new THREE.Group(); inner.position.set(...p.map((v) => -v)); o.position.set(...p); o.add(inner); group.add(o); return { o, p, lean: (k, way, angle, shift, y = 0) => { o.quaternion.setFromAxisAngle(axis.set(way[1], 0, -way[0]), angle * k); o.position.set(p[0] + way[0] * shift * k, p[1] + y * k, p[2] + way[1] * shift * k); } }; };
   const only = (object, goals) => { object.userData.goals = goals; group.add(object); forGoals.push(object); };
 
   // ---------------- the ground: streets round the block, pavements, the worn yard round the Drum
@@ -48,16 +53,22 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
     add({ k: 'box', c: [(20.3 + 57) / 2 * k, -0.13, (20.3 + 57) / 2 * k], s: [57 - 20.3, 0.3, 7], ry: -TAU / 8, m: 'lot', t: 0xcfccc2 });
     for (let u = 22; u < 55; u += 4) { const [x, z] = at(u, 0); add({ k: 'box', c: [x, 0.024, z], s: [2, 0.012, 0.12], ry: -TAU / 8, m: 'line', skip: [3], t: shade(0.3) }); }
     // the ticket hut on its island, with two barriers
-    const put = (u, v, y0, y1, long, wide, m, extra) => { const [x, z] = at(u, v); add({ k: 'box', c: [x, (y0 + y1) / 2, z], s: [long, y1 - y0, wide], ry: -TAU / 8, m, ...extra }); };
+    let into = parts;
+    const put = (u, v, y0, y1, long, wide, m, extra) => { const [x, z] = at(u, v); add({ k: 'box', c: [x, (y0 + y1) / 2, z], s: [long, y1 - y0, wide], ry: -TAU / 8, m, ...extra }, into); };
+    const low = [], mid = [], roof = [], [hx, hz] = at(24.8, 0);
     put(24.6, 0, 0, 0.17, 5.4, 1.9, 'stone', { t: 0xd2ccbd });
-    put(24.8, 0, 0.17, 1.15, 2.3, 1.5, 'paintflat', { t: 0xd8a02a }); put(24.8, 0, 1.15, 2.15, 2.2, 1.4, 'neighbourGlass');
+    into = low; put(24.8, 0, 0.17, 1.15, 2.3, 1.5, 'paintflat', { t: 0xd8a02a }); into = mid; put(24.8, 0, 1.15, 2.15, 2.2, 1.4, 'neighbourGlass');
     for (const du of [-1.1, 0, 1.1]) for (const dv of [-0.7, 0.7]) put(24.8 + du, dv, 1.1, 2.2, 0.08, 0.08, 'enamel', { t: 0xf0ead8 });
-    put(24.8, 0, 2.15, 2.6, 2.7, 1.9, 'yellow');
-    for (const [w, out, turn] of [[1.8, 1.36, 0], [2.6, 0.96, 1], [2.6, 0.96, -1]]) { const [x, z] = at(24.8, 0); add(raw(new THREE.PlaneGeometry(w, 0.42).translate(0, 2.375, out).rotateY(TAU / 8 + turn * TAU / 4).translate(x, 0, z), 'drumHut')); } put(24.8, 0, 2.6, 2.7, 2.9, 2.1, 'frame');
+    into = roof; put(24.8, 0, 2.15, 2.6, 2.7, 1.9, 'yellow');
+    for (const [w, out, turn] of [[1.8, 1.36, 0], [2.6, 0.96, 1], [2.6, 0.96, -1]]) { const [x, z] = at(24.8, 0); add(raw(new THREE.PlaneGeometry(w, 0.42).translate(0, 2.375, out).rotateY(TAU / 8 + turn * TAU / 4).translate(x, 0, z), 'drumHut'), roof); } put(24.8, 0, 2.6, 2.7, 2.9, 2.1, 'frame');
+    { const a = loose(low, [hx, 0.17, hz]), b = loose(mid, [hx, 1.15, hz]), c = loose(roof, [hx, 2.15, hz]);
+      things.push({ at: [hx, hz], reach: 1.5, high: 2.7, put(k, way) { a.lean(k, way, 0.16, 0.45); a.o.scale.y = 1 - 0.55 * k; b.lean(k, way, 0.3, 0.9, -0.5); b.o.scale.y = 1 - 0.93 * k; c.lean(k, way, 0.42, 1.25, -1.42); } }); }
     for (const s of [-1, 1]) {
-      put(22.6, s * 0.7, 0.17, 1.15, 0.34, 0.34, 'yellow');
+      into = []; put(22.6, s * 0.7, 0.17, 1.15, 0.34, 0.34, 'yellow');
       const [x, z] = at(22.6, s * 0.7), [X, Z] = at(22.6, s * 3.6), up = s > 0 ? 0 : 2.4;
-      for (let j = 0; j < 6; j++) { const p = (t) => [x + (X - x) * t * (up ? 0.55 : 1), 1.05 + up * t, z + (Z - z) * t * (up ? 0.55 : 1)]; rod(p(j / 6), p((j + 1) / 6), 0.05, 'paintflat', { t: j % 2 ? 0xc23a2b : 0xf2eee2 }); }
+      for (let j = 0; j < 6; j++) { const p = (t) => [x + (X - x) * t * (up ? 0.55 : 1), 1.05 + up * t, z + (Z - z) * t * (up ? 0.55 : 1)]; rod(p(j / 6), p((j + 1) / 6), 0.05, 'paintflat', { t: j % 2 ? 0xc23a2b : 0xf2eee2 }, into); }
+      const post = loose(into, [x, 0.17, z]), [mx, mz] = at(22.6, s * 1.9);
+      things.push({ at: [mx, mz], reach: 1.3, high: up ? 2.2 : 1.2, put(k, way) { post.lean(k, way, 1.42, 0.5); } });
     } }
 
   // ---------------- the houses beside it: a row of three on each side, close
@@ -79,11 +90,13 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
       const c = p((a0 + a1) / 2 + 2.4, bm + 1.3, 0); add(box(c[0] - 0.45, h + 1, c[2] - 0.35, c[0] + 0.45, ridge + 0.9, c[2] + 0.35, 'brick', { t: 0xb8846e }), into);
       for (const s of [-0.2, 0.2]) rod([c[0] + s, ridge + 0.9, c[2]], [c[0] + s, ridge + 1.3, c[2]], 0.11, 'clay', {}, into);
     }
-    return f.meshes();
+    return f;
   }
+  const houses = [];
   for (const n of building.neighbours) {
     const list = [], fronts = row(n, list), g = mesh(list);
-    g.add(...fronts);
+    g.add(...fronts.meshes());
+    houses.push({ ...n, panes: panesOf(fronts, []) });
     only(g, n.goals);
     byGoal[n.goals[0]].push({ x0: n.x0, x1: n.x1, z0: n.z0, z1: n.z1 });
   }
@@ -116,11 +129,13 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   for (const [a0, a1] of [[0.27, 0.36], [0.64, 0.73], [0.77, 0.86]]) {
     const n = Math.round((a1 - a0) * TAU * 21.4 / 2.8);
     for (let k = 0; k < n; k++) {
-      const a = (a0 + (a1 - a0) * (k + 0.5) / n) * TAU, ry = -(a + TAU / 4), x = Math.cos(a) * 21.4, z = Math.sin(a) * 21.4, w = (a1 - a0) * TAU * 21.4 / n - 0.12;
+      const a = (a0 + (a1 - a0) * (k + 0.5) / n) * TAU, ry = -(a + TAU / 4), x = Math.cos(a) * 21.4, z = Math.sin(a) * 21.4, w = (a1 - a0) * TAU * 21.4 / n - 0.12, parts = [], add = (p) => parts.push(p), rod = (p, q, rad, m) => add(bar(p, q, rad, m));
       add({ k: 'box', c: [x, 1.15, z], s: [w, 1.8, 0.004], ry, m: 'mesh', skip: [0, 1, 2, 3] });
       for (const y of [0.25, 2.05]) add({ k: 'box', c: [x, y, z], s: [w, 0.045, 0.045], ry, m: 'galv' });
       for (const s of [-1, 1]) { const px = x + Math.cos(ry) * s * w / 2, pz = z - Math.sin(ry) * s * w / 2; rod([px, 0, pz], [px, 2.1, pz], 0.028, 'galv'); add({ k: 'box', c: [px, 0.07, pz], s: [0.2, 0.14, 0.7], ry, m: 'paving', t: 0x8b867d }); }
       if (k === 1) add({ k: 'box', c: [x + Math.cos(a) * 0.05, 1.25, z + Math.sin(a) * 0.05], s: [2.2, 0.55, 0.02], ry, m: 'siteSign', fit: 'u' });
+      const panel = loose(parts, [x, 0, z]), way = [Math.cos(a), Math.sin(a)];
+      things.push({ at: [x, z], reach: 1.35, high: 2.1, put(k) { panel.lean(k, way, 1.44, 1.1, 0.1); } });
     }
   }
 
@@ -151,12 +166,19 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   plant([[36, -28, 1.15, 'broad'], [31, -31, 0.95, 'young'], [37, -15, 1, 'conifer'], [36.8, 9, 1, 'broad'], [26, -32, 1.05, 'tall']], [[25, -24, 1], [30, -26, 1.1], [38, -4, 0.9]], ['vault'], byGoal.vault);
   group.add(buildGroundDetails(M, r, { detail, roads, lawns: lawns.filter((l) => l.x0 > 21.5 || l.x1 > 50), treeBases: growing.flatMap((t) => t.placed), excludeBoxes: [...taken, ...roads, ...byGoal.down] }));
 
+  const damage = drumDamage(M, houses), knocks = createKnocks(building, things);
+  group.add(damage.group);
   const dust = createDust();
   dust.cover(group);
   group.setDust = group.userData.setDust = dust.set;
   group.shock = group.userData.shock = (x = 0, z = 0, power = 1, time = null) => { for (const t of growing) t.shock(x, z, power, time); };
-  group.userData.damage = { setWindows: () => [], setWallHits: () => [], reset() { dust.set(0, 0, 1, 0); for (const t of growing) t.reset(); } };
-  group.userData.setGoal = (g) => { for (const o of forGoals) o.visible = !o.userData.goals || o.userData.goals.includes(g); };
+  group.userData.damage = { setWindows: (n) => damage.setWindows(n), setWallHits: (hits) => damage.setWallHits(hits), reset() { damage.reset(); dust.set(0, 0, 1, 0); for (const t of growing) t.reset(); } };
+  /** the fall that is shown, and how far: what stands in the way of a piece goes down */
+  group.userData.building = building;
+  group.userData.setRun = knocks.setRun;
+  group.userData.pose = knocks.pose;
+  group.userData.knocks = knocks;
+  group.userData.setGoal = (g) => { damage.setGoal(g); for (const o of forGoals) o.visible = !o.userData.goals || o.userData.goals.includes(g); };
   group.userData.setGoal(goal);
   return group;
 }

@@ -66,6 +66,12 @@ export function drumMaterials(M) {
   M.drumSign = board(1024, 160, (g) => { g.fillStyle = '#1d3f52'; g.fillRect(0, 0, 1024, 160); g.strokeStyle = '#efe5c6'; g.lineWidth = 6; g.strokeRect(12, 12, 1000, 136); g.fillStyle = '#efe5c6'; g.font = '700 92px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('KETTLEDRUM CAR PARK', 512, 86, 940); });
   M.drumP = board(256, 256, (g) => { g.fillStyle = '#1f5f94'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#f4efe0'; g.lineWidth = 10; g.strokeRect(14, 14, 228, 228); g.fillStyle = '#f4efe0'; g.font = '800 210px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P', 128, 140); });
   M.drumHut = board(512, 128, (g) => { g.fillStyle = '#d8a02a'; g.fillRect(0, 0, 512, 128); g.fillStyle = '#22201c'; g.font = '700 84px "Arial Narrow", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('TICKETS', 256, 70); });
+  // light that the sunny edge of each floor throws back under the floor above: the round floors are 14 m deep and would be black from outside
+  for (const [name, from, glow] of [['drumFloor', 'ceiling', 0.1], ['drumPost', 'column', 0.09]]) {
+    const m = M[name] = M[from].clone();
+    m.onBeforeCompile = M[from].onBeforeCompile; m.customProgramCacheKey = M[from].customProgramCacheKey;
+    m.emissive = new THREE.Color('#fff1dc'); m.emissiveMap = m.map; m.emissiveIntensity = glow;
+  }
   return M;
 }
 /** one field of the sheet on a rectangle. x, y: directions of its right and its upper edge */
@@ -93,7 +99,7 @@ export function drumHouse(building, fallsOf) {
   for (const m of building.members) members.set(m.id, { id: m.id, kind: m.kind, floor: m.storey, body: m.body });
 
   // ---------------- the ground floor lies on the ground and stays
-  for (let a = 0; a < ring.axes; a++) { on = { f: 0, bd: -1, st: 'ground', id: null }; put(raw(sector(0.01, R + 0.4, a * EIGHTH, (a + 1) * EIGHTH, [-0.1, -0.1], [0.03, 0.03], 8, 't'), 'ceiling', { t: grey(0.08, 0xbab8b0) })); deck(a, 0.03, 0); }
+  for (let a = 0; a < ring.axes; a++) { on = { f: 0, bd: -1, st: 'ground', id: null }; put(raw(sector(0.01, R + 0.4, a * EIGHTH, (a + 1) * EIGHTH, [-0.1, -0.1], [0.03, 0.03], 8, 't'), 'drumFloor', { t: grey(0.08, 0xbab8b0) })); deck(a, 0.03, 0); }
 
   /** what lies and stands on the floor `f` between axis a and the next, y is its top */
   function deck(a, y, f) {
@@ -118,8 +124,8 @@ export function drumHouse(building, fallsOf) {
     if (b.kind === 'column') {
       on = { f, bd: i, st: 'column', id: b.member };
       const [w, h] = b.size, rad = Math.hypot(b.pos[0], b.pos[2]), y = f * H, t = grey(0.08);
-      put(arc(rad, a, y, y + h, w, w, 'column', { t }));
-      put(arc(rad, a, y + h - 0.22, y + h + 0.01, w + 0.34, w + 0.34, 'column', { t }));
+      put(arc(rad, a, y, y + h, w, w, 'drumPost', { t }));
+      put(arc(rad, a, y + h - 0.22, y + h + 0.01, w + 0.34, w + 0.34, 'drumPost', { t }));
       put(arc(rad, a, y + 0.45, y + 1.15, w + 0.02, w + 0.02, 'yellow', { t: grey(0.2) }));
       for (const dy of [0.62, 0.9]) put(arc(rad, a, y + dy, y + dy + 0.13, w + 0.03, w + 0.03, 'dark'));
       labels.push({ id: b.member, f, b: i, name: `${letters[b.axis]}${rad > 9 ? 2 : 1}`, w: 0.5, pos: pt(rad + w / 2 + 0.012, a, y + 1.72), ry: TAU / 4 - a });
@@ -148,12 +154,12 @@ export function drumHouse(building, fallsOf) {
     const y = (f + 1) * H, A = a + 0.0015, B = a + EIGHTH - 0.0015, roof = f === S - 1;
     on = { f, bd: i, st: 'slab', id: null };
     const t = grey(0.06);
-    put(raw(sector(IN, R, A, B, [y - P, y - P], [y, y], 8, 'bse'), 'ceiling', { t }));
+    put(raw(sector(IN, R, A, B, [y - P, y - P], [y, y], 8, 'bse'), 'drumFloor', { t }));
     put(raw(sector(IN, R, A, B, [y - P, y - P], [y, y], 8, 'io'), 'frame', { t: grey(0.05, 0xd2cec3) }));
     // what stands on the floor belongs to the storey above it, so that a look inside from above shows it
     on = { f: Math.min(S - 1, f + 1), bd: i, st: 'deck', id: null };
     if (roof) on.f = f;
-    put(raw(sector(IN, R, A, B, [y - P, y - P], [y, y], 8, 't'), roof ? 'lot' : 'ceiling', { t: grey(0.08, roof ? 0xd2cfc6 : 0xc4c2ba) }));
+    put(raw(sector(IN, R, A, B, [y - P, y - P], [y, y], 8, 't'), roof ? 'lot' : 'drumFloor', { t: grey(0.08, roof ? 0xd2cfc6 : 0xc4c2ba) }));
     deck(b.axis, y, f + 1);
     // the low wall round the edge: eight lengths, a shadow gap between them, a rail on top
     for (let k = 0; k < 8; k++) {
@@ -238,9 +244,11 @@ export function drumHouse(building, fallsOf) {
     return list;
   }
 
+  // where a charge or a tag sits on a quarter of the ramp: over its outer wall, not in the box round the whole curve
+  const seats = bodies.map((b) => { if (b.kind !== 'ramp') return b; const a = (b.quarter + 0.5) * TAU / 4, y = b.storey * H + (b.quarter + 0.5) * H / 4; return { ...b, parts: [{ pos: pt(spiral.r1 - 0.1, a, y + 0.1).map((v, k) => v - b.pos[k]), size: [0.5, 1.4, 0.5] }] }; });
   const falls = fallsOf(parts);
   for (const list of falls.values()) for (const p of list) if (p.m === 'frame') p.m = 'render'; // fx.js throws them as pale plaster, not as its brownish concrete
-  return { falls, parts, members, windows: [], labels, levels, storey: H, size: { w: 2 * R, d: 2 * R, h: S * H, roofTop: S * H + 5.6 }, xs: [-R, R], zs: [-R, R], bodies, core: { x: [-spiral.r1, spiral.r1], z: [-spiral.r1, spiral.r1] }, belts: null, style: 'drum', shards };
+  return { falls, parts, members, windows: [], labels, levels, storey: H, size: { w: 2 * R, d: 2 * R, h: S * H, roofTop: S * H + 5.6 }, xs: [-R, R], zs: [-R, R], bodies: seats, core: { x: [-spiral.r1, spiral.r1], z: [-spiral.r1, spiral.r1] }, belts: null, style: 'drum', shards };
 }
 
 /** a flat board that shows the part x0..x1 of a picture that is x from..to wide */
