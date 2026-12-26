@@ -33,6 +33,7 @@ const watch = () => {
       requestAnimationFrame(tick);
     };
     for (const n of types) addEventListener(n, down, true);
+    setTimeout(() => { if (!t) ok({ seen: null, heard: null }); }, 5000); // the press never came: say so, do not wait for ever
   });
 };
 async function open(query = '', save = null, options = {}) {
