@@ -1,6 +1,7 @@
 // At most three heavy jobs at once for the whole project, at low priority.
 //   node tools/turn.mjs node tools/search.mjs 60
 //   node tools/turn.mjs --alone npm test      for time measurements: waits until no other job runs, and keeps others out
+//   node tools/turn.mjs --free 8 node ...       starts only with 8 GB of free commit memory: 6 Studio clients 16 (and --alone), 2 to 3 clients 8, a page test 5
 // Waits for a free place (and for 3 GB of free commit memory, if others run), then runs yours.
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,6 +12,7 @@ const MIN_FREE = 3; // GB
 const args = process.argv.slice(2);
 const alone = args[0] === '--alone';
 if (alone) args.shift();
+const need = args[0] === '--free' ? Number(args.splice(0, 2)[1]) : 0; // GB, also when nobody else runs
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const drop = (lock) => rmSync(lock, { force: true });
@@ -61,6 +63,10 @@ while (!mine.length) {
     tell(`waiting for ${MIN_FREE} GB of free memory`);
     await wait(15000);
   }
+}
+for (let said = false; need && freeCommit() < need; said = true) {
+  if (!said) console.log(`waiting for ${need} GB of free memory`);
+  await wait(15000);
 }
 const child = spawn(args[0], args.slice(1), { stdio: 'inherit' }); // children inherit the low priority on Windows
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => child.kill());
