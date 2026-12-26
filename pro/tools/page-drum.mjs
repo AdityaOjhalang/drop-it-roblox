@@ -150,8 +150,12 @@ try {
   await act('step prepare'); await wait(600);
   await act('turn 1');
   expect('a turn that must not go by hand went without a question', (await by())[1] === '-' && await page.locator('[data-act="bycharge 1"]').isVisible());
-  await shot('low-turn-asks');
-  await act('bycharge 1');
+  await wait(400); await shot('low-turn-asks');
+  // the ramp and the question (on a phone) are both in sight without scrolling, and after each answer the ramp still is
+  const inSight = (sel) => page.evaluate((s) => { const e = document.querySelector(s), r = e?.getBoundingClientRect(), t = document.querySelector('#tray').getBoundingClientRect(); return !!r && r.top >= t.top - 1 && r.bottom <= Math.min(t.bottom, innerHeight) + 1; }, sel);
+  if (touch) for (const b of ['.turns', '[data-act="bycharge 1"]', '[data-act="doit"]', '[data-act="cancel"]']) expect(`the question: ${b} is not in sight`, await inSight(b));
+  const answer = async (a) => { await page.evaluate(() => { document.querySelector('#tray').scrollTop = 999; }); await act(a); await wait(400); if (touch) expect(`after "${a}" the ramp is out of sight`, await inSight('.turns')); };
+  await answer('cancel'); await act('turn 1'); await answer('bycharge 1'); await shot('by-charge'); // the third button starts the fall
   await act('turn 4'); await act('turn 7');
   expect(`turns after the taps: ${await by()}`, (await by()).join() === 'charge,charge,-,hand,hand,-,hand,hand,-,hand');
   expect('a chain is still lit', await page.locator('.turns .road.chain').count() === 0);

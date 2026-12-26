@@ -1415,9 +1415,9 @@ function trayRamp() {
     foot = `<div class="info">${ramp ? `<b>Turn ${s} by hand: the house falls right now, and the contract is lost.</b> The columns there cannot carry it alone.` : falls ? '<b>This breaks supports right now. The contract is lost.</b>' : `${shortName(ui.preview.id)} would carry ${Math.round(p.use[ui.preview.id] * 100)} % of what it can. ${p.warning === 'safe' ? 'Still calm.' : p.warningText}`}
       <div class="row">${ramp ? btn(`bycharge ${s}`, `Cut it by charge · ${money(building.prices.cut * 2)}`) : ''}${btn('doit', ramp ? 'Cut it anyway' : 'Do it', falls ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   } else if (column) foot = memberInfo(column.id);
-  return `<div id="chargeBox"><div class="drumdesk">${turns(building, plan(), 'hand')}${phone() ? how : ''}</div><div class="side"><h2>Prepare the ramp</h2><div class="info">${turnWords(building, plan())}</div>
-    <p class="note">${tap} a turn to cut it by hand (${money(remove.ramp)}). Once more makes it whole.</p>${foot}
-    ${weak ? `<div class="row">${weak}</div>` : phone() ? '' : how}</div></div>`;
+  return `<div id="chargeBox"><div class="drumdesk">${turns(building, plan(), 'hand')}${phone() ? (ui.preview ? foot : weak ? `<div class="row">${weak}</div>` : how) : ''}</div><div class="side"><h2>Prepare the ramp</h2><div class="info">${turnWords(building, plan())}</div>
+    <p class="note">${tap} a turn to cut it by hand (${money(remove.ramp)}). Once more makes it whole.</p>${phone() && ui.preview ? '' : foot}
+    ${phone() ? '' : weak ? `<div class="row">${weak}</div>` : how}</div></div>`;
 }
 function trayPrepare() {
   if (FRONT) return trayFront();
@@ -1539,7 +1539,7 @@ function trayInspect() {
     ${r.ball ? `<div class="info">The crane finished it with the ball (−${money(prices.ball)}, no fee). Your pay: <b>${money(r.pay)}</b>.</div>` : ''}`;
 }
 
-let lastTray = '', lastSheet = '', lastSteps = '';
+let lastTray = '', lastAsk = '', lastSheet = '', lastSteps = '';
 function render() {
   const held = document.activeElement?.closest('#desk,#top,#floors,#cams') && document.activeElement.dataset.act;
   const step = ui.step, root = document.body;
@@ -1582,7 +1582,9 @@ function render() {
       const sheet = `${state.key} ${step} ${step === 'fire' ? ui.phase : ''}`;
       if (sheet !== lastSheet && !reduced) { tray.classList.add('fresh'); tray.addEventListener('animationend', () => tray.classList.remove('fresh'), { once: true }); } // a new sheet on the desk
       lastSheet = sheet;
-      tray.scrollTop = scroll;
+      const asks = RING && step === 'prepare' && ui.preview ? ui.preview.id : ''; // the question, and what the answer changed: with the ramp in sight
+      tray.scrollTop = asks === lastAsk ? scroll : 0;
+      lastAsk = asks;
       lastTray = html;
       const slot = $('#planslot');
       if (slot) {
@@ -1638,7 +1640,7 @@ function render() {
   const sized = phone() && !sideways() && (ui.drawer === 'full' || step === 'prepare' || step === 'charges' || step === 'inspect');
   $('#desk').classList.toggle('sized', sized && ui.phase === 'idle' && step === 'charges');
   let h = drawerHeight(ui.phase === 'plunger' || ui.phase === 'count' || ui.phase === 'playing' ? 'peek' : ui.drawer);
-  const keys = step === 'inspect' && ui.phase !== 'playing' && ui.drawer === 'mid' && phone() && !sideways() && $('#tray .keys'); // the verdict down to the main button, without scrolling
+  const keys = (step === 'inspect' ? ui.phase !== 'playing' : RING && step === 'prepare') && ui.drawer === 'mid' && phone() && !sideways() && $(step === 'inspect' ? '#tray .keys' : '.drumdesk .row'); // the verdict down to the main button, or the ramp with the question under it, without scrolling
   if (keys) h = Math.max(h, Math.min(Math.round(innerHeight * 0.66), Math.ceil(keys.getBoundingClientRect().bottom - $('#desk').getBoundingClientRect().top + $('#tray').scrollTop + 8)));
   root.style.setProperty('--drawer', `${h}px`);
   root.style.setProperty('--desk-h', `${$('#desk').offsetHeight}px`);
