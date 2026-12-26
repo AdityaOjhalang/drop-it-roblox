@@ -509,6 +509,27 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       let n = 0;
       if (calm >= 0) calm += dt;
       const wind = calm > 1.8 ? 1 : 0, clear = calm > 1.8 ? Math.max(0, 1 - (calm - 1.8) / 2.2) : 1;
+      // the planned dust at this moment (play, slow motion, going back and jumping all read the same plan)
+      // it is poured first: the volume takes only so many, and the loose puffs of a landing must not push the cloud out
+      makePlan();
+      let jetCount = 0;
+      if (plan) {
+        const share = amount < 0.99 ? Math.max(0.42, amount) : 1, grow = Math.pow(1 / share, 0.3);
+        let shown = 0, m = 0;
+        for (const p of plan.list) {
+          if (p.rank >= share || n >= poured.length) continue;
+          const q = p.layer === 5 ? jets[m] : poured[n];
+          if (!q || !dustAt(p, runTime, water, q, plan)) continue;
+          q.r *= grow;
+          if (p.layer === 5) { jetCount = ++m; continue; }
+          n++;
+          if (p.layer < 3 && runTime - p.t0 < p.count * (water ? 0.72 : 1) && shown < cloudItems.length) {
+            const c = cloudItems[shown++];
+            c.x = q.x; c.y = q.y; c.z = q.z; c.size = q.r; c.curAlpha = q.a; c.depth = 0;
+            order.push(c);
+          }
+        }
+      }
       for (const o of dust) {
         if (!o.live) continue;
         if ((o.age += dt) >= o.life) { o.live = false; continue; }
@@ -532,26 +553,6 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         }
       }
 
-      // the planned dust at this moment (play, slow motion, going back and jumping all read the same plan)
-      makePlan();
-      let jetCount = 0;
-      if (plan) {
-        const share = amount < 0.99 ? Math.max(0.42, amount) : 1, grow = Math.pow(1 / share, 0.3);
-        let shown = 0, m = 0;
-        for (const p of plan.list) {
-          if (p.rank >= share || n >= poured.length) continue;
-          const q = p.layer === 5 ? jets[m] : poured[n];
-          if (!q || !dustAt(p, runTime, water, q, plan)) continue;
-          q.r *= grow;
-          if (p.layer === 5) { jetCount = ++m; continue; }
-          n++;
-          if (p.layer < 3 && runTime - p.t0 < p.count * (water ? 0.72 : 1) && shown < cloudItems.length) {
-            const c = cloudItems[shown++];
-            c.x = q.x; c.y = q.y; c.z = q.z; c.size = q.r; c.curAlpha = q.a; c.depth = 0;
-            order.push(c);
-          }
-        }
-      }
       // dust settles on the street, cars and roofs as far as the cloud has come (site.js, if it can)
       const settled = plan?.ground(runTime) ?? (grounded ? { x: 0, z: 0, radius: 0, amount: 0 } : null);
       if (settled) {
