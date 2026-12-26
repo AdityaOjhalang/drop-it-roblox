@@ -1,12 +1,13 @@
 // Is anything too loud, too quiet, missing, cut off or late? Plays the films of all jobs without a loudspeaker and measures what the sound engine makes.
-//   node tools/turn.mjs --free 5 node tools/sound-check.mjs [--only harbour,drum] [--plans good,bad] [--again] [--from old.js] [--without splinter] [--films] [--wav] [--list]
+//   node tools/turn.mjs --free 5 node tools/sound-check.mjs [--only harbour,drum] [--plans good,bad] [--again] [--from old.js] [--without hall] [--seed 7] [--films] [--wav] [--list]
 // First it plays each plan through the film hook (see tools/film-perf.mjs) and writes down every call of the sound engine with its time in the film
 // (out/sound/log). --again: takes these notes from last time, for work on src/look/sound.js alone; what decides when to call it (view.js) needs a new film.
-// --without: leaves some calls out, to measure what they add. --films: only the films. --hands: only the small sounds.
+// --without: leaves some calls out, to measure what they add. --seed: other dice, as in another session. --films: only the films. --hands: only the small sounds.
 // Then it renders the notes with the engine (--from: another version of sound.js) at 48 kHz and measures. All dB; "heard": K-weighted as in ITU-R BS.1770.
 //   peak      the highest sample            LUFS     the whole film, with the gates of BS.1770
 //   bang      loudest 0.1 s of the charges  over quiet: against the 0.4 s before the first one
 //   landing   loudest 0.1 s of the first landing, and "falls": the loudest 0.1 s from there on without the 0.4 s after each charge; against the bang
+//   beat      dB by which a landing stands out of the 60 ms before it, over 300 Hz, the middle one of all: can one hear floor after floor?
 //   low, mid  the 0.4 s of the bang, 30 to 120 Hz and over 150 Hz (what a phone can give), against all of it. lowL, midL: the same for the landings
 //   into      the highest sample on its way into the soft clipper: over 0 dB the wave gets a flat top. cut ms: how long, all of it and the longest piece
 //   steps     jumps in the wave that do not belong to the beginning of a sound
@@ -32,7 +33,7 @@ if (!has('again') && !has('hands')) {
   process.argv.push('--page', `${OUT}/page.html`);
   const wrap = () => {
     window.__notes = []; window.__t = 0;
-    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'thud', 'splinter']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
+    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
   };
   await withJobs({ extra: ['--mute-audio'], init: wrap }, async (page, [name, , , plans]) => {
     for (const kind of kinds) {
@@ -96,14 +97,14 @@ try {
   await page.evaluate(() => {
     window.pack = (f) => { const all = []; for (let c = 0; c < f.numberOfChannels; c++) { const u = new Uint8Array(f.getChannelData(c).buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); all.push(btoa(s)); } return all; };
     // four channels: what one hears, and the wave on its way into the soft clipper
-    window.sheet = async (notes, seconds, pre) => {
+    window.sheet = async (notes, seconds, pre, seed) => {
       const R = 48000, x = new OfflineAudioContext(4, Math.ceil(R * seconds), R), merge = x.createChannelMerger(4), out = x.createGain(), starts = [], heardAt = [];
       merge.connect(x.destination);
       const two = (node, first) => { const s = x.createChannelSplitter(2); const wide = x.createGain(); wide.channelCount = 2; wide.channelCountMode = 'explicit'; node.connect(wide).connect(s); s.connect(merge, 0, first); s.connect(merge, 1, first + 1); };
       two(out, 0);
       const link = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...r) { if (to instanceof WaveShaperNode) two(this, 2); return link.call(this, to, ...r); };
       for (const make of ['createBufferSource', 'createOscillator']) { const real = x[make].bind(x); x[make] = () => { const s = real(), go = s.start.bind(s); s.start = (at = 0, ...r) => { starts.push(at || x.currentTime); return r.length ? go(at, ...r) : go(at); }; return s; }; }
-      const e = window.Engine.createSoundEngine(x, out); AudioNode.prototype.connect = link;
+      const e = window.Engine.createSoundEngine(x, out, seed); AudioNode.prototype.connect = link;
       const at = new Map([[0, [[0, 'town', 1, 0.05]]]]);
       const put = (t, n) => { const k = Math.round(t * 60); (at.get(k) ?? at.set(k, []).get(k)).push(n); };
       put(pre, [0, 'town', 0, 0.4]);
@@ -132,20 +133,22 @@ try {
     const file = `${LOG}/${name}-${kind}.json`;
     if ((only && !only.some((o) => name.startsWith(o))) || !existsSync(file)) continue;
     const { seconds, ticks, notes: every, events } = JSON.parse(readFileSync(file, 'utf8')), notes = every.filter((n) => !out.includes(n[1])), long = PRE + seconds + 1.5;
-    const r = await page.evaluate(([n, s, p]) => window.sheet(n, s, p), [notes, long, PRE]), [L, R, preL, preR] = open(r);
+    const r = await page.evaluate(([n, s, p, seed]) => window.sheet(n, s, p, seed), [notes, long, PRE, Number(arg('seed', 4201))]), [L, R, preL, preR] = open(r);
     if (has('wav')) wav(`${name}-${kind}`, [L, R]);
     const seen = (tick) => { const i = ticks.findIndex((t) => t >= tick); return i < 0 ? null : PRE + i / 60; };
     const K = meter([heard(L), heard(R)]), low = meter([L, R].map((c) => twice(twice(c, 'low', 120), 'high', 30))), mid = meter([L, R].map((c) => twice(c, 'high', 150))), all = meter([L, R]);
-    const calls = (k) => r.heardAt.filter((h) => h[1] === k && h[2] !== null), blasts = calls('blast').sort((a, b) => a[2] - b[2]), hits = r.heardAt.filter((h) => ['impact', 'thud'].includes(h[1]) && h[2] !== null);
+    const calls = (k) => r.heardAt.filter((h) => h[1] === k && h[2] !== null), blasts = calls('blast').sort((a, b) => a[2] - b[2]), hits = r.heardAt.filter((h) => h[1] === 'impact' && h[2] !== null);
     const b0 = blasts[0], b1 = blasts.at(-1), bang = b0 && loudest(K, b0[2], b1[2] + 0.4), quiet = b0 && -0.691 + db(K(b0[2] - 0.4, b0[2] - 0.005));
     const landing = events.find((e) => e.type === 'impact' && e.strength > 0.3 && seen(e.tick) !== null), l0 = landing && hits.find((h) => h[0] >= seen(landing.tick) - 0.001);
     const first = l0 && loudest(K, l0[2], l0[2] + 0.3), falls = l0 && loudest(K, l0[2], long - 0.5, blasts.map((h) => h[2]));
     const heavy = events.filter((e) => e.type === 'impact' && e.strength >= 0.5 && seen(e.tick) !== null), gone = heavy.filter((e) => !hits.some((h) => h[3] >= 0.75 * e.strength && Math.abs(h[0] - seen(e.tick)) < 0.06)).length;
     const [cut, longest] = over([preL, preR], 1), jump = steps([L, R], r.starts);
+    // how far a landing stands out of what sounds just before it, in what one can hear on any loudspeaker
+    const sharp = meter([L, R].map((c) => twice(c, 'high', 300))), rise = hits.map((h) => db(sharp(h[2] + 0.004, h[2] + 0.034)) - db(sharp(h[2] - 0.06, h[2] - 0.004))).sort((a, b) => a - b);
     const top = (list) => { let m = 1e-9; for (const c of list) for (const v of c) m = Math.max(m, Math.abs(v)); return 20 * Math.log10(m); };
     const share = (part, t) => (t ? +(db(part(t.at - 0.05, t.at + 0.35)) - db(all(t.at - 0.05, t.at + 0.35))).toFixed(1) : '');
     const n1 = (v) => (v === undefined || v === null || Number.isNaN(v) ? '' : +v.toFixed(1));
-    const blast = events.find((e) => e.type === 'blast'), row = { job: `${name.replace('-', ' ')} ${kind}`, peak: n1(top([L, R])), LUFS: n1(lufs(K, PRE, PRE + seconds)), bang: n1(bang?.db), 'over quiet': n1(bang?.db - quiet), landing: n1(first?.db), falls: n1(falls?.db), 'falls-bang': n1(falls?.db - bang?.db), low: share(low, bang), mid: share(mid, bang), lowL: share(low, falls), midL: share(mid, falls), into: n1(top([preL, preR])), 'cut ms': n1(cut), longest: n1(longest), steps: jump.length,
+    const blast = events.find((e) => e.type === 'blast'), row = { job: `${name.replace('-', ' ')} ${kind}`, peak: n1(top([L, R])), LUFS: n1(lufs(K, PRE, PRE + seconds)), bang: n1(bang?.db), 'over quiet': n1(bang?.db - quiet), landing: n1(first?.db), falls: n1(falls?.db), 'falls-bang': n1(falls?.db - bang?.db), beat: n1(rise[rise.length >> 1]), low: share(low, bang), mid: share(mid, bang), lowL: share(low, falls), midL: share(mid, falls), into: n1(top([preL, preR])), 'cut ms': n1(cut), longest: n1(longest), steps: jump.length,
       late: b0 ? Math.round((Math.min(...blasts.map((h) => h[0])) - seen(blast.tick)) * 1000) : '', air: b0 ? Math.round((b0[2] - b0[0]) * 1000) : '', lateL: l0 ? Math.round((l0[0] - seen(landing.tick)) * 1000) : '', airL: l0 ? Math.round((l0[2] - l0[0]) * 1000) : '', gone: `${gone}/${heavy.length}` };
     rows.push(row);
     if (has('list')) more.push(`${row.job}: steps ${JSON.stringify(jump.slice(0, 6))}; calls that sound ${JSON.stringify(Object.entries(r.heardAt.reduce((o, h) => { const v = (o[h[1]] ??= [0, 0]); v[0]++; if (h[2] !== null) v[1]++; return o; }, {})).map(([k, v]) => `${k} ${v[1]}/${v[0]}`))}`);
