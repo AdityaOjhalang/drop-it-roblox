@@ -71,6 +71,8 @@ export function createFalls(building, pieces) {
       for (const [name, glow] of Object.entries(GLOW)) M[name].emissiveIntensity = glow[+!!plan];
       pieces.forEach((o, k) => write(k, p.set(...o.at), rot.identity(), 0));
     },
+    /** what comes down between two ticks, for the ear: { deck: how many, ... } */
+    touched(from, to) { const out = {}; plan?.forEach((o, k) => { if (o && o.t1 > from && o.t1 <= to) out[pieces[k].kind] = (out[pieces[k].kind] ?? 0) + 1; }); return out; },
     /** true: something still moves */
     pose(tick) {
       if (!plan) return false;

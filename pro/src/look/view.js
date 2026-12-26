@@ -301,6 +301,7 @@ export function createView(canvas, building, options = {}) {
       }
       options.onEvent?.(e);
     });
+    if (!jumped && H.own) for (const [of, n] of Object.entries(H.own.touched(tick, next))) sound.hall({ of, n, dist: camera.position.distanceTo(at.set(0, 3, 0)) });
     if (siteDamage && site?.userData?.damage) {
       const dmg = site.userData.damage;
       const wantWin = next >= (siteDamage.blastTick ?? 0) ? (siteDamage.windows ?? 0) : 0;

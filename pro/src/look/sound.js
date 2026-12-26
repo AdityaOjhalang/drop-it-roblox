@@ -139,6 +139,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
   const recentBlasts = [];
   let lastGlass = -9, lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9;
+  const lastHall = [-9, -9]; // boards, plaster
   const recentHits = []; // [arrival, strength] of the landings of the last half second
 
   // The town around: a far hum and birds. It holds its breath before the first charge and comes back when the dust sinks
@@ -374,6 +375,23 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
         pitchTone({ type: 'triangle', freq: 320, to: 150, gain: 0.8 * lvl, at: t, attack: 0.001, decay: 0.08, pan });
       }
     },
+
+    /** the inside of the theatre comes down: boards and seats knock and crack, plaster crumbles, the lamp breaks */
+    hall({ of, n = 1, dist = 40, at = ctx.currentTime } = {}) {
+      if (of === 'cloth') return;
+      if (of === 'lamp') { api.glassRain({ dist, amount: 3, at }); return; }
+      const t = at + Math.max(0, dist) / SPEED_OF_SOUND, soft = of === 'plaster';
+      if (Math.abs(t - lastHall[+soft]) < 0.05) return;
+      lastHall[+soft] = t;
+      const near = Math.min(1, 42 / Math.max(14, dist));
+      for (let i = 0; i < Math.min(4, n + 1); i++) {
+        const s = t + i * rand(0.04, 0.012), pan = rand(0.6, -0.6);
+        if (soft) { noiseBurst({ buf: pink, type: 'bandpass', freq: rand(2100, 1300), to: 700, q: 1.2, gain: 0.45 * near, at: s, attack: 0.004, decay: rand(0.16, 0.07), pan }); continue; }
+        const f = rand(760, 380);
+        pitchTone({ type: 'triangle', freq: f, to: f * 0.86, gain: 0.5 * near, at: s, attack: 0.001, decay: rand(0.09, 0.05), pan });
+        noiseBurst({ buf: white, type: 'bandpass', freq: f * 3.1, q: 3, gain: 0.5 * near, at: s, attack: 0.001, decay: rand(0.03, 0.012), pan });
+      }
+    },
   };
   return api;
 }
@@ -414,6 +432,7 @@ export function createSound(enabled = true) {
     crack(opts) { if (start()) engine.crack(opts); },
     fallRoar(opts) { if (start()) engine.fallRoar(opts); },
     impact(opts) { if (start()) engine.impact(opts); },
+    hall(opts) { if (start()) engine.hall(opts); },
     // Backwards-compatible shims
     boom(delay, strength = 1) { if (start()) engine.blast({ dist: Math.max(0, delay * SPEED_OF_SOUND), power: strength }); },
     rumble(delay, strength = 1) { if (start()) engine.impact({ dist: Math.max(0, delay * SPEED_OF_SOUND), strength }); },
