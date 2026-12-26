@@ -148,7 +148,7 @@ function Hud.new(actions)
 		if size.X < 100 then
 			return
 		end
-		local s = Layout.scale(size.Y)
+		local s = Layout.scale(size.Y, Style.hud.baseHeight, Style.hud.mostScale)
 		scale.Scale = s
 		root.Size = UDim2.fromScale(1 / s, 1 / s)
 		for name, r in Layout.rects(size.X / s, size.Y / s) do

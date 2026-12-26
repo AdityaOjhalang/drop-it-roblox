@@ -7,8 +7,8 @@ HudLayout.BASE = 375 -- free height at which the scale is 1
 HudLayout.MOST = 2.4
 HudLayout.ROWS, HudLayout.ROW = 6, 19
 
-function HudLayout.scale(h)
-	return math.max(1, math.min(HudLayout.MOST, h / HudLayout.BASE))
+function HudLayout.scale(h, base, most)
+	return math.max(1, math.min(most or HudLayout.MOST, h / (base or HudLayout.BASE)))
 end
 
 -- w, h: the free part of the screen, already divided by the scale
