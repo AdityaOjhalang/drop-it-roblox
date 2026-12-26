@@ -7,7 +7,7 @@ import { at, ball, baluster, capital, columnBase, figure, heron, join, mask, pan
 const STONE = 0xffe7bd, TRIM = 0xfff0d2, DEEP = 0xe9cc9c, WHITE = 0xffffff;
 const { PI, sin, cos } = Math;
 
-export function theatreFront(building, { add, shade, windows }) {
+export function theatreFront(building, { add, shade, windows, own }) {
   const cache = {};
   building.bodies.forEach((b, i) => {
     if (b.kind !== 'front') return;
@@ -106,12 +106,14 @@ export function theatreFront(building, { add, shade, windows }) {
         return;
       }
       // half of the gable
+      // one gable over two strips: a half that stands alone breaks off (theatre-falls.js). If its own strip falls, it goes with that
+      const seam = building.bodies.findIndex((o) => o.kind === 'front' && o.storey === s && o.strip === 3 - b.strip), loose = { own: own.push({ kind: 'arch', host: i, seam, at: [x, up + 1, z] }) - 1, st: 'decor' };
       const q = b.strip === 1 ? 1 : -1, high = 2.9, tilt = q * Math.atan2(high, w), long = Math.hypot(w, high), low = x - (q * w) / 2;
-      solid(at(plate(q > 0 ? [[-w / 2, 0], [w / 2, 0], [w / 2, high]] : [[-w / 2, 0], [w / 2, 0], [-w / 2, high]], 0.7), x, up, z - 0.35), 'warmStone', STONE);
-      for (const [v, t, deep, m, c] of [[0.12, 0.3, 1.5, 'warmStone', TRIM], [0.31, 0.09, 1.62, 'gilt', WHITE]]) add({ k: 'box', c: [x, up + high / 2 + v, z + 0.2], s: [long, t, deep], rz: tilt, m, t: c }, i, { f: s, roof: 1 });
-      mask(q > 0).forEach((g, k) => solid(at(g, x + q * (w / 2 - 1.05), up + 1.05, z + 0.4, { rz: -q * 0.14, s: 1.55 }), k ? 'dark' : 'gilt', WHITE));
-      solid(at(new THREE.TorusGeometry(0.5, 0.1, 6, 16, 2.6), x + q * (w / 2 - 3), up + 0.55, z + 0.42, { rz: 0.3, s: [1.5, 0.8, 1] }), 'gilt', WHITE);
-      if (q > 0) { put(w / 2 - 0.5, w / 2 + 0.5, up + high + 0.1, up + high + 0.75, z - 0.35, z + 0.65, 'warmStone', TRIM, { roof: 1 }); solid(at(heron(), x + w / 2, up + high + 0.75, z + 0.15, { s: 1.05 }), 'gilt', WHITE); }
+      solid(at(plate(q > 0 ? [[-w / 2, 0], [w / 2, 0], [w / 2, high]] : [[-w / 2, 0], [w / 2, 0], [-w / 2, high]], 0.7), x, up, z - 0.35), 'warmStone', STONE, loose);
+      for (const [v, t, deep, m, c] of [[0.12, 0.3, 1.5, 'warmStone', TRIM], [0.31, 0.09, 1.62, 'gilt', WHITE]]) add({ k: 'box', c: [x, up + high / 2 + v, z + 0.2], s: [long, t, deep], rz: tilt, m, t: c }, i, { f: s, roof: 1, ...loose });
+      mask(q > 0).forEach((g, k) => solid(at(g, x + q * (w / 2 - 1.05), up + 1.05, z + 0.4, { rz: -q * 0.14, s: 1.55 }), k ? 'dark' : 'gilt', WHITE, loose));
+      solid(at(new THREE.TorusGeometry(0.5, 0.1, 6, 16, 2.6), x + q * (w / 2 - 3), up + 0.55, z + 0.42, { rz: 0.3, s: [1.5, 0.8, 1] }), 'gilt', WHITE, loose);
+      if (q > 0) { put(w / 2 - 0.5, w / 2 + 0.5, up + high + 0.1, up + high + 0.75, z - 0.35, z + 0.65, 'warmStone', TRIM, { roof: 1, ...loose }); solid(at(heron(), x + w / 2, up + high + 0.75, z + 0.15, { s: 1.05 }), 'gilt', WHITE, loose); }
       add(box(low - 0.45, up, z - 0.3, low + 0.45, up + 1, z + 0.6, 'warmStone', { t: TRIM }), i, { f: s }); solid(at(figure(q > 0 ? 'torch' : 'lyre', q * -0.25), low, up + 1, z + 0.15, { s: 1.12 }));
     }
   });

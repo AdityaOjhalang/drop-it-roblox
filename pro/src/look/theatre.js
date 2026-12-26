@@ -53,7 +53,7 @@ export function theatreHouse(building, fallsOf) {
   for (let k = 0; k < 3; k++) { edge(xs[k], zs[0] - 0.7, xs[k + 1], zs[0] - 0.2, levels[F]); edge(xs[k], zs[1], xs[k + 1], zs[1] + 0.5, levels[F]); }
   for (const x of [x0, x1]) { edge(x - 0.25, zs[0] - 0.7, x + 0.25, zs[1] + 0.5, levels[F]); for (let k = 1; k < 4; k++) edge(x - 0.25, zs[k], x + 0.25, zs[k + 1], levels[4]); }
 
-  theatreFront(building, { add, shade, windows });
+  theatreFront(building, { add, shade, windows, own });
 
   // ---------------- the hall: x from wall to wall, z from the curtain to the foyer
   const HX = 6, Z0 = -5.05, Z1 = 7.97, on = owner, roof = on(0, 15, -2.5), still = (p) => add(p, -1, { st: 'ground', f: 0 });

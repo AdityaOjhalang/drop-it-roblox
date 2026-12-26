@@ -15,7 +15,7 @@ const GLOW = { velvet: [0.35, 1.5], gilt: [0.3, 1], hallPaper: [0.12, 1], theatr
 
 const { sin, cos, exp, min, max, hypot, PI } = Math, G = 9.8;
 
-/** pieces: [{ kind, host, at }]. start() gives it its rows */
+/** pieces: [{ kind, host, at, seam? }]. seam: a body beside the host; the piece lets go when that one falls and the host stands. start() gives it its rows */
 export function createFalls(building, pieces) {
   const list = building.bodies, slabs = list.map((b, i) => i).filter((i) => list[i].kind === 'slab'), wide = slabs.filter((i) => list[i].size[0] > 20); // wide: the roof of the hall, drawn as boards and trusses
   const V = () => new THREE.Vector3(), Q = () => new THREE.Quaternion(), v = V(), w = V(), q = Q(), q1 = Q(), e = new THREE.Euler();
@@ -26,11 +26,13 @@ export function createFalls(building, pieces) {
     const r = seeded(1931), end = run.pose(run.ticks), out = [], fell = slabs.filter((i) => !wide.includes(i) && list[i].pos[1] - end[i * 7 + 1] > 1.2);
     const point = (t, i, at, to) => { const p = run.pose(t), o = i * 7, b = list[i].pos; return to.set(at[0] - b[0], at[1] - b[1], at[2] - b[2]).applyQuaternion(q.set(p[o + 3], p[o + 4], p[o + 5], p[o + 6])).add(w.set(p[o], p[o + 1], p[o + 2])); };
     last = 0;
-    pieces.forEach(({ kind, host, at }, k) => {
+    pieces.forEach(({ kind, host, at, seam }, k) => {
       const K = KIND[kind], cloth = kind === 'cloth', own = cloth ? seeded(Math.round(at[0] * 100) + 5000) : r, lets = K.let[0] + own(K.let[1]), b = list[host].pos;
       const dice = [r(), r(), r(), r(), r(), r(), r()];
       let t0 = 0;
-      for (; t0 <= run.ticks; t0 += 2) { const p = run.pose(t0), o = host * 7; if (b[1] - p[o + 1] > lets || p[o + 3] ** 2 + p[o + 5] ** 2 > 0.004 + lets * 0.004) break; }
+      const gone = (i, t) => { const p = run.pose(t), o = i * 7; return list[i].pos[1] - p[o + 1] > lets || p[o + 3] ** 2 + p[o + 5] ** 2 > 0.004 + lets * 0.004; };
+      if (seam !== undefined && gone(host, run.ticks)) { out.push(null); return; }
+      for (; t0 <= run.ticks; t0 += 2) if (gone(seam ?? host, t0)) break;
       if (t0 > run.ticks) { out.push(null); return; }
       const from = point(t0, host, at, V()).clone(), vel = from.clone().sub(point(max(0, t0 - 2), host, at, V())).multiplyScalar(30), pose = run.pose(t0), o = host * 7;
       vel.y = min(vel.y, 0); vel.x += (dice[0] - 0.5) * 1.6; vel.z += (dice[1] - 0.5) * 1.6;
