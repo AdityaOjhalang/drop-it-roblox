@@ -124,10 +124,10 @@ const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMap
       float shelf = step(0.82, fract(p.y * 1.7)) + step(0.55, vn(p * 3.3 + rnd * 40.0)) * step(p.y, size.y * 0.55);
       room = mix(room, vec3(0.20, 0.15, 0.10) * (0.5 + k2), clamp(shelf, 0.0, 1.0) * 0.8);
     } else if (kind != 5.0) {
-      vec3 cloth = k3 < 0.33 ? vec3(0.55, 0.50, 0.42) : k3 < 0.55 ? vec3(0.66, 0.65, 0.62) : k3 < 0.75 ? vec3(0.30, 0.12, 0.10) : k3 < 0.9 ? vec3(0.20, 0.27, 0.30) : vec3(0.42, 0.36, 0.20);
-      if (k1 < 0.34) { float w = 0.12 + 0.2 * k2 + 0.04 * (1.0 - s.y); if (s.x < w || s.x > 1.0 - w * (0.5 + k3)) room = cloth * (0.8 + 0.2 * sin(p.x * 55.0)); }
-      else if (k1 < 0.56) { if (s.y > 1.0 - (0.2 + 0.6 * k2)) room = mix(cloth, vec3(0.7), 0.4) * (0.82 + 0.18 * step(0.5, fract(p.y * 9.0)) * (1.0 - smoothstep(0.02, 0.08, fw))); }
-      else if (k1 < 0.66) room = mix(room, cloth * 0.35, step(s.y, 0.4 + 0.25 * step(0.5, fract(s.x * 2.0 + k2))) * 0.7); // furniture by the window
+      vec3 cloth = k3 < 0.33 ? vec3(0.42, 0.39, 0.33) : k3 < 0.6 ? vec3(0.50, 0.50, 0.48) : k3 < 0.75 ? vec3(0.22, 0.13, 0.11) : k3 < 0.9 ? vec3(0.19, 0.23, 0.25) : vec3(0.32, 0.29, 0.20);
+      if (k1 < 0.26) { float w = 0.12 + 0.2 * k2 + 0.04 * (1.0 - s.y); if (s.x < w || s.x > 1.0 - w * (0.5 + k3)) room = cloth * (0.8 + 0.2 * sin(p.x * 55.0)); }
+      else if (k1 < 0.44) { if (s.y > 1.0 - (0.2 + 0.6 * k2)) room = mix(cloth, vec3(0.7), 0.4) * (0.82 + 0.18 * step(0.5, fract(p.y * 9.0)) * (1.0 - smoothstep(0.02, 0.08, fw))); }
+      else if (k1 < 0.56) room = mix(room, cloth * 0.35, step(s.y, 0.4 + 0.25 * step(0.5, fract(s.x * 2.0 + k2))) * 0.7); // furniture by the window
     } else {
       if (k1 < 0.3 && s.y > 1.0 - 0.7 * k2) room = vec3(0.45, 0.46, 0.44);
       room = mix(room, vec3(0.10, 0.13, 0.16), 0.5);

@@ -4,6 +4,9 @@
 // pitched clay & slate roofs with chimneys & dormers, and flat parapet modern/civic blocks in just 2 draw calls.
 import * as THREE from 'three';
 import { Fronts } from './fronts.js';
+import { HAZE } from '../sky.js';
+
+const AIR = `vec3(${HAZE.r.toFixed(3)}, ${HAZE.g.toFixed(3)}, ${HAZE.b.toFixed(3)})`; // the colour of the air, from the sky
 
 const HASH = /* glsl */`
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -78,10 +81,17 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         float far = clamp(max(w.x, w.y) * 2.2 - 0.25, 0.0, 1.0);
         float k1 = h21(id + seed * 53.0), k2 = h21(id * 1.7 + seed * 91.0), k3 = h21(vec2(seed, 13.7));
         vec2 lo, hi;
-        float hx = office ? mix(0.36, 0.46, k3) : mix(0.20, 0.31, h21(vec2(seed, 2.0)));
+        float hx = office ? mix(0.36, 0.46, k3) : mix(0.15, 0.36, h21(vec2(seed, 2.0)));
+        float look = h21(vec2(seed, 6.6));
+        float wLo = mix(0.18, 0.32, h21(vec2(seed, 3.3))), wHi = mix(0.72, 0.88, h21(vec2(seed, 7.1)));
         if (ground) { lo = vec2(0.09, 0.06); hi = vec2(0.91, 0.70); }
-        else if (office) { lo = vec2(0.5 - hx, 0.22); hi = vec2(0.5 + hx, 0.93); }
-        else { lo = vec2(0.5 - hx, 0.24); hi = vec2(0.5 + hx, 0.81); }
+        else if (office) {
+          if (look < 0.3) { lo = vec2(-0.05, 0.34); hi = vec2(1.05, 0.90); }        // ribbon bands
+          else if (look < 0.55) { lo = vec2(0.22, -0.05); hi = vec2(0.78, 1.05); }  // standing piers
+          else if (look < 0.75) { lo = vec2(0.03, 0.06); hi = vec2(0.97, 0.97); }   // glass skin
+          else { lo = vec2(0.5 - hx, 0.22); hi = vec2(0.5 + hx, 0.86); }
+        }
+        else { lo = vec2(0.5 - hx, wLo); hi = vec2(0.5 + hx, wHi); }
         bool blank = !ground && !office && vM.y > H - 1.05;
         float hole = blank ? 0.0 : inside(f, lo, hi, w);
         vec2 fr = vec2(0.072) / size;
@@ -127,6 +137,9 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         float share = office ? 0.60 : ground ? 0.44 : hx * 2.0 * 0.50;
         vec3 mean = mix(wall, vec3(0.10, 0.11, 0.13), blank ? 0.0 : share);
         diffuseColor.rgb = mix(col, mean, far);
+        // a plant floor now and then, and rain dirt from the top
+        if (office) diffuseColor.rgb *= 1.0 - 0.35 * step(0.9, fract((vM.y + seed * 40.0) / (vH.z * 11.0)));
+        diffuseColor.rgb *= 1.0 - 0.16 * smoothstep(0.45, 0.85, vn(vM * vec2(0.9, 0.08) + seed * 5.0));
         gGlass = mix(pane, blank ? 0.0 : share * 0.8, far);
         gLit = (step(ground ? 0.64 : 0.91, k1) * pane) * (1.0 - far) + far * 0.015;
         gTurn = (vec3(k1, k2, h21(id + 3.3 + seed)) - 0.5) * 0.09 * (1.0 - far);
@@ -150,8 +163,8 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
   ${haze > 0 ? `{
     // Single-pass clear-day atmospheric perspective: crisp solid contrast near/mid, paler & bluer ONLY far away
     float dH = length(cameraPosition - vFWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 220.0) * ${haze.toFixed(5)})) * mix(1.0, 0.55, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.44);
-    vec3 skyHaze = mix(vec3(0.36, 0.58, 0.86), vec3(0.20, 0.44, 0.78), clamp(vFWPos.y / 140.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 130.0) * ${haze.toFixed(5)})) * mix(1.0, 0.7, clamp(vFWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.68);
+    vec3 skyHaze = mix(${AIR} * 0.92, ${AIR} * vec3(0.66, 0.76, 0.92), clamp(vFWPos.y / 140.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }` : ''}
 #include <dithering_fragment>`);
@@ -182,8 +195,8 @@ export function createRoofMaterial(key = 'world-roof', haze = 0) {
       .replace('#include <dithering_fragment>', haze > 0 ? /* glsl */`
   {
     float dH = length(cameraPosition - vRWPos);
-    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 220.0) * ${haze.toFixed(5)})) * mix(1.0, 0.55, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.44);
-    vec3 skyHaze = mix(vec3(0.36, 0.58, 0.86), vec3(0.20, 0.44, 0.78), clamp(vRWPos.y / 140.0, 0.0, 1.0));
+    float hAmt = clamp((1.0 - exp(-max(0.0, dH - 130.0) * ${haze.toFixed(5)})) * mix(1.0, 0.7, clamp(vRWPos.y / 140.0, 0.0, 1.0)), 0.0, 0.68);
+    vec3 skyHaze = mix(${AIR} * 0.92, ${AIR} * vec3(0.66, 0.76, 0.92), clamp(vRWPos.y / 140.0, 0.0, 1.0));
     gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze, hAmt);
   }
 #include <dithering_fragment>` : '#include <dithering_fragment>');

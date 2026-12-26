@@ -10,7 +10,7 @@ process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 const LEVELS = ['harbour-house', 'brick-house', 'pencil-office', 'glass-tower'];
 const VIEWS = ['start', 'street', 'workers', 'result'];
 // extra looks: [position, target] in metres
-const CLOSE = { side: [[-34, 9, 34], [-30, 6, -6]], right: [[30, 9, 34], [36, 6, -6]], back: [[4, 16, 34], [-6, 4, -40]], ground: [[22, 14, 34], [4, 0, 14]], high: [[60, 70, 75], [0, 0, 5]] };
+const CLOSE = { trees: [[-27, 5, 33], [-42, 5, 4]], far: [[30, 26, 46], [-90, 30, -260]], side: [[-34, 9, 34], [-30, 6, -6]], right: [[30, 9, 34], [36, 6, -6]], back: [[4, 16, 34], [-6, 4, -40]], ground: [[22, 14, 34], [4, 0, 14]], high: [[60, 70, 75], [0, 0, 5]] };
 const [stage = 'before', levels = LEVELS.join(','), views = VIEWS.join(',')] = process.argv.slice(2);
 mkdirSync('out/town', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--ignore-gpu-blocklist', '--enable-gpu-rasterization', '--autoplay-policy=no-user-gesture-required'] });

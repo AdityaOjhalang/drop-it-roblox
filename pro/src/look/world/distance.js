@@ -3,6 +3,7 @@
 // with far towers progressively paler & bluer into the clear horizon air.
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
+import { HAZE } from '../sky.js';
 import { Quads, createFacadeMaterial, createRoofMaterial } from './neighbours.js';
 
 /**
@@ -15,12 +16,13 @@ export function buildSkyline(maxHeight = null) {
 
   // Solid, contrasting architectural stone, steel-glass & granite corporate palettes (crisp near/mid, paler ONLY far away!)
   const TOWER_PALETTES = [
-    '#5c7084', // steel-blue curtain wall
-    '#6d747c', // brushed pewter & glass
-    '#7c756b', // warm urban limestone
-    '#4f6378', // deep architectural glass
-    '#746d64', // weathered sandstone / granite
-    '#606c76', // slate corporate facade
+    '#66747e', // grey glass
+    '#8a8378', // limestone
+    '#b4aa98', // pale stone
+    '#4a5358', // dark curtain wall
+    '#8b6f5e', // brick
+    '#6e665a', // bronze
+    '#a7abae', // aluminium
   ];
   const CROWN_TONES = ['#46515c', '#586068', '#3c4752', '#646a70'].map((c) => new THREE.Color(c));
 
@@ -37,6 +39,14 @@ export function buildSkyline(maxHeight = null) {
     side([x + hw, z - hd], [x - hw, z - hd]);
     side([x - hw, z - hd], [x - hw, z + hd]);
     roofs.quad([x - hw, y1, z + hd], [x + hw, y1, z + hd], [x + hw, y1, z - hd], [x - hw, y1, z - hd], [[0, 0], [w, 0], [w, d], [0, d]], CROWN_TONES[(seed * 10 | 0) % CROWN_TONES.length], [seed, 0, 0, 0]);
+  };
+
+  const clutter = (x, y, z, w, d, seed) => {
+    for (let i = 0, n = 2 + ((r() * 3) | 0); i < n; i++) {
+      const pw = w * (0.12 + r() * 0.25), pd = d * (0.12 + r() * 0.25);
+      pushBox(x + (r() - 0.5) * (w - pw), y, y + 1 + r() * 3.5, z + (r() - 0.5) * (d - pd), pw, pd, CROWN_TONES[(r() * 4) | 0], 2, 3.2, seed + 0.4);
+    }
+    if (r() < 0.6) pushSpire(x + (r() - 0.5) * w * 0.5, y, z + (r() - 0.5) * d * 0.5, 4 + r() * 8, 0.3);
   };
 
   const pushSlantTop = (x, y0, y1, z, w, d, slopeH, dir, col, bay, fl, seed) => {
@@ -134,7 +144,7 @@ export function buildSkyline(maxHeight = null) {
     } else if (kind === 'wing') {
       pushBox(x - w * 0.15, 0, h, z, w * 0.68, d * 0.78, col, bay, fl, seed);
       pushBox(x + w * 0.32, 0, h * 0.66, z + d * 0.2, w * 0.58, d * 0.84, col.clone().multiplyScalar(0.94), bay, fl, seed + 0.12);
-      pushBox(x - w * 0.15, h, h + 4.2, z, w * 0.40, d * 0.44, CROWN_TONES[0], bay, fl, seed + 0.2);
+      clutter(x - w * 0.15, h, z, w * 0.68, d * 0.78, seed);
     } else if (kind === 'twin') {
       const gap = w * 0.38;
       pushBox(x - gap, 0, h, z, w * 0.56, d * 0.78, col, bay, fl, seed);
@@ -153,7 +163,8 @@ export function buildSkyline(maxHeight = null) {
     if (z > -115 && Math.abs(x) < 135) continue;
     const w = r(28, 14), d = r(24, 14), h = maxHeight ? Math.min(maxHeight * 0.45, r(48, 18)) : r(24, 12) + 34 * crowd(x, z) * r();
     const col = new THREE.Color(TOWER_PALETTES[i % TOWER_PALETTES.length]).multiplyScalar(0.86 + r() * 0.20);
-    pushBox(x, 0, h, z, w, d, col, 1.85, 3.35, r());
+    pushBox(x, 0, h, z, w, d, col, 1.6 + r() * 1.4, 3.1 + r() * 0.6, r());
+    clutter(x, h, z, w, d, r());
     if (r() < 0.45) pushBox(x, h, h + r(4.2, 1.8), z, w * 0.42, d * 0.42, CROWN_TONES[i % CROWN_TONES.length], 2.0, 3.2, r());
   }
 
@@ -185,7 +196,8 @@ export function buildHorizon(r) {
     const g = new THREE.CylinderGeometry(ly.radius, ly.radius, 1, 200, 1, true);
     const p = g.attributes.position;
     const colArr = new Float32Array(p.count * 3);
-    const cBot = new THREE.Color(ly.botCol), cTop = new THREE.Color(ly.topCol);
+    const far = layers.indexOf(ly) * 0.22 + 0.2;
+    const cBot = new THREE.Color(ly.botCol).lerp(HAZE, far), cTop = new THREE.Color(ly.topCol).lerp(HAZE, far);
     const phase = r(7);
     for (let i = 0; i < p.count; i++) {
       const a = Math.atan2(p.getZ(i), p.getX(i));
