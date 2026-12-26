@@ -74,21 +74,6 @@ function Sound.at(name, position)
 	end
 end
 
--- a sound that stays with a part. Returns the function that ends it
-function Sound.ride(name, part)
-	local riding = {}
-	for _, layer in S[name] do
-		local s = make(layer, part)
-		s:Play()
-		table.insert(riding, s)
-	end
-	return function()
-		for _, s in riding do
-			s:Destroy()
-		end
-	end
-end
-
 local rumble, falling = nil, false
 local function rumbling(on)
 	if on == falling then

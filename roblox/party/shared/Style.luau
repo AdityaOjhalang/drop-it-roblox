@@ -325,15 +325,6 @@ local Style = {
 		arrow = 52, -- pixels: the arrow over the nearest support
 		steps = 6, apart = 8, run = 10, -- arrow heads on the way to the plunger, studs between them, studs/s
 	},
-	-- the gust that carries a slow player out of the line: it must look meant, and funny
-	gust = {
-		swirl = 12, wide = 4.2, spin = 11, -- white strips under the player, the radius of the swirl (studs), rad/s
-		trail = 0.6, -- seconds of the white tail
-		ring = 12, -- studs: the ring on the ground where they land
-		stars = 3, dizzy = 2.2, star = 26, -- round the head after landing: how many, seconds, pixels
-		white = rgb(255, 255, 255), yellow = rgb(255, 222, 60),
-		longest = 2.5, -- seconds: then it counts as landed, whatever the flight did
-	},
 	-- joy between the rounds
 	joy = {
 		confetti = { count = 150, life = { 3, 4.5 }, speed = { 55, 85 }, size = 1.5, fall = 26 }, -- count: each of the two throwers
@@ -352,9 +343,7 @@ local Style = {
 		throw = { { "action_jump.mp3", 1.5, 0.5 } }, -- whoosh
 		take = { { "volume_slider.ogg", 1.6, 0.6 } }, -- click
 		plunger = { { "action_jump_land.mp3", 0.6, 1.6 }, { "volume_slider.ogg", 0.5, 1 } }, -- clunk
-		gust = { { "action_jump.mp3", 0.5, 1.8 } }, -- whoosh (Main, once)
-		wind = { { "action_falling.ogg", 1.5, 0.9 } }, -- rides along with the player until they land
-		boing = { { "action_jump.mp3", 1.7, 1 }, { "action_jump_land.mp3", 1.25, 1 }, { "volume_slider.ogg", 2.3, 0.6 } }, -- the landing
+		gust = { { "action_falling.ogg", 1.3, 1 } }, -- wind
 		beep = { { "volume_slider.ogg", 1, 0.9 } }, -- each number of the countdown, higher for 3 2 1
 		siren = { { "volume_slider.ogg", 0.62, 0.8 } }, -- two tones in turn while running
 		fanfare = { { "volume_slider.ogg", 1, 1 } }, -- one note for each star

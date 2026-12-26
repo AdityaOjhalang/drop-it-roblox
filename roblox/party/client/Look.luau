@@ -540,9 +540,6 @@ function Look.new()
 		starts, started, aimed, shining = nil, false, nil, false
 		supports, byId = {}, {}
 		thrown, mineHung = {}, false
-		for character in gusts do
-			gone(character)
-		end
 		if crane then
 			crane:Destroy()
 			crane = nil
@@ -793,128 +790,8 @@ function Look.new()
 		end
 	end
 
-	-- the gust takes a slow player out of the line: a white swirl under them, a tail, wind; where they land a puff of
-	-- dust, a ring, a boing and stars round the head. It follows the player, whatever way the flight takes, so every
-	-- device shows it for everybody. Numbers: Style.gust
-	local gusts = {} -- [character]
-	local function gone(character)
-		local g = gusts[character]
-		gusts[character] = nil
-		g.wind()
-		for _, o in g.things do
-			o:Destroy()
-		end
-	end
-	local function flat(at, size, color, shape)
-		local p = part(root, size, CFrame.new(at), Enum.Material.Neon, color)
-		p.CastShadow = false
-		if shape then
-			p.Shape = shape
-		end
-		return p
-	end
-	-- to, seconds: where and how long the flight goes, if the caller knows it. Without them the landing is seen
-	function look.gust(character, from, to, seconds)
-		local hip = character and character:FindFirstChild("HumanoidRootPart")
-		if not hip or gusts[character] then
-			return
-		end
-		local G = Style.gust
+	function look.carried(character) -- the gust takes this player out of the line: dust
 		blast.dusty(character)
-		local model = Instance.new("Model")
-		model.Name = "Gust"
-		model.Parent = root
-		local g = { hip = hip, t = 0, start = (from or hip.Position).Y, high = hip.Position.Y, to = to, last = seconds or G.longest, swirl = {}, stars = {}, things = { model }, wind = Sound.ride("wind", hip) }
-		for k = 1, G.swirl do
-			local p = flat(hip.Position, V(0.45, 0.45, 1.6), G.white)
-			p.Transparency, p.Parent = 0.3, model
-			g.swirl[k] = p
-		end
-		local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
-		a0.Position, a1.Position = V(0, 1.4, 0), V(0, -2, 0)
-		a0.Parent, a1.Parent = hip, hip
-		local tail = Instance.new("Trail")
-		tail.Attachment0, tail.Attachment1, tail.Lifetime = a0, a1, G.trail
-		tail.Color, tail.Transparency = ColorSequence.new(G.white), NumberSequence.new(0.25, 1)
-		tail.Parent = hip
-		g.tail = tail
-		for _, o in { a0, a1, tail } do
-			table.insert(g.things, o)
-		end
-		gusts[character] = g
-	end
-	local function land(g)
-		local G = Style.gust
-		local at = g.hip.Position
-		g.landed, g.t = true, 0
-		g.wind()
-		g.tail.Enabled = false
-		for _, p in g.swirl do
-			p:Destroy()
-		end
-		blast.poof(at - V(0, 1.5, 0))
-		Sound.at("boing", at)
-		g.ring = flat(V(at.X, 0.35, at.Z), V(0.2, 1, 1), G.white, Enum.PartType.Cylinder)
-		g.ring.CFrame = CFrame.new(at.X, 0.35, at.Z) * CFrame.Angles(0, 0, math.pi / 2)
-		g.ring.Parent = g.things[1]
-		for k = 1, G.stars do
-			local p = flat(at + V(0, 3, 0), V(0.2, 0.2, 0.2), G.yellow)
-			p.Transparency, p.Parent = 1, g.things[1]
-			local sign = Instance.new("BillboardGui")
-			sign.Name = "Star"
-			sign.Size = UDim2.fromOffset(G.star, G.star)
-			local star = Instance.new("TextLabel")
-			star.Size, star.BackgroundTransparency, star.Text = UDim2.fromScale(1, 1), 1, "★"
-			star.TextColor3, star.TextScaled, star.Font = G.yellow, true, Style.hud.font
-			local edge = Instance.new("UIStroke")
-			edge.Thickness, edge.Color = 2, Style.hud.ink
-			edge.Parent, star.Parent, sign.Parent = star, sign, p
-			g.stars[k] = p
-		end
-	end
-	local function stepGusts(dt)
-		local G = Style.gust
-		for character, g in gusts do
-			g.t += dt
-			if not g.hip.Parent then
-				gone(character)
-				continue
-			end
-			local at = g.hip.Position
-			if not g.landed then
-				g.high = math.max(g.high, at.Y)
-				for k, p in g.swirl do
-					local u = k / #g.swirl
-					local a = u * math.pi * 4 + g.t * G.spin
-					local r = G.wide * (0.35 + 0.65 * u)
-					local here = at + V(math.cos(a) * r, -2.6 + u * 1.6, math.sin(a) * r)
-					p.CFrame = CFrame.lookAt(here, here + V(-math.sin(a), 0.15, math.cos(a)))
-				end
-				local there = g.to and ((at - g.to) * V(1, 0, 1)).Magnitude < 3 and at.Y < g.to.Y + 2
-				local down = g.high > g.start + 4 and at.Y < 5.5
-				if (g.t > 0.3 and (there or down)) or g.t > g.last then
-					land(g)
-				end
-			else
-				local u = math.min(1, g.t / 0.45)
-				local wide = G.ring * (u + 0.25 * math.sin(math.pi * u * 2)) -- it bounces
-				g.ring.Size = V(0.2, wide, wide)
-				g.ring.Transparency = 0.25 + 0.75 * u
-				local head = character:FindFirstChild("Head")
-				local over = (if head then head.Position else at + V(0, 2, 0)) + V(0, 1.7, 0)
-				for k, p in g.stars do
-					local a = k / #g.stars * math.pi * 2 + g.t * 6
-					p.Position = over + V(math.cos(a) * 1.8, math.sin(a * 2) * 0.3, math.sin(a) * 1.8)
-				end
-				if g.t > G.dizzy then
-					gone(character)
-				end
-			end
-		end
-	end
-
-	function look.carried(character) -- Main's call: the flight with its own times
-		look.gust(character)
 	end
 
 	function look.house()
@@ -962,7 +839,6 @@ function Look.new()
 		stepBombs(dt)
 		stepPlunger(dt)
 		helper.step(dt, clock)
-		stepGusts(dt)
 		if shining and house and clock - shone > 1 / 15 then
 			shone = clock
 			for _, s in supports do

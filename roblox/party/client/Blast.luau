@@ -467,11 +467,6 @@ function Blast.new()
 		Sound.at("thump", V(0, 2, z))
 	end
 
-	-- somebody lands: a puff of dust under them
-	function blast.poof(at)
-		puff("floor", at, B.floor.count)
-	end
-
 	-- confetti, thrown up from these places. colors: taken in turn
 	local J = Style.joy.confetti
 	local throwers = {}
