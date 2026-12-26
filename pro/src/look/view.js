@@ -205,6 +205,7 @@ export function createView(canvas, building, options = {}) {
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
+    listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();
     applyQuality();
@@ -439,6 +440,15 @@ export function createView(canvas, building, options = {}) {
     stats.triangles = renderer.info.render.triangles;
   }
 
+  /** the windows of a falling piece are heard too, not only those of a blast */
+  function listen() {
+    const { shatter } = fx;
+    fx.shatter = (body, quiet, pos, ...rest) => {
+      shatter.call(fx, body, quiet, pos, ...rest);
+      const w = pos ?? H.bodies[body].pos;
+      if (!quiet && H.windows.some((o) => o.b === body)) sound.glassRain({ dist: camera.position.distanceTo(at.set(...w)), amount: 1.6 });
+    };
+  }
   /** the kick and the boom of an event; the sound travels slower than the light */
   let lastGust = -9;
   const at = new THREE.Vector3(), side = new THREE.Vector3();

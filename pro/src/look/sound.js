@@ -207,7 +207,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       recentBlasts.push(t);
 
       weight.gain.cancelScheduledValues(t);
-      weight.gain.setTargetAtTime(1.1, t, 0.001);
+      weight.gain.setTargetAtTime(1.08, t, 0.001);
       lastBlast = Math.max(lastBlast, t);
 
       // Distance attenuation + air absorption (far skyscraper blasts sound deeper & more cavernous)
@@ -287,8 +287,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Crystalline sparkling glass rain pattering down onto the street */
     glassRain({ dist = 35, amount = 0.8, pan = 0, at = ctx.currentTime } = {}) {
       const t0 = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (Math.abs(t0 - lastGlass) < 0.09) return;
-      lastGlass = t0;
+      if (Math.abs(at - lastGlass) < 0.09) return;
+      lastGlass = at;
       const distGain = Math.min(1.0, 36 / Math.max(14, dist));
       const count = Math.max(3, Math.min(10, Math.round(4 + amount * 6)));
       for (let i = 0; i < count; i++) {
@@ -306,8 +306,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Deep structural steel/concrete groaning as supports lean and yield */
     groan({ dist = 35, strength = 0.8, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (Math.abs(t - lastGroan) < 0.28) return;
-      lastGroan = t;
+      if (Math.abs(at - lastGroan) < 0.28) return;
+      lastGroan = at;
       const distGain = Math.min(1.0, 44 / Math.max(16, dist));
       const f = rand(105, 58);
       const lvl = (0.14 + 0.16 * strength) * distGain;
@@ -319,8 +319,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Concrete & masonry tearing / cracking snaps */
     crack({ dist = 35, strength = 0.7, pan = 0, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (Math.abs(t - lastCrack) < 0.075) return;
-      lastCrack = t;
+      if (Math.abs(at - lastCrack) < 0.075) return;
+      lastCrack = at;
       const distGain = Math.min(1.0, 42 / Math.max(14, dist));
       const lvl = (0.22 + 0.32 * strength) * distGain;
       for (let i = 0; i < 3; i++) {
@@ -333,8 +333,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     /** Rising cascading roar as the structure lets go and falls */
     fallRoar({ dist = 40, strength = 1, isTower = false, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist / SPEED_OF_SOUND);
-      if (Math.abs(t - lastRoar) < 0.85) return;
-      lastRoar = t;
+      if (Math.abs(at - lastRoar) < 0.85) return;
+      lastRoar = at;
       const distGain = Math.min(1.0, (isTower ? 68 : 42) / Math.max(18, dist));
       const dur = isTower ? 2.6 : 1.7;
       const lvl = (0.42 + 0.28 * strength) * distGain;
@@ -355,11 +355,11 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       const crowd = recentHits.length;
       recentHits.push([t, s]);
       // many landings in a row stay many: each a little softer and shorter, so that they do not grow over the blasts
-      const lvl = ((0.45 + 0.55 * s) * distGain) / Math.pow(1 + crowd * 0.12, 0.5), tight = Math.max(0.6, 1 / (1 + crowd * 0.1));
+      const lvl = ((0.45 + 0.55 * s) * distGain) / Math.pow(1 + crowd * 0.08, 0.5), tight = Math.max(0.6, 1 / (1 + crowd * 0.1));
 
       const free = Math.max(t, lastBlast + 0.35); // the blast keeps its room
       weight.gain.cancelScheduledValues(free);
-      weight.gain.setTargetAtTime(1 - 0.16 * Math.min(1, s), free, 0.006);
+      weight.gain.setTargetAtTime(1 - 0.2 * Math.min(1, s), free, 0.006);
       weight.gain.setTargetAtTime(1, free + 0.25, 0.3);
 
       // Deep belly sub-bass punch (58 Hz -> 21 Hz)
