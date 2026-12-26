@@ -3,8 +3,9 @@ import { getBuilding } from './building.js';
 import { createLoad } from './load.js';
 import { LOAD } from './tune.js';
 
-export function prepared(plan = {}) {
-  const building = getBuilding(plan.building), load = createLoad(building);
+/** The load after the preparation. building: one house of a street, for every house carries on its own */
+export function prepared(plan = {}, building = getBuilding(plan.building)) {
+  const load = createLoad(building);
   for (const { id, action } of plan.prep ?? []) {
     const i = building.index.get(id);
     if (i === undefined) continue; // checkPlan reports it
@@ -12,14 +13,15 @@ export function prepared(plan = {}) {
   }
   return load.flow();
 }
-const table = (building, load) => Object.fromEntries(building.members.map((m, i) => [m.id, load.use[i]]));
+const loads = (plan, building) => (building.houses ?? [building]).map((h) => [h, prepared(plan, h)]);
+const table = (list) => Object.fromEntries(list.flatMap(([h, load]) => h.members.map((m, i) => [m.id, load.use[i]])));
 const change = (now, then) => Object.fromEntries(Object.keys(now).map((id) => [id, then[id] < 0 ? 0 : then[id] - now[id]]));
 
 export function liveUse(plan = {}) {
-  const building = getBuilding(plan.building), load = prepared(plan), use = table(building, load);
-  const S = building.grid.storeys, nodes = load.loose.length / S;
-  const loose = [...Array(S).keys()].filter((s) => load.loose.slice(s * nodes, (s + 1) * nodes).some(Boolean));
-  return { use, moved: change(table(building, prepared({ building: plan.building })), use), loose };
+  const building = getBuilding(plan.building), list = loads(plan, building), use = table(list), S = building.grid.storeys;
+  const isLoose = ([, load], s) => { const nodes = load.loose.length / S; return load.loose.slice(s * nodes, (s + 1) * nodes).some(Boolean); };
+  const loose = [...Array(S).keys()].filter((s) => list.some((l) => isLoose(l, s)));
+  return { use, moved: change(table(loads({}, building)), use), loose };
 }
 
 function warn(building, use) {
@@ -28,7 +30,7 @@ function warn(building, use) {
   const top = list.length ? list[0][1] : 0, m = list.length ? member(list[0][0]).name : '';
   const warning = top > 1 ? 'falls' : top > 0.9 ? 'danger' : top > 0.7 ? 'careful' : 'safe';
   const warningText = {
-    safe: 'The prepared building stands safely.', careful: `${m} works hard now: ${Math.round(top * 100)} %.`,
+    safe: building.houses ? 'All four houses stand safely.' : 'The prepared building stands safely.', careful: `${m} works hard now: ${Math.round(top * 100)} %.`,
     danger: `${m} is close to its limit: ${Math.round(top * 100)} %. Do not take more away.`,
     falls: `${m} ${top > 2 ? 'would have to carry far more than it can' : `cannot carry this: ${Math.round(top * 100)} %`}. It breaks before you fire.`,
   }[warning];

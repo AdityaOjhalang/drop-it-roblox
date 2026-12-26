@@ -22,6 +22,7 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {('remove'|'weaken')[]} prep   what the preparation can do with it
  * @property {number} charges       how many charges it needs when untouched (0: takes none). A core wall needs 2, or 1 once weakened
  * @property {[number,number,number]} pos   centre: for labels and for clicking
+ * @property {number} [house]       in a street: index in building.houses. Bodies and rooms have it too
  */
 
 /**
@@ -63,6 +64,8 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {Object<string,{two:number, three:number, block:number, pile:number, shock:number}>} goals   zone % for 2 and 3 stars, height
  *                                  left (share) allowed for 2 and 3 stars, highest shock for 3 stars
  * @property {object} prices        per action and kind
+ * @property {Building[]} [houses]  a street: each house alone, with number (its place in the row), members0 and bodies0 (where its own begin in the
+ *                                  lists of the street). The ids are the same in both. Houses only meet when one falls on the next
  * @property {{footprint:Zone, carpark:Zone}} zones   where the rubble should end, per goal
  * @typedef {{x0:number,x1:number,z0:number,z1:number}} Zone
  */
@@ -91,10 +94,10 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * Sorted by tick.
  * @typedef {object} SimEvent
  * @property {number} tick
- * @property {'blast'|'creak'|'crack'|'fail'|'tear'|'burst'|'release'|'impact'|'settled'} type
+ * @property {'blast'|'creak'|'crack'|'fail'|'tear'|'burst'|'release'|'impact'|'knock'|'settled'} type
  *   blast: a charge fired. creak: a member went over 70 %. crack: over 100 %, it will fail soon. fail: a member gave way under load.
  *   tear: a floor tore off its column. burst: a storey lost its supports all at once, its ends are thrown out. release: the part above `storey` started to move (slow motion belongs here).
- *   impact: a piece hit something hard. settled: once, at the end
+ *   impact: a piece hit something hard. knock: the first touch of one house on another, body: the piece that was hit. settled: once, at the end
  * @property {number} x
  * @property {number} y
  * @property {number} z
@@ -140,6 +143,12 @@ export const SIM_VERSION = 5; // raise it whenever the same plan gives a new res
  * @property {number} stars         0..3
  * @property {string} advice       what is missing for the next star, or ''
  * @property {Cause[]} causes       in order of time: the chain that explains the fall
+ * @property {string} [summary]     streets only: one sentence that says what decided it
+ * @property {{id:string, name:string, down:boolean, left:number, move:number, start:number|null, land:number|null, storey:number|null,
+ *   cause:'charges'|'preparation'|number|null, hit:number|null, by:number|null, used:number, charges:number, why:string|null}[]} [houses]
+ *                                  streets only, house by house, seconds from the plunger. cause, by: a number is the house that pushed. used: share of
+ *                                  its strength the ground floor carried after the preparation. move: metres to the right (left: below 0)
+ * @property {{house:number, why:'few'|'high'|'straight'|'firm'|'weak'|'away'|'alone', by:number|null}|null} [stop]   the house that ended the row
  */
 
 /**

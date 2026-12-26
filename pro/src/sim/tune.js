@@ -41,3 +41,12 @@ export const PHYS = {
   pull: 1.8, // m/s at the roof for one support that goes a whole building width away from the ones before it
   push: 2.2, // m/s, on the floors above a 'push'
 };
+/** Rule "knock": a standing house of a street is hit by pieces of the next one. */
+export const KNOCK = {
+  least: 20, // kN: weaker touches are not counted
+  mean: 0.12, // the force on the house is a running mean over about 8 ticks: a house does not feel a single hard tick
+  sway: 0.5, // share of a sideways force that every support feels as extra load
+  keep: 0.3, // seconds until a standing house has handed a knock to the ground
+  usual: 24, // supports of a storey for which pull and rolling were tuned. A house with fewer: each one counts for more
+  gain: 1, // only for measuring how close a result is: 0.8 and 1.25 must give the same
+};

@@ -2,14 +2,17 @@ import RAPIER from '@dimforge/rapier3d-deterministic-compat';
 import { POSE_STRIDE, TICK_HZ } from '../contract.js';
 import { getBuilding } from './building.js';
 import { explain } from './explain.js';
+import { explainStreet } from './explain-street.js';
 import { G } from './load.js';
 import { checkPlan, prepared } from './plan.js';
-import { LOAD, PHYS } from './tune.js';
+import { KNOCK, LOAD, PHYS } from './tune.js';
 
 // Everything stands still (fixed bodies) until the load rules say that something is loose. Then all pieces above that
 // storey become moving bodies, tied together by joints that bend at a set force and tear at a set angle.
 // The physics only tells the load rules three things back: how hard floors are being stopped, how far they sank,
 // and which columns lean too much.
+// createRun owns the world, the ground, the neighbours and the clock; createHouse is one building in it. In a street the
+// houses know nothing of each other: they only meet as bodies, and the load rules feel that (rule "knock").
 
 const DT = 1 / TICK_HZ, LEAD = 30; // half a second of standing before delay 0
 const { abs, imul, max, min, sqrt, floor } = Math;
@@ -31,46 +34,42 @@ function turn(q, k, x, y, z, out) { // rotate a vector by the quaternion stored 
   return out;
 }
 
-export function createRun(plan) {
-  if (!ready) throw new Error('call loadSim() first');
-  const check = checkPlan(plan);
-  if (!check.ok) throw new Error(check.errors.join(' '));
-  const BUILDING = getBuilding(plan.building), { members, bodies, grid } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
-  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, iterations: PHYS.iterations, ...BUILDING.ties };
-  const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, stride = B * POSE_STRIDE;
-  const NZ = grid.z.length, NODES = grid.x.length * NZ, MAX_TICKS = (18 + floor(levels[S] / 6)) * TICK_HZ;
+/** One building in the world of createRun: its pieces, joints and load. All its numbers start at 0; bodies0 and members0 say where they stand in the lists of the street. */
+function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, events, changes, owner, lastCharge, chain, ghost }) {
+  const { members, bodies, grid, number = 0, members0 = 0, bodies0 = 0 } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
+  const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, shakeHigh: chain ? Infinity : LOAD.shakeHigh, ...BUILDING.ties }; // the light houses of a street do not shake the ground
+  const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, first = bodies0 * POSE_STRIDE;
+  const NZ = grid.z.length, NODES = grid.x.length * NZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
-  const load = prepared(plan), neighbours = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0]));
+  const centre = [(grid.x[0] + grid.x.at(-1)) / 2, (grid.z[0] + grid.z.at(-1)) / 2], load = prepared(plan, BUILDING);
 
   // the order of the entries in the plan must not matter
-  const charges = (plan.charges ?? []).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
+  const charges = (plan.charges ?? []).filter((c) => BUILDING.index.has(c.id)).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
     .sort((a, b) => a.tick - b.tick || a.m - b.m || (a.type < b.type ? -1 : 1));
-  const lastCharge = charges.length ? charges[charges.length - 1].tick : LEAD;
 
-  const poses = new Float32Array((MAX_TICKS + 1) * stride), bits = new Uint32Array(poses.buffer);
-  const uses = new Float32Array((MAX_TICKS + 1) * M);
-  const events = [], changes = [], log = []; // log: raw facts for the explanation
-  let tick = 0, done = false, result = null, hash = 0x811c9dc5 | 0;
-
-  const world = new RAPIER.World({ x: 0, y: -G, z: 0 });
-  world.timestep = DT;
-  world.numSolverIterations = ties.iterations;
-  const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  world.createCollider(RAPIER.ColliderDesc.cuboid(200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
-  for (const n of neighbours) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
+  const bits = new Uint32Array(poses.buffer), log = []; // log: raw facts for the explanation
+  let tick = 0, hash = 0x811c9dc5 | 0;
 
   // --- pieces -------------------------------------------------------------------------------
   const moving = new Uint8Array(B), absent = new Uint8Array(B);
   const vel = new Float64Array(B * 3), old = new Float64Array(B * 3), spin = new Float64Array(B);
   const rigid = [], shells = [];
   const box = (p, size) => RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setTranslation(p[0], p[1], p[2]).setFriction(PHYS.friction).setRestitution(0);
+  function shell(p, size, density, i) {
+    const desc = box(p, size).setDensity(density);
+    if (!chain) return world.createCollider(desc, rigid[i]);
+    const c = world.createCollider(desc.setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(KNOCK.least), rigid[i]);
+    owner.set(c.handle, [number, i]);
+    if (ghost) c.setCollisionGroups((1 << number) << 16 | 1 << number);
+    return c;
+  }
   bodies.forEach((b, i) => {
     const m = b.member === null ? -1 : memberIndex(b.member);
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(b.pos[0], b.pos[1], b.pos[2]).setAngularDamping(0.15));
     rigid.push(body);
-    if (m >= 0 && b.kind !== 'core' && load.gone[m]) { absent[i] = 1; shells.push([]); body.setTranslation({ x: b.pos[0], y: -50, z: b.pos[2] }, false); changes.push({ tick: 0, body: i, parts: [], brokenFaces: [] }); return; }
+    if (m >= 0 && b.kind !== 'core' && load.gone[m]) { absent[i] = 1; shells.push([]); body.setTranslation({ x: b.pos[0], y: -50, z: b.pos[2] }, false); changes.push({ tick: 0, body: bodies0 + i, parts: [], brokenFaces: [] }); return; }
     const volume = b.parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
-    shells.push(b.parts.map((p) => world.createCollider(box(p.pos, b.kind === 'column' ? [p.size[0], p.size[1] - 0.1, p.size[2]] : p.size).setDensity(b.mass / volume), body)));
+    shells.push(b.parts.map((p) => shell(p.pos, b.kind === 'column' ? [p.size[0], p.size[1] - 0.1, p.size[2]] : p.size, b.mass / volume, i)));
   });
 
   // --- joints -------------------------------------------------------------------------------
@@ -122,10 +121,10 @@ export function createRun(plan) {
   });
 
   const at = { x: 0, y: 0, z: 0 }, at2 = { x: 0, y: 0, z: 0 };
-  const P = (i) => tick * stride + i * POSE_STRIDE;
+  const P = (i) => tick * stride + first + i * POSE_STRIDE;
   const emit = (type, i, strength, member = null, storey = i >= 0 ? bodies[i].storey : 0, pos = null) => {
     const p = pos ?? (i >= 0 ? [poses[P(i)], poses[P(i) + 1], poses[P(i) + 2]] : [0, 0, 0]);
-    events.push({ tick, type, x: p[0], y: p[1], z: p[2], strength: max(0, min(1, strength)), body: i, member, storey });
+    events.push({ tick, type, x: p[0], y: p[1], z: p[2], strength: max(0, min(1, strength)), body: i < 0 ? i : bodies0 + i, member, storey });
   };
 
   // --- things that happen -------------------------------------------------------------------
@@ -136,8 +135,9 @@ export function createRun(plan) {
     if (s >= released) return;
     bodies.forEach((b, i) => { if (b.storey > s || (b.storey === s && b.kind === 'slab')) wake(i); });
     released = s; cut[s] = 1;
-    emit('release', -1, 1, null, s, [0, levels[s + 1], 0]);
+    emit('release', -1, 1, null, s, [centre[0], levels[s + 1], centre[1]]);
     log.push({ type: 'release', tick, storey: s });
+    if (chain) give(s);
   }
 
   function drop(j) {
@@ -161,11 +161,11 @@ export function createRun(plan) {
       if (b.storey) tieNode((b.storey - 1) * NODES + n, i);
     }
     const parts = b.parts.map((p) => ({ pos: [p.pos[0], p.pos[1] - p.size[1] * (1 - PHYS.lump) * 0.3, p.pos[2]], size: [p.size[0] * 0.95, p.size[1] * PHYS.lump, p.size[2] * 0.95] }));
-    for (const c of shells[i]) world.removeCollider(c, true);
+    for (const c of shells[i]) { owner.delete(c.handle); world.removeCollider(c, true); }
     const volume = parts.reduce((v, p) => v + p.size[0] * p.size[1] * p.size[2], 0);
-    shells[i] = parts.map((p) => world.createCollider(box(p.pos, p.size).setDensity(b.mass / volume), rigid[i]));
+    shells[i] = parts.map((p) => shell(p.pos, p.size, b.mass / volume, i));
     brace(m);
-    changes.push({ tick, body: i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
+    changes.push({ tick, body: bodies0 + i, parts, brokenFaces: b.kind === 'column' ? ['y+', 'y-'] : ['y+', 'y-', 'x-', 'x+'] });
   }
 
   /** Rule "belt", braces: close under a belt big braces run beside the columns. They keep the floors in place as long as one support of the storey is left. */
@@ -245,18 +245,19 @@ export function createRun(plan) {
     flat[k] = 1;
     const speed = PHYS.burst * (together[k] - LOAD.together) / (1 - LOAD.together);
     log.push({ type: 'burst', tick, storey: k, share: together[k] });
-    emit('burst', -1, 1, null, k, [0, levels[k + 1], 0]);
+    emit('burst', -1, 1, null, k, [centre[0], levels[k + 1], centre[1]]);
     let to = max(s, k + 1); // the highest storey that tears
     while (to + 1 < S && levels[to + 2] - levels[s + 1] <= LOAD.burstFloors * grid.height + 0.01) to++;
     const long = wide[0] >= wide[1] ? 0 : 1;
-    const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[long * 2]) > wide[long] / 2 - bay[long] * 0.7;
+    const end = (i) => bodies[i].kind !== 'core' && bodies[i].storey > k && abs(bodies[i].pos[long * 2] - centre[long]) > wide[long] / 2 - bay[long] * 0.7;
     for (const j of joints) if (j.alive && j.node >= 0 && j.storey <= to && end(j.a) !== end(j.b)) { drop(j); cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
-    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k && b.storey <= to) { const f = speed * (0.4 + (b.storey - k) / 6); const along = (end(i) ? 1 : 0.2) * (b.pos[long * 2] < 0 ? -f : f), across = b.pos[2 - long * 2] / wide[1 - long] * f * 0.8; thrown.push(long ? [i, across, along] : [i, along, across]); } });
-    if (levels[S] - levels[k + 1] < LOAD.shakeHigh) return;
+    bodies.forEach((b, i) => { if (moving[i] && !smashed[i] && b.storey > k && b.storey <= to) { const f = speed * (0.4 + (b.storey - k) / 6); const along = (end(i) ? 1 : 0.2) * (b.pos[long * 2] < centre[long] ? -f : f), across = (b.pos[2 - long * 2] - centre[1 - long]) / wide[1 - long] * f * 0.8; thrown.push(long ? [i, across, along] : [i, along, across]); } });
+    if (levels[S] - levels[k + 1] < ties.shakeHigh) return;
     for (const n of hits) if (n.hit < 0.2 && max(n.x0 - grid.x.at(-1), grid.x[0] - n.x1, n.z0 - grid.z.at(-1), grid.z[0] - n.z1) < LOAD.shakeFar) { n.hit = 0.2; if (!n.tick) { n.tick = tick; n.first = -1; n.shaken = k; } }
   }
   const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
   const supports = members.filter((m) => m.storey === 0 && m.kind !== 'partition' && m.kind !== 'stair').length;
+  const small = chain ? max(1, KNOCK.usual / supports) : 1; // a slim house has few supports, each one counts more
   const lost = Array.from({ length: S }, () => []);
   /** Rule "pull": every support that goes lets the floors above swing towards the side that went before it. High floors swing more. */
   function pull(d) {
@@ -265,8 +266,8 @@ export function createRun(plan) {
     for (const g of gap[d.storey]) if (g.tick <= tick - 12) { c.n++; c.x += g.x; c.z += g.z; }
     if (c.n && released <= d.storey) {
       const x = (c.x / c.n - d.pos[0]) / wide[0], z = (c.z / c.n - d.pos[2]) / wide[1];
-      bodies.forEach((b, i) => { if (moving[i] && b.storey > d.storey) { const f = PHYS.pull * (b.storey - d.storey) / S; thrown.push([i, x * f, z * f]); } });
-      swing.x += x; swing.z += z;
+      bodies.forEach((b, i) => { if (moving[i] && b.storey > d.storey) { const f = small * PHYS.pull * (b.storey - d.storey) / S; thrown.push([i, x * f, z * f]); } });
+      swing.x += small * x; swing.z += small * z;
     }
     gap[d.storey].push({ tick, x: d.pos[0], z: d.pos[2] });
   }
@@ -347,11 +348,10 @@ export function createRun(plan) {
       if (stop > 2.5 && tick - (hitAt[i] ?? -99) > 12) { hitAt[i] = tick; emit('impact', i, stop / 12 * sqrt(bodies[i].mass / 27)); }
     }
     knocks.push(downward);
-    for (let k = 0; k < stride; k++) hash = imul(hash ^ bits[tick * stride + k], 16777619);
+    for (let k = 0; k < B * POSE_STRIDE; k++) hash = imul(hash ^ bits[tick * stride + first + k], 16777619);
     return energy < ties.calm; // tonnes x (m/s)^2
   }
   const slow = new Uint32Array(B), hitAt = {}, knocks = [];
-  const hits = neighbours.map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
   function touch(i, p, speed) {
     const [sx, sy, sz] = bodies[i].size;
     for (const n of hits) {
@@ -360,9 +360,9 @@ export function createRun(plan) {
         turn(poses, p + 3, sx * ((c & 1) - 0.5), sy * ((c >> 1 & 1) - 0.5), sz * ((c >> 2) - 0.5), at2);
         const x = poses[p] + at2.x, y = poses[p + 1] + at2.y, z = poses[p + 2] + at2.z;
         if (x < n.x0 - 0.2 || x > n.x1 + 0.2 || z < n.z0 - 0.2 || z > n.z1 + 0.2 || y > n.height + 0.2) continue;
-        if (n.by.has(i)) break;
-        n.by.add(i);
-        if (!n.tick) { n.tick = tick; n.first = i; }
+        if (n.by.has(bodies0 + i)) break;
+        n.by.add(bodies0 + i);
+        if (!n.tick) { n.tick = tick; n.first = bodies0 + i; }
         n.hit = min(1, n.hit + bodies[i].mass * (smashed[i] ? ties.rubble : 1) * sqrt(speed) / 1000 / (n.tough ?? 1));
         break;
       }
@@ -406,7 +406,7 @@ export function createRun(plan) {
         if (j.node >= 0) { cutOff.add(j.a * 1000 + j.node); cutOff.add(j.b * 1000 + j.node); }
         log.push({ type: 'tear', tick, joint: j });
         emit('tear', j.b, 0.4, null, j.storey, [poses[b] + at2.x, poses[b + 1] + at2.y, poses[b + 2] + at2.z]);
-        for (const i of [j.a, j.b]) if (bodies[i].kind === 'slab') changes.push({ tick, body: i, parts: null, brokenFaces: [j.at[0] < bodies[i].pos[0] ? 'x-' : 'x+', j.at[2] < bodies[i].pos[2] ? 'z-' : 'z+'] });
+        for (const i of [j.a, j.b]) if (bodies[i].kind === 'slab') changes.push({ tick, body: bodies0 + i, parts: null, brokenFaces: [j.at[0] < bodies[i].pos[0] ? 'x-' : 'x+', j.at[2] < bodies[i].pos[2] ? 'z-' : 'z+'] });
       }
     }
   }
@@ -424,9 +424,58 @@ export function createRun(plan) {
     return list.length;
   }
 
+
+  // --- rule "knock", only in a street ---------------------------------------------------------
+  // A standing house is hit by pieces of another one. The contact forces of the physics go into the load rules:
+  // a push at some height tips the house. The supports on the far side press harder, the near ones less, and all bend a little.
+  const now = new Float64Array(S * 4), mean = new Float64Array(S * 4), took = new Float64Array(S * 4); // per storey: force x, force z, both times height
+  const knock = { tick: 0, by: -1, y: 0, most: 0, impulse: 0 }; // the first one, and how hard it got
+  function feel(i, x, z, by) {
+    const y = max(0, poses[P(i) + 1]), s = bodies[i].storey * 4;
+    x *= KNOCK.gain / G; z *= KNOCK.gain / G; // the load rules count in tonnes
+    now[s] += x; now[s + 1] += z; now[s + 2] += x * y; now[s + 3] += z * y;
+    if (!knock.tick) { knock.tick = tick; knock.by = by; knock.y = y; log.push({ type: 'knock', tick, by, body: i }); emit('knock', i, 1); }
+  }
+  const supportsOf = Array.from({ length: S }, (_, s) => members.map((m, i) => i).filter((i) => members[i].storey === s && members[i].nodes.length && members[i].kind !== 'partition'));
+  let opened = -1;
+  function lever() {
+    let all = 0;
+    for (let k = 0; k < S * 4; k++) { mean[k] += (now[k] - mean[k]) * KNOCK.mean; took[k] = took[k] * (1 - DT / KNOCK.keep) + now[k] * DT; if (k % 4 < 2) all += abs(mean[k]); knock.impulse += k % 4 === 0 ? now[k] * DT : 0; now[k] = 0; }
+    knock.most = max(knock.most, all);
+    if (all < 1) return;
+    // rule "one storey opens": the lowest one that the push overloads. From then on everything above turns there as one block.
+    let fx = 0, fz = 0, mx = 0, mz = 0, turnAt = -1, more = null;
+    for (let s = S - 1; s >= 0; s--) {
+      fx += mean[s * 4]; fz += mean[s * 4 + 1]; mx += mean[s * 4 + 2]; mz += mean[s * 4 + 3];
+      const list = supportsOf[s].filter((m) => !load.gone[m]);
+      if (!list.length) continue;
+      let A = 0, cx = 0, cz = 0, ix = 0, iz = 0;
+      for (const m of list) { const a = load.strength(m); A += a; cx += a * members[m].pos[0]; cz += a * members[m].pos[2]; }
+      cx /= A; cz /= A;
+      for (const m of list) { const a = load.strength(m), x = members[m].pos[0] - cx, z = members[m].pos[2] - cz; ix += a * x * x; iz += a * z * z; }
+      const tipX = max(-1e9, mx - fx * levels[s]) / max(ix, A), tipZ = (mz - fz * levels[s]) / max(iz, A), sway = KNOCK.sway * sqrt(fx * fx + fz * fz) / A;
+      const use = list.map((m) => max(0, load.use[m] + tipX * (members[m].pos[0] - cx) + tipZ * (members[m].pos[2] - cz) + sway));
+      if (opened === s || (opened < 0 && (turnAt < 0 || max(...use) > 1))) { turnAt = s; more = [list, use]; }
+    }
+    if (!more) return;
+    more[0].forEach((m, k) => { load.use[m] = more[1][k]; });
+    if (opened < 0 && more[0].some((m) => load.use[m] > 1 && load.harm[m] > 0.7)) opened = turnAt;
+  }
+  /** What the standing house took in during the last moments is not lost: the part that comes loose turns with it. */
+  function give(s) {
+    for (const k of [0, 1]) {
+      let L = 0, J = 0;
+      for (let t = s; t < S; t++) L += G * (took[t * 4 + 2 + k] - took[t * 4 + k] * levels[s]);
+      bodies.forEach((b, i) => { if (moving[i]) { const r = b.pos[1] - levels[s]; J += b.mass * r * r; } });
+      if (J && L) bodies.forEach((b, i) => { if (moving[i]) thrown.push(k ? [i, 0, L / J * (b.pos[1] - levels[s])] : [i, L / J * (b.pos[1] - levels[s]), 0]); });
+    }
+    took.fill(0);
+  }
+
   const told = new Uint8Array(M);
   function loads() {
     load.flow();
+    if (chain) lever();
     for (let m = 0; m < M; m++) {
       const u = load.use[m];
       if (u > 0.7 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.4, members[m].id); }
@@ -442,14 +491,16 @@ export function createRun(plan) {
   const early = members.some((_, m) => load.use[m] > 1);
   for (let m = 0; m < M; m++) if (load.use[m] > 1) load.harm[m] = 1;
   const rest = Float64Array.from(load.use); // what every member carried before the first charge
-  uses.set(load.use, 0);
+  uses.set(load.use, members0);
   let calm = 0, next = 0;
 
-  function step() {
+  /** the two halves of a tick, before and after the common step of the world */
+  function before() {
     while (next < charges.length && charges[next].tick <= tick) fire(charges[next++]);
     loads();
     shove();
-    world.step();
+  }
+  function after() {
     tick++;
     const quiet = read();
     lean();
@@ -457,21 +508,66 @@ export function createRun(plan) {
     unlay();
     land();
     tear();
-    uses.set(load.use, tick * M);
+    uses.set(load.use, tick * many + members0);
     const over = members.some((_, m) => load.use[m] > 1);
     calm = quiet && !over && tick > lastCharge + 1 ? calm + 1 : 0;
     if ((calm === 15 || tick > lastCharge + 600 && tick % 60 === 0) && dangle()) calm = 0;
-    if (calm > 50 || tick === MAX_TICKS) finish();
+  }
+  return {
+    before, after, feel, log, knocks, swing, knock, load, absent, smashed, joints, early, rest,
+    get calm() { return calm; },
+    get hash() { return hash; },
+    mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0),
+  };
+}
+
+/** ghost: the houses of a street fall through each other. Only for the proof that nothing but contact pushes. */
+export function createRun(plan, { ghost = false } = {}) {
+  if (!ready) throw new Error('call loadSim() first');
+  const check = checkPlan(plan);
+  if (!check.ok) throw new Error(check.errors.join(' '));
+  const BUILDING = getBuilding(plan.building), chain = !!BUILDING.houses, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
+  const lastCharge = LEAD + max(0, ...(plan.charges ?? []).map((c) => Math.round(c.delay * 10) * 6));
+  const MAX_TICKS = chain ? lastCharge + 22 * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
+  const poses = new Float32Array((MAX_TICKS + 1) * stride), uses = new Float32Array((MAX_TICKS + 1) * M), events = [], changes = [];
+  const hits = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0])).map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
+
+  const world = new RAPIER.World({ x: 0, y: -G, z: 0 });
+  world.timestep = DT;
+  world.numSolverIterations = BUILDING.ties.iterations ?? PHYS.iterations;
+  const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
+  world.createCollider(RAPIER.ColliderDesc.cuboid(chain ? 300 : 200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
+  for (const n of hits) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
+  const owner = new Map(), queue = chain ? new RAPIER.EventQueue(true) : null; // owner: collider -> [house, body]
+  const houses = (BUILDING.houses ?? [BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, ghost }));
+  let tick = 0, done = false, result = null;
+
+  const force = { x: 0, y: 0, z: 0 };
+  /** pieces of two houses touched: each of them feels it */
+  function meet(e) {
+    const a = owner.get(e.collider1()), b = owner.get(e.collider2());
+    if (!a || !b || a[0] === b[0]) return;
+    e.totalForce(force); // on the second one
+    houses[a[0]].feel(a[1], -force.x, -force.z, b[0]);
+    houses[b[0]].feel(b[1], force.x, force.z, a[0]);
+  }
+  function step() {
+    for (const h of houses) h.before();
+    if (chain) { world.step(queue); queue.drainContactForceEvents(meet); } else world.step();
+    tick++;
+    for (const h of houses) h.after();
+    if (houses.every((h) => h.calm > 50) || tick === MAX_TICKS) finish();
   }
 
   function finish() {
-    emit('settled', -1, 0);
-    result = explain({ plan, check, BUILDING, load, log, poses, tick, stride, absent, smashed, knocks, hits, early, LEAD, joints, mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0) });
+    events.push({ tick, type: 'settled', x: 0, y: 0, z: 0, strength: 0, body: -1, member: null, storey: 0 });
+    const facts = { plan, check, BUILDING, poses, tick, stride, hits, LEAD };
+    result = chain ? explainStreet({ ...facts, houses }) : explain({ ...facts, ...houses[0] });
     done = true;
     dispose();
   }
   let freed = false;
-  function dispose() { if (!freed) { freed = true; done = true; world.free(); } }
+  function dispose() { if (!freed) { freed = true; done = true; queue?.free(); world.free(); } }
 
   return {
     advance(maxMs) { const end = performance.now() + maxMs; while (!done && performance.now() < end) step(); },
@@ -481,9 +577,11 @@ export function createRun(plan) {
     fireTick: LEAD,
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, log, knocks, swing,
+    events, changes, houses,
+    get log() { return houses[0].log; }, // in a street every house has its own: houses[k].log
+    knocks: houses[0].knocks, swing: houses[0].swing,
     get result() { return result; },
-    get hash() { return (hash >>> 0).toString(16).padStart(8, '0'); },
+    get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } return (x >>> 0).toString(16).padStart(8, '0'); },
     dispose,
   };
 }

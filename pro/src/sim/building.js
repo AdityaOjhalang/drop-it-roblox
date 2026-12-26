@@ -3,6 +3,7 @@ import brickHouse from './buildings/brick-house.js';
 import pencilOffice from './buildings/pencil-office.js';
 import harbourHouse from './buildings/harbour-house.js';
 import glassTower from './buildings/glass-tower.js';
+import oldStreet from './buildings/old-street.js';
 
 export const floorName = (s) => (s === 0 ? 'ground floor' : `${s}${s % 10 === 1 && s % 100 !== 11 ? 'st' : s % 10 === 2 && s % 100 !== 12 ? 'nd' : s % 10 === 3 && s % 100 !== 13 ? 'rd' : 'th'} floor`);
 
@@ -91,12 +92,32 @@ export function expand(table) {
   return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, index: new Map(members.map((m, i) => [m.id, i])) };
 }
 
+/**
+ * A street: a table with `houses`. To the rest of the game it is one building; every member and body carries `house`, its number in the row.
+ * houses[k] is that house alone, as the load rules need it, with members0 and bodies0: where its own begin in the lists of the street.
+ */
+function expandStreet(table) {
+  const members = [], bodies = [], rooms = [];
+  const houses = table.houses.map((t, k) => {
+    const h = { ...expand({ ...t, prices: table.prices }), number: k, members0: members.length, bodies0: bodies.length };
+    for (const m of h.members) { const [what, where] = m.name.split(', '); members.push({ ...m, name: `${what} in the ${t.name}, ${where}`, house: k, body: m.body + h.bodies0 }); }
+    for (const b of h.bodies) bodies.push({ ...b, house: k });
+    for (const r of h.rooms) rooms.push({ ...r, house: k });
+    return h;
+  });
+  const grids = houses.map((h) => h.grid), most = (f) => grids.reduce((a, b) => (f(b) > f(a) ? b : a));
+  const grid = { ...most((g) => g.levels.at(-1)), x: grids.flatMap((g) => g.x), z: most((g) => g.z.at(-1)).z, letters: grids.flatMap((g) => g.letters) };
+  const { id, name, neighbours, zones, goals, prices } = table;
+  return { id, name, grid, houses, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: {}, index: new Map(members.map((m, i) => [m.id, i])) };
+}
+
 const tables = new Map(), made = new Map();
 export const addBuilding = (table) => { tables.set(table.id, table); made.delete(table.id); return getBuilding(table.id); };
 export function getBuilding(id = harbourHouse.id) {
   if (!made.has(id)) {
     if (!tables.has(id)) throw new Error(`There is no building called ${id}.`);
-    made.set(id, expand(tables.get(id)));
+    const table = tables.get(id);
+    made.set(id, table.houses ? expandStreet(table) : expand(table));
   }
   return made.get(id);
 }
@@ -104,3 +125,4 @@ addBuilding(harbourHouse);
 addBuilding(brickHouse);
 addBuilding(pencilOffice);
 addBuilding(glassTower);
+addBuilding(oldStreet);
