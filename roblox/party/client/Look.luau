@@ -403,7 +403,7 @@ function Look.new()
 	local phone = UserInputService.TouchEnabled and not UserInputService.MouseEnabled
 	local first = if phone then "middle" else "high"
 	local quality = first
-	print(`DropIt quality: start {first}: {if phone then "a phone (touch, no mouse)" else "a PC"}`)
+	print(`Party quality: start {first}: {if phone then "a phone (touch, no mouse)" else "a PC"}`)
 	local age, long, window, fall = 0, 0, {}, {} -- the frames of the last seconds, and of this whole fall
 	local tooSlow, stepped = {}, false -- tooSlow[step]: how often it had to be left
 	local function setQuality(name)
@@ -420,7 +420,7 @@ function Look.new()
 		end
 	end
 	local function change(name, why)
-		print(`DropIt quality: {quality} -> {name}: {why}`)
+		print(`Party quality: {quality} -> {name}: {why}`)
 		setQuality(name)
 	end
 	local function middle(list) -- seconds: half of the frames were faster
@@ -500,7 +500,7 @@ function Look.new()
 			end)
 		elseif key == "Six" then -- the other kind of dust wall, and at once
 			Style.wall.kind = if Style.wall.kind == "cards" then "puffs" else "cards"
-			print("DropIt dust wall:", Style.wall.kind)
+			print("Party dust wall:", Style.wall.kind)
 			blast.fall(footprint.x, footprint.z)
 			blast.wall()
 		elseif key == "Zero" then

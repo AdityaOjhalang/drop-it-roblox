@@ -141,7 +141,7 @@ local number = tonumber(me.Name:match("%d+"))
 -- every change of the quality, into the round log
 local LogService = game:GetService("LogService")
 local function quality(message)
-	if message:sub(1, 15) == "DropIt quality:" then print(`DROPIT quality {me.Name}{message:sub(15)}`) end
+	if message:sub(1, 14) == "Party quality:" then print(`DROPIT quality {me.Name}{message:sub(14)}`) end
 end
 for _, entry in LogService:GetLogHistory() do quality(entry.message) end
 LogService.MessageOut:Connect(quality)
