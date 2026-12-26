@@ -25,10 +25,8 @@ export function streetFacts(run, building) {
   if (pick) Object.assign(f, { tick: pick.tick, at: pick.at, kind: pick.box || !stop ? 'hit' : 'held', house: pick.house ?? pick.by, storey: floor(pick.at[1] / f.floor) });
   else if (last) Object.assign(f, { tick: last.start + 16, at: [(last.x0 + last.x1) / 2, 3, front], kind: 'hinge', house: last.k, storey: 0 });
   else { const m = building.members[building.index.get(blasts[0].member)], h = list[m.house]; Object.assign(f, { tick: min(run.ticks - 10, f.b1 + 22), at: [(h.x0 + h.x1) / 2, 3, front], kind: 'held', house: h.k, storey: 0 }); }
-  // two pushes at the same moment at two places: the film stays with the one that decides
-  f.main = hits.filter((h) => h === pick || !hits.some((o) => o !== h && abs(o.tick - h.tick) < 45 && (o === pick || (h !== pick && o.tick < h.tick))));
+  f.main = hits; // two pushes at the same moment at two places: the film shows both
   f.beats = f.main.length ? f.main : [{ tick: f.tick, at: f.at }]; // what the camera must not miss
-  f.beside = new Set(hits.filter((h) => !f.main.includes(h)).flatMap((h) => [h.house, h.by]).filter((k) => !f.main.some((h) => h.house === k || h.by === k)));
   const lands = list.map((o) => o.land ?? 0);
   f.land = max(f.tick, ...lands); f.still = f.stands ? run.ticks : min(run.ticks, f.land + 80);
   f.marks = houses.map((h) => {
@@ -83,12 +81,15 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   };
   for (const o of f.list) o.first = f.blasts.find((e) => building.members[building.index.get(e.member)].house === o.k)?.tick ?? null;
   const around = (tick, all) => {
-    let hot = f.list.filter((o) => heat(o, tick) && (all || !f.beside.has(o.k)));
+    let hot = f.list.filter((o) => heat(o, tick));
     if (!hot.length) hot = tick > f.land - 60 ? [f.list[stop?.house ?? f.house]] : [[...f.list].filter((o) => o.first !== null).sort((a, b) => a.first - b.first)[0] ?? f.list[0]];
     const out = hot.flatMap((o) => shape(o.k, tick).concat(shape(o.k, tick + 14)));
     for (const h of f.hits) if (h.box && tick > h.tick - 75) out.push(...box(h.box));
     return out;
   };
+  // hits that come close together are one picture: all of them are seen close at once
+  const groups = [];
+  for (const h of f.beats) { const g = groups.at(-1); if (g && h.tick - g.at(-1).tick < 45) g.push(h); else groups.push([h]); }
   const mid = (points) => (min(...points.map((p) => p[0])) + max(...points.map((p) => p[0]))) / 2;
 
   // ---------------- the scenes
@@ -128,10 +129,10 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
       x0 ??= x;
       const pos = [a[0] + (x - x0) * follow, a[1] + u * 0.6, a[2] - u * 1.5], c = look(pos, points, place, 2);
       let { at, half } = c;
-      for (const h of f.beats) { // the hit itself is seen close
-        const w = min(soft((tick - h.tick + 75) / 55), soft((h.tick + 55 - tick) / 45)) * (h.tick === f.tick ? 0.75 : 0.6);
+      for (const group of groups) { // the hit itself is seen close
+        const w = min(soft((tick - group[0].tick + 75) / 55), soft((group.at(-1).tick + 55 - tick) / 45)) * (group.some((h) => h.tick === f.tick) ? 0.75 : 0.6);
         if (w <= 0) continue;
-        const [px, py, pz] = h.at, r = 7.5, near = look(pos, [[px - r, max(0, py - r), pz], [px + r, py + r * 0.7, pz]], place, 0);
+        const r = 7.5, near = look(pos, group.flatMap(({ at: [px, py, pz] }) => [[px - r, max(0, py - r), pz], [px + r, py + r * 0.7, pz]]), place, 0);
         at = mix3(at, near.at, w); half = exp(mix(log(half), log(near.half), w));
       }
       keys.push([...pos, ...at, log(clamp(half, tan(2.5 * RAD), tan(fMax * RAD / 2)))]);
