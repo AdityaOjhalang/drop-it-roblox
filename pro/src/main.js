@@ -1509,6 +1509,11 @@ function trayInspect() {
     for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
     if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
   }
+  // the Street line: one short sentence with the worst thing only (the money table has the rest)
+  const broke = r.windows > 0 ? `${r.windows} window${r.windows > 1 ? 's' : ''} broken` : '';
+  const worst = r.early ? cleanReasons[0] : !r.down ? cleanReasons[0] : (r.neighbourHits ?? []).find((x) => x.hit > 0.1)?.what.replace(/^A piece of (?:the )?(.)/, (_, c) => `The ${c}`).replace(/^The turn/, 'Turn');
+  const short = !worst ? (broke && `${broke} at the ${level.neighbour}`) : broke && `${worst}; ${broke}`.length <= 62 ? `${worst}; ${broke}` : worst;
+  const street = short && `${short[0].toUpperCase()}${short.slice(1).replace(/\.$/, '')}.`;
   const why = (r.front ?? r.spiral)?.why;
   const goalDetail = FRONT
     ? (!why ? 'the front wall stands whole, the house is down' : why === 'early' ? 'the front wall tipped before you fired' : why === 'weak' ? 'supports broke before you fired' : ['swing', 'struck'].includes(why) ? 'the front wall is cracked' : why === 'neighbour' ? 'the front wall stands, but a neighbour was hit' : ['hangs', 'stands'].includes(why) ? 'a part of the house still stands' : 'the front wall fell')
@@ -1522,7 +1527,7 @@ function trayInspect() {
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
   const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '✓' : '✗'}</i><b>${name}</b><span>${text}</span></li>`;
-  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Goal', goalDetail)}${goalRow(r.clean, 'Street', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : cleanReasons.join('; '))}${goalRow(r.wish, 'Wish', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Goal', goalDetail)}${goalRow(r.clean, 'Street', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Wish', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
