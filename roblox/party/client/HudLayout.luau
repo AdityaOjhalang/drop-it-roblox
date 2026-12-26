@@ -33,8 +33,8 @@ function HudLayout.rects(w, h)
 		-- the result: one line at the top, two at the bottom, the pile stays free in the middle
 		percent = { x = (w - 420) // 2, y = 4, w = 270, h = 52 },
 		stars = { x = (w - 420) // 2 + 270, y = 4, w = 150, h = 52 },
-		best = middle(h - 94, 360, 34),
-		sentence = middle(h - 58, 360, 54),
+		best = middle(h - 98, 360, 34),
+		sentence = middle(h - 64, 360, 62), -- three lines: the longest sentence has about 100 letters
 	}
 end
 
