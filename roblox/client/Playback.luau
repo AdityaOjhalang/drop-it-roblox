@@ -104,6 +104,9 @@ function Playback.new(house, effects, building)
 		local where = p.pos[e.body] * K
 		if e.kind == "smash" then
 			house.crush(piece)
+			if effects.smash then
+				effects.smash(where, e.body)
+			end
 			-- if it moves, the next lines of step() put it in the right place. If it lies still, this does
 			local here = pictures[at]
 			local cf = here.turn[e.body] + here.pos[e.body] * K
@@ -114,6 +117,8 @@ function Playback.new(house, effects, building)
 			self.fired += 1
 			effects.blast(where, e.body)
 			effects.sound(where, 1.6, 0.9 + e.body % 5 * 0.05)
+		elseif e.kind == "hit" and effects.hit then
+			effects.hit(where, e.body)
 		elseif e.kind == "hit" and now - lastDust > 0.08 then
 			lastDust = now
 			if where.Y < 10 * K then

@@ -45,14 +45,28 @@ local function beat(seconds, dt)
 		NOW += dt
 		setClock(NOW)
 		services.RunService.Heartbeat:Fire(dt)
+		if bound.PartyShakeOff then
+			bound.PartyShakeOff(dt)
+			bound.PartyShakeOn(dt)
+		end
 	end
 end
 
 -- what is in the world ----------------------------------------------------------------------------
 local counts = {}
-local function scene(name)
-	local parts, labels, lights, emitters, emitted = {}, {}, 0, 0, 0
-	local function walk(o, hidden)
+local VIEWS = {
+	start = { from = V(46, 30, 176), to = V(-2, 24, 20) },
+	inside = { from = V(-40, 6, 19), to = V(6, 6, -8) },
+	behind = { from = V(-170, 110, -170), to = V(0, 10, 20) },
+	top = { from = V(0, 430, 40), to = V(0, 0, 39) },
+	phone = { from = V(0, 26, 168), to = V(0, 20, 40) },
+}
+local function scene(name, view)
+	local camera = R.workspace.CurrentCamera
+	camera.CFrame = R.CFrame.lookAt(VIEWS[view].from, VIEWS[view].to)
+	beat(0.12, 1 / 60)
+	local parts, labels, signs, lights, emitters, sounds = {}, {}, {}, 0, 0, 0
+	local function walk(o)
 		local c = o.ClassName
 		if (c == "Part" or c == "WedgePart" or c == "SpawnLocation") and o.Transparency < 0.98 then
 			local s, f = o.Size, o.CFrame
@@ -61,17 +75,25 @@ local function scene(name)
 			lights += 1
 		elseif c == "ParticleEmitter" then
 			emitters += 1
-		elseif c == "BillboardGui" then
-			local at = o.Parent.Position + o.StudsOffsetWorldSpace
-			table.insert(labels, { p = { at.X, at.Y, at.Z }, text = o:GetChildren()[1].Text, studs = o.Size.X.Scale, px = o.Size.X.Offset })
+		elseif c == "Sound" then
+			sounds += 1
+		elseif c == "BillboardGui" and o.Enabled then
+			local at, dot = o.Parent.Position + o.StudsOffsetWorldSpace, o:FindFirstChild("Frame")
+			local col = dot.BackgroundColor3
+			table.insert(labels, { p = { at.X, at.Y, at.Z }, text = dot:FindFirstChild("TextLabel").Text, studs = o.Size.X.Scale, px = o.Size.X.Offset, c = { col.R, col.G, col.B }, faint = dot.BackgroundTransparency, big = dot.Size.X.Scale })
+		elseif c == "SurfaceGui" and o.Enabled then
+			local p, words = o.Parent, o:FindFirstChild("TextLabel")
+			local f, col = p.CFrame, words.TextColor3
+			table.insert(signs, { p = { f.p.X, f.p.Y, f.p.Z }, r = f.r, s = { p.Size.X, p.Size.Y, p.Size.Z }, text = words.Text, c = { col.R, col.G, col.B } })
 		end
 		for _, k in o:GetChildren() do
 			walk(k)
 		end
 	end
 	walk(R.workspace)
-	counts[name] = { drawn = #parts, lights = lights, emitters = emitters, look = look.parts() }
-	print("SCENE " .. name .. " " .. json({ parts = parts, labels = labels }))
+	local _, alive = look.quality()
+	counts[name] = { drawn = #parts, lights = lights, emitters = emitters, sounds = sounds, look = look.parts(), alive = alive }
+	print("SCENE " .. name .. " " .. json({ parts = parts, labels = labels, signs = signs, t = NOW, view = view }))
 end
 
 -- an avatar for scale, at the start point
@@ -97,51 +119,113 @@ for k, id in BOMBS do
 		look.bomb(k, { id = id, position = s.position + V(0, -1, 1.2), normal = normal, color = require("Style").bomb and ({ rgb(255, 74, 74), rgb(45, 140, 255), rgb(255, 200, 0), rgb(40, 200, 90) })[(k - 1) % 4 + 1], order = k, mine = k % 4 == 1, from = V(20, 5, 90) })
 	end
 end
+do -- the player's own avatar, for the dust on it
+	local character = R.Instance.new("Model")
+	local hip = R.Instance.new("Part")
+	hip.Name, hip.Size, hip.CFrame, hip.Transparency = "HumanoidRootPart", V(2, 2, 1), R.CFrame.new(-6, 3, 140), 1
+	hip.Parent = character
+	character.Parent = R.workspace
+	services.Players.LocalPlayer.Character = character
+end
 avatar(-6, 140)
 avatar(12, 130)
 beat(1, 1 / 30)
 look.aim(BOMBS[10])
 beat(0.2, 1 / 30)
-scene("throw")
+for _, view in { "start", "inside", "phone", "behind" } do
+	scene("throw-" .. view, view)
+end
 look.aim(nil)
 look.plunger("ready")
-beat(0.6, 1 / 30)
-scene("ready")
+beat(0.6, 1 / 60)
+scene("ready-start", "start")
+scene("ready-top", "top")
 
--- the fall
-look.plunger("down")
-look.line(true)
+-- the fall, once for each quality step
+local hung = {}
+for k, id in BOMBS do
+	for _, x in supports do
+		if x.id == id then
+			hung[k] = x
+		end
+	end
+end
 local rest = {}
 for _, body in b.bodies do
 	for _, v in { body.pos[1], body.pos[2], body.pos[3], 0, 0, 0, 1 } do
 		table.insert(rest, v)
 	end
 end
-look.load()
-local writer = Recording.writer(rest)
-local e = 1
-for i, p in PICTURES do
-	writer.picture(p.t, p.poses)
-	while EVENTS[e] and EVENTS[e][1] <= p.t do
-		writer.event(EVENTS[e][1], EVENTS[e][2], EVENTS[e][3])
-		e += 1
+local function record()
+	look.load()
+	local writer = Recording.writer(rest)
+	local e = 1
+	for i, p in PICTURES do
+		writer.picture(p.t, p.poses)
+		while EVENTS[e] and EVENTS[e][1] <= p.t do
+			writer.event(EVENTS[e][1], EVENTS[e][2], EVENTS[e][3])
+			e += 1
+		end
+		if i % 8 == 0 or i == #PICTURES then
+			look.add(writer.flush())
+		end
 	end
-	if i % 8 == 0 or i == #PICTURES then
-		look.add(writer.flush())
-	end
+	look.finish()
 end
-look.finish()
-local t0 = NOW
-look.play(t0)
-beat(1.4, 1 / 30)
-scene("fall1")
-beat(1.6, 1 / 30)
-scene("fall2")
-beat(14, 1 / 30)
-scene("fall3")
+local function fall(quality, shots)
+	look.quality(quality)
+	look.plunger("down")
+	look.line(true)
+	record()
+	local t0 = NOW
+	print("FALL " .. quality .. " " .. json({ t = t0 }))
+	look.play(t0)
+	local peak = 0
+	for step = 1, 18 * 60 do
+		beat(1 / 60, 1 / 60)
+		local _, alive = look.quality()
+		peak = math.max(peak, alive)
+		for _, s in shots do
+			if step == math.floor(s[2] * 60) then
+				scene(s[1], "start")
+			end
+		end
+	end
+	counts["peak-" .. quality] = peak
+end
+look.carried(services.Players.LocalPlayer.Character)
+fall("high", { { "fall1", 1.0 }, { "fall2", 7.2 }, { "fall3", 10.6 }, { "fall4", 17.5 } })
 look.spot(BOMBS[5], rgb(45, 140, 255))
-beat(0.2, 1 / 30)
-scene("spot")
+beat(0.2, 1 / 60)
+scene("spot-start", "start")
+scene("spot-phone", "phone")
+for _, q in { "middle", "low" } do
+	look.show(b, supports, false, site)
+	beat(0.5, 1 / 60)
+	for k, s in hung do
+		if k <= 12 then
+			look.bomb(k, { id = s.id, position = s.position + V(0, -1, 1.2), normal = V(0, 0, 1), color = rgb(255, 74, 74), order = k, mine = false })
+		end
+	end
+	fall(q, { { q .. "-wall", 10.6 } })
+end
+look.quality("high")
+
+-- everything else is run once, so that an error shows here
+for name, layers in require("Style").sound do
+	if type(layers) ~= "table" then
+		continue
+	end
+	require("Sound").at(name, V(0, 5, 0))
+	require("Sound").at(name)
+end
+for _, key in { "One", "Two", "Three", "Four", "Five", "Zero", "Zero", "Zero" } do
+	services.UserInputService.InputBegan:Fire({ UserInputType = "Keyboard", KeyCode = { Name = key } }, false)
+	beat(0.5, 1 / 30)
+end
+look.clear()
+beat(1.5, 1 / 30)
+print("EMITS all " .. json(EMITS))
 
 -- the screens ---------------------------------------------------------------------------------------
 local hud = Hud.new({ throw = function() end, push = function() end })
@@ -151,6 +235,7 @@ local DEVICES = {
 	b = { w = 667, h = 375, left = 0, right = 0, top = 58, bottom = 0, touch = true },
 	pc = { w = 1920, h = 1080, left = 0, right = 0, top = 58, bottom = 0 },
 }
+local Sound = require("Sound")
 local rows = {}
 for k, name in { "Mia", "You", "Grandpa_Joe_1954", "Sam", "Lea", "Tom" } do
 	rows[k] = { name = name, color = ({ rgb(255, 74, 74), rgb(45, 140, 255), rgb(255, 200, 0), rgb(40, 200, 90), rgb(190, 90, 255), rgb(255, 130, 20) })[k], left = 2, counted = 14 - 2 * k, best = math.max(0, 3 - k), me = name == "You" }
@@ -166,14 +251,14 @@ local function with(extra)
 end
 local result = { percent = 87, stars = 2, best = { name = "Mia", color = rgb(255, 74, 74), id = "", mine = false }, sentence = "It carried the middle of the house. The stair tower still holds.", failed = false, step = 2 }
 local PHASES = {
-	{ "place", "place", base, "throw" },
-	{ "take", "place", with({ canTake = true, canThrow = false, left = 0 }), "throw" },
-	{ "plunger-far", "plunger", with({ near = false, hold = 0, left = 0, hanging = 12, canThrow = false }), "ready" },
-	{ "plunger-near", "plunger", with({ near = true, hold = 0.6 }), "ready" },
-	{ "run", "run", { number = 8, by = "Mia", inside = true }, "ready" },
-	{ "safe", "run", { number = 3, by = "", inside = false }, "ready" },
-	{ "result", "result", result, "spot" },
-	{ "next", "next", { house = "Brick House", same = false, more = 0 }, "fall3" },
+	{ "place", "place", base, "throw-phone" },
+	{ "take", "place", with({ canTake = true, canThrow = false, left = 0 }), "throw-phone" },
+	{ "plunger-far", "plunger", with({ near = false, hold = 0, left = 0, hanging = 12, canThrow = false }), "ready-start" },
+	{ "plunger-near", "plunger", with({ near = true, hold = 0.6 }), "ready-start" },
+	{ "run", "run", { number = 8, by = "Mia", inside = true }, "ready-start" },
+	{ "run-last", "run", { number = 1, by = "", inside = false }, "fall1" },
+	{ "result", "result", result, "spot-phone" },
+	{ "next", "next", { house = "Brick House", same = false, more = 0 }, "fall4" },
 }
 local function draw(node, parent, out)
 	if node.Visible == false then
@@ -209,6 +294,7 @@ local function draw(node, parent, out)
 		if props.Text and props.Text ~= "" then
 			local c = node.TextColor3 or rgb(255, 255, 255)
 			item.cut = props.TextTruncate == "AtEnd"
+			item.tt = props.TextTransparency or 0
 			item.text, item.size, item.color, item.align, item.wrap = props.Text, props.TextSize, { c.R, c.G, c.B }, node.TextXAlignment or "Center", props.TextWrapped == true
 		end
 		table.insert(out, item)
@@ -227,6 +313,7 @@ for _, p in PHASES do
 		local w, h = d.w - d.left - d.right, d.h - d.top - d.bottom
 		resize(gui, w, h)
 		hud.phase(p[2], p[3])
+		Sound.phase(p[2], p[3])
 		local root = gui:GetChildren()[1]
 		local scale = 1
 		for _, k in root:GetChildren() do

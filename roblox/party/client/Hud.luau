@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 
 local Style = require(script.Parent:FindFirstChild("Style") or game:GetService("ReplicatedStorage"):FindFirstChild("Style", true))
 local Layout = require(script.Parent:WaitForChild("HudLayout"))
+local Blast = require(script.Parent:WaitForChild("Blast"))
 
 local H = Style.hud
 local rgb = Color3.fromRGB
@@ -105,6 +106,15 @@ function Hud.new(actions)
 		end
 	end)
 
+	local calm = box("calm", "TextButton", { BackgroundColor3 = H.ink, BackgroundTransparency = H.dim, Text = "" })
+	corner(calm, 14)
+	local calmWord = words(calm, "Word", 15, H.white, { Text = "SHAKE\nON", TextWrapped = true })
+	calm.Activated:Connect(function()
+		Blast.lessShake = not Blast.lessShake
+		calmWord.Text = if Blast.lessShake then "SHAKE\nLOW" else "SHAKE\nON"
+		calmWord.TextColor3 = if Blast.lessShake then H.yellow else H.white
+	end)
+
 	local number = words(box("number"), "Text", H.huge, H.white)
 	local run = words(box("run"), "Text", H.big, H.red)
 
@@ -112,7 +122,7 @@ function Hud.new(actions)
 	local stars = box("stars")
 	local star = {}
 	for k = 1, 3 do
-		star[k] = words(stars, "Star" .. k, 68, H.grey, { Text = "★", Size = UDim2.new(0, 70, 1, 0), Position = UDim2.new(0, (k - 1) * 70, 0, 0) })
+		star[k] = words(stars, "Star" .. k, 50, H.grey, { Text = "★", Size = UDim2.new(0, 50, 1, 0), Position = UDim2.new(0, (k - 1) * 50, 0, 0) })
 	end
 	local best = words(box("best"), "Text", H.big, H.white, { TextScaled = false })
 	local sentence = words(box("sentence"), "Text", H.small, H.white, { TextWrapped = true })
@@ -151,7 +161,8 @@ function Hud.new(actions)
 
 	local function show(names)
 		for name, o in places do
-			o.Visible = names[name] == true or (name == "list" and listed and phaseName ~= "run")
+			o.Visible = names[name] == true or (name == "list" and listed and phaseName ~= "run" and phaseName ~= "result")
+				or (name == "calm" and (phaseName == "place" or phaseName == "plunger" or phaseName == "fall"))
 		end
 		if not places.push.Visible then
 			press(false)
@@ -176,11 +187,10 @@ function Hud.new(actions)
 		title.Text = data.house
 		timer.Text = tostring(data.seconds)
 		timer.TextColor3 = if data.seconds <= 10 then H.yellow else H.white
-		bombsNumber.Text = tostring(data.left)
-		bombsIcon.BackgroundColor3 = mine
-		if data.left == 0 and data.hanging < data.total then
-			on.banner, banner.Text = true, `{data.hanging} / {data.total} STUCK`
-		end
+		-- with no bomb left: the same sign says how many of all hang
+		bombsNumber.Text = if data.left == 0 then `{data.hanging} / {data.total}` else tostring(data.left)
+		bombsNumber.TextSize = if data.left == 0 then 44 else 56
+		bombsIcon.BackgroundColor3 = if data.left == 0 then H.ink else mine
 		button(data, on)
 	end
 	function draw.plunger(data, on)
@@ -198,6 +208,13 @@ function Hud.new(actions)
 		on.number, on.run = true, true
 		number.Text = tostring(data.number)
 		number.TextColor3 = if data.number <= 3 then H.red else H.white
+		-- the bangs come: half see-through, so they are seen behind it
+		number.TextTransparency = if data.number <= 1 then 0.5 else 0
+		for _, c in number:GetChildren() do
+			if c:IsA("UIStroke") then
+				c.Transparency = number.TextTransparency
+			end
+		end
 		run.Text = if data.inside then "▼ RUN! ▼" else "SAFE"
 		run.TextColor3 = if data.inside then H.red else H.green
 	end
@@ -216,8 +233,8 @@ function Hud.new(actions)
 				s.TextColor3 = H.grey
 				if k <= data.stars then -- flies in from above, one after the other
 					s.TextColor3 = H.yellow
-					s.Position = UDim2.new(0, (k - 1) * 70, -2.5, 0)
-					TweenService:Create(s, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (k - 1) * 0.3), { Position = UDim2.new(0, (k - 1) * 70, 0, 0) }):Play()
+					s.Position = UDim2.new(0, (k - 1) * 50, 3, 0)
+					TweenService:Create(s, TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (k - 1) * 0.3), { Position = UDim2.new(0, (k - 1) * 50, 0, 0) }):Play()
 				end
 			end
 		end
@@ -267,7 +284,7 @@ function Hud.new(actions)
 				end
 			end
 		end
-		list.Visible = listed and phaseName ~= "run"
+		list.Visible = listed and phaseName ~= "run" and phaseName ~= "result"
 	end
 	return self
 end

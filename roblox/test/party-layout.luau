@@ -10,13 +10,13 @@ local DEVICES = {
 	{ name = "phone 844 x 390", w = 844, h = 390, left = 47, right = 47, top = 58, bottom = 21 },
 	{ name = "PC 1920 x 1080", w = 1920, h = 1080, left = 0, right = 0, top = 58, bottom = 0 },
 }
-local BUTTONS = { throw = true, push = true }
+local BUTTONS = { throw = true, push = true, calm = true }
 -- what Hud.phase shows together
 local SEEN = {
-	place = { "title", "list", "timer", "banner", "throw", "bombs" },
-	push = { "title", "list", "timer", "banner", "throw", "push" },
+	place = { "title", "list", "timer", "banner", "calm", "throw", "bombs" },
+	push = { "title", "list", "timer", "banner", "calm", "throw", "push" },
 	run = { "number", "run" },
-	result = { "list", "percent", "stars", "best", "sentence" },
+	result = { "percent", "stars", "best", "sentence" },
 }
 local bad = 0
 local function check(ok, what)

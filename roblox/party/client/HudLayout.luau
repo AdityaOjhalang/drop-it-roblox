@@ -22,18 +22,19 @@ function HudLayout.rects(w, h)
 		list = { x = w - 8 - 138, y = 6, w = 138, h = HudLayout.ROWS * HudLayout.ROW + 8 },
 		timer = middle(4, 96, 42),
 		banner = middle(50, 360, 40),
+		calm = { x = 8, y = 34, w = 64, h = 64 }, -- the switch "less shake"
 		-- the right thumb: left of the jump button
 		throw = { x = w - 120 - 8 - 112, y = bottom - 112, w = 112, h = 112 },
-		bombs = middle(bottom - 72, 120, 72),
+		bombs = middle(bottom - 72, 180, 72),
 		push = middle(bottom - 92, 168, 92),
-		-- the countdown
-		number = middle(36, 240, 110),
-		run = middle(148, 300, 48),
-		-- the result: at the top, so that the camera still shows the rubble
-		percent = middle(4, 368, 96),
-		stars = middle(100, 210, 64),
-		best = middle(168, 360, 34),
-		sentence = middle(204, 360, 48),
+		-- the countdown: high up, the house stays free
+		number = middle(2, 200, 96),
+		run = middle(100, 260, 44),
+		-- the result: one line at the top, two at the bottom, the pile stays free in the middle
+		percent = { x = (w - 420) // 2, y = 4, w = 270, h = 52 },
+		stars = { x = (w - 420) // 2 + 270, y = 4, w = 150, h = 52 },
+		best = middle(h - 94, 360, 34),
+		sentence = middle(h - 58, 360, 54),
 	}
 end
 

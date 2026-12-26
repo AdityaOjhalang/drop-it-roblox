@@ -1,11 +1,14 @@
 -- Everything of the party version that is seen in the world. The contract is in party/shared/Phases.luau (type Look).
 local Lighting = game:GetService("Lighting")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Style = require(script.Parent:FindFirstChild("Style") or game:GetService("ReplicatedStorage"):FindFirstChild("Style", true))
 local Street = require(script.Parent:WaitForChild("Street"))
 local House = require(script.Parent:WaitForChild("House"))
 local Playback = require(script.Parent:WaitForChild("Playback"))
+local Blast = require(script.Parent:WaitForChild("Blast"))
+local Sound = require(script.Parent:WaitForChild("Sound"))
 
 local K = 3.5
 local V, rgb = Vector3.new, Color3.fromRGB
@@ -56,14 +59,16 @@ function Look.new()
 	root.Name = "Party"
 	root.Parent = workspace
 
-	local effects = House.effects() -- step 4 puts Blast here
+	local blast = Blast.new()
 	local street, streetFor, streetParts = nil, nil, 0
 	local house, film, supports, byId = nil, nil, {}, {}
 	local shining, aimed = false, nil
 	local bombs = {} -- [slot]
 	local site, plunger, lines = nil, nil, {}
 	local spot = nil
+	local footprint = { x = 52, z = 22 } -- half of the house, studs
 	local anims = {} -- functions of dt; each returns true when it is done
+	local random = Random.new(11)
 	local starts, started, past = nil, false, false -- past: the fall had begun before we heard of it
 	local clock = 0
 
@@ -112,6 +117,7 @@ function Look.new()
 		local n = info.normal.Unit
 		local b = { model = model, parts = {}, age = 0, color = info.color, mine = info.mine }
 		b.to = info.position + n * B.size * 0.42
+		b.out = n
 		b.from = info.from
 		b.body = byId[info.id] and byId[info.id].body
 		local function add(size, offset, material, color)
@@ -120,8 +126,12 @@ function Look.new()
 			table.insert(b.parts, { part = p, offset = offset })
 			return p
 		end
-		local ball = add(V(B.size, B.size, B.size), CFrame.new(), Enum.Material.SmoothPlastic, info.color)
+		local ball = add(V(B.size, B.size, B.size), CFrame.new(), Enum.Material.Neon, info.color)
 		ball.Shape, ball.CastShadow = Enum.PartType.Ball, true
+		local halo = add(V(B.size, B.size, B.size) * B.halo, CFrame.new(), Enum.Material.Neon, info.color)
+		halo.Shape, halo.Transparency = Enum.PartType.Ball, B.haloAlpha
+		-- the glint: up and towards the side the bomb looks to
+		add(V(B.glint, B.glint, B.glint), CFrame.new((n + V(-0.45, 0.75, 0.25)).Unit * (B.size * 0.5 - B.glint * 0.25)), Enum.Material.Neon, B.light).Shape = Enum.PartType.Ball
 		add(V(0.7, B.size * 0.42, B.size * 0.42), CFrame.new(0, B.size * 0.52, 0) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Metal, B.cap).Shape = Enum.PartType.Cylinder
 		b.lamp = add(V(0.75, 0.75, 0.75), CFrame.new(0, B.size * 0.72, 0), Enum.Material.Neon, B.light)
 		b.lamp.Shape = Enum.PartType.Ball
@@ -130,14 +140,22 @@ function Look.new()
 		b.splat.Shape, b.splat.CastShadow, b.splat.Transparency = Enum.PartType.Cylinder, false, if info.from then 1 else 0
 		b.splatAt = b.splat.CFrame
 		local sign = Instance.new("BillboardGui")
+		sign.Name = "Number"
 		sign.Size, sign.StudsOffsetWorldSpace, sign.AlwaysOnTop, sign.MaxDistance = UDim2.new(B.label.studs, B.label.pixels, B.label.studs, B.label.pixels), V(0, B.size * 1.15, 0), true, 500
+		local dot = Instance.new("Frame")
+		dot.AnchorPoint, dot.Position = Vector2.new(0.5, 0.5), UDim2.fromScale(0.5, 0.5)
+		dot.Size, dot.BackgroundColor3, dot.BorderSizePixel = UDim2.fromScale(0.92, 0.92), info.color, 0
+		local round = Instance.new("UICorner")
+		round.CornerRadius = UDim.new(0.5, 0)
+		local ring = Instance.new("UIStroke")
+		ring.Thickness, ring.Color = 2, B.light
 		local text = Instance.new("TextLabel")
 		text.Size, text.BackgroundTransparency, text.TextScaled = UDim2.fromScale(1, 1), 1, true
 		text.Font, text.TextColor3, text.Text = Style.hud.font, B.digits, tostring(info.order)
 		local edge = Instance.new("UIStroke")
-		edge.Thickness, edge.Color = Style.hud.stroke, B.outline
-		edge.Parent, text.Parent, sign.Parent = text, sign, ball
-		b.text = text
+		edge.Thickness, edge.Color = 2, B.outline
+		round.Parent, ring.Parent, edge.Parent, text.Parent, dot.Parent, sign.Parent = dot, dot, text, dot, sign, ball
+		b.text, b.dot, b.ring, b.edge, b.sign = text, dot, ring, edge, sign
 		if info.from then
 			local a0, a1 = Instance.new("Attachment"), Instance.new("Attachment")
 			a0.Position, a1.Position = V(0, B.size * 0.3, 0), V(0, -B.size * 0.3, 0)
@@ -193,6 +211,53 @@ function Look.new()
 				end
 				b.splat.CFrame = move * b.splatAt
 			end
+		end
+	end
+
+	-- numbers must not lie over each other: the nearest one wins, one behind a wall is faint
+	local function sort()
+		local camera = workspace.CurrentCamera
+		if not camera or not house then
+			return
+		end
+		local from = camera.CFrame.Position
+		local list = {}
+		for _, b in bombs do
+			b.far = (b.to - from).Magnitude
+			table.insert(list, b)
+		end
+		table.sort(list, function(x, y)
+			return x.far < y.far
+		end)
+		local taken = {}
+		for _, b in list do
+			local at, seen = camera:WorldToViewportPoint(b.to + V(0, B.size * 1.15, 0))
+			local hidden = false
+			if seen then
+				for _, p in camera:GetPartsObscuringTarget({ b.to }, {}) do
+					if p.Transparency < 0.4 and p:IsDescendantOf(house.model) then -- a wall of the house
+						hidden = true
+					end
+				end
+			end
+			local covered = false
+			if seen then
+				-- about half of the dot's width on the screen
+				local wide = B.label.pixels / 2 + B.label.studs / 2 * camera.ViewportSize.Y / (2 * b.far * math.tan(math.rad(camera.FieldOfView) / 2))
+				for _, o in taken do
+					if math.abs(o.x - at.X) < (wide + o.wide) * 0.8 and math.abs(o.y - at.Y) < (wide + o.wide) * 0.8 then
+						covered = true
+					end
+				end
+				if not covered then
+					table.insert(taken, { x = at.X, y = at.Y, wide = wide })
+				end
+			end
+			local faint = if hidden then B.behind else 0
+			b.sign.Enabled = not covered
+			b.dot.BackgroundTransparency, b.ring.Transparency = faint, faint
+			b.text.TextTransparency, b.edge.Transparency = faint, faint
+			b.dot.Size = if hidden then UDim2.fromScale(0.65, 0.65) else UDim2.fromScale(0.92, 0.92)
 		end
 	end
 
@@ -316,6 +381,92 @@ function Look.new()
 		look.plunger("off")
 	end
 
+	-- quality: measured frame time, the first seconds and during each fall -------------------------
+	local quality = "high"
+	local window, frames, measured = 0, 0, 0
+	local function setQuality(name)
+		quality = name
+		local level = Style.quality[name]
+		blast.quality(level)
+		Lighting.GlobalShadows = level.shadows
+		if street then
+			for _, p in street:GetChildren() do
+				if p:IsA("BasePart") and math.max(p.Size.X, p.Size.Y, p.Size.Z) < 14 then
+					p.CastShadow = level.smallShadows and p.Size.Y > 1.2
+				end
+			end
+		end
+	end
+	local ORDER = { high = 1, middle = 2, low = 3 }
+	local function measure(dt)
+		measured += dt
+		if measured < 1 then -- the first second is loading
+			return
+		end
+		local falling = film ~= nil and film.playing
+		if measured > 5 and not falling then
+			window, frames = 0, 0
+			return
+		end
+		window += dt
+		frames += 1
+		if window < 1.5 then
+			return
+		end
+		local frame = window / frames
+		window, frames = 0, 0
+		local want = if frame > Style.quality.low.frame then "low" elseif frame > Style.quality.middle.frame then "middle" else "high"
+		-- only downwards while it runs, so it does not flicker between two steps
+		if ORDER[want] > ORDER[quality] then
+			setQuality(want)
+		end
+	end
+	function look.quality(set) -- "high" | "middle" | "low"; set only by tests and the tuning key
+		if set then
+			setQuality(set)
+		end
+		return quality, blast.alive()
+	end
+
+	-- only in Studio: keys 1 to 5 fire one effect at the house, to tune Style while looking. 0: the next quality step
+	local function tune(key)
+		local at = V(random:NextNumber(-footprint.x, footprint.x), 4, footprint.z)
+		if key == "One" then
+			blast.bang(at, V(0, 0, 1))
+		elseif key == "Two" then
+			blast.smash(V(at.X, 30, at.Z))
+		elseif key == "Three" then
+			blast.hit(at)
+		elseif key == "Four" then
+			blast.fall(footprint.x, footprint.z)
+			blast.wall()
+		elseif key == "Five" then -- the whole order of a fall, without the house
+			blast.fall(footprint.x, footprint.z)
+			local t, k = 0, 0
+			table.insert(anims, function(dt)
+				t += dt
+				if k < 8 and t > k * 0.2 then
+					k += 1
+					blast.bang(V(-footprint.x + footprint.x * 2 * (k - 0.5) / 8, 4, footprint.z), V(0, 0, 1))
+				end
+				if t > 2.2 then
+					blast.hit(V(random:NextNumber(-footprint.x, footprint.x), 4, random:NextNumber(-footprint.z, footprint.z)))
+				end
+				return t > 3.4
+			end)
+		elseif key == "Zero" then
+			setQuality(if quality == "high" then "middle" elseif quality == "middle" then "low" else "high")
+			print("DropIt quality:", quality)
+		end
+	end
+	if RunService:IsStudio() then
+		UserInputService.InputBegan:Connect(function(input, taken)
+			if not taken and input.UserInputType == Enum.UserInputType.Keyboard then
+				tune(input.KeyCode.Name)
+			end
+		end)
+	end
+
 	-- the house --------------------------------------------------------------------------------
 	local function lifted(h) -- every part of the house h studs above its place
 		local parts, frames = {}, {}
@@ -335,6 +486,7 @@ function Look.new()
 		end
 	end
 	local function forget()
+		blast.quiet()
 		noSpot()
 		clearBombs()
 		starts, started, aimed, shining = nil, false, nil, false
@@ -349,18 +501,28 @@ function Look.new()
 		end
 		forget()
 		setSite(building, where)
-		house = House.build(building, Style.house)
+		setQuality(quality)
+		local party = table.clone(Style.house)
+		party.name = building.name
+		house = House.build(building, party)
 		house.model.Parent = root
+		footprint = { x = building.grid.x[#building.grid.x] * K, z = building.grid.z[#building.grid.z] * K }
 		film = Playback.new(house, {
 			blast = function(at, body)
+				local out = nil
 				for slot, b in bombs do
 					if b.body == body then
+						at, out = b.to, b.out
 						drop(slot)
 					end
 				end
-				effects.blast(at)
+				blast.bang(at, out)
 			end,
-			sound = effects.sound, dust = effects.dust, cloud = effects.cloud,
+			smash = blast.smash,
+			hit = function(at, body)
+				blast.hit(at, house.pieces[body].kind)
+			end,
+			sound = function() end, dust = function() end, cloud = function() end, -- Blast does it itself
 		}, building)
 		supports = list
 		for _, s in list do
@@ -382,11 +544,8 @@ function Look.new()
 				new.solid(true)
 				local half, deep = building.grid.x[#building.grid.x] * K, building.grid.z[#building.grid.z] * K
 				for _, x in { -half, 0, half } do
-					for _, z in { -deep, deep } do
-						effects.dust(V(x, 2, z), 12, 8, 1.4)
-					end
+					blast.thump(V(x, 2, deep))
 				end
-				effects.sound(V(0, 4, deep), 0.9, 0.35)
 				return true
 			end)
 		end
@@ -497,29 +656,9 @@ function Look.new()
 		end
 	end
 
-	function look.carried(character)
-		local hip = character and character:FindFirstChild("HumanoidRootPart")
-		if not hip then
-			return
-		end
-		local e = Instance.new("ParticleEmitter")
-		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		e.Color = ColorSequence.new(rgb(236, 230, 218))
-		e.Rate, e.Lifetime, e.Speed = 18, NumberRange.new(0.6, 1.2), NumberRange.new(0.5, 2)
-		e.Size = NumberSequence.new(2, 3.5)
-		e.Transparency = NumberSequence.new(0.3, 1)
-		e.SpreadAngle = Vector2.new(180, 180)
-		e.Parent = hip
-		local left = Style.carriedDust
-		table.insert(anims, function(dt)
-			left -= dt
-			e.Enabled = left > 1.2
-			if left > 0 then
-				return false
-			end
-			e:Destroy()
-			return true
-		end)
+	function look.carried(character) -- the gust takes this player out of the line: dust
+		blast.dusty(character)
+		Sound.at("gust", character and character:GetPivot().Position)
 	end
 
 	function look.house()
@@ -529,10 +668,15 @@ function Look.new()
 		return { house = if house then house.parts else 0, street = streetParts }
 	end
 
-	local shone = 0
+	local shone, sorted = 0, 0
 	RunService.Heartbeat:Connect(function(dt)
 		clock += dt
-		effects.step(dt)
+		blast.step(dt)
+		measure(dt)
+		if clock - sorted > 0.1 then
+			sorted = clock
+			sort()
+		end
 		for k = #anims, 1, -1 do
 			if anims[k](dt) then
 				table.remove(anims, k)
@@ -544,6 +688,7 @@ function Look.new()
 				if now >= starts and film.ready() then
 					started = true
 					film.start()
+					blast.fall(footprint.x, footprint.z)
 					if past then -- straight to this point, without the old flashes
 						film.seek(now - starts)
 						clearBombs()
@@ -553,6 +698,7 @@ function Look.new()
 				film.step(dt, now - starts - film.clock)
 			elseif film.done then
 				clearBombs()
+				blast.settle()
 				starts, started = nil, false
 			end
 		end

@@ -99,7 +99,7 @@ local function udim2(sx, ox, sy, oy) return { X = { Scale = sx or 0, Offset = ox
 local function plain(...) return { ... } end
 
 -- Enum.A.B is just "B"
-local Enum = setmetatable({}, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end })
+local Enum = setmetatable({ RenderPriority = { Camera = { Value = 200 } } }, { __index = function() return setmetatable({}, { __index = function(_, k) return k end }) end })
 
 local function signal()
 	local list = {}
@@ -112,6 +112,7 @@ local DEFAULTS = { Transparency = 0, CastShadow = true, CanCollide = true, Visib
 local function new(className, parent)
 	local o = setmetatable({ ClassName = className, _props = {}, _kids = {}, _signals = {} }, Inst)
 	if className ~= "Folder" then o._props.Name = className end
+	if className == "Part" or className == "WedgePart" then o._props.CFrame, o._props.Size, o._props.Color = cf(v3()), v3(1, 1, 1), color(0.6, 0.6, 0.6) end
 	if parent then o.Parent = parent end
 	return o
 end
@@ -168,17 +169,93 @@ function Inst.GetPropertyChangedSignal(o, name)
 	changed[o][name] = changed[o][name] or signal()
 	return changed[o][name]
 end
-function Inst.Emit(o, n) o._props.Emitted = (o._props.Emitted or 0) + n end
+-- every Emit is written down with what the emitter was like, so party-look.mjs can fly the puffs itself
+local EMITS = {}
+local function points(sequence)
+	local out = {}
+	local list = sequence[1]
+	if type(list) == "table" and type(list[1]) == "table" then
+		for _, k in list do table.insert(out, { k[1], k[2] }) end
+	else
+		out = { { 0, sequence[1] }, { 1, sequence[2] or sequence[1] } }
+	end
+	return out
+end
+local clock = 0
+function Inst.Emit(o, n)
+	local holder, frame = o.Parent, nil
+	if holder.ClassName == "Attachment" then
+		frame = holder.Parent.CFrame * (holder.CFrame or cf(v3()))
+	else
+		frame = holder.CFrame
+	end
+	local colors = {}
+	for _, k in points(o.Color) do table.insert(colors, { k[1], k[2].R, k[2].G, k[2].B }) end
+	table.insert(EMITS, { t = clock, n = n, o = { frame.p.X, frame.p.Y, frame.p.Z }, r = frame.r, dir = o.EmissionDirection or "Top", spread = o.SpreadAngle or { 0, 0 },
+		speed = o.Speed, life = o.Lifetime, drag = o.Drag or 0, size = points(o.Size), alpha = points(o.Transparency), color = colors, rise = if o.Acceleration then o.Acceleration.Y else 0,
+		tex = string.match(o.Texture, "([%w_]+)%.dds"), glow = o.LightEmission or 0, flat = o.Orientation == "VelocityPerpendicular" })
+end
 function Inst.Play() end
+function Inst.Stop() end
+function Inst.IsClient() return true end
+function Inst.IsStudio() return true end
+local bound = {}
+function Inst.BindToRenderStep(_, name, _, f) bound[name] = f end
+function Inst.GetPlayers(o) return { o.LocalPlayer } end
+function Inst.IsDescendantOf(o, other)
+	local p = o.Parent
+	while p do
+		if p == other then return true end
+		p = p.Parent
+	end
+	return false
+end
+function Inst.GetPivot(o) return o:FindFirstChild("HumanoidRootPart").CFrame end
+-- the camera: what Look asks it
+function Inst.WorldToViewportPoint(o, p)
+	local q = o.CFrame:Inverse() * p
+	local size = o.ViewportSize
+	local k = size.Y / 2 / math.tan(math.rad(o.FieldOfView) / 2) / -q.Z
+	local x, y = size.X / 2 + q.X * k, size.Y / 2 - q.Y * k
+	return v3(x, y, -q.Z), q.Z < 0 and x >= 0 and y >= 0 and x <= size.X and y <= size.Y
+end
 function Inst.BulkMoveTo(_, parts, frames)
 	for i, p in parts do p.CFrame = frames[i] end
 end
-local clock = 0
 function Inst.GetServerTimeNow() return clock end
+-- the parts whose box lies between the camera and the point
+function Inst.GetPartsObscuringTarget(o, targets, ignore)
+	local from, to = o.CFrame.p, targets[1]
+	local out = {}
+	local function walk(node)
+		if table.find(ignore, node) then return end
+		if node.ClassName == "Part" then
+			local back = node.CFrame:Inverse()
+			local a, b = back * from, back * to
+			local lo, hi = 0, 1
+			for _, k in { "X", "Y", "Z" } do
+				local half, s, d = node.Size[k] / 2, a[k], b[k] - a[k]
+				if math.abs(d) < 1e-9 then
+					if math.abs(s) > half then return end
+				else
+					local t0, t1 = (-half - s) / d, (half - s) / d
+					lo, hi = math.max(lo, math.min(t0, t1)), math.min(hi, math.max(t0, t1))
+				end
+			end
+			if lo < hi then table.insert(out, node) end
+		end
+		for _, k in node:GetChildren() do walk(k) end
+	end
+	walk(o.Parent)
+	return out
+end
 
 local workspace = new("Workspace")
 new("Terrain", workspace)
-local services = { Lighting = new("Lighting"), RunService = new("RunService"), Players = new("Players"), ReplicatedStorage = new("ReplicatedStorage"), Workspace = workspace }
+local camera = new("Camera", workspace)
+camera.CFrame, camera.FieldOfView, camera.ViewportSize = CFrame.new(0, 26, 168), 70, { X = 1280, Y = 720 }
+workspace.CurrentCamera = camera
+local services = { UserInputService = new("UserInputService"), SoundService = new("SoundService"), Lighting = new("Lighting"), RunService = new("RunService"), Players = new("Players"), ReplicatedStorage = new("ReplicatedStorage"), Workspace = workspace }
 local shared = new("Folder", services.ReplicatedStorage)
 shared.Name = "DropIt"
 services.TweenService = { Create = function(_, o, _, goal) return { Play = function() for k, v in goal do o[k] = v end end } end }
@@ -205,12 +282,14 @@ local R = {
 	NumberSequence = { new = plain },
 	NumberSequenceKeypoint = { new = plain },
 	ColorSequence = { new = plain },
+	ColorSequenceKeypoint = { new = plain },
 	TweenInfo = { new = plain },
 	Instance = { new = new },
 	Random = { new = random },
 	Enum = Enum,
 	game = game,
 	workspace = workspace,
+	task = { spawn = function(f) f() end, delay = function() end, wait = function() end },
 }
 
 -- the modules of the game, each wrapped by party-look.mjs into a function
