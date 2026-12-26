@@ -25,7 +25,14 @@ Fall.run = function(plan, o)
 	return r
 end
 game:GetService("LogService").MessageOut:Connect(function(text) -- the line of each round
-	if text:sub(1, 12) == "Party round " then print("DROPIT " .. text) end
+	if text:sub(1, 12) == "Party round " then
+		print("DROPIT " .. text)
+		over += 1
+		if over >= args.rounds then
+			task.wait(6)
+			Test:EndTest("done")
+		end
+	end
 end)
 -- who is inside the line while pieces fall? Looked at from the server, from 0.3 s after the first bang on
 local houseNo = 1
@@ -63,11 +70,5 @@ state:GetAttributeChangedSignal("phase"):Connect(function()
 		local list = {}
 		for name, s in inside do table.insert(list, `{name} {string.format("%.1f s", s)}`) end
 		print(`DROPIT check nobody inside the line during the fall: {if #list == 0 then "yes" else "no, " .. table.concat(list, ", ")}`)
-	elseif phase == "result" then
-		over += 1
-		if over >= args.rounds then
-			task.wait(6)
-			Test:EndTest("done")
-		end
 	end
 end)

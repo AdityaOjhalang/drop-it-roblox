@@ -12,7 +12,7 @@ let bad = 0; const ok = (yes, text) => { if (!yes) bad++; console.log(yes ? 'ok 
 const own = r.trouble.filter((l) => !/CoreGui|StarterScript|Stack (Begin|End)|boom \(test\)/.test(l)); if (own.length) console.log(own.slice(0, 20).join('\n'));
 ok(!own.length, `${own.length} lines of errors or warnings`);
 for (const l of r.lines.filter((l) => l.startsWith('check '))) ok(l.endsWith('yes'), l);
-for (let k = 0; k < Number(rounds) - (more.includes('boom') ? 1 : 0); k++) {
+for (let k = 0; k < Number(rounds); k++) {
   const all = r.results.filter((x) => x.kind === 'rubble' && x.round === k + 1), a = all[0]; if (all.length < Number(players)) { ok(false, `round ${k + 1}: a client did not show it`); continue; }
   const off = Math.max(...all.map((x) => Math.max(...x.list.map((v, i) => Math.hypot(...v.map((c, w) => c - a.list[i][w]))))));
   ok(off <= 2 && all.every((x) => x.stars === a.stars && x.percent === a.percent), `round ${k + 1}: ${a.percent} % down, ${a.stars} stars on all ${all.length} clients, rubble differs by ${off.toFixed(1)} cm; ${r.results.filter((x) => x.kind === 'fall' && x.round === k + 1).map((f) => `${f.player} saw ${f.fired} bangs ${f.late.toFixed(2)} s after zero, waited ${f.waited.toFixed(2)} s for data`).join(', ')}`);
