@@ -118,11 +118,11 @@ export async function loadMaterials(renderer) {
     rubber: plain('#1b1b1c', 0.9),
     glass: new THREE.MeshStandardMaterial({ color: '#212b34', roughness: 0.04, metalness: 0.28, transparent: true, opacity: 0.56, vertexColors: true, depthWrite: false, envMapIntensity: 2.6 }),
     // ground: rich photo PBR with world-space wear, cracks, tyre tracks, oil stains, reflective puddles & mown grass variation
-    asphalt: asphaltWeather(pbr('asphalt', 4.6, { color: '#7a7e84', rough: 0.92, normal: 1.25, env: 1.35 }), { puddle: 1, laneWear: 1, key: 'road' }),
-    lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#94989e', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
+    asphalt: asphaltWeather(pbr('asphalt', 4.6, { color: '#8d8f91', rough: 0.92, normal: 1.25, env: 1.35 }), { puddle: 1, laneWear: 1, key: 'road' }),
+    lot: asphaltWeather(pbr('asphalt', 5.2, { color: '#b4b5b3', rough: 0.94, normal: 1.15, env: 1.25 }), { puddle: 0.85, laneWear: 0.55, key: 'lot' }),
     gravel: pbr('rubble', 3.4, { color: '#c4bfb6', sat: 0.48, blotch: 0.5, normal: 1.6 }),
-    paving: pbr('pave', 2.4, { color: '#dad6ce', sat: 0.35, blotch: 0.24, normal: 1.15, rough: 0.88 }),
-    grass: grassWeather(pbr('grass', 3.2, { color: '#7fa846', sat: 1.18, rough: 0.96, normal: 1.35, env: 0.25 })),
+    paving: paveWeather(pbr('pave', 2.4, { color: '#dad6ce', sat: 0.35, blotch: 0.24, normal: 1.15, rough: 0.88 })),
+    grass: grassWeather(pbr('grass', 3.2, { color: '#d6e2a2', sat: 1.0, rough: 0.96, normal: 1.35, env: 0.25 })),
     earth: pbr('rubble', 8.5, { color: '#8a8573', sat: 0.58, blotch: 0.6 }),
     line: lineWeather(plain('#ded9c6', 0.88)),
     // things
@@ -444,6 +444,23 @@ function asphaltWeather(mat, { puddle = 1, laneWear = 1, key = 'road' } = {}) {
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
   {
     vec2 p = vAWPos.xz;
+    #ifdef USE_MAP
+    vec3 again = texture2D(map, mat2(0.80, -0.60, 0.60, 0.80) * vMapUv * 0.31 + 0.37).rgb;
+    float lumA = dot(again, vec3(0.33));
+    diffuseColor.rgb *= mix(1.0, clamp(0.45 + lumA * 2.6, 0.7, 1.45), smoothstep(0.3, 0.7, fbm(p * 0.21)));
+    #endif
+    // old trench repairs and sealed seams: long straight strips
+    vec2 seam = vec2(p.x / 9.0 + 0.13 * vnoise(p * 0.3), p.y / 6.5);
+    float sealed = max((1.0 - smoothstep(0.004, 0.011, abs(fract(seam.x) - 0.5))) * step(0.45, h21(floor(seam))),
+                       (1.0 - smoothstep(0.005, 0.014, abs(fract(seam.y + 0.08 * vnoise(p * 0.5)) - 0.5))) * step(0.6, h21(floor(seam) + 5.0)));
+    float trench = step(0.86, h21(vec2(floor(p.x / 3.1), 4.0))) * step(0.45, fbm(vec2(floor(p.x / 3.1), p.y * 0.07)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.3 + 0.006, trench * 0.5);
+    // tyre marks: pieces of wide arcs
+    vec2 cellT = floor(p / 17.0), mid = (cellT + 0.5) * 17.0 + (vec2(h21(cellT + 2.0), h21(cellT + 9.0)) - 0.5) * 9.0;
+    float R = 4.0 + 5.0 * h21(cellT + 4.0), dist = abs(length(p - mid) - R);
+    float skid = max(1.0 - smoothstep(0.07, 0.13, dist), 1.0 - smoothstep(0.07, 0.13, abs(dist - 1.45))) * step(0.55, h21(cellT + 7.0))
+      * smoothstep(0.45, 0.65, fbm(p * 0.12 + cellT)) * (0.6 + 0.4 * vnoise(p * 14.0));
+    diffuseColor.rgb *= (1.0 - 0.5 * skid) * (1.0 - 0.45 * sealed);
     float big = fbm(p * 0.085 + 2.3), med = fbm(p * 0.36 + 7.1), fine = fbm(p * 1.9);
     // 1. Tarmac repair patches (slightly darker/newer rectangular-ish slabs)
     vec2 patchCell = floor(p * vec2(0.11, 0.17));
@@ -511,8 +528,12 @@ function grassWeather(mat) {
     vec2 p = vGWPos.xz;
     float big = fbm(p * 0.065 + 4.7), med = fbm(p * 0.24 + 13.2), small = fbm(p * 1.1);
     // Natural colour variation between lush emerald, sunlit meadow green, and warmer dry patches
-    vec3 lush = diffuseColor.rgb * vec3(0.80, 1.04, 0.68);
-    vec3 dry = diffuseColor.rgb * vec3(1.12, 0.98, 0.68);
+    vec3 lush = diffuseColor.rgb * vec3(1.00, 1.14, 0.86);
+    vec3 dry = diffuseColor.rgb * vec3(1.40, 1.22, 0.92);
+    #ifdef USE_MAP
+    diffuseColor.rgb *= 0.55 + 0.9 * sqrt(max(0.0, dot(texture2D(map, mat2(0.6, -0.8, 0.8, 0.6) * vMapUv * 0.23).rgb, vec3(0.33))));
+    lush = diffuseColor.rgb * vec3(1.00, 1.14, 0.86); dry = diffuseColor.rgb * vec3(1.40, 1.22, 0.92);
+    #endif
     diffuseColor.rgb = mix(lush, dry, smoothstep(0.32, 0.74, big));
     // Subtle lawn mower stripes (2.2 m wide alternating bands)
     float stripe = smoothstep(-0.35, 0.35, sin((p.x + p.y * 0.12) * 1.42));
@@ -522,9 +543,42 @@ function grassWeather(mat) {
     vec3 soil = vec3(0.30, 0.24, 0.16) * (0.80 + small * 0.40);
     diffuseColor.rgb = mix(diffuseColor.rgb, soil, worn * 0.68);
     diffuseColor.rgb *= 0.92 + small * 0.18;
+    // clover patches and small white flowers
+    float clover = smoothstep(0.62, 0.72, fbm(p * 0.55 + 31.0));
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.92, 0.9), clover * 0.7);
+    vec2 fc = floor(p * 5.0);
+    float daisy = step(0.965, h21(fc + 3.0)) * step(0.6, fbm(p * 0.4)) * (1.0 - smoothstep(0.1, 0.22, length(fract(p * 5.0) - 0.5))) * (1.0 - smoothstep(0.03, 0.09, fwidth(p.x)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.74, 0.62), daisy);
   }`);
   };
-  mat.customProgramCacheKey = () => 'grass-w2';
+  mat.customProgramCacheKey = () => 'grass-w3';
+  return mat;
+}
+
+/** Paved ground (only what looks up): flags of their own tone, joints with moss, cracked and stained ones, gum. */
+function paveWeather(mat) {
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    before.call(mat, s, r);
+    s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', /* glsl */`if (vWNorm.y > 0.9) {
+    vec2 p = vWPos.xz, q = p / vec2(1.2, 0.8); q.x += 0.5 * mod(floor(q.y), 2.0);
+    vec2 id = floor(q), f = fract(q);
+    float fw = max(fwidth(p.x), fwidth(p.y)), near = 1.0 - smoothstep(0.04, 0.2, fw);
+    float one = h21(id), joint = max(1.0 - smoothstep(0.0, 0.022 + fw, f.y), 1.0 - smoothstep(0.0, 0.015 + fw * 0.7, f.x));
+    diffuseColor.rgb *= 1.0 + (one - 0.5) * 0.2 + (fbm(p * 0.06 + 41.0) - 0.5) * 0.5;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 0.98, 0.9), step(0.8, h21(id + 11.0)));
+    vec3 gap = mix(vec3(0.07, 0.065, 0.055), vec3(0.09, 0.12, 0.03), smoothstep(0.55, 0.75, fbm(p * 0.33)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, gap, joint * (0.35 + 0.45 * near));
+    float crack = (1.0 - smoothstep(0.006, 0.02, abs(fbm(p * 1.3 + id * 7.0) - 0.5))) * step(0.82, h21(id + 23.0));
+    diffuseColor.rgb *= 1.0 - 0.5 * crack * near;
+    float stain = smoothstep(0.62, 0.8, fbm(p * 0.45 + 7.0) * 0.7 + fbm(p * 2.1) * 0.3);
+    diffuseColor.rgb *= 1.0 - 0.28 * stain;
+    float gum = step(0.93, h21(floor(p * 3.0))) * (1.0 - smoothstep(0.08, 0.14, length(fract(p * 3.0) - 0.5)));
+    diffuseColor.rgb *= 1.0 - 0.45 * gum * near;
+  }
+#include <roughnessmap_fragment>`);
+  };
+  mat.customProgramCacheKey = () => 'paving-flags';
   return mat;
 }
 

@@ -116,6 +116,20 @@ export function buildStreetProps(M, r, {
     out.add(mesh);
   });
 
+  // a soft dark patch where each car meets the ground
+  const cars = byShape.flat();
+  if (cars.length) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.filter = 'blur(7px)'; g.fillStyle = '#000'; g.fillRect(13, 13, 38, 38);
+    const shade = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.6, depthWrite: false }), cars.length);
+    const size = new THREE.Vector3();
+    cars.forEach(([x, z, ry], i) => shade.setMatrixAt(i, m4.compose(pos.set(x, 0.07, z), q.setFromAxisAngle(up, ry), size.set(2.9, 1, 6.2))));
+    shade.matrixAutoUpdate = false;
+    out.add(shade);
+  }
+
   // 2. Merged static street furniture (lamps, bins, benches, bike racks + bikes, bollards, low garden fences, A/C units, aerials)
   const parts = [];
   const add = (p) => parts.push(p);

@@ -10,6 +10,7 @@ import { Quads, addTownHouse, emitPerimeterBlock, finalizeTownQuads } from './wo
 import { buildStreetProps } from './world/props.js';
 import { buildSkyline, buildHorizon } from './world/distance.js';
 import { Fronts, setFrontDetail } from './world/fronts.js';
+import { createDust } from './world/dust.js';
 
 export function buildSite(M, { detail = 1, building = null, goal = 'footprint' } = {}) {
   const isHarbour = !building || building.id === 'harbour-house';
@@ -52,6 +53,9 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     return ctrl.group;
   };
   const attachTreeApi = (grp, dmg) => {
+    const dust = createDust();
+    dust.cover(grp);
+    grp.setDust = grp.userData.setDust = dust.set;
     const shockFn = (x = 0, z = 0, power = 1, time = null) => {
       for (const tc of treeControllers) tc.ctrl.shock(x, z, power, time);
     };
@@ -61,6 +65,7 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
     if (dmg && origReset) {
       dmg.reset = () => {
         origReset();
+        dust.set(0, 0, 1, 0);
         for (const tc of treeControllers) tc.ctrl.reset();
       };
     }
@@ -78,6 +83,8 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
   const group = new THREE.Group();
   const shade = (k = 0.1) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
   const slab = (x0, z0, x1, z1, y, m, extra, into = parts) => add(box(x0, y - 0.3, z0, x1, y, z1, m, { skip: [3], ...extra }), into);
+  // a mown lawn: 4 m stripes, two greens
+  const mown = (x0, z0, x1, z1, y, into = parts) => { for (let x = x0, i = 0; x < x1 - 0.01; x += 4, i++) slab(x, z0, Math.min(x1, x + 4), z1, y, 'grass', { t: i % 2 ? 0x8fb354 : 0x9cc05e }, into); };
   /** a solid from corner points */
   const hull = (pts, m, t, into = parts) => {
     const g = new ConvexGeometry(pts.map((p) => new THREE.Vector3(...p)));
@@ -253,9 +260,9 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
       }
     }
     // Broad open civic greenway south of z=144 so low street-level cameras looking up at the 150 m tower stay 100% unobstructed
-    slab(-63, 145, 63, 209, 0.07, 'grass', { t: 0x678f3a });
+    mown(-63, 145, 63, 209, 0.07);
     pave(-28, 144.5, 28, 209.5, 0.1, 0xd4d0c7);
-    slab(-63, 223, 63, 300, 0.07, 'grass', { t: 0x678f3a });
+    mown(-63, 223, 63, 300, 0.07);
     pave(-28, 222.5, 28, 300, 0.1, 0xd4d0c7);
 
     // Shared clean granite podium right under the skyscraper + subtle demolition water cannon & entrance cones
@@ -332,10 +339,24 @@ export function buildSite(M, { detail = 1, building = null, goal = 'footprint' }
         pave(-34, u - 0.35, 34, u + 0.35, 0.068, 0x9ea2a7, sp);
       }
       // Subtle front civic approach strips & side lawns south of the office blocks (z = 42..130)
-      slab(-62, 44, -29, 129, 0.06, 'grass', { t: 0x628b36 }, sp);
-      slab(29, 44, 62, 129, 0.06, 'grass', { t: 0x628b36 }, sp);
+      mown(-62, 44, -29, 129, 0.06, sp);
+      mown(29, 44, 62, 129, 0.06, sp);
       pave(-29, 42, 29, 131.5, 0.055, 0xd8d4cb, sp);
       for (const u of [-20, -10, 10, 20]) pave(u - 0.25, 42, u + 0.25, 131, 0.066, 0xa8acb0, sp);
+      // the approach: two mown panels with stone edges and a shallow pool between them, all flat
+      for (const [x0, x1] of [[-17, -5.5], [5.5, 17]]) {
+        pave(x0 - 0.45, 55.55, x1 + 0.45, 118.45, 0.07, 0xe6e1d6, sp);
+        mown(x0, 56, x1, 118, 0.085, sp);
+      }
+      pave(-3.4, 63.6, 3.4, 110.4, 0.075, 0xd8d2c4, sp);
+      slab(-2.8, 64.2, 2.8, 109.8, 0.085, 'water', { t: 0x9fb4b8 }, sp);
+      // drain channels round the forecourt, manhole and service covers in the paving
+      for (const u of [-16.3, 16.3]) {
+        pave(u - 0.14, -16.3, u + 0.14, 16.3, 0.07, 0x4a4e52, sp);
+        pave(-16.3, u - 0.14, 16.3, u + 0.14, 0.07, 0x4a4e52, sp);
+      }
+      for (const [x, z] of [[-22, -8], [21, 11], [-12, 24], [9, 33], [-23, 49], [24, 72], [-24, 97], [23, 113], [0, 52], [2, 124], [-45, -20], [44, -8]]) add(bar([x, 0.04, z], [x, 0.074, z], 0.45, 'galv'), sp);
+      for (const [x, z, w, d] of [[-8, 20, 1.6, 1.0], [14, 28, 1.0, 1.0], [-20, 62, 1.2, 0.9], [22, 90, 1.8, 1.0], [-5, 128, 1.0, 1.0]]) pave(x, z, x + w, z + d, 0.072, 0x8c9095, sp);
       // Wide sightline corridor covering the full fall chase sweep from [-48, 2.1, 106] to the tower & pile
       const inSight = (x, z) => z > 18 && z < 126 && x < 4 && x > -56;
       // Raised stone planter beds with plaza trees, benches & modern double-head lamps around the square edges

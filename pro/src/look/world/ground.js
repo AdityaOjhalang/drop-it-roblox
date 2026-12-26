@@ -110,7 +110,7 @@ export function buildGroundDetails(M, r, {
   }
 
   // 2. Instanced foreground grass blades / tufts along mown lawn edges, verges & tree bases (1 draw call)
-  if (M.grassTuftTex && (lawns.length || treeBases.length)) {
+  if (M.grassTuftTex && (lawns.length || treeBases.length || roads.length)) {
     const blocked = (x, z) => {
       for (const b of excludeBoxes) {
         if (x >= b.x0 - 0.4 && x <= b.x1 + 0.4 && z >= b.z0 - 0.4 && z <= b.z1 + 0.4) return true;
@@ -145,6 +145,18 @@ export function buildGroundDetails(M, r, {
       const interior = Math.min(180, Math.round(area * (detail < 1 ? 0.012 : 0.045)));
       for (let i = 0; i < interior; i++) {
         addTuft(r(x1 - 0.5, x0 + 0.5), ly, r(z1 - 0.5, z0 + 0.5), 0.85);
+      }
+    }
+    // weeds in the gutters and at the foot of kerbs
+    for (const rd of roads) {
+      const along = (rd.axis ?? (rd.x1 - rd.x0 >= rd.z1 - rd.z0 ? 'x' : 'z')) === 'x';
+      const from = Math.max(-70, along ? rd.x0 : rd.z0), to = Math.min(90, along ? rd.x1 : rd.z1);
+      for (let t = from; t < to; t += r(5.5, 0.8)) {
+        const edge = r() < 0.5 ? (along ? rd.z0 : rd.x0) + r(0.14, 0.02) : (along ? rd.z1 : rd.x1) - r(0.14, 0.02);
+        for (let k = 0, n = 1 + ((r() * 3) | 0); k < n; k++) {
+          const x = along ? t + k * 0.13 : edge, z = along ? edge : t + k * 0.13;
+          if (tufts.length < maxTufts && Math.hypot(x, z) < 100) tufts.push([x, rd.y ?? 0.02, z, r(0.42, 0.18), r(6.283)]);
+        }
       }
     }
     // Small tufts around tree bases on grass
@@ -195,7 +207,7 @@ export function buildGroundDetails(M, r, {
       for (let i = 0; i < tufts.length; i++) {
         const [x, y, z, s, ry] = tufts[i];
         mesh.setMatrixAt(i, m4.compose(pos.set(x, y, z), q.setFromAxisAngle(up, ry), sc.set(s, s * r(1.25, 0.78), s)));
-        mesh.setColorAt(i, col.setHSL(r(0.32, 0.24), r(0.42, 0.28), r(0.68, 0.46)));
+        mesh.setColorAt(i, col.setHSL(r(0.26, 0.17), r(0.45, 0.25), r(0.82, 0.55)));
       }
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
