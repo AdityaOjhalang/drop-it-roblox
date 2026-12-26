@@ -116,7 +116,7 @@ export type Look = {
 	cancel: () -> (), -- the computation failed: the house stands as before, all bombs still hang
 	spot: (id: string, color: Color3) -> (),
 	cheer: (result: Result) -> (), -- 2 s after the result: confetti, the best player jumps
-	carried: (character: Model) -> (), -- the gust takes this player out of the line now (1.4 s in the air, then sits): dust
+	carried: (character: Model) -> (), -- the gust takes this player out of the line now (1.4 s in the air, then sits): all of the gust's picture
 	house: () -> any, -- the house of client/House that is shown (for aiming and the tests)
 }
 -- Look.new() -> Look
@@ -164,5 +164,7 @@ export type Actions = {
 --         no solid things between the house and the line. Hands: a tap on a far support makes the player run there.
 -- 25 Dec (A): Result.best and Result.sentence are filled now (party/shared/Story.luau). best is nil with 0 stars. The longest
 --         sentence has about 100 letters: please leave room for two lines. Row.counted: bombs that hit a support that still stood.
+-- 25 Dec (B): the gust. look.carried at take-off is all: the picture follows the player and sees the landing itself
+--         (up, then below 5.5 studs; at most Style.gust.longest s). Main keeps calling Sound.at("gust"): the whoosh now.
 
 return Phases

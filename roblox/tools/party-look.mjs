@@ -142,7 +142,7 @@ window.draw = (parts, labels, view, w, h, signs, puffs) => {
   const hud = document.getElementById('hud'); hud.innerHTML = '';
   for (const l of labels) { const v = new T.Vector3(...l.p).project(camera); if (v.z > 1) continue;
     const px = (l.studs * h / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.position.distanceTo(new T.Vector3(...l.p)) + l.px) * l.big;
-    if (l.arrow) { const a = document.createElement('div'); a.textContent = '▼'; a.style.cssText = 'position:absolute;transform:translate(-50%,-50%);color:#ffd61e;-webkit-text-stroke:4px #14161c;paint-order:stroke fill;font-size:' + l.px + 'px;left:' + (v.x + 1) / 2 * w + 'px;top:' + (1 - v.y) / 2 * h + 'px'; hud.appendChild(a); continue; }
+    if (l.arrow) { const a = document.createElement('div'); a.textContent = l.text; a.style.cssText = 'position:absolute;transform:translate(-50%,-50%);color:#ffd61e;-webkit-text-stroke:4px #14161c;paint-order:stroke fill;font-size:' + l.px + 'px;left:' + (v.x + 1) / 2 * w + 'px;top:' + (1 - v.y) / 2 * h + 'px'; hud.appendChild(a); continue; }
     const d = document.createElement('div'); d.textContent = l.text; d.style.cssText = 'position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;box-sizing:border-box;border-radius:50%;color:#fff;-webkit-text-stroke:3px #14161c;paint-order:stroke fill;border:2px solid #fff;opacity:' + (1 - l.faint);
     Object.assign(d.style, { width: px + 'px', height: px + 'px', fontSize: px * 0.7 + 'px', background: 'rgb(' + l.c.map((q) => q * 255) + ')', left: (v.x + 1) / 2 * w + 'px', top: (1 - v.y) / 2 * h + 'px' }); hud.appendChild(d); }
 };
@@ -194,6 +194,9 @@ const VIEWS = {
   phone: { from: [0, 26, 168], to: [0, 20, 40] },
   spawn: { from: [5, 17, 100], to: [-7, 4, 30] },
   way: { from: [-10, 60, 150], to: [12, 0, 90] },
+  eye: { from: [34, 11, 158], to: [-4, 26, 0] },
+  gust: { from: [14, 27, 115], to: [-6, 27, 91] },
+  landed: { from: [22, 9, 138], to: [5, 4, 117] },
 };
 const shot = async (file, scene, w, h, screen, cut) => { // cut: as if Roblox drew no puff over that many studs
   await page.setViewportSize({ width: w, height: h });

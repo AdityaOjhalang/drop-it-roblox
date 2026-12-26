@@ -92,6 +92,21 @@ end)
 local hung = {} -- support id -> true: somebody's bomb is there
 local bombs, mine, slotOf = 0, {}, {} -- mine: [slot] = support id, slotOf: the other way
 net.Tell.OnClientEvent:Connect(function(what, a, b, userId)
+	if what == "carry" and not told["the gust is seen"] then -- every client, for whoever is carried
+		task.delay(0.15, function()
+			check("the gust is seen", seen("Gust"))
+			local t = os.clock()
+			local stars = false
+			while os.clock() - t < 4 and not stars do
+				local folder = workspace:FindFirstChild("Party")
+				for _, o in if folder then folder:GetDescendants() else {} do stars = stars or o.Name == "Star" end
+				task.wait(0.05)
+			end
+			check("the carried one lands with stars", stars)
+			task.wait(3)
+			check("the gust is gone again", not seen("Gust"))
+		end)
+	end
 	if what == "bomb" and userId == me.UserId then
 		if Helper then task.delay(0.3, function() check("helper gone after the first own bomb", not seen("Helper", "Helper")) end) end
 	elseif what == "phase" and a == "result" then

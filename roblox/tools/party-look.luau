@@ -61,6 +61,9 @@ local VIEWS = {
 	top = { from = V(0, 430, 40), to = V(0, 0, 39) },
 	spawn = { from = V(5, 17, 100), to = V(-7, 4, 30) },
 	way = { from = V(-10, 60, 150), to = V(12, 0, 90) },
+	eye = { from = V(34, 11, 158), to = V(-4, 26, 0) },
+	gust = { from = V(14, 27, 115), to = V(-6, 27, 91) },
+	landed = { from = V(22, 9, 138), to = V(5, 4, 117) },
 	phone = { from = V(0, 26, 168), to = V(0, 20, 40) },
 }
 local function scene(name, view)
@@ -89,9 +92,9 @@ local function scene(name, view)
 				local see = if disc then picture.BackgroundTransparency else picture.ImageTransparency
 				table.insert(cards, { p = { p.X, p.Y, p.Z }, s = picture.Size.X.Scale * wide, a = 1 - see, c = { col.R, col.G, col.B }, rot = math.rad(picture.Rotation), tex = if disc then "disc" else string.match(picture.Image, "([%w_]+)%.dds") })
 			end
-		elseif c == "BillboardGui" and o.Enabled and o.Name == "Arrow" then
+		elseif c == "BillboardGui" and o.Enabled and (o.Name == "Arrow" or o.Name == "Star") then
 			local at = o.Parent.Position
-			table.insert(labels, { p = { at.X, at.Y, at.Z }, text = "▼", arrow = true, studs = 0, px = o.Size.X.Offset, c = { 1, 0.84, 0.12 }, faint = 0, big = 1 })
+			table.insert(labels, { p = { at.X, at.Y, at.Z }, text = o:FindFirstChild("TextLabel").Text, arrow = true, studs = 0, px = o.Size.X.Offset, c = { 1, 0.84, 0.12 }, faint = 0, big = 1 })
 		elseif c == "BillboardGui" and o.Enabled then
 			local at, dot = o.Parent.Position + o.StudsOffsetWorldSpace, o:FindFirstChild("Frame")
 			local col = dot.BackgroundColor3
@@ -178,10 +181,39 @@ beat(0.2, 1 / 30)
 for _, view in { "start", "inside", "phone", "behind" } do
 	scene("throw-" .. view, view)
 end
+scene("street-eye", "eye")
 look.aim(nil)
 look.plunger("ready")
 beat(0.6, 1 / 60)
 scene("ready-start", "start")
+do -- a slow one is carried out: in the air, then just landed
+	local character = R.Instance.new("Model")
+	local function body(name, size, color)
+		local p = R.Instance.new("Part")
+		p.Name, p.Size, p.Color, p.Material = name, size, color, "SmoothPlastic"
+		p.Parent = character
+		return p
+	end
+	local hip, head = body("HumanoidRootPart", V(2, 2, 1), rgb(40, 100, 200)), body("Head", V(1.2, 1.2, 1.2), rgb(255, 204, 150))
+	character.Parent = R.workspace
+	local from, to = V(-20, 3, 60), V(6, 3, 118)
+	hip.CFrame, head.CFrame = R.CFrame.new(from), R.CFrame.new(from + V(0, 1.6, 0))
+	look.carried(character)
+	local flying = 0
+	for k = 1, 48 do
+		local u = k / 48
+		local p = from:Lerp(to, u) + V(0, 26 * 4 * u * (1 - u), 0)
+		hip.CFrame, head.CFrame = R.CFrame.new(p), R.CFrame.new(p + V(0, 1.6, 0))
+		beat(1 / 60, 1 / 60)
+		if k == 26 then
+			scene("gust-flying", "gust")
+		end
+	end
+	beat(0.15, 1 / 60)
+	scene("gust-landed", "landed")
+	beat(2.5, 1 / 30)
+	character:Destroy()
+end
 scene("ready-top", "top")
 
 -- the fall, once for each quality step
