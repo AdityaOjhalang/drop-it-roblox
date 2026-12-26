@@ -148,8 +148,11 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       for (const i of floors[s]) { x += now[i * 7]; z += now[i * 7 + 2]; }
       x /= floors[s].length; z /= floors[s].length;
       for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const off = r(0.7, -0.7);
-        add({ layer: 5, t0: t / 60 + r(0.1), x: x + dx * halfW * 0.9 + dz * off * halfW, z: z + dz * halfD * 0.9 + dx * off * halfD, y0: y, dx, dz, v: v * r(1, 0.55), r0: r(1.4, 0.8), r1: r(4.2, 2.4) * (isTower ? 1.3 : 0.8) * (y > 30 ? 1.7 : 1), alpha: r(0.85, 0.45) * (y > 30 ? 0.55 : 1), tone: 0 });
+        // several uneven ones side by side: a single one would hang there as a ball
+        for (let m = isTower ? 1 : 3; m > 0; m--) {
+          const off = isTower ? r(0.7, -0.7) : (m - 2) * 0.6 + r(0.28, -0.28), part = isTower ? 1 : r(1.05, 0.5), in_ = H.style === 'drum' ? Math.sqrt(1 - Math.min(0.8, off * off)) : 1;
+          add({ layer: 5, t0: t / 60 + r(isTower ? 0.1 : 0.28), x: x + dx * halfW * 0.9 * in_ + dz * off * halfW, z: z + dz * halfD * 0.9 * in_ + dx * off * halfD, y0: y, dx, dz, v: v * r(1, isTower ? 0.55 : 0.3), r0: r(1.4, 0.8), r1: part * r(4.2, 2.4) * (isTower ? 1.3 : 0.8) * (y > 30 ? 1.7 : 1), alpha: (isTower ? 1 : 0.8) * r(0.85, 0.45) * (y > 30 ? 0.55 : 1), tone: 0 });
+        }
       }
     }
     before = now;

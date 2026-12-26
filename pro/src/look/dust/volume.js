@@ -154,13 +154,15 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
           // the whole mass turns over: the bending noise rises and drifts with it
           vec3 q = p + vec3(time * 0.9, -time * 0.7, -time * 0.35);
           vec4 bend = texture(noise, q * (0.042 / fine));
-          vec3 pw = p + (bend.gba - 0.42) * (2.2 * fine);
+          vec3 pw = p + (bend.gba - 0.42) * (4.4 * fine);
           vec3 uvw = (pw - boxMin) / boxSize;
           vec4 g = uvw == clamp(uvw, 0.0, 1.0) ? vol(grid, uvw) : vec4(0.0);
           if (g.r > 0.004) {
-            vec3 s = (q + bend.gba * 2.0) / fine;
+            // where the dust is not thick, one round lump alone would hang there as a ball: there it is torn finer
+            float ragged = 1.0 - smoothstep(0.7, 1.9, g.r * 2.4), part = mix(0.24, 0.62, ragged);
+            vec3 s = (q + bend.gba * (2.0 + 1.7 * ragged)) / fine;
             float big = texture(noise, s * 0.062).r, small = texture(noise, s * 0.17 + bend.bga * 0.12).r;
-            float lumps = big * 0.76 + small * 0.24;
+            float lumps = mix(big, small, part);
             // thin dust is soft: fine lumps cut into it would stand as grain
             float thick = smoothstep(0.15, 1.1, g.r * 2.4);
             lumps = mix(texture(noise, s * 0.062).g * 0.8 + 0.1, lumps, thick);
@@ -171,7 +173,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             if (d > 0.003) {
               vec3 toSun = sun * (1.3 * fine);
               vec3 sSun = s + sun * 1.1;
-              float lumpsSun = texture(noise, sSun * 0.062).r * 0.76 + texture(noise, sSun * 0.17 + bend.bga * 0.12).r * 0.24;
+              float lumpsSun = mix(texture(noise, sSun * 0.062).r, texture(noise, sSun * 0.17 + bend.bga * 0.12).r, part);
               float outer = vol(grid, clamp((pw + toSun * 2.4 - boxMin) / boxSize, 0.0, 1.0)).r;
               // relief: brighter where the dust thins towards the sun
               float relief = clamp(0.55 + (lumps - lumpsSun) * 3.8 + (g.r - outer) * 2.3, 0.0, 1.4);
