@@ -21,7 +21,7 @@ const BRICK = {
   hang: 0.4, // timber floors hang on their beams more often than concrete ones on their steel
   /** broken brick: its own red, fresh and lighter where it broke; timber and mortar keep the colour of their piece */
   stone: (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(1.05, 1.55, cState.y);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.1;'); },
-  dusty: 'vec3(0.43, 0.34, 0.29)', // red-brown to beige: brick and mortar dust
+  dusty: 'vec3(0.6, 0.48, 0.41)', // red-brown to beige: brick and mortar dust
   hill: 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.55) * vec3(1.0, 0.7, 0.58) * 1.4;',
   /** the loose stuff: where a floor is crushed lumps, crumbs and boards; where a piece of wall lands lumps and single bricks jump out of it */
   kinds: (lr) => [

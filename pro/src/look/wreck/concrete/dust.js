@@ -5,7 +5,10 @@ import { jetSpeed } from '../../real.js';
 export function concreteDust(plan, list, add, r) {
   // the cloud on the ground belongs to the landing: before it, it stays low and thin, so that one sees the floors break
   if (plan.falls) for (const o of list) if (o.layer < 3 && o.t0 < plan.lands / 60 - 0.4) { o.alpha *= 0.55; o.r1 *= 0.7; if (o.frac) o.frac *= 0.35; }
+  const small = plan.S < 9 ? 0.72 : 1; // a low house (Harbour House) breaks close to the ground: thinner and lower dust, or the cloud hides all of it
+  if (small < 1) for (const o of list) if (o.layer < 3 && o.t0 < plan.lands / 60 + 2.5) { o.alpha *= 0.6; o.r1 *= small; }
 
+  const put = add; add = (o) => put({ ...o, r1: o.r1 * small, alpha: o.alpha * small });
   for (const j of plan.jets) {
     if (j.y < 1.2) continue;
     const t0 = j.tick / 60, side = Math.hypot(j.dx, j.dz) || 1, dx = j.dx / side, dz = j.dz / side, wide = r(0.5, -0.5), tear = j.kind === 'tear' || j.kind === 'corner', v = tear ? r(7, 3) : Math.max(10, Math.min(30, jetSpeed(Math.max(4, j.fall), 25, 10)));

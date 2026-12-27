@@ -18,7 +18,7 @@ export function brickRules(p, o, h) {
   }
   if (p.m === 'brick' && (o.kind === 'wall' || o.kind === 'partition') && s[1] > 2) { h.plates(p, thin, 3, 2, 'wall', p.m, 0, BRICK); return true; } // inner walls, thick
   if ((p.m === 'steel' || p.m === 'enamel') && Math.min(...s) < 0.1) return true; // thin railings and window frames: in the dust they are not seen, in the pile they stood like white sticks
-  if (p.m === 'frame' && p.skin && s[long] > 0.6) { h.lengths({ ...p, t: DUSTY }, long, [], 'beam', 0, 0); return true; } // sills and balcony edges: dusty, not light grey
+  if (p.m === 'frame' && p.skin && s[long] > 0.6) { h.lengths({ ...p, t: 0xd2bfb0 }, long, [], 'beam', 0, 0); return true; } // sills and balcony edges: a little dusty, near their old colour, or the front turns dark at once
   if (p.st === 'core') { h.plates({ ...p, t: DUSTY }, thin, s[2 - thin] > 3 ? 2 : 1, 2, 'core', p.m, 0, GREY); return true; }
   if (p.st === 'slab' && p.m === 'ceiling') { h.plates({ ...p, t: 0xd8c4b0 }, 1, 3, 4, p.roof ? 'roof' : 'slab', 'wood', 1, wood); return true; } // a timber floor: boards
   if (p.st === 'slab' && s[long] > 2.2) { h.lengths({ ...p, t: DUSTY }, long, [-0.3, 0.35].map((x) => x + h.r(0.2, -0.2)), 'beam', 0.35, 0); return true; } // its beams

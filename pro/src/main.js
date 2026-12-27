@@ -2028,6 +2028,7 @@ const filmHook = {
     const t0 = performance.now(), next = makeFilm(run, opts), ms = performance.now() - t0;
     if (opts.only) return { ...next, ms };
     view.setRun(run); ui.tick = 0; ui.playing = true; rate = ui.speed = 1; $('#hint').hidden = $('#pointer').hidden = true;
+    view.setSiteDamage?.(ui.runDamage);
     rollFilm(next); render(); $('#hint').hidden = true;
     ui.settled = false; tape = opts.tape ? [] : null; stage.now?.tape(tape, () => filmT);
     return { ...next, ms };
