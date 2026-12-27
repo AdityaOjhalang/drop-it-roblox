@@ -157,13 +157,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (plan.swap0 && !o.out && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
+      if (kind?.own && !(loose <= last - 2) && on >= 0) { ride(on, c, shows, null, p0); for (let q = shows + 2; q < last - 30; q += 2) if (p0[1] - ride(on, c, q, null, p)[1] > 0.8) { loose = q; break; } } // its floor sinks away under it: it lets go
       if (!(loose <= last - 2) || (kind && blown && loose > last - 45)) return; // what is blown out just before the end stays: it would hang in the last picture
       if (t === 'column' && !blown) for (let q = shows; q < loose; q++) { // the run whips it round: it lets go there, or, when that is at once, it keeps to its own body
         ride(on, c, q, null, p0); ride(on, c, q + 1, null, p); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) < 0.9) continue;
         if (q < shows + 2 && on !== i) { table[k + 21] = on = i; q = shows - 1; } else { loose = max(q, shows + 1); break; }
       }
       const s = (loose - shows) / 60, full = bend && { ...bend, a: bend.a * (swings ? 1 - exp(-1.6 * s) * Math.cos(3.4 * s) : 1) };
-      if (blown) { ride(on, c, loose, null, p); p0[0] = p[0]; p0[1] = p[1]; p0[2] = p[2]; } else { ride(on, c, loose - 3, full, p0); ride(on, c, loose, full, p); }
+      if (blown) { ride(kind?.own ? i : on, c, loose, null, p); p0[0] = p[0]; p0[1] = p[1]; p0[2] = p[2]; } else { ride(on, c, loose - 3, full, p0); ride(on, c, loose, full, p); }
       const w = [0, 1, 2].map((n) => max(-34, min(n === 1 ? 6 : 34, (p[n] - p0[n]) * 20))), l = hypot(side[0], side[1]) || 1, wild = rr(0.4, -0.4) * push;
       spin(P, 3, (side[0] / l) * push - side[1] * wild, 0, (side[1] / l) * push + side[0] * wild, v);
       const low = p[1] < 9 ? 1 : 0.6; w[0] += v[0] * low + rr(1.2, -1.2); w[1] += v[1] * low + rr(2.4, -0.8) + (blown ? rr(3) : 0); w[2] += v[2] * low + rr(1.2, -1.2);

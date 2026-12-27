@@ -44,6 +44,7 @@ function shed(id, o, b, shows, loose, plan, bend) {
 
 export const HARBOUR = {
   rules, replan, shed,
+  own: true, // a piece blown out of a column starts where its column is, not where the floor over it is
   push: 0.6, // a brick panel is heavy: it tips out and drops near its wall
   /** the loose stuff: where a floor is crushed concrete lumps, crumbs and steel; where a brick panel lands red lumps and single bricks */
   kinds: (lr) => [
