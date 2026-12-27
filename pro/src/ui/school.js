@@ -3,7 +3,7 @@ import { COUNT, createLesson, LIT } from '../game/training.js';
 
 const $ = (s) => document.querySelector(s);
 
-/** game: { columns, touch(), at(...selectors) → () => spot, spot(memberId) → [x, y] or null, middle() → { from, to } on the plan, has(id), enter(stepId), painting(), after() → the last button, leave(how) } */
+/** game: { columns, touch(), ready() → the plunger is there, at(...selectors) → () => spot, spot(memberId) → [x, y] or null, middle() → { from, to } on the plan, has(id), enter(stepId), painting(), after() → the last button, leave(how) } */
 export function createSchool(game) {
   const lesson = createLesson(game.columns), root = document.createElement('div');
   root.id = 'school';
@@ -20,7 +20,7 @@ export function createSchool(game) {
     return on;
   }
   function draw() {
-    const { no, say, touch, id } = lesson.step, text = game.touch() ? touch ?? say : say;
+    const { no, say, touch, ready, id } = lesson.step, text = ready && game.ready() ? ready : game.touch() ? touch ?? say : say;
     const more = id === 'see' ? '<button class="btn red big" data-school="stand">Stand it up again</button>'
       : id === 'done' ? `<div class="pair"><figure><img src="${pictures[0]}" alt=""><figcaption>All at once</figcaption></figure><figure><img src="${pictures[1]}" alt=""><figcaption>Middle first</figcaption></figure></div>
         <ul>${result.map(([ok, name, t]) => `<li><i>${ok ? '★' : '☆'}</i><b>${name}</b><span>${t}</span></li>`).join('')}</ul><button class="btn red big" data-school="end">${game.after()}</button>` : '';
@@ -67,6 +67,7 @@ export function createSchool(game) {
       return null;
     },
     frame(now) {
+      if (lesson.id === 'again') draw(); // the plunger has come
       if (lesson.id === 'look' && dragged < 0 && now - since > 6000) tell('wait');
       const path = lesson.id === 'look' && dragged >= 0 ? { from: [innerWidth * 0.42, innerHeight * 0.62], to: [innerWidth * 0.6, innerHeight * 0.62] } : lesson.id === 'order' && !game.painting() ? game.middle() : null;
       ghost.hidden = !path;

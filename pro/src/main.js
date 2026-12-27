@@ -1185,7 +1185,7 @@ function graded() {
   ground.zone(building.zones[state.job.goal], '');
   const hits = m.neighbourHits.filter((n) => n.hit > 0.1).map((n) => building.neighbours.find((o) => o.id === n.id));
   render();
-  setTimeout(() => { if (!dead && !asleep) school.fell(() => photo(hits), [[m.inZonePct >= state.job.need, 'Goal', `${Math.round(m.inZonePct)} % lies in the yellow zone`], [!hit, 'Street', hit ? 'the huts are hit' : 'nothing next door is hit'], [used <= state.job.wishMaxSpent, 'Wish', `${money(used)} of ${money(budget())} spent`]]); }, 1300); // the dust clears a little
+  setTimeout(() => { if (!dead && !asleep) school.fell(() => photo(hits), [[m.inZonePct >= state.job.need, 'Goal', `${Math.round(m.inZonePct)} % lies in the yellow zone`], [!hit, 'Street', hit ? 'the huts are hit' : 'nothing next door is hit'], [used <= state.job.wishMaxSpent, 'Wish', `cheap: ${money(used)} of ${money(budget())} spent`]]); }, 1300); // the dust clears a little
 }
 /** the middle of the picture as it is now, with a red ring round what was hit */
 function photo(hits) {
@@ -1269,7 +1269,7 @@ function making() { if (tape) return 0; const [a, b] = film.rest, k = Math.max(0
 // ---------------- marks in the 3D view
 /** from the siren on, the player's charges (or their wraps) stay on the columns until each one fires */
 function hang() {
-  const fell = ui.phase === 'playing' || ui.phase === 'rewind' || ui.step === 'inspect' ? activeRun() : null;
+  const fell = ui.phase === 'playing' || ui.phase === 'rewind' || ui.step === 'inspect' || (SCHOOL && ui.phase === 'done') ? activeRun() : null;
   const hung = fell ? fell.hung : (ui.phase === 'idle' ? fired() : ui.fired)?.charges, wrapped = protect().wrap;
   const since = fell ? (ui.tick - fell.fireTick) / 60 : -Infinity, pose = wrapped ? fell?.pose(ui.tick) : null;
   const left = new Map();
@@ -1870,6 +1870,7 @@ function firstTime() {
   if (SCHOOL || !saved.trained || (teaching() && tutor < 2) || ui.phase !== 'idle') return null;
   const key = ui.step === 'charges' ? (ui.mode === 'place' && ui.type === 'push' ? 'push' : null) : ui.step === 'prepare' && (FRONT || RING) ? null : ui.step;
   if (telling !== key) { telling = FIRST[key] && !saved.told(key) ? key : null; if (telling) saved.tell(key); }
+  if (telling === 'protect' && protect().street) return null; // done
   return telling && FIRST[telling];
 }
 /** Harbour House after the training: only where to press, in the order of the training */
@@ -1878,7 +1879,8 @@ function trainedHint() {
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
   if (!plan().charges.length) return step === 'charges' ? { text: 'As in the training: charge the floor, or single columns.', at: at('[data-act="chargefloor"]') } : { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
   if (!plan().stroke) return { text: text ?? 'Paint the order: middle first.', at: step === 'charges' && ui.mode === 'brush' ? null : at('[data-act="brush"]', '[data-act="step charges"]') };
-  if (!protect().street) return { text: text ?? 'Close the street.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
+  if (!protect().street) return { text: text ?? (step === 'protect' ? 'Close the street.' : 'Good. Now open “Protect”.'), at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
+  if (step === 'protect' && !protect().screen && !protect().wrap) return { text: 'Street closed. Wraps and screen save windows, but cost money. Your choice.', at: at('[data-act="step fire"]') };
   return { text: text ?? 'Ready. Fire it.', at: at('[data-act="clear"]', '[data-act="step fire"]') };
 }
 function hint() {
@@ -2141,8 +2143,8 @@ const job1Trained = () => !!state.job.taught && saved.trained === 'done' && tuto
 const lessonDesk = {
   columns: building.members.filter((m) => m.storey === 0 && m.charges).length, touch: isTouch, at,
   has: (id) => countOf(id) > 0,
-  spot: (id) => { const [x, , z] = member.get(id).pos; return toScreen([x, 1.9, z]); },
-  painting: () => !!ui.stroke,
+  spot: (id) => { const [x, , z] = member.get(id).pos; return toScreen([x, 1.5, z]); },
+  painting: () => !!ui.stroke, ready: () => ui.phase === 'plunger',
   middle() { const r = planCanvas.getBoundingClientRect(); if (!r.width) return null; const mid = (a, b) => { const p = planView.toPage(a), q = planView.toPage(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }; return { from: mid('B2-0', 'C2-0'), to: planView.toPage('D2-0') }; },
   after: () => (saved.fresh ? 'Start the first job' : 'Back to the start'),
   leave(how) { saved.train(how); if (['count', 'plunger', 'playing'].includes(ui.phase)) { leaveFall(); $('#count').hidden = true; } menu.trained(); },

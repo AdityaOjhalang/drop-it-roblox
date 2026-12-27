@@ -1,5 +1,6 @@
 // The training: eight small things to do, one after the other. Pure steps, no DOM: src/ui/school.js draws them, main.js tells what happened.
 //   say    one sentence; touch: the same for fingers
+//   ready  said instead, once the plunger is there
 //   note   said when the player does something else, until the next right thing
 export const LIT = ['B2-0', 'C2-0', 'B3-0']; // the first charges
 const START = 3.6; // metres: a stroke that begins this near to the middle begins in the middle
@@ -7,12 +8,12 @@ const START = 3.6; // metres: a stroke that begins this near to the middle begin
 export const STEPS = [
   { id: 'look', no: 1, say: 'Drag to look around. Turn the wheel to come closer.', touch: 'Drag to look around. Pinch to come closer.' },
   { id: 'floor', no: 2, say: 'Open the ground floor: click G.', touch: 'Open the ground floor: tap G.' },
-  { id: 'charge', no: 3, say: 'Columns carry the house. Click one to charge it.', touch: 'Columns carry the house. Tap one to charge it.' },
+  { id: 'charge', no: 3, say: 'Columns carry the house. Charge three: click where the arrow points.', touch: 'Columns carry the house. Charge three: tap where the arrow points.' },
   { id: 'all', no: 4, say: 'Now every column. Click “Charge this floor”.', touch: 'Now every column. Tap “Charge this floor”.' },
   { id: 'fire', no: 5, say: 'All will fire at once. Drag the plunger all the way down.', touch: 'All will fire at once. Drag the plunger all the way down.' },
-  { id: 'see', no: 5, say: 'It burst outwards and smashed both huts. Change the order.' },
-  { id: 'order', no: 6, say: 'Paint the order: drag from the middle to the edge.' },
-  { id: 'again', no: 7, say: 'Now the middle fires first, the sides later. Plunger down!' },
+  { id: 'see', no: 5, say: 'Fired all together, it smashed both huts. Now the middle first.' },
+  { id: 'order', no: 6, say: 'Paint the order: drag from the middle to the right.' },
+  { id: 'again', no: 7, say: 'Now the middle fires first, the sides later.', ready: 'Middle first, sides later. Drag the plunger down.' },
   { id: 'done', no: 8, say: 'Same charges, other order: it folded into the yellow zone.' },
 ];
 export const COUNT = STEPS.at(-1).no;

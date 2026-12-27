@@ -68,7 +68,7 @@ const pace = (ms) => page.evaluate((ms) => new Promise((ok) => { const t = []; c
 const memory = () => page.evaluate(() => ({ made: window.contexts.length, held: window.contexts.filter((c) => !c.isContextLost()).length, canvases: document.querySelectorAll('#cityhold canvas').length }));
 
 try {
-  // ------------------------------------------------------------ a new player: Play, the nephew's plan, the first boom
+  // ------------------------------------------------------------ a new player: Play, skip the training, the nephew's plan, the first boom
   let t0 = Date.now();
   const since = () => ((Date.now() - t0) / 1000).toFixed(1);
   await open();
@@ -80,7 +80,10 @@ try {
   // someone who presses at once
   await press('#play');
   await until(() => window.game && !document.body.classList.contains('menu'));
-  console.log('     in the first job after', since(), 's');
+  console.log('     in the training after', since(), 's');
+  await press('#skipschool');
+  await until(() => !document.body.classList.contains('school') && window.game?.ui.step === 'job' && !window.menu.busy);
+  console.log('     training skipped, in the first job after', since(), 's');
   await press('[data-act="try"]');
   await until(() => window.game.ui.phase === 'plunger');
   await wait(400); // the plunger rises into its place
@@ -92,7 +95,7 @@ try {
   } else { await page.keyboard.down('Space'); await wait(800); await page.keyboard.up('Space'); }
   await until(() => window.game.ui.phase === 'playing' && window.game.ui.tick >= (window.game.ui.runDamage?.blastTick ?? 0));
   const boom = Number(since());
-  note('first boom: at most 2 clicks and 26 s', clicks <= 2 && boom <= 26, `${clicks} clicks and the plunger, ${boom} s`);
+  note('first boom without the training: at most 3 clicks and 26 s', clicks <= 3 && boom <= 26, `${clicks} clicks and the plunger, ${boom} s`);
   await until(() => window.game.ui.phase === 'done');
   await until(() => window.menu.scene === 'off');
   let m = await memory();
@@ -203,7 +206,7 @@ try {
     await until(() => document.querySelector('.city.seen'));
     await wait(3200);
     const key = async (k, ms = 250) => { await page.keyboard.press(k); await wait(ms); };
-    await key('ArrowDown'); await key('ArrowDown');
+    await key('ArrowDown'); await key('ArrowDown'); await key('ArrowDown'); // past How to play
     await shot('keys-start');
     note('keys: the focus can be seen', await page.evaluate(() => document.activeElement?.dataset.go === 'board' && document.activeElement.matches(':focus-visible')), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
     await key('Enter', 1800);
