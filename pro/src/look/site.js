@@ -16,6 +16,7 @@ import { buildWatchers } from './world/watchers.js';
 import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
 import { rippling, swaying } from './shake.js';
+import { LIGHT } from './sky.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
   if (building?.ring) return drumSite(M, { detail, trees, building, goal });
@@ -585,7 +586,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
 
     // Demolition strip & work pad around Pencil Office
     slab(-14.2, -13.5, 14.2, 12, 0.01, 'gravel', { t: 0xc5c2ba });
-    slab(-14.2, 12, 14.2, 80.5, 0.02, 'lot', { t: 0xb4b5b8 });
+    if (LIGHT.morning) slab(-14.2, 12, 14.2, 80.5, 0.02, 'gravel', { t: 0xd9cfbc }); else slab(-14.2, 12, 14.2, 80.5, 0.02, 'lot', { t: 0xb4b5b8 }); // pale ground: the low sun draws its shadows on it
     // Raised kerbs framing the demolition strip and flanking sidewalks
     pave(-16, -16, -14, 84, 0.14, 0xcac6bc);
     pave(14, -16, 16, 84, 0.14, 0xcac6bc);

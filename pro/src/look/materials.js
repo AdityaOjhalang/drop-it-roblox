@@ -296,7 +296,7 @@ export async function loadMaterials(renderer) {
   });
   panelTex.repeat.set(0.4, 0.4);
   M.panel = weather(new THREE.MeshStandardMaterial({ map: panelTex, normalMap: sets.concrete.normalMap, roughness: 0.42, metalness: 0.28, vertexColors: true, envMapIntensity: 1.05 }), { blotch: 0.14, streak: 0.14, grime: 0.12 });
-  M.panel.normalScale.set(0.35, 0.35);
+  M.panel.normalScale.setScalar(LIGHT.morning ? 0.6 : 0.35); // the raking sun of the morning shows the grain of the concrete
 
   const louvreTex = canvasTexture(128, 128, (g) => {
     g.fillStyle = '#3e454c'; g.fillRect(0, 0, 128, 128);

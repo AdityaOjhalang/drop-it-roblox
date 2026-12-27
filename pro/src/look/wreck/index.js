@@ -1,6 +1,7 @@
 // The wreck of the Glass Tower, for the eye only: its glass front as one cloth that bends, cracks, peels off in strips and comes down in
 // pieces, and all the loose stuff of the fall, from slab pieces to splinters, down to the pile. Plan: plan.js. Motion: shader.js, on the card.
 // Everything is built with the house; setRun fills one table before the plunger; in the fall only the cloth (320 texels) and the pile are sent.
+import { aim, inside, keep } from './truth.js';
 import * as THREE from 'three';
 import { merge, seeded } from '../geo.js';
 import { shownAt } from '../blast/wave.js';
@@ -96,7 +97,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
     { geo: plate(lr, 1.1, 0.8, 0.26, 0.5), n: 2.2, size: [0.5, 1.2], out: [2, 11], drag: 6, spin: 0.6, low: 1 },
     { geo: crumb(), n: 16, size: [0.1, 0.4], out: [3, 16], drag: 4, spin: 1.5, low: 1 },
   ];
-  const slabs = [...list.keys()].filter((i) => list[i].kind === 'slab');
+  const slabs = [...list.keys()].filter((i) => list[i].kind === 'slab'), bodyOf = [];
   let next = stripAt + STRIPS;
   for (const k of KINDS) { k.count = Math.round(slabs.length * k.n * (k.big ? 0.5 + 0.5 * detail : detail)); k.first = next; next += k.count; }
   const PER = Math.max(1, Math.round(2 * detail)), shards = { geo: splinter(), first: next, count: panes.length * PER };
@@ -259,12 +260,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   /** place P at tick t, and the speed there in m/s, not faster than things fall here */
   function start(c, t, most = -38) { plan.place(...c, t - 4, Q); plan.place(...c, t, P); return [0, 1, 2].map((n) => Math.max(most, Math.min(10, (P[n] - Q[n]) * 15))); }
   /** writes the flight of piece id: from p with speed v at t0; drag, turns a second, its thin axis, how high its middle lies over the ground, slide */
-  function flight(id, t0, p, v, drag, spin, thin, lift, slide, rr, later = 0) {
+  function flight(id, t0, p, v, drag, spin, thin, lift, slide, rr, later = 0, body = -1, big = 0) {
     const o = at(id, 0), g = 9.81 * drag; let s = 0, x = 0, y = 0, z = 0, floor = 0;
     const where = (t) => { const e = 1 - Math.exp(-t / drag); x = p[0] + v[0] * drag * e; y = p[1] + (v[1] + g) * drag * e - g * t; z = p[2] + v[2] * drag * e; floor = plan.pile(x, z, t0 + t * 60 + later) * 0.93 + lift; };
     for (; s < 14; s += 0.08) { where(s); if (y <= floor) break; }
     let a = Math.max(0, s - 0.08), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; where(m); if (y <= floor) b = m; else a = m; }
-    where(b); s = Math.max(b, 0.03);
+    where(b);
+    if (body >= 0) { const [tx, tz] = keep(plan.zone, plan.end[body * 7], plan.end[body * 7 + 2], big, x, z, rr); if (tx !== x || tz !== z) b = aim(p, v, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + later) * 0.93 + lift, 99, 60); }
+    s = Math.max(b, 0.03);
     table[o + 3] = t0; table.set([p[0], b < 0.03 ? Math.max(p[1], floor) : p[1], p[2], t0 + s * 60, v[0], v[1], v[2], drag, q0.x, q0.y, q0.z, q0.w], o + 4);
     // it lies on its broad side, a little askew; the way there is one turn round one axis, with whole rounds more for what spins
     const tilt = rr() < 0.2 ? rr(0.9, 0.35) : rr(0.32), dir = rr(6.28), want = V(Math.sin(tilt) * Math.cos(dir), Math.cos(tilt), Math.sin(tilt) * Math.sin(dir)), now = V(...thin).applyQuaternion(q0); if (now.y < 0) want.negate();
@@ -317,7 +320,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const v = start(h, off); turnOf(side, 0.55);
       const age = (off - peel) / 60, open = 1 - Math.exp(-age * 1.9), a0 = open * (0.32 + 0.2 * Math.sin(age * 3.1 + swing)), k = Math.max(0.004, open * curl * (0.7 + 0.5 * Math.sin(age * 2.3 + swing * 1.7))), a = a0 + k * L / 2;
       const m = V(side[0], 0, side[1]).multiplyScalar((Math.cos(a0) - Math.cos(a)) / k).add(V(0, (Math.sin(a0) - Math.sin(a)) / k, 0)).applyQuaternion(q0), push = rr(6, 2.5);
-      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1] - 2, v[2] + side[1] * push], 14, 0.24, [side[0], 0, side[1]], 0.35, 0.05, rr);
+      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1] - 2, v[2] + side[1] * push], 14, 0.24, [side[0], 0, side[1]], 0.35, 0.05, rr, 0, plan.near(recs[mine[0]].s, recs[mine[0]].c[0], recs[mine[0]].c[2]), 5);
       table.set(h, o); table.set(side, o + 24); table.set([peel, L, curl, swing], o + 28);
     }
 
@@ -337,7 +340,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        if (o.glass || rr() < (off === cut ? 0.08 : P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * (push + (off === cut ? 9 : 0)) + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * (push + (off === cut ? 9 : 0)) + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < (off === cut ? 0.08 : P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * (push + (off === cut ? 9 : 0)) + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * (push + (off === cut ? 9 : 0)) + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr, 0, plan.near(o.s, o.c[0], o.c[2]), 2);
         else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;
@@ -368,9 +371,10 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const far = P[1] < 26 ? Math.min(24, (k.big ? rr(30, 3) : rr(38, 3)) / Math.sqrt((P[1] + 2) / 4.9)) : 0, push = far || k.out[0] + (k.out[1] - k.out[0]) * rr() ** 1.6, side = rr(0.5, -0.5) * push, size = k.size[0] + (k.size[1] - k.size[0]) * rr() ** (k.big ? 1 : 2.2), lying = t0 > 380 && P[1] < 40 && rr() < (k.big ? 0.8 : 0.6), p = [P[0], P[1], P[2]], v0 = [v[0] + out[0] * push + out[1] * side, v[1] * 0.85 + rr(3, -2), v[2] + out[1] * push + out[0] * side];
       if (lying) { // in the middle of the thick dust nobody sees where it comes from: it falls onto the slope of the pile, all round
         for (let m = 0; m < 9; m++) { const a = rr(6.28), R = 9 + 37 * Math.sqrt(rr()); p[0] = Math.cos(a) * R; p[2] = Math.sin(a) * R; if (!(Math.abs(p[0]) > 33 && Math.abs(p[2]) < 23) && (R < 33 || rr() < 0.3)) break; p[0] = p[2] = 12; }
+        const e = plan.end, ex = e[i * 7], ez = e[i * 7 + 2]; if (e[i * 7 + 1] < 20 && inside(plan.zone, ex, ez, 0) < 0.5) { p[0] = ex + rr(7, -7); p[2] = ez + rr(7, -7); } else [p[0], p[2]] = keep(plan.zone, ex, ez, size, p[0], p[2], rr); // what the simulation has outside lies outside
         p[1] = plan.pile(p[0], p[2], t0 + 240) + rr(9, 3); v0[0] = p[0] * 0.05; v0[1] = -8; v0[2] = p[2] * 0.05;
       }
-      const end = flight(id, t0, p, v0, k.drag, k.spin, [0, 1, 0], k.big ? 0.22 : 0.2 * size, k.big ? 0.06 : 0.12, rr, t0 > 380 ? 240 : 0); // in the thick dust it comes to lie where the pile will be, not under it
+      const end = flight(id, t0, p, v0, k.drag, k.spin, [0, 1, 0], k.big ? 0.22 : 0.2 * size, k.big ? 0.06 : 0.12, rr, t0 > 380 ? 240 : 0, (bodyOf[id] = i), k.big || size > 0.9 ? size : 0); // in the thick dust it comes to lie where the pile will be, not under it
       table.set([size * rr(1.25, 0.8), size * rr(1.2, 0.75), size * rr(1.2, 0.8)], o + 28);
       if (!k.big) continue;
       const g = 9.81 * k.drag;
@@ -387,6 +391,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   const api = {
     get on() { return on; },
     get plan() { return plan; },
+    get check() { return { table, TEXELS, bodyOf, kinds: KINDS.map((k) => [k.first, k.first + k.count, k.big]), strips: [stripAt, stripAt + STRIPS] }; }, // tools/truth-check.mjs
     house, // bodies.js does not draw the crown of this body: crown.js does
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {

@@ -4,6 +4,7 @@
 //   swap    per body: the tick it breaks. Until then it is drawn whole, from then on as its pieces
 //   hit     per body: the tick it is crushed or comes to a stop: its pieces are loose at the latest then
 //   flex    what the eye sees of a body on top of its pose: the upper part tears at two floors and its floors shift
+import { inside, zoneOf } from '../truth.js';
 import { seeded } from '../../geo.js';
 
 export const isConcrete = (o) => (o?.id ?? o?.style) === 'pencil-office';
@@ -113,8 +114,10 @@ export function planConcrete(run, building) {
   // ---------------- the pile as it grows: heights every 20 ticks, from the floors that have come to rest or nearly. It keeps clear of the neighbours
   const N = 64, CELL = 1.8, half = N * CELL / 2, EVERY = 20, frames = floor(last / EVERY) + 2, field = new Float32Array(frames * N * N), tmp = new Float32Array(N * N), down = list.map((_, i) => i).filter((i) => list[i].kind === 'slab' && fell[i] > 1.4);
   const cx = down.length ? round(down.reduce((s, i) => s + end[i * 7], 0) / down.length) : 0, cz = down.length ? round(down.reduce((s, i) => s + end[i * 7 + 2], 0) / down.length) : 0, mask = new Float32Array(N * N), r = seeded(77);
-  const standing = building.neighbours.filter((n) => !n.goals || n.goals.includes(run.plan?.goal ?? ''));
+  const standing = building.neighbours.filter((n) => !n.goals || n.goals.includes(run.goal));
   for (let j = 0, m = 0; j < N; j++) for (let i = 0; i < N; i++, m++) { const x = (i + 0.5) * CELL - half + cx, z = (j + 0.5) * CELL - half + cz; let free = 99; for (const n of standing) free = min(free, hypot(max(n.x0 - x, 0, x - n.x1), max(n.z0 - z, 0, z - n.z1))); mask[m] = soft(2, 9, free) * soft(0, 6, half - max(abs(x - cx), abs(z - cz))); }
+  // the slope of the heap is steep outside the landing zone: there lies only what the simulation itself has there
+  const zone = zoneOf(building, run), steepen = new Float32Array(N * N).map((_, m) => { const x = (m % N + 0.5) * CELL - half + cx, z = (floor(m / N) + 0.5) * CELL - half + cz; return 1 + 1.8 * (1 - inside(zone, x, z)); });
   for (let k = 0; k < frames; k++) {
     const t = min(last, k * EVERY), p = run.pose(t), p0 = run.pose(max(0, t - 6)), f = field.subarray(k * N * N, (k + 1) * N * N);
     for (const i of down) {
@@ -129,7 +132,7 @@ export function planConcrete(run, building) {
     for (let pass = 0; pass < 3; pass++) { tmp.set(f); for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) { const n = z * N + x; f[n] = tmp[n] * 0.4 + (tmp[n - 1] + tmp[n + 1] + tmp[n - N] + tmp[n + N]) * 0.15; } }
     for (let up = 0; up < 2; up++) for (let m = 0; m < f.length; m++) { // it runs out into a slope
       const n = up ? f.length - 1 - m : m, x = n % N, z = (n - x) / N; if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
-      const steep = CELL * (0.62 + 0.22 * sin(x * 0.9 + z * 0.37) * sin(z * 0.7 - x * 0.21)), g = up ? 1 : -1;
+      const steep = CELL * steepen[n] * (0.62 + 0.22 * sin(x * 0.9 + z * 0.37) * sin(z * 0.7 - x * 0.21)), g = up ? 1 : -1;
       f[n] = max(f[n], f[n + g] - steep, f[n + g * N] - steep, f[n + g * (N + 1)] - steep * 1.41, f[n + g * (N - 1)] - steep * 1.41);
     }
     for (let n = 0; n < f.length; n++) { f[n] *= mask[n]; if (k) f[n] = max(f[n], field[(k - 1) * N * N + n]); }
@@ -157,7 +160,7 @@ export function planConcrete(run, building) {
   const fired = run.events.filter((e) => e.type === 'blast'), near0 = list.map((b) => fired.reduce((o, e) => { const d = abs(b.pos[1] - e.y); return d < 7 && (!o || e.tick < o[0]) ? [e.tick, 0.42 - d * 0.035] : o; }, null));
   const dust = (i, tick) => max(near0[i] ? near0[i][1] * soft(4, 40, tick - near0[i][0]) : 0, min(0.86, max(0, (tick - swap[i] + 24) / 60)));
 
-  const plan = { dust, near0, hit, swap, gone, cut, removed, fell, corners, cornerOf, near, slabs, flex, where, pile, field, frames, N, CELL, EVERY, cx, cz, jets, falls, over, dir, lands, base, tear1, tear2, t1, t2, S, levels, ticks: last };
+  const plan = { zone, end, dust, near0, hit, swap, gone, cut, removed, fell, corners, cornerOf, near, slabs, flex, where, pile, field, frames, N, CELL, EVERY, cx, cz, jets, falls, over, dir, lands, base, tear1, tear2, t1, t2, S, levels, ticks: last };
   known.set(run, plan);
   return plan;
 }

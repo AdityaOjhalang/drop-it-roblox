@@ -618,7 +618,7 @@ export function createRun(plan, { ghost = false } = {}) {
     get done() { return done; },
     get progress() { return done ? 1 : min(0.99, tick / max(lastCharge + 420, tick + 30)); },
     get ticks() { return tick; },
-    fireTick: LEAD,
+    fireTick: LEAD, goal: plan.goal ?? Object.keys(BUILDING.goals)[0],
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
     events, changes, houses, front,
