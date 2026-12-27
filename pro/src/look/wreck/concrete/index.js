@@ -9,6 +9,8 @@ import { bars, rock } from '../../pieces.js';
 import { cutHouse } from './pieces.js';
 import { isConcrete, mul, planConcrete, soft, spin } from './plan.js';
 import { MOVE, TEXELS, WIDE } from './shader.js';
+import { HARBOUR } from './harbour.js';
+import { redDust } from '../../dust/volume.js';
 
 export { isConcrete };
 const NEVER = 1e7, { abs, exp, floor, hypot, max, min, sign } = Math;
@@ -16,6 +18,8 @@ const NEVER = 1e7, { abs, exp, floor, hypot, max, min, sign } = Math;
 /** before: material -> { make, key }, its shader before bodies.js changed it. detail: 1 all, 0.35 a phone.
  *  kind: another material (wreck/brick): rules for cutting, its stones, how its broken faces and its heap look, how many floors hang */
 export function createConcrete({ scene, H, materials: M, building, before, detail = 1, kind = null }) {
+  kind ??= building.id === 'harbour-house' ? HARBOUR : null;
+  redDust(kind?.red ?? 0); // the light dust gets some brick red, or none
   const list = building.bodies, own = { cTick: { value: 0 }, cTab: { value: null }, bodyTex: { value: scene.userData.bodyTex } }, W = building.grid.x.at(-1), D = building.grid.z.at(-1);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   H.concrete = building; // the dust asks for the same plan (dust/plan.js)
@@ -100,7 +104,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     for (; s < 9; s += 0.07) { go(s); if (y <= ground) break; }
     let a = max(0, s - 0.07), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; go(m); if (y <= ground) b = m; else a = m; }
     go(b); if (b < 0.12) { b = 0.75; w[0] *= 0.25; w[2] *= 0.25; go(b); w[1] += (max(lift, min(ground, p[1] + 2.4)) - y) / (drag * (1 - exp(-b / drag))); } // it is in the heap already: it is thrown up a little and comes to lie on it
-    const [tx, tz] = keep(plan.zone, plan.end[i * 7], plan.end[i * 7 + 2], big, x, z, rr); if ((tx !== x || tz !== z) && run.ticks - t0 > (kind ? 30 : 200)) { b = aim(p, w, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + (recs[id]?.early ? 0 : 150)) * 0.9 + lift); go(b); }
+    const [tx, tz] = keep(plan.zone, plan.end[i * 7], plan.end[i * 7 + 2], big, x, z, rr); if ((tx !== x || tz !== z) && run.ticks - t0 > (kind?.aim ?? 30)) { b = aim(p, w, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + 150) * 0.9 + lift); go(b); }
     const end = (run.ticks - 1 - t0) / 60; if (b > end && end > 0.4) { b = end; go(b); w[1] += (ground - y) / (drag * (1 - exp(-b / drag))); go(b); } // down before the last picture
     if (id < recs.length) landed[id] = [x, max(y, ground), z, t0 + b * 60];
     if (id < recs.length) { const e = exp(-b / drag) * 0.18; if (abs(plan.pile(x + w[0] * e, z + w[2] * e, t0 + b * 60 + 150) - (ground - lift) / 0.9) < 0.6) table[o + 30] = 0.18; } // it slides on, but not over an edge
@@ -152,26 +156,30 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         bend = { p: [c[0], c[1] + (rr() < 0.5 ? 1.2 : -1.2), c[2]], a: a * (rr() < 0.6 ? 1 : -1), x: o.out[1], z: -o.out[0] }; loose += rr(4, -4);
         if (o.type === 'band' && rr() < 0.2) { swings = 1; bend.a = -rr(1.5, 0.9); bend.p[1] = c[1] + 0.4; loose += rr(50, 10); }
         if (kind?.shed) loose = kind.shed(id, o, b, shows, loose, plan, bend);
+      } else if (o.lie) { thin = o.lie; // it comes to lie on this side (wreck/concrete/harbour.js)
       } else if (o.long !== undefined) { thin = o.long === 0 ? [0, 0, 1] : [1, 0, 0]; lift = o.thick * 0.45; }
       if (on !== i && !blown) { ride(on, c, shows, null, p); ride(i, c, shows, null, p0); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) > 0.4) on = i; } // it has left its floor before: it bends round its own end
+      if (kind?.inside && (t === 'thing' || t === 'top') && plan.falls) loose = max(loose, plan.lands - 6 + rr(20)); // the things inside go with their floor until it lies
       loose = max(loose, shows + (blown ? 0 : 1)); table[k + 21] = on;
-      if (plan.swap0 && (o.out ? !o.early : !plan.sag?.[b.storey]) && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
+      if (plan.swap0 && (o.out ? kind?.hold && !o.early : !plan.sag?.[b.storey]) && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
-      if (!(loose <= last - 2) || (kind && loose > last - (blown ? 45 : 70))) return; // what is blown out just before the end stays: it would hang in the last picture
+      if (kind?.own && !(loose <= last - 2) && on >= 0) { ride(on, c, shows, null, p0); for (let q = shows + 2; q < last - 30; q += 2) if (p0[1] - ride(on, c, q, null, p)[1] > 0.8) { loose = q; break; } } // its floor sinks away under it: it lets go
+      if (!(loose <= last - 2) || (kind && loose > last - (blown ? 45 : kind.late ?? 0))) return; // what is blown out just before the end stays: it would hang in the last picture
       if (t === 'column' && !blown) for (let q = shows; q < loose; q++) { // the run whips it round: it lets go there, or, when that is at once, it keeps to its own body
         ride(on, c, q, null, p0); ride(on, c, q + 1, null, p); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) < 0.9) continue;
         if (q < shows + 2 && on !== i) { table[k + 21] = on = i; q = shows - 1; } else { loose = max(q, shows + 1); break; }
       }
       const s = (loose - shows) / 60, full = bend && { ...bend, a: bend.a * (swings ? 1 - exp(-1.6 * s) * Math.cos(3.4 * s) : 1) };
-      if (blown) { ride(on, c, loose, null, p); p0[0] = p[0]; p0[1] = p[1]; p0[2] = p[2]; } else { ride(on, c, loose - 3, full, p0); ride(on, c, loose, full, p); }
+      if (blown) { ride(kind?.own ? i : on, c, loose, null, p); p0[0] = p[0]; p0[1] = p[1]; p0[2] = p[2]; } else { ride(on, c, loose - 3, full, p0); ride(on, c, loose, full, p); }
       const w = [0, 1, 2].map((n) => max(-34, min(n === 1 ? 6 : 34, (p[n] - p0[n]) * 20))), l = hypot(side[0], side[1]) || 1, wild = rr(0.4, -0.4) * push;
       spin(P, 3, (side[0] / l) * push - side[1] * wild, 0, (side[1] / l) * push + side[0] * wild, v);
       const low = p[1] < 9 ? 1 : 0.6; w[0] += v[0] * low + rr(1.2, -1.2); w[1] += v[1] * low + rr(2.4, -0.8) + (blown ? rr(3) : 0); w[2] += v[2] * low + rr(1.2, -1.2);
       if (rr() < 0.55) { // the heap spills over its sides
-        const x = p[0] - plan.cx, z = p[2] - plan.cz, along = plan.over ? x * plan.dir[0] + z * plan.dir[1] : 0, dx = x - along * plan.dir[0] * plan.over + rr(2, -2), dz = z - along * plan.dir[1] * plan.over + rr(2, -2), d = hypot(dx, dz) || 1, out = rr(plan.over ? 5 : 11, 2); w[0] += dx / d * out; w[2] += dz / d * out;
+        const x = p[0] - plan.cx, z = p[2] - plan.cz, along = plan.over ? x * plan.dir[0] + z * plan.dir[1] : 0, dx = x - along * plan.dir[0] * plan.over + rr(2, -2), dz = z - along * plan.dir[1] * plan.over + rr(2, -2), d = hypot(dx, dz) || 1, out = rr(plan.over ? 5 : 11, 2) * (kind?.spill ?? 1); w[0] += dx / d * out; w[2] += dz / d * out;
       }
-      if (kind && blown) w[1] = min(w[1], 1.5); // a blown out piece of a low wall: it does not fly high
+      if (kind && blown) w[1] = min(w[1], 1.5);
+      if (kind?.low !== undefined && (o.out || t === 'rail' || t === 'top')) w[1] = min(w[1], kind.low); // a blown out piece of a low wall: it does not fly high
       flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr, i, o.gmid || !(o.size < 0.7) ? o.size ?? 1 : 0);
       if (kind && table[k + 7] > last - 2 && landed[id]) { // it would still fly in the last picture: it comes down sooner, steeper
         const d = table[k + 11], b = max(0.1, (last - 2 - loose) / 60), e = 1 - exp(-b / d), g = 9.81 * d; table[k + 7] = loose + b * 60; table[k + 9] = (landed[id][1] - p[1] + g * b) / (d * e) - g; table[k + 30] = 0;

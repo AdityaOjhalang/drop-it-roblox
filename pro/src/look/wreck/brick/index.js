@@ -15,6 +15,8 @@ const box = (x, y, z, c) => tinted(new THREE.BoxGeometry(x, y, z).toNonIndexed()
 
 const BRICK = {
   rules: brickRules, replan, shed, burst,
+  aim: 30, late: 70, // its fall is short: pieces are aimed late too, and none comes loose just before the end
+  hold: true, // a front piece that does not go early bends only when its floor breaks
   push: 0.4, // a brick front is heavy and holds badly: it tips and drops near its wall
   hang: 0.4, // timber floors hang on their beams more often than concrete ones on their steel
   /** broken brick: its own red, fresh and lighter where it broke; timber and mortar keep the colour of their piece */
