@@ -6,6 +6,7 @@ import glassTower from './buildings/glass-tower.js';
 import oldStreet from './buildings/old-street.js';
 import oldTheatre from './buildings/old-theatre.js';
 import theDrum from './buildings/the-drum.js';
+import trainingHouse from './buildings/training-house.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
 import { expandRing } from './ring.js';
@@ -167,7 +168,7 @@ export function getBuilding(id = harbourHouse.id) {
   }
   return made.get(id);
 }
-addBuilding(harbourHouse);
+addBuilding(harbourHouse); addBuilding(trainingHouse);
 addBuilding(brickHouse);
 addBuilding(pencilOffice);
 addBuilding(glassTower);

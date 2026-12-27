@@ -302,4 +302,10 @@ export const LEVELS = [
   },
   DRUM,
 ];
-export const findLevel = (id) => LEVELS.find((l) => l.id === id) ?? LEVELS[0];
+/** The training house stands in no city and gives no stars that count. Its steps: training.js */
+export const TRAINING = {
+  id: 'training', name: 'Training yard', building: () => getBuilding('training-house'), floors: ['ground floor', '1st floor', '2nd floor'], neighbour: 'hut', front: 'yard gate', mentor: 'Marta', training: true,
+  prices: { wrap: 0, screen: 0, water: 0, window: 0, dust: 0, damage: 5000, bet: 0, extraRound: 0, ball: 0 },
+  jobs: [{ id: 'fold', goal: 'footprint', title: 'Training', client: 'Marta', place: 'Training yard', brief: '', wish: '', wishMaxSpent: 15000, wishMet: (m) => m.spent <= 15000, budget: 20000, fee: 0, need: need(getBuilding('training-house'), 'footprint') }],
+};
+export const findLevel = (id) => (id === TRAINING.id ? TRAINING : LEVELS.find((l) => l.id === id) ?? LEVELS[0]);

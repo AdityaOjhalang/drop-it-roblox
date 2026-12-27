@@ -18,7 +18,7 @@ const NEVER = 1e7, { abs, exp, floor, hypot, max, min, sign } = Math;
 /** before: material -> { make, key }, its shader before bodies.js changed it. detail: 1 all, 0.35 a phone.
  *  kind: another material (wreck/brick): rules for cutting, its stones, how its broken faces and its heap look, how many floors hang */
 export function createConcrete({ scene, H, materials: M, building, before, detail = 1, kind = null }) {
-  kind ??= building.id === 'harbour-house' ? HARBOUR : null;
+  kind ??= ['harbour-house', 'training-house'].includes(building.id) ? HARBOUR : null;
   redDust(kind?.red ?? 0); // the light dust gets some brick red, or none
   const list = building.bodies, own = { cTick: { value: 0 }, cTab: { value: null }, bodyTex: { value: scene.userData.bodyTex } }, W = building.grid.x.at(-1), D = building.grid.z.at(-1);
   const group = new THREE.Group(); group.visible = false; scene.add(group);

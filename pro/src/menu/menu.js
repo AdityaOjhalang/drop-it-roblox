@@ -12,7 +12,7 @@ const starText = (n) => `<span class="stars" aria-label="${n} of 3 stars">${'★
 const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="1.5" y="8" width="13" height="9" rx="1.2" fill="currentColor"/></svg>';
 
 /** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics() } */
-export function createMenu({ levels, state, sounds, host, setSound }) {
+export function createMenu({ levels, training, state, sounds, host, setSound }) {
   const root = document.createElement('div');
   root.id = 'menu';
   root.hidden = true;
@@ -31,7 +31,10 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
   let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0;
   const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
   const flat = () => matchMedia('(max-height:520px)').matches;
-  const level = (id) => levels.find((l) => l.id === id);
+  const level = (id) => (id === training.id ? training : levels.find((l) => l.id === id));
+  const spot = (id) => (id === training.id ? levels[0].id : id); // the training yard has no place of its own in the city
+  /** the first Play of all leads to the training */
+  const learns = () => state.fresh && !state.trained;
   /** where Continue leads: the job at hand, or after its three stars the next open one that has none */
   const onward = () => {
     const all = levels.flatMap((l) => l.jobs.map((j) => ({ l, j, stars: state.stars(`${l.id}:${j.id}`) }))), here = all.findIndex((o) => o.l === state.level && o.j === state.job);
@@ -102,7 +105,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
   function drawKeys() {
     const { l, j } = onward();
     const play = state.fresh ? btn('play', '<b>Play</b>', 'red plate', 'id="play"') : btn('play', `<b>Continue</b><small>${j.title} · ${l.name}</small>`, 'red plate', 'id="play"');
-    $('#mainkeys', root).innerHTML = play + btn('board', 'Contracts', 'steel plate') + btn('settings', 'Settings', 'steel plate');
+    $('#mainkeys', root).innerHTML = play + btn('train', 'How to play', 'steel plate') + btn('board', 'Contracts', 'steel plate') + btn('settings', 'Settings', 'steel plate');
   }
   function drawBar() {
     const all = levels.reduce((sum, l) => sum + starsOf(l), 0), most = levels.reduce((sum, l) => sum + l.jobs.length * 3, 0);
@@ -198,7 +201,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     root.classList.add('leaving');
     sounds.play(scene === 'house' ? 'stamp' : 'slab');
     if (!live) { drop(city); city = null; } // Play never waits for the city
-    else { scene = 'going'; city.setFree(0, 0); city.fly({ house: levelId }, far ? 1.5 : 0.7); }
+    else { scene = 'going'; city.setFree(0, 0); city.fly({ house: spot(levelId) }, far ? 1.5 : 0.7); }
     const flight = live && !reduced ? Promise.race([wait(far ? 1550 : 720), new Promise((ok) => { skip = ok; })]) : null;
     await flight;
     skip = null;
@@ -206,7 +209,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     await game.ready;
     clearTimeout(note);
     $('#wait', root).hidden = true;
-    host.enter(levelId, jobId, live ? city.local(levelId) : null);
+    host.enter(levelId, jobId, live ? city.local(spot(levelId)) : null);
     if (live) {
       city.pause(true); // its last picture fades over the first one of the game
       hold.classList.add('fading');
@@ -223,7 +226,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     busy = false;
   }
   /** from the job back to the board; next: another job to go to at once */
-  async function back(next = null) {
+  async function back(next = null, to = 'board') {
     if (busy || scene !== 'off') return;
     busy = true; came = !next;
     const here = state.level.id;
@@ -243,7 +246,8 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     host.sleep();
     busy = false;
     if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); await wait(reduced ? 0 : 900); await take(next.level, next.job); return; }
-    show('board');
+    if (to === 'start') came = false;
+    show(to);
     focusFirst();
   }
   /** the page opens here */
@@ -253,13 +257,14 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     show('start');
     root.classList.add('opening');
     // the job behind the Play button gets ready while the player looks at the city
-    city.gone.then((ok) => { if (ok && scene === 'start' && !busy) prepare(state.level.id, true); else if (!ok && !busy) host.load(state.level.id); });
+    city.gone.then((ok) => { if (ok && scene === 'start' && !busy) prepare(learns() ? training.id : state.level.id, true); else if (!ok && !busy) host.load(learns() ? training.id : state.level.id); });
   }
 
   // ---------------- what the buttons do
   const step = (by) => { const i = levels.findIndex((l) => l.id === at); show('house', levels[(i + by + levels.length) % levels.length].id); };
   const does = {
-    play: () => { const { l, j } = onward(); take(l.id, j.id); },
+    play: () => { if (learns()) { does.train(); return; } const { l, j } = onward(); take(l.id, j.id); },
+    train: () => take(training.id, training.jobs[0].id),
     take: () => take(at, job.id),
     start: () => { came = false; show('start'); focusFirst(); },
     board: () => { show('board'); focusFirst(); },
@@ -283,7 +288,7 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, take: null, board: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, train: null, take: null, board: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;
@@ -376,5 +381,8 @@ export function createMenu({ levels, state, sounds, host, setSound }) {
     if (scene === 'settings' && ++ticks % 40 === 0) measured();
   }());
 
-  return { start, back, get scene() { return scene; }, get city() { return city; }, get busy() { return busy; } };
+  /** the training is over or was skipped: on to the first job, or back to where it was started from */
+  const trained = async () => { while (busy) await wait(50); if (state.fresh) { const [l] = levels; back({ level: l.id, job: l.jobs[0].id }); } else back(null, 'start'); };
+
+  return { start, back, trained, get scene() { return scene; }, get city() { return city; }, get busy() { return busy; } };
 }

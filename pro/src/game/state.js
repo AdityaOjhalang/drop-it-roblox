@@ -42,7 +42,7 @@ export function createState(storage, opts = {}) {
     },
     start() {
       const { job, level } = api;
-      if (job.taught) return job.taught.plan();
+      if (job.taught && data.trained !== 'done') return job.taught.plan(); // the training has shown what this plan shows
       if (job.start) return job.start();
       return emptyPlan(job.goal, level.building().grid.storeys);
     },
@@ -69,6 +69,11 @@ export function createState(storage, opts = {}) {
     found(key) { data.secrets[key] = true; api.save(); },
     get settings() { return data.settings; },
     set(name, value) { data.settings[name] = value; api.save(); },
+    /** the training: 'done', 'skipped' or null; and which first-time lines were already said */
+    get trained() { return data.trained ?? null; },
+    train(how) { if (data.trained !== 'done') data.trained = how; api.save(); },
+    told: (key) => !!data.told?.[key],
+    tell(key) { (data.told ??= {})[key] = true; api.save(); },
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */

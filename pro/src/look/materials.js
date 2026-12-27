@@ -202,6 +202,7 @@ export async function loadMaterials(renderer) {
   M.bankSign = sign('OLD BANK', '#cfd3d6', '#3a3b40');
   M.hatSign = sign('HAT SHOP', '#6b262b', '#f1e3c2');
   M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
+  M.trainingSign = sign('TRAINING HOUSE', '#d9d2bf', '#3b423f');
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
   M.schoolSign = sign('MUSIC SCHOOL', '#263a4e', '#f4ebd4');
   M.shopSign = sign('CORNER SHOP', '#264d3e', '#f5ecda');

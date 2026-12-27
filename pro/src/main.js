@@ -12,7 +12,8 @@ import { createRingPlan, drumStyle, turns, turnWords } from './ui/drum.js';
 import { BAND } from './ui/bands.js';
 import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
-import { LEVELS, findLevel } from './game/levels.js';
+import { LEVELS, TRAINING, findLevel } from './game/levels.js';
+import { createSchool } from './ui/school.js';
 import { delayOf, paint, snapDelay, wave } from './game/wave.js';
 import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
@@ -50,7 +51,8 @@ const params = new URLSearchParams(location.search);
 document.head.insertAdjacentHTML('beforeend', `<style>${drumStyle}</style>`);
 tapAudio();
 const sound = createSound(), sounds = createSounds(), panels = createPanels({ sounds });
-const state = createState(storage, { level: params.get('level') || undefined, openAll: params.get('open') === '1', muted: sound.muted });
+const direct_ = params.get('level') === TRAINING.id; // ?level=training: for the tests
+const state = createState(storage, { level: (!direct_ && params.get('level')) || undefined, openAll: params.get('open') === '1', muted: sound.muted });
 const setSound = () => { const { volume, muted } = state.settings; sound.setMuted(muted); setLevel(volume, muted); };
 setSound();
 setCalm(state.settings.calm);
@@ -59,9 +61,13 @@ addEventListener('pointerdown', () => sound.unlock(), true);
 addEventListener('keydown', () => sound.unlock(), true);
 let story = null; // the first job with its hints, and how often each job was fired
 
+const saved = state;
+/** the training plays with a plan of its own, and nothing of it is saved */
+const schoolState = () => Object.create(createState(null, { level: TRAINING.id }), { settings: { get: () => saved.settings }, set: { value: saved.set } });
+
 /** One house and everything around it. It loads asleep; `show` wakes it up. The menu makes it and throws it away.
  *  (The body keeps its old indent, so that the history of the lines stays readable.) */
-function createGame(levelId) {
+function createGame(levelId, state = levelId === TRAINING.id ? schoolState() : saved) {
 let asleep = true, dead = false, away = false;
 const off = new AbortController(), signal = off.signal;
 // everything this game listens to stops with it, and pauses while the city is on the screen
@@ -69,6 +75,8 @@ const addEventListener = (type, fn, capture = false) => window.addEventListener(
 const level = findLevel(levelId), firstJob = state.level === level ? state.job : level.jobs[0], prices = level.prices, building = level.building();
 const HOUSES = building.houses ?? null; // a street: one of its houses is open at a time (ui.house)
 const FRONT = building.front ?? null; // a wall that must stay: its ties and props are prepared, and the order goes by rows
+const SCHOOL = !!level.training; // the training: a card says what to do, and only that can be done
+let school = null;
 const RING = building.ring ?? null; // a round house that hangs in its ramp: a tap cuts a whole turn, and one stroke over the ring is the order
 let HAS_COLS, NOUN, NOUNS;
 const nameParts = (b) => { HAS_COLS = b.members.some((m) => m.kind === 'column'); NOUN = HAS_COLS ? 'column' : 'wall'; NOUNS = HAS_COLS ? 'columns' : 'walls'; };
@@ -112,7 +120,7 @@ const data = () => state.snapshot();
 // how far the first job is: 0 try the nephew's plan, 1 change the order, 2 place your own, 3 done
 let tutor = 0, shots = {};
 try { ({ tutor = 0, shots = {} } = story ?? JSON.parse(storage.getItem('dropit-pro-story')) ?? {}); } catch { /* none */ }
-const saveStory = () => { story = { tutor, shots }; try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
+const saveStory = () => { if (SCHOOL) return; story = { tutor, shots }; try { storage.setItem('dropit-pro-story', JSON.stringify({ tutor, shots })); } catch { /* no storage */ } };
 const teaching = () => !!state.job.taught && tutor < 3;
 const hints = () => state.job.hints;
 
@@ -135,7 +143,7 @@ const countOf = (id) => plan().charges.filter((c) => c.id === id).length;
 const prepOf = (id) => plan().prep.find((p) => p.id === id)?.action;
 const need = (id) => (member.get(id).charges === 2 && prepOf(id) === 'weaken' ? 1 : member.get(id).charges);
 const rowOf = (id) => `${member.get(id).storey} ${member.get(id).pos[2]}`;
-const changed = () => { state.save(); render(); };
+const changed = () => { state.save(); render(); school?.tell('charges', new Set(plan().charges.map((c) => c.id)).size); };
 function edit(fn) { state.push(); fn(); changed(); }
 
 // ---------------- plan changes
@@ -161,7 +169,7 @@ const ink = createPlanInk();
 let hand = null, rigs = null, works = null, crews = [], marks = null, fittings = null;
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
-  tool: () => (ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode === 'brush' ? 'brush' : ui.type) : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
+  tool: () => (SCHOOL && !['charge', 'all'].includes(school?.id) ? null : ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode === 'brush' ? 'brush' : ui.type) : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
   floor: () => ui.floor, free: (id) => takes(id) && inHouse(id), has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
   begin: () => { state.push(); ui.preview = null; ui.selected = null; }, done: () => changed(),
 };
@@ -197,6 +205,7 @@ function work(ids, action) {
   setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
 }
 function paintStroke(points) {
+  if (SCHOOL) { if (school.id !== 'order' || !school.tell('stroke', points[0])) { sounds.play('dull'); render(); return; } points = [[0, 0], points.at(-1)]; } // near enough to the middle is the middle
   const s = { pts: points, mode: ui.waveMode, per: ui.per, ...(HOUSES && { house: ui.house }) };
   edit(() => {
     if (RING) { plan().charges = paintRing(plan().charges, building, points, s.per); plan().stroke = s; ui.play = { t0: performance.now(), done: new Set(), quiet: true }; return; }
@@ -567,6 +576,7 @@ function houseAt(x, y) {
   return best;
 }
 function pick(id, e) {
+  if (SCHOOL && !['charge', 'all'].includes(school?.id)) return;
   if (ui.step === 'inspect' || ui.step === 'fire' || ui.betting) return;
   if (FRONT && ui.step === 'prepare') { const f = building.fittings.get(e && fittings.pick(e.clientX, e.clientY, toScreen)); if (f) setFittings([f]); return; }
   if (RING && ui.step === 'prepare' && id && member.get(id).kind === 'ramp') { actions.turn(member.get(id).storey); return; }
@@ -681,7 +691,7 @@ function disposeRun(r) {
 
 const actions = {
   step: (v) => go(v),
-  floor: (v) => setFloor(v === 'all' ? null : Number(v)),
+  floor: (v) => { const f = v === 'all' ? null : Number(v); if (SCHOOL) { if (school.id === 'floor' && f !== 0) setFloor(f); school.tell('floor', f); } else setFloor(f); },
   house: (v) => setHouse(Number(v)),
   floorstep: (v) => setFloor(Math.max(0, (ui.floor ?? (Number(v) > 0 ? -1 : FLOORS)) + Number(v))),
   scope: (v) => { ui.scope = v; render(); },
@@ -719,7 +729,7 @@ const actions = {
     for (const r of toDrop) disposeRun(r);
     runsByJob.delete(state.key); visitedByJob.delete(state.key);
     state.reset();
-    if (state.job.taught) { tutor = 0; protect().street = true; saveStory(); }
+    if (state.job.taught) { tutor = saved.trained === 'done' ? 2 : 0; protect().street = tutor === 0; saveStory(); }
     ui.run = null; ui.runDamage = null; ui.last = null; ui.lastDamage = null; ui.result = null; ui.carryTip = null; ui.step = 'job';
     setFloor(null); camera('home'); changed();
   },
@@ -920,6 +930,7 @@ addEventListener('input', (e) => {
 
 // ---------------- keys
 addEventListener('keydown', (e) => {
+  if (SCHOOL) { if (e.code === 'Space' && ui.phase !== 'idle' && ui.phase !== 'done') { e.preventDefault(); plunge.key = true; } return; }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); actions.undo(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { ui.held = true; render(); } }
   if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
@@ -932,7 +943,7 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => {
   if (e.code === 'Tab') { ui.held = false; render(); }
-  if (e.code === 'Space') { e.preventDefault(); plunge.key = false; }
+  if (e.code === 'Space') { if (!SCHOOL) e.preventDefault(); plunge.key = false; }
 });
 
 addEventListener('blur', () => { plunge.key = false; }); // the key may come up in another window
@@ -958,7 +969,7 @@ for (const t of ['pointerup', 'pointercancel']) plunger.addEventListener(t, () =
 
 function press(dt) {
   if (plunge.key) plunge.push = Math.min(1, plunge.push + dt * 1.8);
-  else if (plunge.drag === null) plunge.push = Math.max(0, plunge.push - dt * 4);
+  else if (plunge.drag === null) { if (SCHOOL && plunge.push > 0.15 && !plunge.gone) school.tell('up'); plunge.push = Math.max(0, plunge.push - dt * 4); }
   if (plunge.push > 0.85) plunge.gone = true; // it snaps in, also when the hand lets go now
   const p = plunge.push, want = plunge.gone ? 1 : 1 - (1 - p) ** 1.45;
   plunge.at += (want - plunge.at) * (1 - Math.exp(-dt * (want === 1 ? 60 : 24)));
@@ -1012,10 +1023,10 @@ async function allClear() {
   if (blockers().length || ui.phase === 'count') return;
   ui.phase = 'count';
   ui.carryTip = null;
-  const short = (teaching() && tutor === 0) || shots[state.key] > 0; // the long siren only for the first firing of a job
-  ui.count = { t0: performance.now(), seconds: short ? 3 : 5, again: shots[state.key] > 0 };
+  const short = SCHOOL || (teaching() && tutor === 0) || shots[state.key] > 0; // the long siren only for the first firing of a job
+  ui.count = { t0: performance.now(), seconds: SCHOOL ? 1 : short ? 3 : 5, again: shots[state.key] > 0 };
   $('#count').innerHTML = `<i></i><small>ALL CLEAR</small><b></b>${ui.count.again ? `<button class="btn" id="skip">${isTouch() ? 'Tap to skip' : 'Skip · Space'}</button>` : ''}`;
-  sound.siren(short ? 2.6 : 4.4);
+  if (!SCHOOL) sound.siren(short ? 2.6 : 4.4);
   stage.now?.town(1, 2); // the street is empty: one hears the town
   clearMarks();
   setFloor(null);
@@ -1080,7 +1091,7 @@ function rehearseSheet() {
 function prepare() {
   const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
   ui.runDamage = {
-    windows: brokenWindows(ui.fired.charges, protect()),
+    windows: SCHOOL ? 0 : brokenWindows(ui.fired.charges, protect()),
     blastTick: firstBlast,
     hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
@@ -1128,6 +1139,7 @@ function jumpTo(tick) {
   view.setPose(ui.tick);
 }
 function inspect() {
+  if (SCHOOL) { graded(); return; }
   const job = state.job, run = ui.run, p = ui.fired;
   const m = measure(building, run, job.goal, FLOOR);
   const first = !(shots[state.key] > 0);
@@ -1164,6 +1176,28 @@ function inspect() {
   render();
   if (!demo) award.begin(ui.result);
 }
+/** a fall of the training: its last picture and three short lines, no sheet */
+function graded() {
+  if (ui.phase !== 'playing') return;
+  const m = measure(building, ui.run, state.job.goal, FLOOR), used = price();
+  ui.phase = 'done'; ui.playing = false;
+  const hit = m.neighbourHits.some((n) => n.hit > 0.1);
+  ground.zone(building.zones[state.job.goal], '');
+  const hits = m.neighbourHits.filter((n) => n.hit > 0.1).map((n) => building.neighbours.find((o) => o.id === n.id));
+  render();
+  setTimeout(() => { if (!dead && !asleep) school.fell(() => photo(hits), [[m.inZonePct >= state.job.need, 'Goal', `${Math.round(m.inZonePct)} % lies in the yellow zone`], [!hit, 'Street', hit ? 'the huts are hit' : 'nothing next door is hit'], [used <= state.job.wishMaxSpent, 'Wish', `${money(used)} of ${money(budget())} spent`]]); }, 1300); // the dust clears a little
+}
+/** the middle of the picture as it is now, with a red ring round what was hit */
+function photo(hits) {
+  view.render(0);
+  const c = document.createElement('canvas'), W = canvas.width, Hh = canvas.height, spots = [-1, 1].flatMap((s) => [[s * 17, 0, 6], [s * 11, 5, -4]]).map(toScreen), k = W / innerWidth;
+  const x0 = Math.max(0, Math.min(...spots.map((p) => p[0])) - 12), x1 = Math.min(innerWidth, Math.max(...spots.map((p) => p[0])) + 12), w = x1 - x0, h = w / 1.7, y0 = toScreen([0, 1.5, 0])[1] - h / 2, f = 560 / w, g = c.getContext('2d');
+  c.width = 560; c.height = Math.round(560 / 1.7);
+  g.drawImage(canvas, x0 * k, y0 * k, w * k, h * k, 0, 0, c.width, c.height);
+  g.lineWidth = 9; g.strokeStyle = '#e5301a';
+  for (const n of hits) { const p = toScreen([(n.x0 + n.x1) / 2, n.height * 0.75, (n.z0 + n.z1) / 2]); g.beginPath(); g.arc((p[0] - x0) * f, (p[1] - y0) * f, 62, 0, 7); g.stroke(); }
+  return c.toDataURL('image/jpeg', 0.85);
+}
 /** back to the standing building, the plan untouched */
 function leaveFall() {
   ui.phase = 'idle'; ui.playing = false; ui.showLast = false; ui.showWhy = false; ui.showing = false; film = null;
@@ -1178,7 +1212,7 @@ function leaveFall() {
 // ---------------- the film: from the plunger to the result (src/film/director.js)
 let film = null, filmT = 0, grounds = new Map();
 const filming = () => !!film && ui.playing;
-const wantsFilm = () => state.settings.film !== false;
+const wantsFilm = () => !SCHOOL && state.settings.film !== false; // the training: both falls from the same place
 /** the whole film for the first fall of a job and for the first one that reaches its goal, for all others only the short one */
 const filmOf = (run) => ({ short: shots[state.key] > 0 && (state.stars(state.key) > 0 || !score(state.job, plan(), ui.fired.charges, protect(), measure(building, run, state.job.goal, FLOOR), prices).goal), slow: !!state.settings.slow });
 /** the view of the result, before we are there */
@@ -1331,6 +1365,7 @@ function memberInfo(id) {
 
 function trayJob() {
   const job = state.job;
+  if (SCHOOL) return '';
   if (teaching() && tutor === 0) return `<h2>A finished plan lies on the desk</h2><p>All charges go off at the same moment. Fire it and see: the street is already closed.</p>
     <div class="row">${btn('try', 'Try the nephew\'s plan', 'red big')}</div>`;
   const found = job.secret && state.secret(state.key) ? `<p class="quote"><b>${level.mentor} remembers:</b> “${job.secret.text}”</p>` : '';
@@ -1351,7 +1386,7 @@ function trayJob() {
     <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}${intro}${found}${startNote}${hintBox}
     <h2 class="board">Contracts for this house</h2>${board}
-    <div class="row">${btn('city', 'All contracts', 'steel')}</div>`;
+    <div class="row">${teaching() && tutor === 2 && saved.trained === 'done' ? btn('step charges', 'Place the charges', 'red big') : ''}${btn('city', 'All contracts', 'steel')}</div>`;
 }
 function trayLook() {
   const sel = ui.selected;
@@ -1437,6 +1472,7 @@ function trayPrepare() {
   return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
 }
 function trayCharges() {
+  if (SCHOOL) return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>${ui.mode === 'brush' ? 'Paint order' : 'Charges · ground floor'}</h2>${ui.mode === 'brush' ? '' : `<div class="row">${btn('chargefloor', 'Charge this floor', 'big')}</div>`}</div></div>`;
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Paint order', brush ? 'on' : '')}</div>`;
   if (RING) {
@@ -1448,7 +1484,7 @@ function trayCharges() {
   const floorNote = state.job.taught || HOUSES || FRONT ? '' : `<p class="note">“Charge this floor” charges every support, all at 0.0 s. Which ones, and in which order, is up to you.</p>`;
   let body;
   if (!brush) body = `<p class="note">${ui.type === 'cut' ? `<b>Cut</b> takes a ${NOUN} out cleanly.` : '<b>Push</b> also shoves the floors above away, but shakes more.'} Click a ${NOUN}, or drag a box. ${HOUSES ? 'A house falls to the side that goes first.' : FRONT ? 'What goes first pulls the rest towards it.' : 'A core wall (the thick walls around the stairs) takes two charges, one if weakened.'}</p>
-    <div class="row">${state.job.taught ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;
+    <div class="row">${state.job.taught && saved.trained !== 'done' ? '' : btn('chargefloor', 'Charge this floor')}${btn('clearfloor', 'Clear this floor', 'steel')}<b>${plan().charges.length} charges</b></div>${floorNote}`;
   else if (FRONT) body = `<p class="note">Drag on the plan. The charges where you start fire first. Or set each row here.</p><div class="rowtimes">${rowTimes() || 'No charge on this floor.'}</div>
     <div class="row">${btn('playorder', 'Play order')}<span>slow</span><input id="speed" type="range" min="0.03" max="0.3" step="0.01" value="${(0.33 - ui.per).toFixed(2)}" aria-label="speed of the wave"><span>fast</span></div>`;
   else body = `<p class="note">Drag on the plan: where the brush starts, fires first.</p>
@@ -1471,6 +1507,7 @@ function trayProtect() {
     <p class="note">The bet is optional. It pays only on the first firing of a job, and only if the goal is met.</p>`;
 }
 function trayFire() {
+  if (SCHOOL) return '';
   const list = blockers(), over = price() > budget();
   if (ui.phase === 'count') return '<h2>All clear. Stand by.</h2>';
   if (ui.phase === 'plunger') return '<h2>The plunger is yours.</h2>';
@@ -1551,9 +1588,11 @@ function render() {
   const step = ui.step, root = document.body;
   view.setBought(protect());
   root.classList.toggle('inspect', step === 'inspect');
+  root.classList.toggle('school', SCHOOL);
+  root.classList.toggle('nodesk', SCHOOL && !['all', 'order', 'again'].includes(school?.id));
   root.classList.toggle('betting', ui.betting);
   root.classList.toggle('showing', !!ui.showing);
-  root.classList.toggle('rolling', ui.phase === 'playing');
+  root.classList.toggle('rolling', ui.phase === 'playing' || (SCHOOL && ui.phase === 'done' && ['fire', 'again'].includes(school?.id)));
   $('#betbar').hidden = !ui.betting;
   $('#box').textContent = isTouch() ? 'drag down' : 'drag, or hold Space';
   // clipboard: every visited step keeps its tick
@@ -1577,7 +1616,7 @@ function render() {
   // tray
   const tray = $('#tray');
   const html = { job: trayJob, look: trayLook, prepare: trayPrepare, charges: trayCharges, protect: trayProtect, fire: trayFire, inspect: trayInspect }[step]()
-    + (phone() && step !== 'inspect' && step !== 'fire' ? `<div class="row">${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${step === 'job' ? btn('reset', 'Restart', 'steel') : ''}</div>` : '');
+    + (phone() && !SCHOOL && step !== 'inspect' && step !== 'fire' ? `<div class="row">${btn('undo', 'Undo', 'steel', state.canUndo ? '' : 'disabled')}${btn('mute', sound.muted ? 'Sound off' : 'Sound on', 'steel')}${step === 'job' ? btn('reset', 'Restart', 'steel') : ''}</div>` : '');
   tray.className = `paper ${step === 'charges' || step === 'prepare' ? 'plan' : ''} ${step === 'inspect' ? `inspect ${tray.classList.contains('landed') ? 'landed' : ''}` : ''} ${ui.phase === 'playing' ? 'watch' : ''} ${step === 'job' && ui.phase === 'idle' && !(teaching() && tutor === 0) ? 'job' : ''}`;
   if (html !== lastTray) {
     const scroll = tray.scrollTop;
@@ -1617,7 +1656,7 @@ function render() {
   $('#gauge span').textContent = { safe: 'Calm', careful: 'Nervous', danger: 'Very nervous', falls: 'Do not touch' }[FRONT ? (tips > 1 ? 'falls' : tips > 0.9 ? 'danger' : tips > 0.6 ? 'careful' : 'safe') : check.warning];
   // floors
   const inPlay = ui.phase !== 'idle' || step === 'inspect';
-  $('#floors').hidden = inPlay || step === 'fire' || (FRONT && step === 'prepare');
+  $('#floors').hidden = (SCHOOL && school?.id !== 'floor') || inPlay || step === 'fire' || (FRONT && step === 'prepare');
   floorsWidget(FLOORS);
   $('#top').hidden = ui.phase === 'playing' || ui.phase === 'plunger' || ui.phase === 'count';
   tray.hidden = ui.phase === 'plunger' || ui.phase === 'count';
@@ -1654,7 +1693,7 @@ function render() {
   root.style.setProperty('--side', `${Math.round(Math.min(360, innerWidth * 0.44))}px`);
   if (ui.phase === 'idle' && step !== 'inspect') {
     syncLoads();
-    ground.zone(building.zones[state.job.goal], 'landing zone');
+    ground.zone(SCHOOL && !['see', 'order', 'again', 'done'].includes(school?.id) ? null : building.zones[state.job.goal], 'landing zone');
     ground.bet(step === 'protect' ? protect().bet : null, 'your bet');
     ground.house(ui.betting ? { x0: xs[0] - 0.3, x1: xs[xs.length - 1] + 0.3, z0: zs[0] - 0.3, z1: zs[zs.length - 1] + 0.3 } : null, ui.betting ? 'house' : '');
     view.setCut(ui.floor);
@@ -1818,7 +1857,31 @@ const at = (...selectors) => () => {
   }
   return null;
 };
+/** what the training leaves out, said once in the whole game, when it is on the desk for the first time */
+const FIRST = {
+  look: 'Load view shows which parts work hardest. Red carries the most.',
+  prepare: 'A weakened core wall needs one charge less. That saves money.',
+  protect: 'Close the street, or the plunger stays locked. The bet is optional.',
+  push: 'Push also shoves the floors above away, but it shakes more.',
+};
+let telling = null;
+function firstTime() {
+  if (SCHOOL || !saved.trained || (teaching() && tutor < 2) || ui.phase !== 'idle') return null;
+  const key = ui.step === 'charges' ? (ui.mode === 'place' && ui.type === 'push' ? 'push' : null) : ui.step === 'prepare' && (FRONT || RING) ? null : ui.step;
+  if (telling !== key) { telling = FIRST[key] && !saved.told(key) ? key : null; if (telling) saved.tell(key); }
+  return telling && FIRST[telling];
+}
+/** Harbour House after the training: only where to press, in the order of the training */
+function trainedHint() {
+  const step = ui.step, text = firstTime();
+  if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
+  if (!plan().charges.length) return step === 'charges' ? { text: 'As in the training: charge the floor, or single columns.', at: at('[data-act="chargefloor"]') } : { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
+  if (!plan().stroke) return { text: text ?? 'Paint the order: middle first.', at: step === 'charges' && ui.mode === 'brush' ? null : at('[data-act="brush"]', '[data-act="step charges"]') };
+  if (!protect().street) return { text: text ?? 'Close the street.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
+  return { text: text ?? 'Ready. Fire it.', at: at('[data-act="clear"]', '[data-act="step fire"]') };
+}
 function hint() {
+  if (SCHOOL) return { text: '', at: () => school.pointer() };
   if (ui.betting) return null;
   if (ui.message && performance.now() < toast) return { text: ui.message };
   if (ui.phase === 'count' || ui.phase === 'playing' || ui.phase === 'rewind') return null;
@@ -1826,9 +1889,10 @@ function hint() {
     if ((HOUSES || FRONT || RING) && ui.carryTip.tip && ((FRONT ? theatreDone(building, ui.carryTip.tip, plan()) : RING ? drumDone(building, ui.carryTip.tip, plan()) : undefined) ?? tipDone(building, ui.carryTip.tip, plan(), protect()))) return null; // done as she said
     return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act^="bycharge"]', '[data-act="doit"]') : null };
   }
-  if (!teaching()) return null;
+  if (!teaching()) { const text = firstTime(); return text ? { text } : null; }
   if (ui.phase === 'plunger') return { text: isTouch() ? 'Drag the plunger all the way down.' : 'Hold the plunger down.', at: null };
   const step = ui.step, say_ = hints();
+  if (tutor === 2 && saved.trained === 'done') return trainedHint();
   const looking = step === 'job' || step === 'look'; // the hints about looking belong to these steps only
   if (tutor === 0) {
     if (step === 'inspect') return ui.result.demo ? { text: say_.street, at: at('[data-act="rewind"]') } : { text: 'Read why. Then change one thing.', at: at('[data-act="change"]') };
@@ -1983,6 +2047,7 @@ function frame(now) {
   syncMarks();
   rigs.pulse(order ? order.at : filming() && ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null, order?.live ? order.times : undefined); // the light runs to the first charge
   const secs = now / 1000;
+  school?.frame(now);
   hand.frame(secs, dt, asleep || away);
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
   marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
@@ -2068,8 +2133,41 @@ const ready = view.ready.then(() => {
   works = createWorks(view, building);
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game: inHand });
 });
+/** the training has shown what the nephew's plan shows: the first job starts with an empty plan */
+const job1Trained = () => !!state.job.taught && saved.trained === 'done' && tutor === 0;
+// ---------------- the training: what each step puts on the desk
+const lessonDesk = {
+  columns: building.members.filter((m) => m.storey === 0 && m.charges).length, touch: isTouch, at,
+  has: (id) => countOf(id) > 0,
+  spot: (id) => { const [x, , z] = member.get(id).pos; return toScreen([x, 1.9, z]); },
+  painting: () => !!ui.stroke,
+  middle() { const r = planCanvas.getBoundingClientRect(); if (!r.width) return null; const mid = (a, b) => { const p = planView.toPage(a), q = planView.toPage(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; }; return { from: mid('B2-0', 'C2-0'), to: planView.toPage('D2-0') }; },
+  after: () => (saved.fresh ? 'Start the first job' : 'Back to the start'),
+  leave(how) { saved.train(how); if (['count', 'plunger', 'playing'].includes(ui.phase)) { leaveFall(); $('#count').hidden = true; } menu.trained(); },
+  enter(id) {
+    if (id === 'look') setTimeout(() => { if (!asleep && school.id === 'look') yard(1.2); }, 450); // when the city has faded
+    if (id === 'charge') { ui.mode = 'place'; ui.type = 'cut'; setFloor(0); go('charges'); }
+    if (id === 'fire') setTimeout(lessonFire, 900);
+    if (id === 'order') { leaveFall(); ui.mode = 'brush'; go('charges'); }
+    if (id === 'again') setTimeout(lessonFire, 2600); // the order runs once over the plan before
+    render();
+  },
+};
+function lessonFire() {
+  if (dead || asleep || ui.phase !== 'idle') return;
+  go('fire');
+  yard(0.9);
+  allClear();
+}
+/** both falls of the training are seen from here: the house, the zone and the huts */
+function yard(seconds) {
+  const points = [], wide = innerWidth > innerHeight, x = wide ? 17 : 13.5;
+  for (const s of [-1, 1]) { points.push([s * x, 0, 7.5], [s * x, 0, -5], [s * x, 5, 0], [s * 9, TALL + 1, 5], [s * 9, TALL + 1, -5]); }
+  fitPoints(points, wide ? 0.3 : 0.5, wide ? 0.42 : 0.62, wide ? [0.94, 0.62] : [1.12, 0.6], [0, 4, 0], seconds);
+}
+if (SCHOOL) for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) canvas.addEventListener(type, (e) => school?.hand(e), { signal, passive: true });
 const api = {
-  level, ready, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crews[ui.house ?? 0]; }, get tutor() { return tutor; },
+  level, ready, get school() { return school; }, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crews[ui.house ?? 0]; }, get tutor() { return tutor; },
   /** wake up in this job. from: the place where the camera of the city stands; it goes on from there */
   show(jobId, from) {
     asleep = away = false;
@@ -2079,12 +2177,15 @@ const api = {
     view.watch(true);
     ui.phase = 'idle';
     state.setJob(level.id, jobId);
-    if (teaching() && tutor === 0) protect().street = true;
+    if (job1Trained()) { state.reset(); tutor = 2; saveStory(); }
+    if ((teaching() && tutor === 0) || SCHOOL) protect().street = true;
+    if (SCHOOL) school = createSchool(lessonDesk);
     view.render(0); // fit() sets the canvas aspect before the distances of the camera are worked out
     actions.job(`${level.id} ${jobId}`);
     if (from) { view.setCamera(from.position, from.target); view.offset = { x: 0, y: 0 }; away = true; setTimeout(() => { if (asleep || !away) return; away = false; if (ui.step === 'job') camera('home', reduced ? 0.01 : 1.3); }, reduced ? 0 : 420); } // it stands still while the city fades
     else camera('home', 0.01);
     render();
+    school?.show();
     requestAnimationFrame(frame);
   },
   /** towards the place where the city takes over */
@@ -2092,6 +2193,8 @@ const api = {
   sleep() { asleep = true; view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
+    school?.dispose();
+    document.body.classList.remove('school', 'nodesk');
     off.abort();
     for (const r of new Set([ui.run, ui.last, ...[...runsByJob.values()].flatMap((o) => [o.run, o.last])])) disposeRun(r);
     // a house that is still loading goes when it is done
@@ -2107,7 +2210,7 @@ const forget = () => { game?.dispose(); game = null; };
 const load = (id) => { if (game?.level.id !== id) { forget(); game = createGame(id); } return game; };
 const enter = (id, job, from) => { document.body.classList.remove('menu'); load(id).show(job, from); };
 const menu = createMenu({
-  levels: LEVELS, state, sounds, setSound,
+  levels: LEVELS, training: TRAINING, state, sounds, setSound,
   host: {
     load, enter,
     has: (id) => game?.level.id === id,
@@ -2119,6 +2222,7 @@ const menu = createMenu({
     roomy: () => !matchMedia('(pointer: coarse)').matches,
   },
 });
-if (params.get('level') || params.get('open') === '1') load(state.level.id).ready.then(() => { $('#loading').remove(); enter(state.level.id, state.job.id); });
+if (direct_) load(TRAINING.id).ready.then(() => { $('#loading').remove(); enter(TRAINING.id, 'fold'); });
+else if (params.get('level') || params.get('open') === '1') load(state.level.id).ready.then(() => { $('#loading').remove(); enter(state.level.id, state.job.id); });
 else { $('#loading').remove(); menu.start(); }
 window.menu = menu; // for the browser test

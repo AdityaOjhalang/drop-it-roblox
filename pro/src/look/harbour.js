@@ -76,6 +76,7 @@ export const STYLES = {
 Object.assign(STYLES, OLD);
 STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
+STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {
   if (building.houses) return streetHouse(building, harbourHouse);
