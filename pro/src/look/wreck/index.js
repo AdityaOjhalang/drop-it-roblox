@@ -258,7 +258,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     table.fill(0);
     // charges break the glass round them, when their wave arrives
     const blasts = [...shownAt(run.events)];
-    const wave = (c, tough) => { let t = NEVER; for (const [e, tick] of blasts) { if (Math.abs(c[1] - e.y) > 22) continue; const w = windowBreaks(Math.hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), 1, tough); if (w !== null) t = Math.min(t, tick + 1 + w * 60); } return t; };
+    const wave = (c, tough) => { let t = NEVER; for (const [e, tick] of blasts) { if (Math.abs(c[1] - e.y) > 22) continue; const w = windowBreaks(Math.hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), e.y < 7 ? 3 : 1.3, tough); if (w !== null) t = Math.min(t, tick + 1 + w * 60); } return t; };
     // where the cloth is pulled apart it tears: no pane is longer than it was
     const pulled = (k) => { const a = Math.hypot(P[k], P[k + 1], P[k + 2]), b = Math.hypot(P[6], P[7], P[8]); return a > 1.3 || b > 1.22 || Math.abs(P[k] * P[6] + P[k + 1] * P[7] + P[k + 2] * P[8]) > 0.5 * a * b; };
     const top = (o) => { for (let t = run.fireTick ?? 0; t < last; t += 4) { plan.place(...o.c, t, P); if (pulled(o.out[0] ? 9 : 3)) return t; } return NEVER; }; // the parapet looks over the last floor
@@ -270,7 +270,9 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       tears.set(key, t = t < far ? t : NEVER);
       return t;
     };
-    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(o.roof ? top(o) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
+    // the glass on the roof breaks while the roof is still seen: the storey under it folds, and nothing may hang in the air above
+    let sunk = NEVER; { const i = plan.near(S - 1, 0, 0) * 7, y0 = run.pose(0)[i + 1], y1 = run.pose(last)[i + 1]; if (y0 - y1 > 20) for (sunk = 0; sunk < last && y0 - run.pose(sunk)[i + 1] < (y0 - y1) * 0.6; sunk += 4); }
+    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.34 + c[1] * 0.13 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.21 - c[1] * 0.29 + 4);
 
     // strips: two to six floors that open like a peel, just before the front comes
@@ -296,7 +298,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       let fall = NEVER, crack = t - 14, off = t + rr(12, -7); // for steel the crack is where it turns dusty
       if (o.glass) {
         // near the front half of the panes are gone before it comes, far from it nearly none
-        const early = rr() < 0.3 + patchy * 0.55 ? 95 * rr() ** 2.4 * (0.35 + patchy) : rr(6), whole = rr() < 0.05, peel = strip === undefined ? 0 : table[at(strip, 7)];
+        const early = rr() < 0.3 + patchy * 0.55 ? 95 * rr() ** 2.4 * (0.35 + patchy) : rr(6), whole = rr() < 0.05 && !o.roof, peel = strip === undefined ? 0 : table[at(strip, 7)];
         fall = Math.min(t >= NEVER ? NEVER : strip === undefined ? t - early : rr() < 0.75 ? peel + rr(60, 4) : table[at(strip, 1) + 3], blown); crack = fall - (fall === blown ? 2 : rr(38, 6));
         if (fall !== blown && strip === undefined && whole) { fall = NEVER; crack = t - 20; } else off = NEVER; // a few stay whole and come down as a bent sheet
         if (fall >= last) fall = NEVER;
@@ -315,7 +317,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         const sid = shards.first + n * PER + j;
         if (fall >= NEVER) { table[at(sid, 0) + 3] = NEVER; continue; }
         const t0 = fall + rr(9), size = panes[n].s, u = rr(0.5, -0.5) * size[out[0] ? 2 : 0], c = [o.c[0] + (out[0] ? 0 : u), o.c[1] + rr(0.5, -0.5) * size[1], o.c[2] + (out[0] ? u : 0)], v = start(c, t0, -34); turnOf(out, 0);
-        const push = fall === blown ? rr(13, 3) : rr(3.2, 0.3), side = rr(1.6, -1.6), big = 0.13 + 0.62 * rr() ** 2.2;
+        const push = fall === blown ? rr(19, 6) : rr(3.2, 0.3), side = rr(1.6, -1.6), big = 0.13 + 0.62 * rr() ** 2.2;
         flight(sid, t0, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * side, v[1] + rr(1, -1.5), v[2] + out[1] * push + out[0] * side], 0.75 + big * 1.1, 1.3, [0, 0, 1], 0.03, 0.25, rr);
         table.set([big * rr(1.2, 0.7), big * rr(1.9, 0.7), big], at(sid, 7));
       }

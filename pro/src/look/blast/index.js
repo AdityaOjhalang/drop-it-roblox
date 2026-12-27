@@ -38,8 +38,8 @@ export function createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, 
         return { e, x: e.x, y: e.y, z: e.z, t: (seen?.get(e) ?? e.tick) / 60, power: b.power, size: r(1.3, 0.72) * Math.min(1.15, 0.6 + 0.4 * b.power) * (ctx.isSky ? (e.y < 7 ? 1.75 : 1.4) : 0.8), openings: ctx.openings(e, b) };
       });
       const c = planCourse({ charges, H, sunAt: fireball.sunAt, trees, high, sky: ctx.isSky, brick: ctx.isBrick, beat: ctx.isSky ? rhythm(list, H.size.h) : [] });
-      waves = c.waves; setWaves(waves);
-      smoke.load(c.puffs); bits.load(c.bits); shock.load(charges);
+      waves = c.waves; setWaves(ctx.isSky ? waves.map((w) => ({ ...w, power: w.power * (w.y < 7 ? 2.4 : 1.2) })) : waves); // the town feels it more than the camera
+      smoke.load(c.puffs); bits.load(c.bits); shock.load(waves);
       this.waves = waves; this.counts = [c.puffs.length, c.bits.length];
       return c;
     },

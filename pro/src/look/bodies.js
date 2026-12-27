@@ -1032,7 +1032,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
         // on a skyscraper, keep the blue glass intact & sky-mirroring until a blast hits that floor OR that section genuinely drops/tilts/lands
         const hang = W?.on ? null : glassPlan.get(i), hitAt = W?.on ? W.plan.hit[i] : Infinity;
-        if (W?.on) { W.plan.flex(i, pos); gate[i] = tick >= hitAt - 4 ? hitAt - 4 : -1; }
+        if (W?.on) { const l = W.plan.flex(i, pos, tick); if (l[0] || l[1] || l[2]) quat.premultiply(q2.set(l[0] / 2, l[1] / 2, l[2] / 2, 1).normalize()); gate[i] = tick >= hitAt - 4 ? hitAt - 4 : -1; }
         const glassBreaks = W?.on ? tick >= hitAt - 10 : hang ? shattered[i] || changed.get(i)?.parts : isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
         if (!loose[i] && glassBreaks) { loose[i] = 1; if (W?.on) { if (!far) fx.shatter(i, far, pos, quat, b.pos, 0); } else if (!hang || panes[i] > 0) fx.shatter(i, far, pos, quat, b.pos, hang ? panes[i] : 1); }
         if (hang && panes[i] > 0) {

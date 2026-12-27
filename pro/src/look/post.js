@@ -114,27 +114,28 @@ export function createPost(renderer, sunDir, low = 0) {
       vec3 v = i * x; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081;
       return clamp(o * (a / b), 0.0, 1.0); }
     void main(){
-      // the pressure wave of a charge: a shell of thicker air. One sees it only where one looks along its skin, as a thin line that bends what lies behind,
-      // dark on one side and bright on the other, and where it runs over a wall or the ground. uWaves: middle in the eye's space and radius, the strongest first
+      // the pressure wave of a charge: a shell of thicker air. It is not seen itself, no light and no line: only what lies behind its skin is bent,
+      // and a wall or the ground where it runs over them. uWaves: middle in the eye's space and radius, the strongest first
       vec2 uv = vUv;
-      float waveGlint = 0.0;
       if (uWaveK[0] > 0.004) {
         vec3 here = viewPos(vUv); float deep = length(here); vec3 ray = here / deep;
         for (int wi = 0; wi < 6; wi++) {
           float k = uWaveK[wi]; if (k < 0.004) break;
-          vec3 c = uWaves[wi].xyz; float R = uWaves[wi].w, m = dot(c, ray), wide = 0.22 + 0.022 * R;
+          vec3 c = uWaves[wi].xyz; float R = uWaves[wi].w, m = dot(c, ray), wide = 0.4 + 0.045 * R;
           if (m > 0.0) {
             vec3 off = ray * m - c; float b = length(off), x = (b - R) / wide;
             if (abs(x) < 2.6) {
               float f = exp(-x * x) * k * smoothstep(-0.5, 1.5, deep - m);
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
-              uv -= step1 * min(1.0, 0.02 / max(length(step1), 0.0001)) * x * f * 2.2;
-              waveGlint += (1.0 - 2.0 * x * x) * f * 0.42;
+              uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * 2.0;
             }
           }
-          float s = (distance(here, c) - R) / (wide * 1.2);
-          if (abs(s) < 2.6) waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * k * 0.6;
+          vec3 far = here - c; float s = (length(far) - R) / wide;
+          if (abs(s) < 2.6) {
+            vec4 to = proj * vec4(here + far / max(length(far), 0.001) * wide, 1.0); vec2 step2 = to.xy / to.w * 0.5 + 0.5 - vUv;
+            uv -= step2 * min(1.0, 0.03 / max(length(step2), 0.0001)) * s * exp(-s * s) * k * 1.0;
+          }
         }
       }
       uv = clamp(uv, vec2(0.001), vec2(0.999));
@@ -162,7 +163,6 @@ export function createPost(renderer, sunDir, low = 0) {
         c = sum / w;
       }
       c += (texture2D(b0, uv).rgb * 0.5 + texture2D(b1, uv).rgb * 0.8 + texture2D(b2, uv).rgb + texture2D(b3, uv).rgb) * bloom;
-      c *= 1.0 + waveGlint;
       c += flash * vec3(1.0, 0.88, 0.66);
       c = aces(c * exposure / 0.6);
       // the darkest corners are really black, as in a photo; the rest keeps its brightness

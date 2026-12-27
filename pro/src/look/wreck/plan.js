@@ -39,14 +39,40 @@ export function planWreck(run, building) {
   list.forEach((b, i) => { if (b.kind !== 'slab') hit[i] = hit[near(b.storey, b.pos[0], b.pos[2])] + (b.kind === 'core' ? 34 : 0); }); // the core stands a moment longer
   list.forEach((b, i) => { if (hit[i] < Infinity) { const t = Math.max(6, hit[i]); speed[i] = Math.max(0, (run.pose(t - 6)[i * 7 + 1] - run.pose(t)[i * 7 + 1]) * 10); } });
 
-  // ---------------- the part that falls whole is not stiff: corners sag, floors slide a little against each other, more the further it falls
-  function flex(i, pos) {
-    const b = list[i], [x, y, z] = b.pos, k = soft(0.6, 34, y - pos[1]) * soft(0.2, 9, pos[1] - end[i * 7 + 1]);
-    if (k <= 0) return;
+  // ---------------- the part that falls whole is not stiff. It leans and turns a little when its floor breaks, a jolt runs up through it at every floor
+  // it meets, corners sag, floors slide a little against each other, and in the last third it comes apart. All of it is nothing before the first
+  // break and where a piece comes to rest.
+  const knocks = slabs.map((l, s) => ({ t: l.map((i) => hit[i]).sort((a, b) => a - b)[l.length >> 1], y: levels[s + 1] })).filter((o) => o.t < Infinity).sort((a, b) => a.t - b.t);
+  const roof = near(S - 1, 0, 0); let first = 0; while (first < run.ticks && list[roof].pos[1] - run.pose(first)[roof * 7 + 1] < 1.5) first += 2; // it begins to sink
+  const pivot = Math.min(...knocks.filter((o) => o.t < first).map((o) => o.y), 200) % 200, LEAN = [0.8, -0.6], belts = building.belts?.storeys ?? [], lean = [0, 0, 0];
+  /** moves pos; returns the small turn of the piece with it, as a vector (radians) */
+  function flex(i, pos, tick) {
+    const b = list[i], [x, y, z] = b.pos, still = soft(0.2, 9, pos[1] - end[i * 7 + 1]), drop = y - pos[1];
+    lean[0] = lean[1] = lean[2] = 0;
+    if (still <= 0 || tick < first - 70) return lean;
+    if (y > pivot) {
+      const a = still * soft(first - 70, first + 50, tick) * (0.024 + 0.022 * soft(4, 60, drop)), up = y - pivot, w = still * soft(first - 50, first + 160, tick) * 0.055;
+      const ruin = still * soft(0.5, 0.86, drop / Math.max(1, y - end[i * 7 + 1])), top = b.storey === S - 1 ? ruin * 0.2 : 0;
+      lean[0] = LEAN[1] * (a + top); lean[1] = w; lean[2] = -LEAN[0] * (a + top);
+      const lx = pos[0], lz = pos[2];
+      pos[0] += lean[1] * lz + LEAN[0] * a * up; pos[2] += -lean[1] * lx + LEAN[1] * a * up; pos[1] += lean[2] * lx - lean[0] * lz;
+      let jolt = 0;
+      for (const o of knocks) { if (o.t > tick) break; const s = tick - o.t - (y - o.y) / 4; if (y > o.y && s > 0 && s < 40) jolt += Math.sin(s * 0.42) * Math.exp(-s / 9) * Math.min(1, s / 3); }
+      if (jolt) { jolt *= still * soft(-2, 14, hit[i] - tick); pos[1] -= jolt * 0.75; pos[0] += jolt * 0.35 * LEAN[1]; pos[2] += jolt * 0.35 * LEAN[0]; }
+      if (ruin > 0) { // corners go, the belts open, the floors part
+        const corner = Math.abs(x / W) * Math.abs(z / D), own = 0.5 + 0.5 * Math.sin(x * 1.3 + z * 2.1 + b.storey * 0.9);
+        let open = 0.35 * own; for (const s of belts) open = Math.max(open, 1 - Math.abs(b.storey - s) * 0.45);
+        pos[1] -= ruin * (corner > 0.5 ? 2.2 + 4.5 * own : 1.4 * own); pos[0] += ruin * x / W * (2.4 * open + 2 * corner * own); pos[2] += ruin * z / D * (2.4 * open + 2 * corner * own);
+        lean[0] += ruin * z / D * 0.16 * own; lean[2] -= ruin * x / W * 0.16 * own;
+      }
+    }
+    const k = soft(0.6, 34, drop) * still;
+    if (k <= 0) return lean;
     const corner = Math.abs(x / W) * Math.abs(z / D), high = 1 - 0.55 * soft(S - 3, S - 1, b.storey);
     pos[1] -= k * high * (1.3 * corner + 0.7 * (0.5 + 0.5 * Math.sin(x * 0.19 + z * 0.13 + y * 0.047 + 0.8)));
     pos[0] += k * high * (0.95 * Math.sin(y * 0.052 + 0.6) + 0.35 * Math.sin(y * 0.31 + 2));
     pos[2] += k * high * (0.85 * Math.sin(y * 0.047 + 2.1) + 0.3 * Math.sin(y * 0.27 + 4));
+    return lean;
   }
 
   // ---------------- the cloth
@@ -60,8 +86,9 @@ export function planWreck(run, building) {
       if (!s) { history[h] = x; history[h + 1] = 0; history[h + 2] = z; continue; }
       for (const i of meet[n]) {
         const o = i * 7, b = list[i];
-        pos[0] = p[o]; pos[1] = p[o + 1]; pos[2] = p[o + 2]; flex(i, pos);
+        pos[0] = p[o]; pos[1] = p[o + 1]; pos[2] = p[o + 2]; const l = flex(i, pos, k * STEP);
         turn(p, o, x - b.pos[0], y - b.pos[1], z - b.pos[2], v);
+        const [vx, vy, vz] = v; v[0] += l[1] * vz - l[2] * vy; v[1] += l[2] * vx - l[0] * vz; v[2] += l[0] * vy - l[1] * vx;
         for (let a = 0; a < 3; a++) history[h + a] += (pos[a] + v[a]) / meet[n].length;
       }
     }

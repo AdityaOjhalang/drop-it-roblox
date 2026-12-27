@@ -1,28 +1,28 @@
 // The wave itself, for post.js: a thin shell of pressed air that runs out from each charge as in real.js (shockRadius) and bends what is seen through its rim.
-// The strongest six of a moment are shown. A function of the moment, like everything of the blast.
+// One wave for the charges of one floor: a great one from the foot, smaller ones above. The strongest six of a moment are shown. A function of the moment, like everything of the blast.
 import * as THREE from 'three';
 import { shockRadius } from '../real.js';
 
 export const RINGS = 6;
-const LASTS = 0.45; // s of the run, then nothing is left of it
+const LASTS = 0.6; // s of the run, then nothing is left of it
 
 export function createShock({ camera }) {
   const at = Array.from({ length: RINGS }, () => new THREE.Vector4(0, 0, -1, 0)), strength = new Float32Array(RINGS), v = new THREE.Vector3(), best = [];
   let list = [], quality = 1;
   return {
     at, strength, // at: middle in the eye's space and radius
-    load(charges) { list = charges; },
+    load(waves) { list = waves.map((w) => ({ ...w, k: w.y < 7 ? 2.1 : 1.1 })); },
     show(t) {
       strength.fill(0); best.length = 0;
       if (quality < 0.45) return;
       for (const c of list) {
         const a = t - c.t; if (a <= 0 || a > LASTS) continue;
         const r = shockRadius(a, c.power), fade = 1 - a / LASTS;
-        best.push([c.power * fade * fade * Math.min(1, a / 0.012) * (24 / (16 + r)), r, c]);
+        best.push([c.k * Math.min(1.3, c.power) * fade * Math.min(1, a / 0.012) * (50 / (50 + r)), r, c]);
       }
       best.sort((a, b) => b[0] - a[0]);
       camera.updateMatrixWorld();
-      for (let i = 0; i < Math.min(RINGS, best.length); i++) { const [k, r, c] = best[i]; v.set(c.x, c.y, c.z).applyMatrix4(camera.matrixWorldInverse); at[i].set(v.x, v.y, v.z, r); strength[i] = Math.min(1.3, k); }
+      for (let i = 0; i < Math.min(RINGS, best.length); i++) { const [k, r, c] = best[i]; v.set(c.x, c.y, c.z).applyMatrix4(camera.matrixWorldInverse); at[i].set(v.x, v.y, v.z, r); strength[i] = Math.min(2, k); }
     },
     hide() { strength.fill(0); },
     setQuality(q) { quality = q; },

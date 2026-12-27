@@ -92,4 +92,4 @@ export const rippling = (m) => moves(m, 'ripple', 'vRip = (modelMatrix * vec4(tr
     normal = normalize(normal + (viewMatrix * vec4(n.x, 0.0, n.y, 0.0)).xyz * f * 0.16); }`]]);
 /** GLSL for a pane in a fragment shader: how far its normal swings at `where`; 0 when no wave is about */
 export const PANE_GLSL = /* glsl */`${SHAKE_GLSL}
-vec3 paneShake(vec3 where, float own){ if (uShkT < uShkAt[0].w || uShkP[0] <= 0.0) return vec3(0.0); vec4 s = shake(where, 40.0 + own * 30.0, 4.5); return s.xyz * (0.05 + 0.07 * own); }`;
+vec3 paneShake(vec3 where, float own){ if (uShkT < uShkAt[0].w || uShkP[0] <= 0.0) return vec3(0.0); vec4 s = shake(where, 40.0 + own * 30.0, 4.5); return s.xyz * (0.09 + 0.13 * own); }`;

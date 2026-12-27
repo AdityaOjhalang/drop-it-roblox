@@ -59,6 +59,12 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     if (w) w.power = Math.min(1.7, w.power + 0.09 * c.power); else waves.push({ x: c.x, y: c.y, z: c.z, t: c.t, power: c.power * 0.95 });
   }
   waves.sort((a, b) => b.power - a.power); waves.length = Math.min(6, waves.length); waves.sort((a, b) => a.t - b.t);
+  // a low ring of dust that the wave from the foot drives over the square
+  const foot = sky && waves.filter((w) => w.y < 7).sort((a, b) => b.power - a.power)[0];
+  if (foot) for (let i = 0; i < 420; i++) {
+    const a = i * 2.39996, ca = Math.cos(a), sa = Math.sin(a), v = r(66, 50) * (0.93 + 0.07 * Math.sin(a * 5)), x = ca * hx * 1.15, z = sa * hz * 1.15;
+    puff({ x, y: r(0.7, 0.1), z, vx: ca * v, vy: r(0.8), vz: sa * v, tau: r(1, 0.8), t0: foot.t + 0.05 + r(0.06), r0: 0.5, r1: r(2.6, 1.2), life: r(3, 1.6), tone: r(0.2), alpha: r(0.6, 0.35), sink: 0.1, mx: 0.6, lit: sunAt(x + ca * 30, 1, z + sa * 30) });
+  }
   /** the first charge that is felt here: [when, how strong] */
   const first = (x, y, z, reach) => { let best = null; for (const c of charges) { const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (d > reach) continue; const w = c.t + shockTime(d, c.power), k = c.power * (1 - d / reach); if (!best || w < best[0]) best = [w, k]; } return best; };
 

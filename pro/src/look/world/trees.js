@@ -272,7 +272,7 @@ ${SHAKE_GLSL}`)
   // the wave of a charge: the crown goes with it, swings back and forth, and the leaves flutter
   vec4 gale = shake(vec3(rootXZ.x, 5.0, rootXZ.y), 4.6 + phase - floor(phase), 1.0);
   float ruffle = length(gale.xz);
-  sway += gale.xz * (0.12 + hFac * hFac * 1.05) * (0.7 + 0.3 * vOuter);
+  sway += gale.xz * (0.16 + hFac * hFac * 1.9) * (0.7 + 0.3 * vOuter);
   if (gale.w > 0.0) sway += vec2(sin(gale.w * 38.0 + position.x * 9.0 + rootXZ.x + hFac * 40.0), cos(gale.w * 33.0 + position.y * 8.0 + hFac * 31.0)) * ruffle * 0.10 * position.y;
   vec4 wFinal = modelMatrix * instW;
   wFinal.xyz += vec3(sway.x, -abs(shockPush) * 0.18 + flutter * 0.3, sway.y);
