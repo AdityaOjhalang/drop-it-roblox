@@ -225,7 +225,7 @@ export function createView(canvas, building, options = {}) {
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
-    if (LIGHT.low || building.id === 'pencil-office') set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, far: building.id === 'glass-tower', fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
+    if (LIGHT.low || ['pencil-office', 'brick-house', 'harbour-house'].includes(building.id)) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, far: building.id === 'glass-tower', fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();

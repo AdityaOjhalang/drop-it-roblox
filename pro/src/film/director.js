@@ -12,8 +12,14 @@ import { plan as directOneTake } from './onetake.js';
 import { plan as directBlockbuster } from './blockbuster.js';
 import { plan as pencilOneTake } from './pencil-onetake.js';
 import { plan as pencilBlockbuster } from './pencil-blockbuster.js';
+import { plan as brickOneTake } from './brick-onetake.js';
+import { plan as brickBlockbuster } from './brick-blockbuster.js';
+import { plan as harbourOneTake } from './harbour-onetake.js';
+import { plan as harbourBlockbuster } from './harbour-blockbuster.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
+/** the levels with two films of their own */
+const OWN = { 'brick-house': { onetake: brickOneTake, blockbuster: brickBlockbuster }, 'harbour-house': { onetake: harbourOneTake, blockbuster: harbourBlockbuster } };
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
 const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
 const LEAP = 13; // ticks: more than this from one picture to the next is a cut in the time (blockbuster.js), not a speed
@@ -233,10 +239,10 @@ const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first fil
 
 /** opts: { cut: A or B, the two ways to film a high house (towers.js), take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, opts = {}) {
-  const { take = 0, short = false, slow = true } = opts, pencil = building.id === 'pencil-office', high = pencil || building.id === 'glass-tower';
+  const { take = 0, short = false, slow = true } = opts, pencil = building.id === 'pencil-office', own = OWN[building.id], high = pencil || own || building.id === 'glass-tower';
   // the Glass Tower and Pencil Office have two films of their own: ONE TAKE, and with "watch again" BLOCKBUSTER, in turns. A plan that is tried again gets the second half of ONE TAKE
   const cut = opts.cut ?? (high ? (take % 2 && !short ? 'blockbuster' : 'onetake') : 'A');
-  if (cut === 'onetake' || cut === 'blockbuster') return (pencil ? (cut === 'onetake' ? pencilOneTake : pencilBlockbuster) : cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, { short });
+  if (cut === 'onetake' || cut === 'blockbuster') return (own ? own[cut] : pencil ? (cut === 'onetake' ? pencilOneTake : pencilBlockbuster) : cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, { short });
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
   if (building.grid.height * building.grid.storeys > 50 && !short && take === 0) { const film = directTower(run, building, place, { take, slow, cut }); if (film) return film; }

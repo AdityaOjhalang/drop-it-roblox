@@ -134,8 +134,8 @@ for (const [name, level, , plans] of JOBS) test(`film of ${name}: good, bad and 
     const run = sim.createRun({ building: HOUSE[level], ...plans[kind] }), house = sim.getBuilding(HOUSE[level]);
     while (!run.done) run.advance(999);
     for (const size of ['pc', 'tall', 'wide']) for (const o of [{ take: 0 }, { take: 1 }, { take: 2 }, { short: true }]) {
-      if ((level === 'glass' || level === 'pencil') && o.take !== 0) continue; // the game shows their own two films instead: film-smooth.test.js
-      const opts = level === 'glass' || level === 'pencil' ? { ...o, cut: 'A' } : o;
+      if (['glass', 'pencil', 'brick', 'harbour'].includes(level) && o.take !== 0) continue; // the game shows their own two films instead: film-smooth.test.js
+      const opts = ['glass', 'pencil', 'brick', 'harbour'].includes(level) ? { ...o, cut: 'A' } : o;
       const place = { ...list[`${size} ${kind}`], ground: g }, film = plan(run, house, place, opts), what = `${name} ${kind} ${size} ${JSON.stringify(opts)}`;
       check(film, run, place, what);
       safe.push(...film.shots.filter((s) => s.safe).map((s) => `${what} ${s.name}`));
