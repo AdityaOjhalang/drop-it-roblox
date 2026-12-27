@@ -1,6 +1,7 @@
 // The wreck of a concrete frame house, for the eye only. The house is cut into its pieces when it is built (pieces.js); a finished run fills one table
 // before the plunger: when each piece breaks, how it bends and hangs, when it comes loose, how it flies and where it lies (plan.js knows the run,
 // shader.js moves them on the card). In the fall only the tick and the heights of the pile are sent. The pile is what fell.
+import { aim, keep } from '../truth.js';
 import * as THREE from 'three';
 import { merge, seeded } from '../../geo.js';
 import { windowBreaks } from '../../real.js';
@@ -95,12 +96,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     q = mul([P[3], P[4], P[5], P[6]], q); q0.set(q[0], q[1], q[2], q[3]);
     return p;
   }
-  function flight(id, t0, p, w, drag, turns, thin, lift, rr) {
+  function flight(id, t0, p, w, drag, turns, thin, lift, rr, i, big) {
     const o = T(id, 0), g = 9.81 * drag; let s = 0, x = 0, y = 0, z = 0, ground = 0;
     const go = (t) => { const e = 1 - exp(-t / drag); x = p[0] + w[0] * drag * e; y = p[1] + (w[1] + g) * drag * e - g * t; z = p[2] + w[2] * drag * e; ground = plan.pile(x, z, t0 + t * 60 + (recs[id]?.early ? 0 : 150)) * 0.9 + lift; };
     for (; s < 9; s += 0.07) { go(s); if (y <= ground) break; }
     let a = max(0, s - 0.07), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; go(m); if (y <= ground) b = m; else a = m; }
     go(b); if (b < 0.12) { b = 0.75; w[0] *= 0.25; w[2] *= 0.25; go(b); w[1] += (max(lift, min(ground, p[1] + 2.4)) - y) / (drag * (1 - exp(-b / drag))); } // it is in the heap already: it is thrown up a little and comes to lie on it
+    const [tx, tz] = keep(plan.zone, plan.end[i * 7], plan.end[i * 7 + 2], big, x, z, rr); if ((tx !== x || tz !== z) && run.ticks - t0 > 200) { b = aim(p, w, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + 150) * 0.9 + lift); go(b); }
+    const end = (run.ticks - 1 - t0) / 60; if (b > end && end > 0.4) { b = end; go(b); w[1] += (ground - y) / (drag * (1 - exp(-b / drag))); go(b); } // down before the last picture
     if (id < recs.length) landed[id] = [x, max(y, ground), z, t0 + b * 60];
     if (id < recs.length) { const e = exp(-b / drag) * 0.18; if (abs(plan.pile(x + w[0] * e, z + w[2] * e, t0 + b * 60 + 150) - (ground - lift) / 0.9) < 0.6) table[o + 30] = 0.18; } // it slides on, but not over an edge
     table[o + 3] = t0; table.set([p[0], p[1], p[2], t0 + b * 60, w[0], w[1], w[2], drag, q0.x, q0.y, q0.z, q0.w], o + 4);
@@ -123,7 +126,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         const e = o.type === 'frame' && blasts.find((q) => abs(o.mid[1] - q.y) < 2.6 && hypot(o.mid[0] - q.x, o.mid[2] - q.z) < 4.4);
         if (e) { // blown out by the charge beside it
           const f = Math.round(e.tick + 1 + rr(3)), out = rr(19, 8), dx = (o.out?.[0] ?? 0) + (o.mid[0] - e.x) * 0.25, dz = (o.out?.[1] ?? 0) + (o.mid[2] - e.z) * 0.25, l = hypot(dx, dz) || 1; table.set(o.mid, k); ride(i, o.mid, f, null, p);
-          flight(id, f, p, [dx / l * out, rr(5), dz / l * out], 6, 0.8, [o.out?.[0] ?? 1, 0, o.out?.[1] ?? 0], 0.12, rr); return;
+          flight(id, f, p, [dx / l * out, rr(5), dz / l * out], 6, 0.8, [o.out?.[0] ?? 1, 0, o.out?.[1] ?? 0], 0.12, rr, i, o.size ?? 1); return;
         }
         if (shows > last) return;
       } else if (away.has(o.id) || plan.removed[i] || shows > last) { table[k + 20] = NEVER; return; }
@@ -174,7 +177,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       }
       if (kind && blown) w[1] = min(w[1], 1.5);
       if (kind?.low !== undefined && (o.out || t === 'rail' || t === 'top')) w[1] = min(w[1], kind.low); // a blown out piece of a low wall: it does not fly high
-      flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr);
+      flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr, i, o.gmid || !(o.size < 0.7) ? o.size ?? 1 : 0);
     });
 
     const order = slabs.filter((i) => hit[i] < last - 4);
@@ -182,14 +185,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const id = kind.first + n, k = T(id, 0); table[k + 20] = NEVER; table[k + 3] = NEVER; if (!order.length) continue;
       if (spots) { // it bursts where a piece of wall lands: lumps and single bricks jump out of it
         if (!spots.length) continue;
-        const L = landed[spots[(n * 13 + floor(rr(5))) % spots.length]], t0 = Math.round(L[3] + rr(4)), out = rr(6.28), push = kind.out[0] + (kind.out[1] - kind.out[0]) * rr() ** 1.6, size = kind.size[0] + (kind.size[1] - kind.size[0]) * rr() ** 2;
+        const J = spots[(n * 13 + floor(rr(5))) % spots.length], L = landed[J], t0 = Math.round(L[3] + rr(4)), out = rr(6.28), push = kind.out[0] + (kind.out[1] - kind.out[0]) * rr() ** 1.6, size = kind.size[0] + (kind.size[1] - kind.size[0]) * rr() ** 2;
         p[0] = L[0] + rr(1.6, -1.6); p[1] = L[1] + rr(0.8, 0.2); p[2] = L[2] + rr(1.6, -1.6); q0.setFromEuler(e1.set(rr(6), rr(6), rr(6)));
-        flight(id, t0, p, [Math.cos(out) * push, rr(4.5, 1.2), Math.sin(out) * push], 5, 1.1, [0, 1, 0], size * 0.2, rr);
+        flight(id, t0, p, [Math.cos(out) * push, rr(4.5, 1.2), Math.sin(out) * push], 5, 1.1, [0, 1, 0], size * 0.2, rr, recs[J].body, 0);
         table.set([t0, -1, NEVER, 0.5], k + 20); table.set([size * rr(1.25, 0.8), size * rr(1.15, 0.7), size * rr(1.2, 0.8)], k + 28); continue;
       }
       const i = order[(n * 7 + floor(rr(3))) % order.length], b = list[i], t0 = Math.round(hit[i] + rr(16, -4)), out = rr(6.28), push = kind.out[0] + (kind.out[1] - kind.out[0]) * rr() ** 1.6, size = kind.size[0] + (kind.size[1] - kind.size[0]) * rr() ** 2;
       const c = [b.pos[0] + rr(2.5, -2.5), b.pos[1] - rr() * (b.floors ?? 1) * 3, b.pos[2] + rr(2.5, -2.5)]; ride(i, c, t0 - 3, null, p0); ride(i, c, t0, null, p); q0.setFromEuler(e1.set(rr(6), rr(6), rr(6)));
-      flight(id, t0, p, [max(-34, min(34, (p[0] - p0[0]) * 20)) + Math.cos(out) * push, max(-34, min(5, (p[1] - p0[1]) * 20)) + rr(4), max(-34, min(34, (p[2] - p0[2]) * 20)) + Math.sin(out) * push], kind.steel ? 8 : 6, kind.steel ? 0.3 : 0.9, [0, 1, 0], size * 0.22, rr);
+      flight(id, t0, p, [max(-34, min(34, (p[0] - p0[0]) * 20)) + Math.cos(out) * push, max(-34, min(5, (p[1] - p0[1]) * 20)) + rr(4), max(-34, min(34, (p[2] - p0[2]) * 20)) + Math.sin(out) * push], kind.steel ? 8 : 6, kind.steel ? 0.3 : 0.9, [0, 1, 0], size * 0.22, rr, i, size > 0.9 ? size : 0);
       table.set([t0, -1, NEVER, 0.5], k + 20); table.set([size * rr(1.25, 0.8), size * rr(1.15, 0.7), size * rr(1.2, 0.8)], k + 28);
     }
     tex.needsUpdate = true;
