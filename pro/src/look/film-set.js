@@ -1,4 +1,4 @@
-// What the picture needs only while one of the two films of the Glass Tower runs: the people on the terrace, the charges as props, a lower sun
+// What the picture needs only while one of the two films of the Glass Tower or of Pencil Office runs: the people on the terrace, the charges as props, a lower sun
 // for the two far pictures, a lens with depth, and little shake. The film says it in its shots { look, evening, clear, focus, shake }; when no film runs
 // all is as before.
 import * as THREE from 'three';
@@ -8,14 +8,15 @@ import { createPeople } from './film-people.js';
 import { createFilmCharges } from './film-charges.js';
 
 const RAD = Math.PI / 180;
-export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fitSun, camera, fx }) {
-  const people = createPeople(), charges = createFilmCharges(scene, H), day = SUN_DIR.clone(), dusk = new THREE.Vector3(), beam = new THREE.Vector3(), green = new THREE.Color('#a9c672'), lawn = M.grass?.color.clone();
+export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fitSun, camera, fx, far: afar }) { // afar: this film has its two far pictures with people, in an evening light
+  const people = afar ? createPeople() : null, charges = createFilmCharges(scene, H), day = SUN_DIR.clone(), dusk = new THREE.Vector3(), beam = new THREE.Vector3(), green = new THREE.Color('#a9c672'), lawn = M.grass?.color.clone();
   let crowd = null; site.traverse((o) => { if (o.userData.crowd) crowd = o; });
-  scene.add(people.root);
+  if (people) scene.add(people.root);
   let far = null, on = false, before = null, fast = 0, close = false;
   const toward = (out, side, up) => { const [lx, lz] = TERRACE.look, c = Math.cos(side * RAD), s = Math.sin(side * RAD); return out.set((lx * c - lz * s) * Math.cos(up * RAD), Math.sin(up * RAD), (lz * c + lx * s) * Math.cos(up * RAD)); };
   /** the light of the evening: the sun one sees stands low beside the tower, the light on the houses comes more from the side, so the tower has a bright edge */
   function evening(want, tall) {
+    if (!people) return;
     const key = want ? `${tall}` : null; if (key === far) return; far = key;
     if (want) { toward(dusk, tall ? 3.9 : 6.6, tall ? 8.2 : 6.6); SUN_DIR.copy(dusk); fitSun(toward(beam, 52, 15)); } else { SUN_DIR.copy(day); fitSun(day); }
     post.haze.value = want ? 0.8 : 1;
@@ -40,7 +41,7 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
       const shot = c?.movie ? c.shot : null;
       if (!shot && !on) return;
       heard(c, shot, tick);
-      if (!!shot !== on) { on = !!shot; M.grass?.color.copy(on ? green : lawn); if (!on) cameras.setShake(1); }
+      if (!!shot !== on) { on = !!shot; if (people) M.grass?.color.copy(on ? green : lawn); if (!on) cameras.setShake(1); }
       evening(shot?.look === 'far', camera.aspect < 1); sky.material.uniforms.dusk.value = shot?.evening ?? 0; // one evening over all shots of a film
       if (shot) fx.clear = shot.clear ?? null;
       charges.show(on && shot.look !== 'far', tick, c?.t ?? 0);

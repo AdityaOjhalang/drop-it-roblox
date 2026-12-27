@@ -10,6 +10,8 @@ import { plan as directDrum } from './drum.js';
 import { plan as directTower } from './towers.js';
 import { plan as directOneTake } from './onetake.js';
 import { plan as directBlockbuster } from './blockbuster.js';
+import { plan as pencilOneTake } from './pencil-onetake.js';
+import { plan as pencilBlockbuster } from './pencil-blockbuster.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
@@ -231,10 +233,10 @@ const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first fil
 
 /** opts: { cut: A or B, the two ways to film a high house (towers.js), take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, opts = {}) {
-  const { take = 0, short = false, slow = true } = opts, high = building.id === 'glass-tower';
-  // the Glass Tower has two films of its own: ONE TAKE, and with "watch again" BLOCKBUSTER, in turns. A plan that is tried again gets the second half of ONE TAKE
+  const { take = 0, short = false, slow = true } = opts, pencil = building.id === 'pencil-office', high = pencil || building.id === 'glass-tower';
+  // the Glass Tower and Pencil Office have two films of their own: ONE TAKE, and with "watch again" BLOCKBUSTER, in turns. A plan that is tried again gets the second half of ONE TAKE
   const cut = opts.cut ?? (high ? (take % 2 && !short ? 'blockbuster' : 'onetake') : 'A');
-  if (cut === 'onetake' || cut === 'blockbuster') return (cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, { short });
+  if (cut === 'onetake' || cut === 'blockbuster') return (pencil ? (cut === 'onetake' ? pencilOneTake : pencilBlockbuster) : cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, { short });
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
   if (building.grid.height * building.grid.storeys > 50 && !short && take === 0) { const film = directTower(run, building, place, { take, slow, cut }); if (film) return film; }

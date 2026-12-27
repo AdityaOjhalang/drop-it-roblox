@@ -43,9 +43,9 @@ const MIST = /* glsl */`
         float y = max(0.0, eye + ray.y * dist), e = max(0.0, eye), d = abs(y - e);
         float low = d < 1.0 ? exp(-e / 26.0) : (exp(-min(e, y) / 26.0) - exp(-max(e, y) / 26.0)) * 26.0 / d; // how much of the way lies in the mist near the ground
         float side = dot(normalize(ray.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5, warm = side * side * side;
-        vec3 c = mix(vec3(0.42, 0.61, 0.88), vec3(1.02, 0.80, 0.52), warm) + vec3(1.0, 0.72, 0.36) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.35;
+        vec3 c = mix(vec3(0.42, 0.61, 0.88), vec3(1.22, 0.98, 0.70), warm) + vec3(1.0, 0.76, 0.42) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.35;
         float far = max(0.0, dist - 125.0);
-        return vec4(c, min(0.86, 1.0 - exp(-far * (0.00045 + 0.0031 * low) * (0.9 + 0.35 * warm))));
+        return vec4(c, min(0.86, 1.0 - exp(-far * (0.00045 + 0.0031 * low) * (0.95 - 0.2 * warm))));
       }`;
 
 export function createSky(renderer, scene) {
