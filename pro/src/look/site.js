@@ -1513,6 +1513,10 @@ function buildSiteDamage(M, panes, building) {
   const activeScars = new Map(), centre = centreOf(building);
   let warm = warmers(); // gone at the first look at the hits, after the page has compiled its shaders
   root.add(warm);
+  // the triangles round each neighbour, collected once just after the site is built (the page is still loading), not at the hit
+  let prepared = false;
+  const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); root.userData.prepMs = performance.now() - t0; };
+  if (building?.neighbours?.length) setTimeout(prepare, 0);
   function makeScar(hit) {
     const n = building?.neighbours?.find((x) => x.id === hit.id);
     return n ? makeHurt(n, hit, centre, root.parent, root) : new THREE.Group();
@@ -1535,7 +1539,7 @@ function buildSiteDamage(M, panes, building) {
       return newlyBroken;
     },
     setWallHits(hits) {
-      if (warm) { root.remove(warm); for (const m of warm.children) m.geometry.dispose(); warm = null; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); root.userData.prepMs = performance.now() - t0; }
+      if (warm) { root.remove(warm); for (const m of warm.children) m.geometry.dispose(); warm = null; prepare(); }
       const wantIds = new Set((hits ?? []).map((h) => h.id));
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {

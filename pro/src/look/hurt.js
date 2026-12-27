@@ -393,26 +393,27 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
   const onePlane = (top, r) => {
     if (!meshes) return true;
     const tN = top.normal;
-    for (let k = 0; k < 8; k++) {
-      const a = (k / 8) * Math.PI * 2, q = top.p.clone().addScaledVector(u, Math.cos(a) * r * 1.25).addScaledVector(nrm, Math.sin(a) * r * 1.25);
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, q = top.p.clone().addScaledVector(u, Math.cos(a) * r * 1.25).addScaledVector(nrm, Math.sin(a) * r * 1.25);
       const h = cast(meshes, new THREE.Vector3(q.x, n.height + 15, q.z), DOWN, n.height + 15 - 0.8);
       if (!h) return false;
       const want = top.p.y - (tN.x * (q.x - top.p.x) + tN.z * (q.z - top.p.z)) / tN.y;
-      if (Math.abs(h.point.y - want) > 0.12) return false;
+      if (Math.abs(h.point.y - want) > 0.18) return false;
     }
     return true;
   };
-  if (s >= 0.35) for (let k = 0; k < 4 && rr > 0.45; k++) {
+  const onRoof = hit.pos[1] >= eave - 0.5, roofHole = s >= 0.35 || (onRoof && s > 0.15);
+  if (roofHole) for (let k = 0; k < 4 && rr > 0.45; k++) {
     const inMin = rr * 1.25 + 0.45, deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0;
     const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
-    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, hit.pos[1] >= eave - 0.5 ? hitIn : inMin)), uOf(wall, u, o) * -1), rr)) break;
-    rr *= k === 3 ? 0 : 0.72;
+    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin)), uOf(wall, u, o) * -1), rr)) break;
+    rr = k === 3 ? 0 : Math.max(0.5, rr * 0.72);
   }
-  if (s >= 0.35 && rr > 0.45) {
+  if (roofHole && rr > 0.45) {
     // over the breach, or where the piece came down if that was further in on the roof
     const deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0, inMin = rr * 1.25 + 0.45;
     const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
-    const inset = Math.max(inMin, Math.min(deep - inMin, hit.pos[1] >= eave - 0.5 ? hitIn : inMin));
+    const inset = Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin));
     const top = roofAt(inset, uOf(wall, u, o) * -1);
     const tN = top.normal, tu = u.clone().addScaledVector(tN, -u.dot(tN)).normalize(), tv = new THREE.Vector3().crossVectors(tN, tu);
     const oc = top.p.clone().setY(top.y), rph = rnd(6.28);
@@ -448,7 +449,7 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
   }
 
   // ------------------------------------------------ rubble at the foot
-  const nr = Math.round(26 + 90 * s);
+  const nr = Math.round(22 + 64 * s);
   for (let k = 0; k < nr; k++) {
     const spread = (rnd() + rnd() - 1) * (rx * 1.6 + 0.6), out = 0.15 + Math.pow(rnd(), 1.6) * (1.2 + 3.2 * s);
     const big = rnd() < 0.15 + s * 0.15, sz = big ? rnd(0.55, 0.28) : rnd(0.24, 0.08);

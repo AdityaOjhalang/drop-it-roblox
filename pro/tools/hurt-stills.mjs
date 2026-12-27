@@ -31,9 +31,9 @@ await withJobs({ size: 'hd', extra: ['--force-device-scale-factor=1'] }, async (
     const n = B.neighbours.find((x) => x.id === hit.id), b = makeHurt(n, hit, centreOf(B)).userData.breach;
     const nx = { x0: -1, x1: 1 }[b.face] ?? 0, nz = { z0: -1, z1: 1 }[b.face] ?? 0, tx = -nz, tz = nx, far = Math.max(22, n.height * 2.2);
     const views = {
-      street: [b.x + nx * far + tx * far * 0.35, 1.8 + n.height * 0.25, b.z + nz * far + tz * far * 0.35, b.x, b.y * 0.8, b.z, 42],
+      street: [b.x + nx * far * 0.8 + tx * far * 0.9, 3 + n.height * 0.45, b.z + nz * far * 0.8 + tz * far * 0.9, b.x, b.y * 0.85, b.z, 42],
+      other: [b.x + nx * far * 0.8 - tx * far * 0.9, 3 + n.height * 0.45, b.z + nz * far * 0.8 - tz * far * 0.9, b.x, b.y * 0.85, b.z, 42],
       above: [b.x + nx * far * 0.55, n.height + far * 1.1, b.z + nz * far * 0.55, b.x - nx * 2, n.height * 0.6, b.z - nz * 2, 45],
-      film: null,
     };
     for (const [view, cam] of Object.entries(views)) {
       const shot = await page.evaluate(async ([p, cam]) => {
