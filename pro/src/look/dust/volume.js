@@ -162,7 +162,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
           vec4 g = uvw == clamp(uvw, 0.0, 1.0) ? vol(grid, uvw) : vec4(0.0);
           if (g.r > 0.004) {
             // where the dust is not thick, one round lump alone would hang there as a ball: there it is torn finer
-            float ragged = 1.0 - smoothstep(0.7, 1.9, g.r * 2.4), part = ${LIGHT.low ? 'mix(0.14, 0.4, ragged)' : 'mix(0.24, 0.62, ragged)'};
+            float ragged = 1.0 - smoothstep(0.7, 1.9, g.r * 2.4), part = ${LIGHT.low ? 'mix(0.24, 0.5, ragged)' : 'mix(0.24, 0.62, ragged)'};
             vec3 s = (q + bend.gba * (2.0 + 1.7 * ragged)) / fine;
             float big = texture(noise, s * 0.062).r, small = texture(noise, s * 0.17 + bend.bga * 0.12).r;
             float lumps = mix(big, small, part);
@@ -171,7 +171,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             float thick = smoothstep(0.15, 1.1, g.r * 2.4);
             lumps = mix(texture(noise, s * 0.062).g * 0.8 + 0.1, lumps, thick);
             // lumps cut into the mass from outside: thick places stay full, thin places break into wisps
-            float body = g.r * 2.4;${LIGHT.low ? '\n            body = mix(body, min(body, 1.1 + bend.r * 0.35), 0.85 * (1.0 - smoothstep(60.0, 170.0, t))); // near the lens it is never so full that the lumps cannot cut into it' : ''}
+            float body = g.r * 2.4;${LIGHT.low ? '\n            body = mix(body, min(body, 1.1 + bend.r * 0.35), 0.85 * (1.0 - smoothstep(60.0, 170.0, t))); // near the lens it is never so full that the lumps cannot cut into it\n            float rim = 1.0 - smoothstep(0.5, 1.7, body); if (rim > 0.0) body *= max(0.0, 1.0 + rim * ((texture(noise, s * vec3(0.46, 0.27, 0.46) + bend.gab * 0.4).r - 0.46) * 3.4 + (texture(noise, s * 0.95 + bend.bga * 0.5).g - 0.4) * 1.3)); // the rim is torn into fingers and threads' : ''}
             float high = smoothstep(roll * 0.7, roll * 1.6 + 0.01, p.y + (bend.r - 0.4) * 5.0);
             float d = clamp((body - (1.0 - lumps) * 1.45) * mix(mix(2.4, ${LIGHT.low ? '3.4' : '5.5'}, thick), ${LIGHT.low ? '2.0' : '2.6'}, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
             if (d > 0.003) {
@@ -189,7 +189,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
                 + mix(vec3(0.58, 0.54, 0.50), vec3(0.62, 0.64, 0.68), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.65 + 0.35 * g.b) * (0.7 + 0.5 * lumps);
               #endif
               // seen from far away against the evening sun it glows, most where the sun stands behind it and at its rim
-              light = mix(light, vec3(1.0, 0.72, 0.44) * (0.45 + 0.9 * g.g * relief) + vec3(1.0, 0.74, 0.44) * 2.0 * (1.0 - smoothstep(0.02, 0.6, body)) * behind + vec3(0.42, 0.34, 0.32) * (0.6 + 0.6 * lumps), glow);
+              light = mix(light, vec3(1.0, 0.72, 0.44) * (0.45 + 0.9 * g.g * relief) + vec3(1.0, 0.74, 0.44) * 2.0 * (1.0 - smoothstep(0.02, 0.6, body)) * behind + vec3(0.62, 0.51, 0.43) * (0.7 + 0.5 * lumps), glow);
               // against the sun the thin edge glows
               light += vec3(1.0, 0.82, 0.55) * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
               for (int k = 0; k < 4; k++) {
