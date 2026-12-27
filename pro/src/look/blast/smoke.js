@@ -14,7 +14,7 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
   const res = { value: new THREE.Vector2(1, 1) }, now = { value: 0 };
   const material = new THREE.ShaderMaterial({
     uniforms: { table: { value: table }, now, sun: { value: sunDir }, dustNoise: { value: noise }, gritNoise: { value: grit }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far },
-      pale: { value: new THREE.Color(pale) }, dark: { value: new THREE.Color('#66584a') }, uBlastPos: { value: puffLights.uBlastPos }, uBlastCol: { value: puffLights.uBlastCol } },
+      pale: { value: new THREE.Color(pale) }, dark: { value: new THREE.Color('#5d544b') }, uBlastPos: { value: puffLights.uBlastPos }, uBlastCol: { value: puffLights.uBlastCol } },
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       attribute float iId; uniform highp sampler2D table; uniform float now; uniform vec3 sun, pale, dark; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
@@ -85,7 +85,7 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
         float round = clamp(dot(n, vSun) * 0.5 + 0.5, 0.0, 1.0), relief = clamp(0.62 + (lump - sunLump) * 2.4 + (grain - 0.5) * 0.7, 0.1, 1.5);
         // light goes from grain to grain: the side away from the sun is grey, not black, and what is thin glows when the sun stands behind it
         float thin = 1.0 - smoothstep(0.1, 0.85, a / max(0.05, vAlpha)), against = max(0.0, -vSun.z);
-        vec3 light = vec3(1.0, 0.92, 0.82) * 2.0 * vLit * mix(round, relief * round, 0.7) + vec3(0.60, 0.55, 0.49) * (0.85 + 0.15 * dot(n, vUp)) * (0.75 + 0.45 * lump) + vec3(1.0, 0.86, 0.66) * against * (0.35 + 1.1 * thin);
+        vec3 light = vec3(1.0, 0.94, 0.87) * 2.0 * vLit * mix(round, relief * round, 0.7) + vec3(0.60, 0.55, 0.49) * (0.85 + 0.15 * dot(n, vUp)) * (0.75 + 0.45 * lump) + vec3(0.94, 0.89, 0.83) * against * (0.3 + 0.8 * thin);
         vec3 hot = vHot * mix(0.15, 1.7, smoothstep(0.62, 0.3, lump + (grain - 0.5) * 0.6));
         gl_FragColor = vec4((vTint * light + hot) * a, a);
       }`,

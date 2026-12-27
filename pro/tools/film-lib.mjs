@@ -18,6 +18,12 @@ const leans = (side) => {
   const columns = [...'ABCD'].flatMap((l) => [1, 2, 3, 4].map((k) => `${l}${k}`)).filter((c) => !/[BC][23]/.test(c) && rank(c) < 3);
   return { goal: 'strip', prep: [{ id: 'S-0', action: 'remove' }, { id: 'K1-0', action: 'weaken' }, { id: 'K2-0', action: 'weaken' }], charges: [...columns.map((c) => ({ id: `${c}-0`, type: 'cut', delay: rank(c) * 0.5 })), { id: side === 'z-' ? 'K1-0' : 'K2-0', type: 'cut', delay: 0.6 }, { id: side === 'z-' ? 'K2-0' : 'K1-0', type: 'cut', delay: 0.9 }] };
 };
+/** the same charges, the floors in the reversed order: the last one first */
+const reversed = (plan) => {
+  const floors = {}; for (const c of plan.charges) { const s = c.id.split('-')[1]; floors[s] = Math.min(floors[s] ?? Infinity, c.delay); }
+  const order = Object.keys(floors).sort((a, b) => floors[a] - floors[b]), at = (s) => floors[order.at(-1 - order.indexOf(s))];
+  return { ...plan, charges: plan.charges.map((c) => { const s = c.id.split('-')[1]; return { ...c, delay: +(c.delay - floors[s] + at(s)).toFixed(2) }; }) };
+};
 /** [name, level, job, plans]: good, bad (it falls, but wrong, or stays up) and few (it stays up) */
 export const JOBS = [
   ['harbour-fold', 'harbour', 'footprint', { good: { goal: 'footprint', ...examples.foldWell }, bad: { goal: 'footprint', ...examples.allAtOnce }, few }],
@@ -26,7 +32,7 @@ export const JOBS = [
   ['brick-lay', 'brick', 'away', of('brick-house', 'away')],
   ['pencil-strip', 'pencil', 'strip', { ...of('pencil-office', 'strip'), front: leans('z+'), right: leans('x+'), left: leans('x-'), back: leans('z-') }],
   ['pencil-sections', 'pencil', 'sections', of('pencil-office', 'sections')],
-  ['glass-square', 'glass', 'square', of('glass-tower', 'sections-down')],
+  ['glass-square', 'glass', 'square', { ...of('glass-tower', 'sections-down'), back: reversed(of('glass-tower', 'sections-down').good) }],
   ['glass-park', 'glass', 'park', of('glass-tower', 'gap')],
   ['street-row', 'street', 'row', { ...of('old-street', 'row'), roll: levelPlans['old-street'].row.second[1][1], bakery: levelPlans['old-street'].row.obvious[3][1] }],
   ['street-one', 'street', 'one', of('old-street', 'one')],

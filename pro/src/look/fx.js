@@ -93,7 +93,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, shards = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
-  const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#a69a89' : '#94897a', shade = '#716960'; // warm grey-brown dust of concrete; shade: where it is dense and mixed with coarse grit, never black
+  const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#a39b90' : '#94897a', shade = '#716960'; // warm grey-brown dust of concrete; shade: where it is dense and mixed with coarse grit, never black
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
     pale, smoke: shade, brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
   // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells
@@ -318,21 +318,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     const high = houseMap(scene, halfW, halfD, H.size.h > 100);
     plan = (H.houses ? planStreetDust : planDust)(activeRun, H, high);
     let trees = []; scene.traverse((o) => { if (o.userData.treeMeta) trees = o.userData.treeMeta.getTrees(api.goal); });
-    blastSys.plan(activeRun, high, trees.map((t) => ({ x: t.x, z: t.z, h: t.h ?? 6 })), api.waves.map((w) => ({ tick: w.tick, y: H.levels[w.storey] + 1.8, strength: w.strength })));
-    // the wave of the charges (blast/wave.js) blows dust out of the floors it passes
-    const r = seeded(31);
-    if (plan && !isSky) for (const w of api.waves) for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.6, 0, 0.6]) {
-      if (r() < 0.3) continue;
-      const side = s + r(0.2, -0.2);
-      plan.list.push({ layer: 5, rank: r(), t0: w.tick / 60 + r(0.12), x: (dx * 0.98 + dz * side) * halfW, z: (dz * 0.98 + dx * side) * halfD, y0: H.levels[w.storey] + 1.8, dx: dx + dz * r(0.3, -0.3), dz: dz + dx * r(0.3, -0.3), v: r(15, 7) * (0.5 + 0.5 * w.strength), r0: r(1.0, 0.6), r1: r(3.6, 2.0), alpha: r(0.7, 0.35) * w.strength, tone: 0 });
-    }
+    blastSys.plan(activeRun, high, trees.map((t) => ({ x: t.x, z: t.z, h: t.h ?? 6 })));
   }
 
   const api = {
-    waves: [], far: false, // far: the film sees the cloud from half a kilometre away
+    far: false, // far: the film sees the cloud from half a kilometre away
     clear: null, // from this second on the thick dust thins, when a film says so; null: at the end of the run
-    /** the wave of the charges passes a floor: a short warm light behind its glass, weaker than a charge */
-    floorWave() {}, // its fire and dust are in the plan (blast/course.js)
     setQuality(k, glassShare = k) { amount = k; shards = glassShare; blastSys.setQuality(k); volume.setQuality(k); jetVolume.setQuality(k); },
     /** a thick test cloud round the foot of the house, for the measure behind the loading picture */
     cloud(on) {
@@ -613,6 +604,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           o.depth = (o.x - camera.position.x) * dirv.x + (o.y - camera.position.y) * dirv.y + (o.z - camera.position.z) * dirv.z;
           if (o.depth > -o.size) order.push(o);
         } else {
+          if (n >= poured.length) continue; // the volume is full: the plan of this fall has taken all of it
           const q = poured[n++];
           q.x = o.x; q.y = o.y; q.z = o.z; q.r = o.size * 1.25; q.a = o.curAlpha * 1.1; q.tone = 0.3;
         }

@@ -12,9 +12,10 @@ import { drumMarks } from './drum-marks.js';
 import { createFx } from './fx.js';
 import { pushOf } from './shake.js';
 import { createBodies } from './bodies.js';
+import { burns } from './blast/burns.js';
 import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
-import { floorWave, shownAt } from './blast/wave.js';
+import { shownAt } from './blast/wave.js';
 import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 
@@ -51,7 +52,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
-  let set = null, seen = new Map(), waves = [], waved = 0, shots = [], shot = 0, goalTick = null, warmed = null, later = [], ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let set = null, seen = new Map(), shots = [], shot = 0, goalTick = null, warmed = null, later = [], laterAt = 0, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR, LIGHT.low);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -181,12 +182,13 @@ export function createView(canvas, building, options = {}) {
   const ready = (async () => {
     M = await loadMaterials(renderer);
     await pause();
-    for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(m);
+    for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(burns(m));
     for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
       ghost[k] = bodies.patch(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     }
     const sky = createSky(renderer, scene);
     H = harbourHouse(building);
+    H.ring = building.ring; // a round house: burns.js unrolls it
     if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(H.size.w + 0.6, H.size.h, H.size.d + 0.6)),
@@ -304,7 +306,7 @@ export function createView(canvas, building, options = {}) {
     const rewound = next < tick;
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
-    if (jumped) { shot = waved = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; while (waved < waves.length && waves[waved].tick <= next) waved++; }
+    if (jumped) { shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
     site?.userData.pose?.(next); // what falls against the houses next door
     const happen = (e, vy) => {
@@ -316,10 +318,9 @@ export function createView(canvas, building, options = {}) {
       }
       options.onEvent?.(e);
     };
-    // the charges of one floor are seen one after the other (blast/wave.js), and between the floors the wave goes on
+    // the charges, each at its own tick (blast/wave.js)
     while (!jumped && shot < shots.length && shots[shot][1] <= next) happen(shots[shot++][0], 0);
     bodies.pose(next, tick, (e, vy) => { if (!seen.has(e)) happen(e, vy); });
-    while (!jumped && waved < waves.length && waves[waved].tick <= next) fx.floorWave(waves[waved++]);
     if (!jumped && H.own) for (const [of, n] of Object.entries(H.own.touched(tick, next))) sound.hall({ of, n, dist: camera.position.distanceTo(at.set(0, 3, 0)) });
     if (siteDamage && site?.userData?.damage) {
       const dmg = site.userData.damage;
@@ -420,11 +421,11 @@ export function createView(canvas, building, options = {}) {
     draw();
   }
 
-  /** what is still to be made for this run, one piece a picture while the siren sounds; all of it at once when the fall begins sooner */
+  /** what is still to be made for this run, a moment after setRun, while the siren sounds; all of it at once when the fall begins sooner */
   function finish() { while (later.length) later.shift()(); }
 
   function frame(dt) {
-    if (later.length) later.shift()();
+    if (later.length && performance.now() > laterAt) later.shift()();
     fit();
     clock += dt;
     const sdt = dt * timeScale;
@@ -594,8 +595,8 @@ export function createView(canvas, building, options = {}) {
       tick = 0;
       playing = false;
       bodies.setRun(next);
-      shot = waved = 0;
-      if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); waves = next ? floorWave(next.events, H.levels.length - 1) : []; fx.waves = waves; }
+      shot = 0;
+      if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
       fx.reset();
       fx.setRun(next, next?.plan);
@@ -608,7 +609,7 @@ export function createView(canvas, building, options = {}) {
         sound.warm();
         fit();
         // the broken meshes of this fall are uploaded over the next pictures, while the siren sounds
-        if (next !== warmed) { warmed = next; set?.ready(next, seen); later = [...new Array(40).fill(() => {}), drawAll]; } // first the page draws the sheet of the result once (main.js), which it cannot while this goes on
+        if (next !== warmed) { warmed = next; set?.ready(next, seen); later = [drawAll]; laterAt = performance.now() + 220; } // first the page draws the sheet of the result once (main.js), which it cannot while this goes on
         renderer.shadowMap.needsUpdate = true;
         post.render(scene, camera, overlay);
       }
@@ -658,6 +659,7 @@ export function createView(canvas, building, options = {}) {
     watch(on) { watching = !!on; },
     /** for stills: draw now, without the animation loop */
     render(dt = 1 / 60) { frame(dt); },
+    get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
     dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },

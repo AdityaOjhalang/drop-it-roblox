@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { seeded, merge, raw } from './geo.js';
 import { createBreak } from './break.js';
 import { bars, stub } from './pieces.js';
-import { floorWave, shownAt } from './blast/wave.js';
+import { shownAt } from './blast/wave.js';
 import { createWreck, isWreck } from './wreck/index.js';
 
 const PARS = /* glsl */`
@@ -693,7 +693,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   function planBlasts() {
     storeyBlast.fill(Infinity); opened.fill(Infinity); openTo.fill(0);
     if (!run) return;
-    if (gate) for (const [e, tick] of shownAt(run.events)) for (let s = 0; s <= maxStorey; s++) { const d = Math.abs((building.grid.levels[s] + building.grid.levels[s + 1]) / 2 - e.y); if (d < 24) { opened[s] = Math.min(opened[s], tick + d * 0.6); openTo[s] = Math.max(openTo[s], 0.95 - d * 0.016); } }
+    if (gate) for (const [e, tick] of shownAt(run.events)) for (let s = 0; s <= maxStorey; s++) { const d = Math.abs((building.grid.levels[s] + building.grid.levels[s + 1]) / 2 - e.y); if (d < 9) { opened[s] = Math.min(opened[s], tick + d * 0.6); openTo[s] = Math.max(openTo[s], 0.95 - d * 0.016); } }
     for (const e of run.events) {
       if (e.type !== 'blast') continue;
       const s = e.storey ?? (e.body >= 0 ? list[e.body]?.storey : -1);
@@ -706,7 +706,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     glassPlan.clear();
     if (!isSky) return;
     const gr = seeded(88), cuts = [...storeyBlast.keys()].filter((s) => storeyBlast[s] < Infinity);
-    const seen = shownAt(run.events), waves = new Map(floorWave(run.events, maxStorey + 1).map((w) => [w.storey, w]));
+    const seen = shownAt(run.events);
     const torn = new Map();
     for (const c of run.changes) if (!torn.has(c.body)) torn.set(c.body, c.tick);
     for (const i of glazed) {
@@ -725,9 +725,6 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       const patch = 0.5 + 0.28 * Math.sin((b.pos[0] + b.pos[2]) * 0.21 + b.pos[1] * 0.09 + 1) + 0.22 * Math.sin((b.pos[0] - b.pos[2]) * 0.13 - b.pos[1] * 0.17);
       const far = cuts.length ? Math.min(...cuts.map((s) => Math.abs(s - b.storey))) : b.storey;
       glassPlan.set(i, { at: Math.min(move + 6 + (far - 1) * 17 + patch * 34, bend + patch * 150, (torn.get(i) ?? Infinity) + patch * 40), time: gr(70, 34), keep: gr(0.68, 0.42) });
-      // the wave between the charges takes some of the windows of its floor
-      const w = waves.get(b.storey), part = w ? Math.max(0, Math.sin(b.pos[0] * 2.7 + b.pos[2] * 1.9 + b.storey * 2.3) * 0.5 + 0.12) * w.strength : 0;
-      if (part > 0.2) Object.assign(glassPlan.get(i), { wave: w.tick + 4 * Math.abs(Math.sin(b.pos[0] + b.pos[2])), part: Math.min(0.55, part) });
     }
   }
 
@@ -1040,7 +1037,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const glassBreaks = W?.on ? tick >= hitAt - 10 : hang ? shattered[i] || changed.get(i)?.parts : isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
         if (!loose[i] && glassBreaks) { loose[i] = 1; if (W?.on) { if (!far) fx.shatter(i, far, pos, quat, b.pos, 0); } else if (!hang || panes[i] > 0) fx.shatter(i, far, pos, quat, b.pos, hang ? panes[i] : 1); }
         if (hang && panes[i] > 0) {
-          const left = loose[i] ? 0 : 1 - Math.min(1, Math.max(0, (tick - hang.at) / hang.time)) * (1 - hang.keep), was = panes[i], now = hang.wave < tick && !loose[i] ? Math.min(left, 1 - hang.part) : left;
+          const now = loose[i] ? 0 : 1 - Math.min(1, Math.max(0, (tick - hang.at) / hang.time)) * (1 - hang.keep), was = panes[i];
           // the shards fly in handfuls, each as large as the glass that went
           if (now < was) { if (was - now > 0.2 || now <= hang.keep) { if (!loose[i]) fx.shatter(i, far, pos, quat, b.pos, was - now); panes[i] = now; } }
         }

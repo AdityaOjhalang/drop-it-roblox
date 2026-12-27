@@ -280,7 +280,9 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     table.fill(0);
     // charges break the glass round them, when their wave arrives
     const blasts = [...shownAt(run.events)];
-    const wave = (c, tough) => { let t = NEVER; for (const [e, tick] of blasts) { if (Math.abs(c[1] - e.y) > 22) continue; const w = windowBreaks(Math.hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), e.y < 7 ? 3 : 1.3, tough); if (w !== null) t = Math.min(t, tick + 1 + w * 60); } return t; };
+    const wave = (c, tough) => { let t = NEVER; for (const [e, tick] of blasts) { if (Math.abs(c[1] - e.y) > 9) continue; const w = windowBreaks(Math.hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), e.y < 7 ? 3 : 1.3, tough); if (w !== null) t = Math.min(t, tick + 1 + w * 60); } return t; };
+    // a charge blows the front off its own floor: the cut is a gap one sees through
+    const cutOff = (o) => { let t = NEVER; if (!o.glass && !o.roof) for (const [e, tick] of blasts) if (e.storey === o.s) { const d = Math.hypot(o.c[0] - e.x, o.c[2] - e.z); if (d < 7) t = Math.min(t, tick + 1 + d * 0.5); } return t; };
     // where the cloth is pulled apart it tears: no pane is longer than it was
     const pulled = (k) => { const a = Math.hypot(P[k], P[k + 1], P[k + 2]), b = Math.hypot(P[6], P[7], P[8]); return a > 1.3 || b > 1.22 || Math.abs(P[k] * P[6] + P[k + 1] * P[7] + P[k + 2] * P[8]) > 0.5 * a * b; };
     const top = (o) => { for (let t = run.fireTick ?? 0; t < last; t += 4) { plan.place(...o.c, t, P); if (pulled(o.out[0] ? 9 : 3)) return t; } return NEVER; }; // the parapet looks over the last floor
@@ -330,11 +332,12 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         if (fall !== blown && strip === undefined && whole) { fall = NEVER; crack = t - 20; } else off = NEVER; // a few stay whole and come down as a bent sheet
         if (fall >= last) fall = NEVER;
       }
+      const cut = cutOff(o); if (cut < off) { off = cut; crack = cut - 1; }
       if (off >= last) off = NEVER;
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        if (o.glass || rr() < (P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < (off === cut ? 0.3 : P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * (push + (off === cut ? 9 : 0)) + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * (push + (off === cut ? 9 : 0)) + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
         else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;

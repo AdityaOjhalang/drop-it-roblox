@@ -128,15 +128,15 @@ export function createPost(renderer, sunDir, low = 0) {
               float f = exp(-x * x) * k * smoothstep(-0.5, 1.5, deep - m);
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
-              uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * 2.0;
-              waveGlint += (1.0 - 2.0 * x * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * min(0.8, k * 1.6) * 0.42;
+              uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * mix(0.45, 2.0, smoothstep(20.0, 90.0, deep - m)); // a wall right behind it hardly bends: a house is not of rubber
+              waveGlint += (1.0 - 2.0 * x * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * min(1.0, k * 1.5) * 0.52;
             }
           }
           vec3 far = here - c; float s = (length(far) - R) / wide;
           if (abs(s) < 2.6) {
             vec4 to = proj * vec4(here + far / max(length(far), 0.001) * wide, 1.0); vec2 step2 = to.xy / to.w * 0.5 + 0.5 - vUv;
-            uv -= step2 * min(1.0, 0.03 / max(length(step2), 0.0001)) * s * exp(-s * s) * k * 1.0;
-            waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * min(0.8, k * 1.6) * 0.5;
+            uv -= step2 * min(1.0, 0.03 / max(length(step2), 0.0001)) * s * exp(-s * s) * k * 0.35;
+            waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * min(1.0, k * 1.5) * 0.6;
           }
         }
       }

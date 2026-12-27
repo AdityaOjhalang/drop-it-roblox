@@ -213,7 +213,7 @@ export function createBlastContext(H) {
       out.push({ x, y: y + r(0.25, -0.25), z, nx, nz, w: 2.5, h: 2.2, k, late, b: own?.b ?? -1 });
     };
     const ex = Math.abs(ev.x) / halfW, ez = Math.abs(ev.z) / halfD;
-    if (Math.max(ex, ez) < 0.6) for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-1, 1]) add(nx, nz, s * r(6.5, 1.5), r(0.5, 0.28), 0.03 + r(0.03)); // from the middle of the house it comes out on all sides, weaker and later
+    if (Math.max(ex, ez) < 0.6) for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-1, 1]) add(nx, nz, s * r(3.4, 1.4), r(0.6, 0.4), 0.02 + r(0.02)); // from the middle of the house it comes out of the middle windows on all sides
     else { const [nx, nz] = ex > ez ? [Math.sign(ev.x), 0] : [0, Math.sign(ev.z)], u = nx ? ev.z : ev.x; for (const [d, k] of [[0, 1], [-1.7, 0.62], [1.7, 0.62], [-3.4, 0.42], [3.4, 0.42]]) add(nx, nz, u + d + r(0.3, -0.3), k * r(1.1, 0.9), Math.abs(d) * 0.008); } // a row of small puffs, the strongest at the column
     return out;
   }
