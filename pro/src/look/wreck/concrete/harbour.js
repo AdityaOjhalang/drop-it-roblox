@@ -16,6 +16,10 @@ function rules(p, o, k) {
     if (s[1] < 0.5) { k.lengths(p, 1, [], 'column', 0, 0); return true; } // a painted ring: one piece, no bars
     k.lengths(p, 1, [k.r(-0.42, -0.62), k.r(0.12, -0.12), k.r(0.62, 0.42)], 'column', 0.5, k.few ? 2 : 4); return true;
   }
+  if (!p.glass && !p.d && !(k.few && !p.roof) && o.kind === 'slab' && !['brick', 'frame', 'paint'].includes(p.m) && (p.k === 'cyl' || (p.k === 'box' && s[1] > 0.9 && s[1] > 2 * Math.min(s[0], s[2])))) { // pipes, bottles, lamps and tall things: they come to lie on their side
+    const up = p.k === 'cyl' ? Math.abs(p.b[1] - p.a[1]) > 0.5 * Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1], p.b[2] - p.a[2]) : true;
+    k.loose(p.roof ? 'top' : 'thing', c, up ? { lie: s[0] < s[2] ? [1, 0, 0] : [0, 0, 1] } : {}); return true;
+  }
   if (p.k !== 'box' || o.kind !== 'slab' || !k.edge) return false;
   if (p.m === 'brick' && p.skin) { // a panel of the front: plates of a metre or two, along the joints
     if (s[long] < 0.25) return true; // a sliver: it goes with the dust
