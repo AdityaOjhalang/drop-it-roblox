@@ -16,6 +16,6 @@ export function shed(id, o, b, shows, loose, plan, bend) {
   if (!o.out || !(plan.start < Infinity) || b.storey <= plan.base) return loose;
   const g = o.group >= 0 ? o.group : id, c = o.gmid ?? o.mid, corner = Math.abs(c[0]) > 9.5 || Math.abs(c[0]) > 11.5 ? 0.35 : 0;
   if (h(g + 0.5) > 0.3 + corner) return loose;
-  o.early = true; if (bend) bend.a *= 1.7;
+  o.early = true; if (bend) bend.a *= 1.3;
   return Math.min(loose, Math.max(shows + 6, plan.start + 24 + h(g + 0.7) * (loose - plan.start - 24) * 0.8));
 }

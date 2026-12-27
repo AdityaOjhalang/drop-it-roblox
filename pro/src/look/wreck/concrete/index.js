@@ -145,7 +145,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         if (o.thin === 1) bend = f ? { p: [b.pos[0] + sign(u) * b.size[0] / 2, c[1], c[2]], a: a * sign(u), x: 0, z: 1 } : { p: [c[0], c[1], b.pos[2] + sign(w) * b.size[2] / 2], a: -a * sign(w), x: 1, z: 0 };
         if (rr() < (kind?.hang ?? 0.16)) { swings = 1; loose += rr(46, 14); } // some hang on their steel for a while
       } else if (o.out) { // the front opens and leans out, held at its floor
-        const a = corner ? rr(0.7, 0.2) : rr(0.35, 0.08); thin = [o.out[0], 0, o.out[1]]; side[0] = o.out[0]; side[1] = o.out[1]; push = o.strip ? rr(3.5, 1) : rr(6, 1.5); lift = o.strip ? 0.3 : 0.15;
+        const a = corner ? rr(0.7, 0.2) : rr(0.35, 0.08); thin = [o.out[0], 0, o.out[1]]; side[0] = o.out[0]; side[1] = o.out[1]; push = (o.strip ? rr(3.5, 1) : rr(6, 1.5)) * (kind?.push ?? 1); lift = o.strip ? 0.3 : 0.15;
         bend = { p: [c[0], c[1] + (rr() < 0.5 ? 1.2 : -1.2), c[2]], a: a * (rr() < 0.6 ? 1 : -1), x: o.out[1], z: -o.out[0] }; loose += rr(4, -4);
         if (o.type === 'band' && rr() < 0.2) { swings = 1; bend.a = -rr(1.5, 0.9); bend.p[1] = c[1] + 0.4; loose += rr(50, 10); }
         if (kind?.shed) loose = kind.shed(id, o, b, shows, loose, plan, bend);
@@ -155,7 +155,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (plan.swap0 && !o.out && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
-      if (!(loose <= last - 2)) return;
+      if (!(loose <= last - 2) || (kind && blown && loose > last - 45)) return; // what is blown out just before the end stays: it would hang in the last picture
       if (t === 'column' && !blown) for (let q = shows; q < loose; q++) { // the run whips it round: it lets go there, or, when that is at once, it keeps to its own body
         ride(on, c, q, null, p0); ride(on, c, q + 1, null, p); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) < 0.9) continue;
         if (q < shows + 2 && on !== i) { table[k + 21] = on = i; q = shows - 1; } else { loose = max(q, shows + 1); break; }
@@ -168,6 +168,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (rr() < 0.55) { // the heap spills over its sides
         const x = p[0] - plan.cx, z = p[2] - plan.cz, along = plan.over ? x * plan.dir[0] + z * plan.dir[1] : 0, dx = x - along * plan.dir[0] * plan.over + rr(2, -2), dz = z - along * plan.dir[1] * plan.over + rr(2, -2), d = hypot(dx, dz) || 1, out = rr(plan.over ? 5 : 11, 2); w[0] += dx / d * out; w[2] += dz / d * out;
       }
+      if (kind && blown) w[1] = min(w[1], 1.5); // a blown out piece of a low wall: it does not fly high
       flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr);
     });
 

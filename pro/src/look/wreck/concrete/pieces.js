@@ -118,7 +118,7 @@ export function cutHouse(H, building, detail, rules = null) {
 
   // the front of a bay comes off whole, in halves, or in bits; its window frames always go in units
   for (const [key, ids] of fronts) {
-    const how = r(), u = (i) => (recs[i].out[0] ? recs[i].mid[2] : recs[i].mid[0]), mean = ids.reduce((s, i) => s + u(i), 0) / ids.length, sets = new Map();
+    const how = rules?.group ? rules.group(r()) : r(), u = (i) => (recs[i].out[0] ? recs[i].mid[2] : recs[i].mid[0]), mean = ids.reduce((s, i) => s + u(i), 0) / ids.length, sets = new Map();
     for (const i of ids) { const o = recs[i]; if (o.type === 'pane') continue; const half = u(i) < mean ? 0 : 1, k = how < 0.35 ? 'all' : how < 0.75 ? half : o.type === 'frame' ? `f${half}` : `${i}`; (sets.get(k) ?? sets.set(k, []).get(k)).push(i); }
     for (const set of sets.values()) { const g = set[0], mid = [0, 1, 2].map((n1) => set.reduce((s, i) => s + recs[i].mid[n1], 0) / set.length); for (const i of set) { recs[i].group = g; recs[i].gmid = mid; recs[i].strip = how < 0.75; } }
     recs[ids[0]].key = key;

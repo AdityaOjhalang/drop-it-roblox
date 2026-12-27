@@ -15,6 +15,7 @@ const box = (x, y, z, c) => tinted(new THREE.BoxGeometry(x, y, z).toNonIndexed()
 
 const BRICK = {
   rules: brickRules, replan, shed,
+  push: 0.4, // a brick front is heavy and holds badly: it tips and drops near its wall
   hang: 0.4, // timber floors hang on their beams more often than concrete ones on their steel
   /** broken brick: its own red, fresh and lighter where it broke; timber and mortar keep the colour of their piece */
   stone: (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(1.05, 1.55, cState.y);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.1;'); },
