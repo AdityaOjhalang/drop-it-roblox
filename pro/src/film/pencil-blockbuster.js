@@ -35,16 +35,19 @@ export function plan(run, building, place) {
     const from4 = last(), n4 = Math.round(2.3 * HZ), even = Array.from({ length: n4 }, (_, i) => from4 + (to4 - from4) * (i + 1) / n4); // evenly to the last picture
     shot('gap', even, [[0, ...gap(0)], [1, ...gap(1)]], { shake: 0.25 });
 
-    // 5. from the end of the strip: the tree falls towards us
+    // 5. from the end of the strip: the tree falls towards us. When the workshop stands on the strip: over its roof
+    const { x0, z0, w, data, unit } = place.ground; let hall = 0;
+    for (let z = 55; z < 88; z++) for (let x = -10; x <= 10; x++) hall = max(hall, data[Math.floor(z - z0) * w + Math.floor(x - x0)] * unit);
+    const eye = hall > 4 ? hall + 3.2 : 1.5;
     const from5 = max(last(), f.when(0.76)), to5 = max(from5 + 70, f.when(0.3)), look = (tick) => { const r = f.roof(tick); return [r[0] * 0.4, max(12, r[1] * 0.6), r[2] * 0.5]; };
-    shot('tree', runClock(from5, to5, () => 1), [[0, P(3.2, 1.5, 88), look(from5), wide(64, 76)], [0.5, P(3.1, 1.5, 88.6), look((from5 + to5) / 2), wide(66, 78)], [1, P(3, 1.5, 89.2), look(to5), wide(70, 82)]], { shake: 0.45, hear: { wind: 0.1 } });
+    shot('tree', runClock(from5, to5, () => 1), [[0, P(3.2, eye, 88), look(from5), wide(64, 76)], [0.5, P(3.1, eye, 88.6), look((from5 + to5) / 2), wide(66, 78)], [1, P(3, eye, 89.2), look(to5), wide(70, 82)]], { shake: 0.45, hear: { wind: 0.1 } });
 
     // 6. from above: it lies down between the houses
     const to6 = max(last() + 60, f.when(0.12) + 24), over = (k) => [P(13, 116 - 7 * k, 28 + far * 0.62), [end[0] * 0.4, 0, 3 + far * 0.6], wide(52, 62)];
     shot('above', runClock(last(), to6, () => min(1, (to6 - last()) / HZ / 1.5)), [[0, ...over(0)], [1, ...over(1)]], { shake: 0.2 });
 
     // 7. over the roofs of the row: the dust comes up behind them
-    const surf = far > 25 ? (k) => [P(61 + 2 * k, 19.5, 62), [0, 11, 44], wide(52, 64)] : (k) => [P(60 + 2 * k, 27, 27), [0, 13, 5], wide(52, 64)];
+    const surf = far > 25 ? (k) => [P(61 + 2 * k, 19.5, 62), [0, wide(12, 18), 44], wide(50, 56)] : (k) => [P(60 + 2 * k, 27, 27), [0, wide(13, 19), 5], wide(52, 58)];
     shot('surf', runClock(last() + 10, min(f.end - 60, last() + 105), () => 1), [[0, ...surf(0)], [1, ...surf(1)]], { shake: 0.3 });
   }
 
