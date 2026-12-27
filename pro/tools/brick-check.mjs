@@ -46,7 +46,7 @@ for (const [goal, kinds] of Object.entries(levelPlans['brick-house'])) for (cons
     const from = whole(o.body, o.mid, first), d = Math.hypot(...one.map((v, k) => v - from[k])); if (d > 0.45) fault('swap', `${label(first)} ${d.toFixed(2)} m`, d); worst.swap = Math.max(worst.swap, d);
     let was = one, v = null;
     for (let t = first + 1; t <= last; t++) {
-      const now = at(id, t); if (!now) { fault('lost', label(t)); break; }
+      const now = at(id, t); if (!now) { if (!(o.burst <= t)) fault('lost', label(t)); break; } // a piece of the front that bursts where it lands is allowed to go: bricks jump out of it there
       const step = now.map((m, k) => m - was[k]), jerk = v ? Math.hypot(...step.map((m, k) => m - v[k])) : 0, move = Math.hypot(...step), low = now[1] - p.pile(now[0], now[2], t + 150) < 11 || Math.abs(t - p.lands) < 16; // what lands may stop hard
       if (move > 1.3 || (jerk > 0.55 && !low && o.type !== 'column')) fault('jump', `${label(t)} ${move.toFixed(2)} m, change ${jerk.toFixed(2)}`, move); if (move > worst.jump) worst.jump = move; was = now; v = step;
     }

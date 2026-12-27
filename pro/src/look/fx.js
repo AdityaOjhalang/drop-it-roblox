@@ -5,6 +5,7 @@ import { canvasTexture } from './materials.js';
 import { seeded } from './geo.js';
 import { createBlast } from './blast/index.js';
 import { isConcrete } from './wreck/concrete/plan.js';
+import { isBrick } from './wreck/brick/index.js';
 import { createDustVolume } from './dust/volume.js';
 import { planDust, dustAt } from './dust/plan.js';
 import { planStreetDust } from './dust/street.js';
@@ -155,6 +156,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: isSky ? '#a8e4ea' : '#a5b5b8', roughness: isSky ? 0.03 : 0.14, metalness: isSky ? 0.94 : 0.45, side: THREE.DoubleSide, envMapIntensity: isSky ? 3.0 : 0.9 }), MAX_GLASS, false, () => shards);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
   if (isConcrete(H)) { const take = paper.take; let n = 0; paper.take = (o) => (n++ % 6 ? null : take(o)); } // slabs and dust, few flakes
+  if (isBrick(H)) { for (const set of [paper, glass]) { const take = set.take, every = set === paper ? 10 : 4; let n = 0; set.take = (o, c) => (n++ % every ? null : take(o, c)); } } // bricks, boards and dust, few flakes
   // what cracks off the building keeps its own size and stuff, dusted by the collapse
   const tex = (name, rx, ry, color, more) => {
     const set = M.textures[name], maps = {};
@@ -413,7 +415,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       const at = p.set(piece.c[0] + off[0] - rest[0], piece.c[1] + off[1] - rest[1], piece.c[2] + off[2] - rest[2]).applyQuaternion(quat);
       const x = pos[0] + at.x, y = pos[1] + at.y, z = pos[2] + at.z;
       const out = Math.hypot(rel(x), z / halfD) || 1, push = rand(2.6, 0.3);
-      const kind = KIND[piece.m] ?? 'metal';
+      let kind = KIND[piece.m] ?? 'metal';
+      if (isBrick(H)) { // of the Brick House only brick and timber fly, and nothing flat as paper
+        if (Math.min(...size) < 0.1 && rand() < 0.85) return;
+        if (kind !== 'brick' && kind !== 'wood') { if (rand() < 0.7) return; kind = rand() < 0.6 ? 'brick' : 'wood'; }
+        size = size.map((d) => Math.max(d, 0.12));
+      }
       const shrink = kind === 'brick' ? rand(0.76, 0.48) : 1;
       // keep the body's full downward velocity (never damped to 0.7 or kicked upward)
       const vy = Math.min(0.2, v[1]) - rand(0.9, 0);

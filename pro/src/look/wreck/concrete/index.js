@@ -152,7 +152,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       } else if (o.long !== undefined) { thin = o.long === 0 ? [0, 0, 1] : [1, 0, 0]; lift = o.thick * 0.45; }
       if (on !== i && !blown) { ride(on, c, shows, null, p); ride(i, c, shows, null, p0); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) > 0.4) on = i; } // it has left its floor before: it bends round its own end
       loose = max(loose, shows + (blown ? 0 : 1)); table[k + 21] = on;
-      if (plan.swap0 && !o.out && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
+      if (plan.swap0 && !o.out && plan.swap0[i] > shows && !plan.sag?.[b.storey]) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
       if (!(loose <= last - 2) || (kind && blown && loose > last - 45)) return; // what is blown out just before the end stays: it would hang in the last picture
@@ -187,6 +187,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       flight(id, t0, p, [max(-34, min(34, (p[0] - p0[0]) * 20)) + Math.cos(out) * push, max(-34, min(5, (p[1] - p0[1]) * 20)) + rr(4), max(-34, min(34, (p[2] - p0[2]) * 20)) + Math.sin(out) * push], kind.steel ? 8 : 6, kind.steel ? 0.3 : 0.9, [0, 1, 0], size * 0.22, rr);
       table.set([t0, -1, NEVER, 0.5], k + 20); table.set([size * rr(1.25, 0.8), size * rr(1.15, 0.7), size * rr(1.2, 0.8)], k + 28);
     }
+    kind?.burst?.(recs, landed, table, T);
     tex.needsUpdate = true;
   }
 
