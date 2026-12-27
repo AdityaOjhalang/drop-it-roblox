@@ -320,7 +320,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     if (planned || !activeRun?.done) return;
     planned = true;
     const high = houseMap(scene, halfW, halfD, H.size.h > 100);
-    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, high); clearFrom = plan.clearFrom;
+    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, high); clearFrom = plan?.clearFrom; // no plan: it stands
     let trees = []; scene.traverse((o) => { if (o.userData.treeMeta) trees = o.userData.treeMeta.getTrees(api.goal); });
     blastSys.plan(activeRun, high, trees.map((t) => ({ x: t.x, z: t.z, h: t.h ?? 6 })));
   }
