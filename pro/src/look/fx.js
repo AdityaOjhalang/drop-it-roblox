@@ -454,6 +454,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       return b;
     },
     /** an event of the run */
+    ownWreck: false, // true: the building makes its own stones, bars and glass in the fall (src/look/wreck, set in bodies.attach)
     event(ev, bodyVy = 0) {
       const { type, x, y, z, strength = 1 } = ev;
       if (type === 'blast') {
@@ -465,8 +466,8 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         if (!isSky || y < 12) {
           burst(x, Math.max(0.5, Math.min(y, 4.0)), z, Math.round((2 + (isSky ? 3 : 6) * strength) * amount), 3 + 5 * strength, impCol, 0.7 + 0.9 * strength, 1.4);
         }
-        stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, ofBrick(x) || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
-        if (y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
+        if (!api.ownWreck) stones(x, Math.max(0.3, y), z, 18 + 54 * strength, 2.5 + 6.5 * strength, ofBrick(x) || rand() < 0.45, 1, 1, y >= 6 ? bodyVy : null);
+        if (!api.ownWreck && y < 6 && strength > 0.25) footRubble(x, Math.max(0.5, y), z, strength);
         if (strength > 0.45) calm = 0;
         if (strength > 0.45 && y < 6) {
           // small foot kick during the fall; the big cohesive rolling cloud is planned in planCloud(run) from the main landing energy
@@ -484,7 +485,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         }
       } else if (type === 'crack' || type === 'fail' || type === 'tear') {
         if (y < (isSky ? 6 : 14)) burst(x, y, z, Math.round(5 * amount), 2, hue(x, '#7e7872', '#9c9890'), 0.42, 0.3);
-        stones(x, y, z, 6, 2, ofBrick(x), 1, 1, y >= 6 ? bodyVy : null);
+        if (!api.ownWreck) stones(x, y, z, 6, 2, ofBrick(x), 1, 1, y >= 6 ? bodyVy : null);
         if (isTower && type === 'tear') {
           for (let i = 0; i < 12 * amount; i++) paper.take({ x: x + rand(4, -4), y: y + rand(2, -1), z: z + rand(4, -4), vx: rand(5, -5), vy: rand(4, 0), vz: rand(8, -2), g: 0.9, life: rand(7.0, 4.0) });
         }
