@@ -35,7 +35,7 @@ export function createSchool(game) {
     const b = e.target.closest('[data-school]');
     if (!b) return;
     const what = b.dataset.school;
-    if (what === 'stand') { pictures.push(snap()); tell('stand'); } else game.leave(what === 'end' ? 'done' : 'skipped');
+    if (what === 'stand') { pictures.push(snap()); tell('stand'); } else game.leave(lesson.id === 'done' ? 'done' : 'skipped');
   });
   // the picture was really dragged, and the wheel or two fingers were used
   const touches = new Map();

@@ -1191,7 +1191,7 @@ function graded() {
 function photo(hits) {
   view.render(0);
   const c = document.createElement('canvas'), W = canvas.width, Hh = canvas.height, spots = [-1, 1].flatMap((s) => [[s * 17, 0, 6], [s * 11, 5, -4]]).map(toScreen), k = W / innerWidth;
-  const x0 = Math.max(0, Math.min(...spots.map((p) => p[0])) - 12), x1 = Math.min(innerWidth, Math.max(...spots.map((p) => p[0])) + 12), w = x1 - x0, h = w / 1.7, y0 = toScreen([0, 1.5, 0])[1] - h / 2, f = 560 / w, g = c.getContext('2d');
+  const x0 = Math.max(0, Math.min(...spots.map((p) => p[0])) - 24), x1 = Math.min(innerWidth, Math.max(...spots.map((p) => p[0])) + 24), w = x1 - x0, h = w / 1.7, y0 = toScreen([0, 1.5, 0])[1] - h / 2, f = 560 / w, g = c.getContext('2d');
   c.width = 560; c.height = Math.round(560 / 1.7);
   g.drawImage(canvas, x0 * k, y0 * k, w * k, h * k, 0, 0, c.width, c.height);
   g.lineWidth = 9; g.strokeStyle = '#e5301a';
@@ -1385,8 +1385,9 @@ function trayJob() {
   return `<h2>${job.client} · ${job.place}</h2>
     <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}${intro}${found}${startNote}${hintBox}
+    ${teaching() && tutor === 2 && saved.trained === 'done' ? `<div class="row">${btn('step charges', 'Place the charges', 'red big')}</div>` : ''}
     <h2 class="board">Contracts for this house</h2>${board}
-    <div class="row">${teaching() && tutor === 2 && saved.trained === 'done' ? btn('step charges', 'Place the charges', 'red big') : ''}${btn('city', 'All contracts', 'steel')}</div>`;
+    <div class="row">${btn('city', 'All contracts', 'steel')}</div>`;
 }
 function trayLook() {
   const sel = ui.selected;
@@ -1706,7 +1707,7 @@ function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
   const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();
-  const isLadder = count > 8 || sideways();
+  const isLadder = count > 8 || (sideways() && !SCHOOL);
   $('#floors').classList.toggle('ladder', isLadder);
   /** the same ladder again: its tags only slide */
   const same = (key) => { const yes = key === ladder && $('#floors').childElementCount > 0; ladder = key; if (yes) $('#floors .roof').className = `roof ${ui.floor === null ? 'now' : ''}`; return yes; };
@@ -1861,7 +1862,7 @@ const at = (...selectors) => () => {
 const FIRST = {
   look: 'Load view shows which parts work hardest. Red carries the most.',
   prepare: 'A weakened core wall needs one charge less. That saves money.',
-  protect: 'Close the street, or the plunger stays locked. The bet is optional.',
+  protect: 'Close the street, or the plunger stays locked.',
   push: 'Push also shoves the floors above away, but it shakes more.',
 };
 let telling = null;
@@ -1976,6 +1977,7 @@ function aside(dt, deskH) {
   let dx = 0, dy = 0;
   if (filming()) { const k = making(); if (phone() && !sideways()) dy = (drawerHeight('mid') / 2 - 40) * k; else dx = (sideways() ? -Math.min(360, W * 0.44) / 2 : 215) * k; }
   else if (ui.betting || away) { dx = 0; dy = 0; }
+  else if (SCHOOL && document.body.classList.contains('nodesk')) { dx = 0; dy = phone() && !sideways() ? -20 : 0; }
   else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
   else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
   else if (ui.step === 'inspect') dx = 215;
@@ -2146,6 +2148,7 @@ const lessonDesk = {
   leave(how) { saved.train(how); if (['count', 'plunger', 'playing'].includes(ui.phase)) { leaveFall(); $('#count').hidden = true; } menu.trained(); },
   enter(id) {
     if (id === 'look') setTimeout(() => { if (!asleep && school.id === 'look') yard(1.2); }, 450); // when the city has faded
+    if (id === 'floor') setTimeout(() => { if (!asleep && school.id === 'floor' && ui.floor === null) yard(0.9); }, 700); // back from wherever one looked
     if (id === 'charge') { ui.mode = 'place'; ui.type = 'cut'; setFloor(0); go('charges'); }
     if (id === 'fire') setTimeout(lessonFire, 900);
     if (id === 'order') { leaveFall(); ui.mode = 'brush'; go('charges'); }
@@ -2215,7 +2218,7 @@ const menu = createMenu({
     load, enter,
     has: (id) => game?.level.id === id,
     leave: (to, seconds) => game.leave(to, seconds),
-    sleep: () => game.sleep(),
+    sleep: () => { game.sleep(); if (game.level === TRAINING) forget(); }, // the next training is a new one
     graphics: forget, // the next job is built with the new choice
     wiped() { forget(); story = null; try { storage.removeItem('dropit-pro-story'); } catch { /* no storage */ } },
     step: () => savedStep(storage),
