@@ -39,7 +39,7 @@ export function createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, 
       });
       const c = planCourse({ charges, H, sunAt: fireball.sunAt, trees, high, sky: ctx.isSky, brick: ctx.isBrick, beat: ctx.isSky ? rhythm(list, H.size.h) : [] });
       waves = c.waves; setWaves(ctx.isSky ? waves.map((w) => ({ ...w, power: w.power * (w.y < 7 ? 2.4 : 1.2) })) : waves); // the town feels it more than the camera
-      smoke.load(c.puffs); bits.load(c.bits); shock.load(waves);
+      smoke.load(c.puffs); bits.load(c.bits); shock.load(waves, ctx.isSky);
       this.waves = waves; this.counts = [c.puffs.length, c.bits.length];
       return c;
     },

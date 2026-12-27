@@ -11,7 +11,7 @@ export function createShock({ camera }) {
   let list = [], quality = 1;
   return {
     at, strength, // at: middle in the eye's space and radius
-    load(waves) { list = waves.map((w) => ({ ...w, k: w.y < 7 ? 2.1 : 1.1 })); },
+    load(waves, tower) { list = waves.map((w) => ({ ...w, k: !tower ? 0.45 : w.y < 7 ? 2.1 : 1.1 })); }, // the low houses are seen from near by
     show(t) {
       strength.fill(0); best.length = 0;
       if (quality < 0.45) return;
