@@ -14,6 +14,7 @@ const COURSE = {
   size: [1.0, 1.35, 2.7], // times the size of one roll of dust
   long: [1, 1.15, 1.45], // times how long the thick cloud holds
   clear: [1.3, 4.5], // s: once the result shows, the thick cloud thins to 1/e in this time: over the pile, and far from it
+  high: { reach: 1.6, most: 0.32, size: 3.4, long: 3, n: 1100 }, // the glass tower, 150 m: the front runs through the streets as in life, between the houses
 };
 const PATH = 14;
 const ease = (x) => { const t = Math.max(0, Math.min(1, x)); return t * t * (3 - 2 * t); };
@@ -69,19 +70,19 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   const first = Math.max(fire + 0.7, hits[0].tick / 60);
   const main = Math.max(first, hitAt(0.35).tick / 60);
 
-  const k = isTower ? 2 : H.size.h >= 28 ? 1 : 0, long = COURSE.long[k];
-  const size = COURSE.size[k] * (0.7 + 0.3 * strength);
-  const h = H.size.h, flow = { energy: strength, reach: COURSE.reach[k] }, top = { energy: strength, most: COURSE.most[k] };
+  const h0 = H.size.h, k = isTower ? 2 : H.size.h >= 28 ? 1 : 0, high_ = h0 > 100 ? COURSE.high : null, long = high_?.long ?? COURSE.long[k];
+  const size = (high_?.size ?? COURSE.size[k]) * (0.7 + 0.3 * strength);
+  const h = H.size.h, flow = { energy: strength, reach: high_?.reach ?? COURSE.reach[k] }, top = { energy: strength, most: high_?.most ?? COURSE.most[k] };
   const reach = dustFront(4, h, flow).r, climb = cloudHeight(4, h, top);
   const list = [];
   const add = (o) => list.push(Object.assign(o, { rank: (list.length * 0.61803398875) % 1 }));
-  const N = n || (isTower ? 420 : 360);
+  const N = n || high_?.n || (isTower ? 420 : 360);
   for (let i = 0; i < N; i++) {
     const layer = i % 100 < 46 ? 0 : i % 100 < 84 ? 1 : 2; // front, billows, heart
     // spread evenly over the landed energy, so the cloud grows as long as storeys land
     const share = (i * 0.754877666) % 1, hit = hitAt(share);
     const t0 = Math.max(fire + 0.7, hit.tick / 60 + r(0.3, -0.08));
-    const later = 0.72 + 0.4 * share; // what lands later is pressed out harder by all that is already there
+    const later = high_ ? 0.3 + 0.85 * share : 0.72 + 0.4 * share; // what lands later is pressed out harder by all that is already there
     const grain = Math.pow(r(), 2.2); // many small, few large
     let x = cx * 0.35 + hit.x * 0.65, z = cz * 0.35 + hit.z * 0.65;
     const o = { layer, t0, alpha: 0, tone: r(0.34), y0: 0, climb: 0, r0: 0, r1: 0, tau: 1, reach: 0, hold: 0, fade: 1, count: 0, path: null, x, z, dx: 0, dz: 0, lift: 0 };
@@ -190,7 +191,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   };
   // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows
   const clearFrom = isTower && H.size.h <= 100 ? Math.min(endT, main + 1.5) : endT;
-  const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, late: isTower ? main + 3.5 : Infinity };
+  const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, late: isTower ? main + 3.5 : Infinity, low: !!high_ };
 
   // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
   const q = {};
@@ -265,7 +266,7 @@ export function dustAt(p, t, water, out, plan) {
   if (t > plan.late && p.layer !== 5) {
     const l = t - plan.late, pull = (l * l) / (l + 4), up = Math.min(1.5, y / 18);
     x += COURSE.wind[0] * pull * (0.4 + 1.7 * up); z += COURSE.wind[1] * pull * (0.4 + 1.7 * up);
-    a *= Math.exp(-pull * up * up * 0.2);
+    a *= Math.exp(-pull * up * up * (plan.low ? 0.5 : 0.2));
   }
   if (a < 0.006) return false;
   out.x = x; out.y = y; out.z = z; out.r = r; out.a = a * (water ? 0.85 : 1); out.tone = tone;

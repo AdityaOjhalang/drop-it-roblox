@@ -3,6 +3,15 @@ import * as THREE from 'three';
 
 export const SUN_DIR = new THREE.Vector3(0.46, 0.56, 0.69).normalize();
 
+/** The Glass Tower has a low warm sun, half behind the house as one sees it from its square; all other levels keep the high one.
+ * Everything that asks for the sun (sky, environment, shadows, dust, charges, glass, leaves) reads SUN_DIR, so this comes first in a new view.
+ * LIGHT.low: 0 or 1, how much evening is in the sky and in the air. */
+export const LIGHT = { low: 0 };
+export function setLight(building) {
+  LIGHT.low = building?.id === 'glass-tower' ? 1 : 0;
+  if (LIGHT.low) SUN_DIR.set(0.86, 0.36, -0.36).normalize(); else SUN_DIR.set(0.46, 0.56, 0.69).normalize();
+}
+
 /** The colours of the clear sky, the same over the levels and over the city of the menu: deep but never clipped
  * overhead, paler all the way down to a milky horizon. HAZE is the colour of the air: horizon and fog. */
 export const HAZE = new THREE.Color(0.58, 0.75, 0.92);
@@ -10,13 +19,22 @@ export const SKY = /* glsl */`
       const vec3 ZENITH = vec3(0.040, 0.150, 0.50), MID = vec3(0.085, 0.285, 0.75), HAZE = vec3(0.58, 0.75, 0.92);
       vec3 clearSky(float up){ return mix(mix(MID, ZENITH, smoothstep(0.12, 0.85, up)), HAZE, exp(-up * 14.0)); }`;
 
+/** The air between the eye and a thing `dist` metres away along `ray`, with a low sun: rgb its colour, a how much of it. Used by the picture (post.js) and by the dust. */
+export const AIR = /* glsl */`
+      vec4 airOf(vec3 ray, float eye, float dist, vec3 sun) {
+        float y = max(0.0, eye + ray.y * dist), thin = exp(-(max(0.0, eye) + y) * 0.5 / 260.0);
+        float side = dot(normalize(ray.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5, warm = side * side * side;
+        vec3 c = mix(vec3(0.36, 0.52, 0.76), vec3(0.96, 0.62, 0.33), warm) + vec3(0.9, 0.55, 0.25) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.6;
+        return vec4(c, min(0.8, 1.0 - exp(-pow(dist * 0.00072 * thin * (0.85 + 0.5 * warm), 1.4))));
+      }`;
+
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
-    uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 } },
+    uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 }, low: { value: LIGHT.low } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
-      uniform vec3 sun, ground; uniform float ibl; varying vec3 vDir;
+      uniform vec3 sun, ground; uniform float ibl, low; varying vec3 vDir;
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -27,6 +45,10 @@ export function createSky(renderer, scene) {
         float up = max(d.y, 0.0), toSun = max(dot(d, sun), 0.0);
         vec3 c = clearSky(up);
         c += vec3(1.0, 0.94, 0.82) * pow(toSun, 7.0) * 0.20 * (1.0 - up * 0.75);
+        // low sun: the air near the horizon glows on its side, and stays clear and blue on the other
+        float side = dot(normalize(d.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5;
+        c = mix(c, vec3(1.28, 0.80, 0.40), low * (0.03 + 0.95 * side * side * side * side) * exp(-up * 3.4));
+        c += low * vec3(1.0, 0.72, 0.42) * pow(toSun, 9.0) * 0.55;
         if (d.y > 0.0) {
           // Smaller, crisper sculpted cumulus clouds with sharp cauliflower edges, sunlit rims & cool shadowed bases
           vec2 uv = d.xz / (d.y + 0.16);
@@ -51,7 +73,7 @@ export function createSky(renderer, scene) {
           float lum = dot(c, vec3(0.25, 0.55, 0.2));
           c = mix(c, vec3(lum * 1.04, lum * 1.03, lum * 1.01), 0.34);
         }
-        vec3 gcol = ibl > 0.5 ? vec3(0.45, 0.42, 0.36) : ground;
+        vec3 gcol = ibl > 0.5 ? vec3(0.45, 0.42, 0.36) : mix(ground, vec3(0.80, 0.58, 0.36), low * side * side * side * 0.8);
         c = mix(c, gcol, smoothstep(0.0, -0.12, d.y));
         gl_FragColor = vec4(c, 1.0);
       }`,

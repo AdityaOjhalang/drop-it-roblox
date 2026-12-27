@@ -3,6 +3,7 @@
 // detail from a small noise block. So no single puff has an outline, and dust meets ground and houses softly.
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
+import { AIR, LIGHT } from '../sky.js';
 
 const KAPPA = 1.5; // how thick the dust is, per metre at density 1
 const MOST = 2048; // particles in one volume
@@ -121,7 +122,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
   const march = new THREE.ShaderMaterial({
-    uniforms: marchUniforms, defines: { STEPS: LEVELS[0][1], ...(brick && { BRICK: 1 }) }, depthTest: false, depthWrite: false, vertexShader: VERT,
+    uniforms: marchUniforms, defines: { STEPS: LEVELS[0][1], ...(brick && { BRICK: 1 }), ...(LIGHT.low && { LOW: 1 }) }, depthTest: false, depthWrite: false, vertexShader: VERT,
     fragmentShader: /* glsl */`
       precision highp sampler3D;
       uniform sampler3D noise; uniform sampler2D grid, tDepth; uniform vec3 boxMin, boxSize, sun, pale, smoke; uniform mat4 projInv, camWorld;
@@ -133,7 +134,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
       #else
       #define PALE pale
       #endif
-      ${GRID}
+      ${GRID} ${AIR}
       void main() {
         vec4 v = projInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
         vec3 dirView = normalize(v.xyz / v.w), rd = mat3(camWorld) * dirView, ro = camWorld[3].xyz;
@@ -180,6 +181,10 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               float direct = (0.04 + 0.96 * g.g) * relief;
               vec3 light = vec3(1.0, 0.905, 0.77) * direct * 2.25
                 + mix(vec3(0.14, 0.13, 0.125), vec3(0.4, 0.45, 0.55), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.25 + 0.75 * g.b) * (0.55 + 0.6 * lumps);
+              #ifdef LOW
+              light = vec3(1.0, 0.80, 0.55) * (0.06 + 0.94 * g.g) * relief * 2.9
+                + mix(vec3(0.26, 0.23, 0.22), vec3(0.46, 0.52, 0.64), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.35 + 0.65 * g.b) * (0.5 + 0.7 * lumps);
+              #endif
               // against the sun the thin edge glows
               light += vec3(1.0, 0.82, 0.55) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
               for (int k = 0; k < 4; k++) {
@@ -196,13 +201,17 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             t += dt;
           } else t += dt * 1.6;
         }
+        #ifdef LOW
+        vec4 air = airOf(rd, ro.y, 0.5 * (t0 + min(t, t1)), sun);
+        sum = mix(sum, air.rgb * (1.0 - through), air.a);
+        #endif
         gl_FragColor = vec4(sum, 1.0 - through);
       }`,
   });
   // how much dust lies from each cell towards the sun and straight above
   const light = new THREE.ShaderMaterial({
     uniforms: { dens: { value: poured.texture }, cells: cellsU, tiles: tilesU, boxSize: marchUniforms.boxSize, sun: marchUniforms.sun },
-    depthTest: false, depthWrite: false, vertexShader: VERT,
+    defines: LIGHT.low ? { LOW: 1 } : {}, depthTest: false, depthWrite: false, vertexShader: VERT,
     fragmentShader: /* glsl */`
       uniform sampler2D dens; uniform vec3 boxSize, sun; varying vec2 vUv;
       ${GRID}
@@ -211,13 +220,19 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
         float j = floor(t.x) + floor(t.y) * tiles.x;
         vec3 p = vec3(g.x, (j + 0.5) / cells.y, g.y);
         vec4 own = texture2D(dens, vUv);
-        float up = (cells.y - j - 1.0) * boxSize.y / cells.y, len = up / sun.y, sunward = 0.0, above = 0.0;
+        float up = (cells.y - j - 1.0) * boxSize.y / cells.y, len = ${LIGHT.low ? 'min(up / sun.y, 90.0)' : 'up / sun.y'}, sunward = 0.0, above = 0.0;
         for (int i = 0; i < 9; i++) {
           vec3 q = p + sun * (len * (float(i) + 0.5) / 9.0 + boxSize.y / cells.y * 0.5) / boxSize;
           if (q == clamp(q, 0.0, 1.0)) sunward += vol(dens, q).r;
         }
         for (int i = 0; i < 5; i++) above += vol(dens, p + vec3(0.0, (up * (float(i) + 0.5) / 5.0 + boxSize.y / cells.y * 0.5) / boxSize.y, 0.0)).r;
         float path = boxSize.y / cells.y / sun.y;
+        #ifdef LOW
+        // light that goes from grain to grain reaches further into the cloud than the straight ray
+        float deep = sunward * len / 9.0 + own.r * path * 0.5;
+        gl_FragColor = vec4(min(1.0, own.r), exp(-deep * 0.6) * 0.72 + exp(-deep * 0.07) * 0.28, exp(-above * up / 5.0 * 0.2), own.r > 1e-4 ? own.g / own.r : 0.0);
+        return;
+        #endif
         gl_FragColor = vec4(min(1.0, own.r), exp(-(sunward * len / 9.0 + own.r * path * 0.5) * 0.8), exp(-above * up / 5.0 * 0.3), own.r > 1e-4 ? own.g / own.r : 0.0);
       }`,
   });

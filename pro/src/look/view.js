@@ -4,7 +4,7 @@ import { merge, partAt } from './geo.js';
 import { loadMaterials } from './materials.js';
 import { harbourHouse } from './harbour.js';
 import { buildScreens, buildSite, fitUVs } from './site.js';
-import { createSky, SUN_DIR } from './sky.js';
+import { createSky, LIGHT, setLight, SUN_DIR } from './sky.js';
 import { createPost } from './post.js';
 import { createCameras } from './cameras.js';
 import { createMarks } from './marks.js';
@@ -30,6 +30,8 @@ export function createView(canvas, building, options = {}) {
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
   const sun = new THREE.DirectionalLight('#fff3e2', 6.2);
   if (building.id === 'brick-house') sun.color.set('#ffe9c9'); // red brick glows in a warmer sun
+  setLight(building);
+  if (LIGHT.low) { sun.color.set('#ffc58a'); sun.intensity = 8.2; sun.shadow.normalBias = 0.16; sun.shadow.bias = -0.0007; }
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
@@ -49,7 +51,7 @@ export function createView(canvas, building, options = {}) {
   const built = QUALITY[level], px = options.px || 1;
   let goalTick = null, warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
-  const post = createPost(renderer, SUN_DIR);
+  const post = createPost(renderer, SUN_DIR, LIGHT.low);
   const cameras = createCameras(camera, canvas, options.controls !== false);
   const bodies = createBodies(building, built.rubble);
   const house = new THREE.Group();
@@ -70,6 +72,7 @@ export function createView(canvas, building, options = {}) {
 
   /** the sun's shadow picture just covers the ground round the site, the building and the building's shadow */
   function fitSun(h) {
+    if (LIGHT.low) { fitLowSun(h); return; }
     const centre = new THREE.Vector3(0, h / 3, 0);
     sun.target.position.copy(centre);
     sun.position.copy(SUN_DIR).multiplyScalar(h * 2 + 80).add(centre);
@@ -81,6 +84,19 @@ export function createView(canvas, building, options = {}) {
     for (const x of [-18, 18]) for (const z of [-12, h > 100 ? 114 : h > 50 ? 78 : 10]) corners.push([x, h + 5, z], [x + shift[0], 0, z + shift[1]]);
     for (const c of corners) box.expandByPoint(v.set(...c).applyMatrix4(view));
     Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: Math.max(1, -box.max.z - 5), far: -box.min.z + 5 });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
+
+  /** a low sun: the streets round the tower, and all that throws a shadow into them */
+  function fitLowSun(h) {
+    const centre = new THREE.Vector3(-30, 0, 20);
+    sun.target.position.copy(centre);
+    sun.position.copy(SUN_DIR).multiplyScalar(520).add(centre);
+    const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert();
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const x of [-260, 190]) for (const z of [-190, 230]) box.expandByPoint(v.set(x, 0, z).applyMatrix4(view));
+    for (const x of [-18, 18]) for (const z of [-18, 18]) box.expandByPoint(v.set(x, h + 5, z).applyMatrix4(view));
+    Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: 1, far: 1000 });
     sun.shadow.camera.updateProjectionMatrix();
   }
 

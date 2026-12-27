@@ -11,6 +11,9 @@ import { buildStreetProps } from './world/props.js';
 import { buildSkyline, buildHorizon } from './world/distance.js';
 import { Fronts, setFrontDetail } from './world/fronts.js';
 import { createDust } from './world/dust.js';
+import { furnishRoof, tank } from './world/roofs.js';
+import { buildWatchers } from './world/watchers.js';
+import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
@@ -288,8 +291,17 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     }
 
     // Surrounding varied menu-city civic & residential district (zero identical boxes!)
-    const { group: cityBlocks, treeSpots: outerTrees, bldgBoxes: skyBoxes, carSpots: skyCars, shopSpots: skyShops, aerials: skyAerials, acUnits: skyAC } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
+    const { group: cityBlocks, treeSpots: outerTrees, bldgBoxes: skyBoxes, carSpots: skyCars, shopSpots: skyShops, aerials: skyAerials, acUnits: skyAC, flats } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
     for (const b of skyBoxes) regBuilding(b.x0, b.z0, b.x1, b.z1);
+    if (detail >= 1) {
+      const rr = seeded(1501);
+      for (const f of flats) furnishRoof(add, rr, f.x0, f.z0, f.x1, f.z1, f.y, f.hole);
+      tank(add, HIGH.x0 + 4.5, HIGH.h, HIGH.z1 - 5, 1); tank(add, HIGH.x0 + 9.5, HIGH.h, HIGH.z1 - 4.2, 0.8);
+      group.add(buildWatchers(M), buildClosures(M, [[-138.6, -48, -Math.PI / 2, 11], [138.6, -48, Math.PI / 2, 11], [-70, 146.4, 0, 11], [70, 146.4, 0, 11], [-138.6, 138, -Math.PI / 2, 11], [138.6, 138, Math.PI / 2, 11], [-70, -120.4, Math.PI, 11], [70, -120.4, Math.PI, 11]]));
+      // the streets further out are lit too
+      for (const [xa, xb] of nsAves) for (let z = -196; z < 206; z += 26) if (Math.abs(xa) > 90 || z < -58 || z > 146) { if (!ewAves.some(([a, b]) => z > a - 2 && z < b + 2)) lampPost(xb + 1.1, z, -1.3, 0); }
+      for (const [za, zb] of ewAves) for (let x = -206; x < 214; x += 26) if (!nsAves.some(([a, b]) => x > a - 2 && x < b + 2)) lampPost(x, zb + 1.1, 0, -1.3);
+    }
     group.add(mergeGroup(parts));
     group.add(cityBlocks);
     group.add(buildHorizon(r));
@@ -1762,11 +1774,14 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
   return { group: out, treeSpots, shrubSpots, bldgBoxes, carSpots, shopSpots, aerials, acUnits };
 }
 
+/** the highest house next to the Glass Tower: from its roof one sees tower, square and city */
+const HIGH = { x0: 98, x1: 126, z0: 156, z1: 184, h: 92 };
+
 /** Varied menu-city civic & commercial district around Glass Tower (zero identical cream boxes — 2 draw calls!). */
 function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade }) {
   const out = new THREE.Group();
   const walls = new Quads(), roofs = new Quads();
-  const treeSpots = [], bldgBoxes = [], carSpots = [], shopSpots = [], aerials = [], acUnits = [];
+  const treeSpots = [], bldgBoxes = [], carSpots = [], shopSpots = [], aerials = [], acUnits = [], flats = [];
 
   const xBands = [], zBands = [];
   for (let i = 0; i < nsAves.length - 1; i++) xBands.push([nsAves[i][1] + 4, nsAves[i + 1][0] - 4]);
@@ -1782,6 +1797,15 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
       if (Math.abs(cx) < 62 && cz > -42) continue;
       const bw = bx1 - bx0, bd = bz1 - bz0;
       const dist = Math.hypot(cx, cz);
+
+      if (HIGH.x0 > bx0 && HIGH.x1 < bx1 && HIGH.z0 > bz0 && HIGH.z1 < bz1) {
+        const foot = { x0: bx0 + 2, x1: bx1 - 2, z0: bz0 + 2, z1: bz1 - 2 };
+        addTownHouse(walls, roofs, r, foot.x0, foot.z0, foot.x1, foot.z1, 21, { office: true, archetype: 5, color: '#cdbfa6' });
+        addTownHouse(walls, roofs, r, HIGH.x0, HIGH.z0, HIGH.x1, HIGH.z1, HIGH.h, { office: true, archetype: 5, color: '#c7a988' });
+        flats.push({ ...foot, y: 21, hole: [HIGH.x0, HIGH.z0, HIGH.x1, HIGH.z1] }, { x0: HIGH.x0 + 12, x1: HIGH.x1, z0: HIGH.z0, z1: HIGH.z1, y: HIGH.h });
+        bldgBoxes.push(foot);
+        continue;
+      }
 
       // Mix of varied historic European perimeter blocks & stepped contemporary office/civic buildings
       if ((ix + iz) % 3 === 1 && dist < 195 && bw > 30 && bd > 30) {
@@ -1812,8 +1836,10 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
             // Optional stepped upper tower setback on larger commercial blocks for architectural variety
             if (isOffice && floors >= 8 && w > 18 && d > 18 && r() < 0.45) {
               const sw = w * 0.62, sd = d * 0.62, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-              addTownHouse(walls, roofs, r, mx - sw / 2, mz - sd / 2, mx + sw / 2, mz + sd / 2, h + 10 + r(12), { office: true, archetype: 5, color: col });
-            }
+              const up = h + 10 + r(12);
+              addTownHouse(walls, roofs, r, mx - sw / 2, mz - sd / 2, mx + sw / 2, mz + sd / 2, up, { office: true, archetype: 5, color: col });
+              flats.push({ x0, z0, x1, z1, y: h, hole: [mx - sw / 2, mz - sd / 2, mx + sw / 2, mz + sd / 2] }, { x0: mx - sw / 2, z0: mz - sd / 2, x1: mx + sw / 2, z1: mz + sd / 2, y: up });
+            } else if (isOffice) flats.push({ x0, z0, x1, z1, y: h });
             bldgBoxes.push({ x0, z0, x1, z1 });
           }
         }
@@ -1834,10 +1860,24 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
     if (r() < 0.52) carSpots.push([x, 142.2, 0]);
     if (r() < 0.52) carSpots.push([x, -43.8, Math.PI]);
   }
+  // and in the streets behind, which are seen from the air: both kerbs, with gaps
+  if (detail >= 1) {
+    const rr = seeded(1502), cross = (list, v) => list.some(([a, b]) => v > a - 6 && v < b + 6);
+    for (const [xa, xb] of nsAves) for (let z = -198; z < 208; z += 6.4) {
+      if (cross(ewAves, z) || (Math.abs(xa) < 90 && z > -42 && z < 132)) continue;
+      if (rr() < 0.55) carSpots.push([xa + 1.5, z + rr(), Math.PI / 2]);
+      if (rr() < 0.55) carSpots.push([xb - 1.5, z + rr(), -Math.PI / 2]);
+    }
+    for (const [za, zb] of ewAves) for (let x = -214; x < 214; x += 6.4) {
+      if (cross(nsAves, x) || (Math.abs(x) < 64 && za > -60 && za < 140)) continue;
+      if (rr() < 0.55) carSpots.push([x + rr(), za + 1.5, 0]);
+      if (rr() < 0.55) carSpots.push([x + rr(), zb - 1.5, Math.PI]);
+    }
+  }
   for (let z = 152; z <= 204; z += 18) {
     treeSpots.push([-48, z, r(1.35, 1.05)]);
     treeSpots.push([48, z, r(1.35, 1.05)]);
   }
   out.add(finalizeTownQuads(walls, roofs, { key: 'sky-town' }));
-  return { group: out, treeSpots, bldgBoxes, carSpots, shopSpots, aerials, acUnits };
+  return { group: out, treeSpots, bldgBoxes, carSpots, shopSpots, aerials, acUnits, flats };
 }

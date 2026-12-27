@@ -282,7 +282,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   function makePlan() {
     if (planned || !activeRun?.done) return;
     planned = true;
-    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, houseMap(scene, halfW, halfD));
+    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, houseMap(scene, halfW, halfD, H.size.h > 100));
   }
 
   const api = {

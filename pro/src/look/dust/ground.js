@@ -1,7 +1,9 @@
 // Where do houses stand? A coarse map from the triangles of the scene, so the dust front goes round them.
-const HALF = 100, CELL = 1.5, N = Math.ceil((HALF * 2) / CELL);
+const CELL = 1.5;
 
-export function houseMap(scene, halfW, halfD) {
+/** wide: the dust of the highest tower runs further, between larger houses */
+export function houseMap(scene, halfW, halfD, wide = false) {
+  const HALF = wide ? 210 : 100, N = Math.ceil((HALF * 2) / CELL), BIG = wide ? 75 : 30;
   const map = new Uint8Array(N * N);
   const cell = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / CELL)));
   scene.updateMatrixWorld();
@@ -16,7 +18,7 @@ export function houseMap(scene, halfW, halfD) {
         const wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
         minX = Math.min(minX, wx); maxX = Math.max(maxX, wx); minZ = Math.min(minZ, wz); maxZ = Math.max(maxZ, wz); top = Math.max(top, wy);
       }
-      if (top < 3.5 || top > 90 || maxX - minX > 30 || maxZ - minZ > 30 || maxX < -HALF || minX > HALF || maxZ < -HALF || minZ > HALF) continue;
+      if (top < 3.5 || top > 90 || maxX - minX > BIG || maxZ - minZ > BIG || maxX < -HALF || minX > HALF || maxZ < -HALF || minZ > HALF) continue;
       for (let k = cell(minZ); k <= cell(maxZ); k++) for (let i = cell(minX); i <= cell(maxX); i++) map[k * N + i] = 1;
     }
   });

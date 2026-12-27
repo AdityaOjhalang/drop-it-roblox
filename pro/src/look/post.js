@@ -1,11 +1,13 @@
 // Scene (HDR, 4x MSAA) -> ambient occlusion from depth -> dust and other see-through effects -> bloom -> filmic
 // tone mapping, colour grade and, for photos only, depth of field.
 import * as THREE from 'three';
+import { AIR } from './sky.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
-/** sunDir: where the sun stands in the world, for the short shadows right where things touch */
-export function createPost(renderer, sunDir) {
+/** sunDir: where the sun stands in the world, for the short shadows right where things touch.
+ * low: 1 with a low sun: the air between here and there is seen, warm towards the sun and blue away from it */
+export function createPost(renderer, sunDir, low = 0) {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
   const quad = new THREE.Mesh(tri), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -78,10 +80,21 @@ export function createPost(renderer, sunDir) {
 
   const combine = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex, tAO; uniform float amount;
+    #ifdef AIR
+    uniform vec3 sun; uniform mat4 camWorld; ${POS} ${AIR}
+    #endif
     void main(){ vec4 c = texture2D(tex, vUv); vec2 o = texture2D(tAO, vUv).rg; float a = mix(1.0, max(0.12, o.r) * mix(0.45, 1.0, o.g), amount);
       // very bright things (sky, lamps) are not shaded
       a = mix(a, 1.0, smoothstep(1.2, 2.5, dot(c.rgb, vec3(0.333))));
-      gl_FragColor = vec4(c.rgb * a, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 } });
+      c.rgb *= a;
+      #ifdef AIR
+      vec3 p = viewPos(vUv); float dist = length(p);
+      if (dist < 1200.0) { // the sky has its own air
+        vec4 air = airOf(mat3(camWorld) * (p / dist), camWorld[3].y, dist, sun);
+        c.rgb = mix(c.rgb, air.rgb, air.a);
+      }
+      #endif
+      gl_FragColor = vec4(c.rgb, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 }, ...(low ? { sun: { value: sunDir }, camWorld: { value: new THREE.Matrix4() }, tDepth: depth, projInv, proj } : {}) }, low ? { defines: { AIR: 1 } } : {});
 
   const down = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex; uniform vec2 texel; uniform float threshold;
@@ -183,6 +196,7 @@ export function createPost(renderer, sunDir) {
         blur.uniforms.tex.value = aoB.texture; blur.uniforms.step_.value.set(0, 2 / height); run(blur, aoA);
       }
       combine.uniforms.amount.value = useAO ? 0.95 : 0;
+      if (low) combine.uniforms.camWorld.value.copy(camera.matrixWorld);
       run(combine, comp);
       if (overlay) { renderer.autoClear = false; renderer.setRenderTarget(comp); renderer.render(overlay, camera); renderer.autoClear = true; }
       let src = comp;

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { theatreMaterials } from './theatre-paint.js';
 import { drumMaterials } from './drum-paint.js';
 import { seeded } from './geo.js';
+import { LIGHT, SUN_DIR } from './sky.js';
 
 const files = {};
 import cD from '../../assets/concrete_diff.jpg'; import cN from '../../assets/concrete_nor.jpg'; import cR from '../../assets/concrete_rough.jpg';
@@ -340,14 +341,15 @@ export async function loadMaterials(renderer) {
   skyGlassTex.repeat.set(0.16, 0.28);
   M.skyGlass = new THREE.MeshStandardMaterial({
     map: skyGlassTex, color: '#6ec4d2', roughness: 0.045, metalness: 0.54, transparent: true, opacity: 0.85,
-    vertexColors: true, depthWrite: false, envMapIntensity: 2.85,
+    vertexColors: true, depthWrite: LIGHT.low > 0, envMapIntensity: 2.85, // the air of the evening asks how far away the glass is, not the room behind it
   });
   M.skyGlass.onBeforeCompile = (sh) => {
+    sh.uniforms.sgSunDir = { value: SUN_DIR };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vSGPos; varying vec3 vSGNorm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n  vSGPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vSGNorm = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vSGPos; varying vec3 vSGNorm;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 sgSunDir; varying vec3 vSGPos; varying vec3 vSGNorm;')
       .replace('#include <dithering_fragment>', `
   {
     vec3 sgV = normalize(cameraPosition - vSGPos);
@@ -355,7 +357,7 @@ export async function loadMaterials(renderer) {
     vec3 sgR = reflect(-sgV, sgN);
     float sgFres = pow(1.0 - max(dot(sgN, sgV), 0.0), 3.0);
     // crisp sunlit light face vs deep shadowed steel-blue face + bright sky/cloud mirror reflection (preserving blast light)
-    float sgSun = dot(sgN, normalize(vec3(0.46, 0.56, 0.69)));
+    float sgSun = dot(sgN, sgSunDir);
     float sgFace = smoothstep(-0.28, 0.45, sgSun);
     float sgSide = mix(0.42, 1.30, sgFace);
     vec3 sgSky = mix(vec3(0.20, 0.50, 0.72), vec3(0.80, 0.92, 1.0), smoothstep(-0.06, 0.52, sgR.y));

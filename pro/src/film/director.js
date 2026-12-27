@@ -8,6 +8,8 @@
 import { plan as directTheatre } from './theatre.js';
 import { plan as directDrum } from './drum.js';
 import { plan as directTower } from './towers.js';
+import { plan as directOneTake } from './onetake.js';
+import { plan as directBlockbuster } from './blockbuster.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
@@ -227,7 +229,9 @@ const TASTE = [ // what the three versions of a film like: low tripods; from abo
 const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first film sees that from the air beside it
 
 /** opts: { cut: A or B, the two ways to film a high house (towers.js), take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
-export function plan(run, building, place, { take = 0, short = false, slow = true, cut = 'A' } = {}) {
+export function plan(run, building, place, opts = {}) {
+  const { take = 0, short = false, slow = true, cut = 'A' } = opts;
+  if (cut === 'onetake' || cut === 'blockbuster') return (cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, opts); // the two that are being made
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
   if (building.grid.height * building.grid.storeys > 50 && !short && take === 0) { const film = directTower(run, building, place, { take, slow, cut }); if (film) return film; }
