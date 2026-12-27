@@ -24,6 +24,7 @@ mkdirSync(to, { recursive: true });
 const report = [];
 await withJobs({ size: 'hd', extra: ['--force-device-scale-factor=1'] }, async (page, [job]) => {
   if (!CASES[job]) return;
+  page.on('console', (m) => { if (m.type() === 'log' && m.text().includes('meshes')) console.log(job, m.text()); });
   const [id, plan] = CASES[job], B = getBuilding(id), run = createRun(plan);
   while (!run.done) run.advance(50);
   const hits = findNeighbourHits(B, run, null, plan.goal);
@@ -54,6 +55,8 @@ await withJobs({ size: 'hd', extra: ['--force-device-scale-factor=1'] }, async (
       const out = [];
       const prep = dmg.group.userData.prepMs;
       for (let k = 0; k < 5; k++) { dmg.setWallHits([]); const t0 = performance.now(); dmg.setWallHits([h]); out.push(performance.now() - t0); }
+      const g = []; window.game.view.scene.traverse((o) => { if (o.name === 'hurt') g.push(JSON.stringify(o.userData.breach) + ' meshes ' + o.children.length + ' tris ' + o.children.map((m) => m.geometry.attributes.position.count / 3).join('/')); });
+      console.log(g.join(' | '));
       return [prep, ...out];
     }, hit);
     report.push(`${job} ${hit.id} hit ${hit.hit.toFixed(2)} face ${b.face}: prepare ms, then build ms ${t?.map((x) => x.toFixed(2)).join(' ')}`);

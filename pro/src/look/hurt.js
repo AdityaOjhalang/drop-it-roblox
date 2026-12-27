@@ -396,25 +396,29 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2, q = top.p.clone().addScaledVector(u, Math.cos(a) * r * 1.25).addScaledVector(nrm, Math.sin(a) * r * 1.25);
       const h = cast(meshes, new THREE.Vector3(q.x, n.height + 15, q.z), DOWN, n.height + 15 - 0.8);
-      if (!h) return false;
       const want = top.p.y - (tN.x * (q.x - top.p.x) + tN.z * (q.z - top.p.z)) / tN.y;
+      if (!h) return false;
       if (Math.abs(h.point.y - want) > 0.18) return false;
     }
     return true;
   };
   const onRoof = hit.pos[1] >= eave - 0.5, roofHole = s >= 0.35 || (onRoof && s > 0.15);
-  if (roofHole) for (let k = 0; k < 4 && rr > 0.45; k++) {
+  // along the face: over the breach first, then nearer the middle of the face (away from hips and corners)
+  const uMid = (at.u0 + at.u1) / 2 - (at.face[0] === 'x' ? o.z : o.x), sideU = at.face === 'x0' || at.face === 'z1' ? 1 : -1; // u = up x normal: +z on x0, -z on x1, -x on z0, +x on z1
+  let shift = 0;
+  if (roofHole) for (let k = 0; k < 5 && rr > 0.45; k++) {
+    shift = Math.min(1, k * 0.3) * uMid;
     const inMin = rr * 1.25 + 0.45, deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0;
     const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
-    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin)), uOf(wall, u, o) * -1), rr)) break;
-    rr = k === 3 ? 0 : Math.max(0.5, rr * 0.72);
+    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin)), uOf(wall, u, o) * -1 + shift * sideU), rr)) break;
+    rr = k === 4 ? 0 : Math.max(0.6, rr * 0.8);
   }
   if (roofHole && rr > 0.45) {
     // over the breach, or where the piece came down if that was further in on the roof
     const deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0, inMin = rr * 1.25 + 0.45;
     const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
     const inset = Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin));
-    const top = roofAt(inset, uOf(wall, u, o) * -1);
+    const top = roofAt(inset, uOf(wall, u, o) * -1 + shift * sideU);
     const tN = top.normal, tu = u.clone().addScaledVector(tN, -u.dot(tN)).normalize(), tv = new THREE.Vector3().crossVectors(tN, tu);
     const oc = top.p.clone().setY(top.y), rph = rnd(6.28);
     B.holeAt(oc, tu, tv, rr, rr * 0.8, rph, [rr * 1.6 + 0.4, -(rr * 1.4 + 0.4), rr * 1.4 + 0.4, 1.4 + rr * 0.4], concrete ? 0.3 : 0.22, concrete ? 2 : 1);

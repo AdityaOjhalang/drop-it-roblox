@@ -1544,6 +1544,7 @@ function buildSiteDamage(M, panes, building) {
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {
           scarGroup.remove(mesh);
+          mesh.traverse((o) => o.geometry?.dispose()); // the materials are shared and stay
           activeScars.delete(id);
         }
       }
