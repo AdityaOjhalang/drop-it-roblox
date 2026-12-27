@@ -53,6 +53,7 @@ function shed(id, o, b, shows, loose, plan, bend) {
 
 export const HARBOUR = {
   rules, replan, shed,
+  red: 0.28, // its dust: light grey-beige with some brick red
   aim: 90, // its fall is short: a piece is aimed into the zone even when it comes loose late
   spill: 0.3, // a low house: its heap spreads a little, it does not throw slabs onto the street
   inside: true, // desks, boards and paper stay in their floor until it lands: no flakes in the air

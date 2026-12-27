@@ -55,6 +55,9 @@ function noiseBlock() {
   return t;
 }
 
+let paleNow = null, paleBase = null; const RED = new THREE.Color('#9c6a55');
+/** a building whose dust carries some brick (wreck/concrete/harbour.js): share 0 to 1 of red-brown in the light dust. Each new volume starts without */
+export function redDust(share) { paleNow?.copy(paleBase).lerp(RED, share); }
 export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke, brick = null, dims = [96, 32], order = 5, roll = 6 }) {
   const sun = sunDir; // the same one, the film lets it sink
   const noise = noiseBlock();
@@ -69,6 +72,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     near: { value: camera.near }, far: { value: camera.far }, roll: { value: roll }, glow: { value: 0 }, bare: { value: 1 },
     ...(brick && { brick: { value: new THREE.Color(brick.color) }, brickX: { value: new THREE.Vector2(brick.x0, brick.x1) } }), // the red dust round the brick house of a street
   };
+  paleNow = marchUniforms.pale.value; paleBase = paleNow.clone();
   const splatU = { boxMin: marchUniforms.boxMin, boxSize: marchUniforms.boxSize, cells: cellsU, tiles: tilesU };
   const splat = new THREE.ShaderMaterial({
     uniforms: splatU, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
