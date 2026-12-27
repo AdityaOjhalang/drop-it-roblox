@@ -52,7 +52,7 @@ export function createBlast({ overlay, scene, camera, H, depth, sunDir, puffLigh
     resize(v) { fire.resize(v); smoke.resize(v); },
     warm() { fire.warm(); debris.warm(); smoke.warm(); },
     reset() { debris.reset(); for (const s of [fire, light, smoke, bits, shock, burnt]) s.hide(); },
-    exposureKick: light.exposureKick,
+    exposureKick: light.exposureKick, share: light.share,
     flash: light.flash,
     rings: { at: shock.at, strength: shock.strength },
   };

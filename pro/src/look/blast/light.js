@@ -35,7 +35,7 @@ export function createFireLight({ scene, camera, sunDir, ctx, puffLights }) {
   const sun = sunDir, { uBlastPos, uBlastCol } = puffLights, look = new THREE.Vector3();
   const lamps = Array.from({ length: LAMPS }, () => { const light = new THREE.PointLight('#ffb765', 0, 56, 1.5); scene.add(light); return light; });
   const mild = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.3 : 1; // the whole picture jumps less for those who ask for it
-  let jump = 0, veil = 0, groups = [];
+  let jump = 0, veil = 0, share = 1, groups = [];
 
   /** is this place in the shadow of the standing house? */
   function sunAt(x, y, z) {
@@ -53,6 +53,8 @@ export function createFireLight({ scene, camera, sunDir, ctx, puffLights }) {
   const lit = [];
   return {
     sunAt, grit: gritBlock(),
+    /** how much of the light reaches things: a lens inside the burning floor takes less */
+    share(k) { share = k; },
     /** fires that burn on one side of one floor share a lamp: many small lights would be cut off one by one */
     load(fires) {
       groups = [];
@@ -76,17 +78,17 @@ export function createFireLight({ scene, camera, sunDir, ctx, puffLights }) {
         if (!on) { l.intensity = 0; continue; }
         const far = Math.hypot(on.nx, on.nz) || 1, way = out ? on.r * 0.9 : -on.r * 0.8 - far;
         l.position.set(on.x + on.nx / far * way, Math.max(1.6, on.y + (out ? on.r * 0.25 : 0)), on.z + on.nz / far * way);
-        l.distance = out ? on.r * 13 : on.r * 5; l.intensity = on.k * (out ? 17 : 12);
+        l.distance = out ? on.r * 13 : on.r * 5; l.intensity = on.k * (out ? 17 : 12) * share;
         l.color.setRGB(1, 0.50, 0.13);
       }
       for (let i = 0; i < 4; i++) {
         const on = lit[i];
         if (!on) { uBlastPos[i].set(0, -500, 0, 1); uBlastCol[i].set(0, 0, 0); continue; }
-        const k = Math.min(1.7, on.k * 0.025);
+        const k = Math.min(1.7, on.k * 0.025) * share;
         uBlastPos[i].set(on.x, on.y, on.z, on.r * 6); uBlastCol[i].set(1.5 * k, 0.66 * k, 0.16 * k);
       }
       const near = lit[0] ? Math.min(1, lit[0].k / 60) * Math.min(1, 70 / Math.max(30, camera.position.distanceTo(look.set(lit[0].x, lit[0].y, lit[0].z)))) : 0;
-      jump = 0.10 * near; veil = 0.012 * near;
+      jump = 0.10 * near * share; veil = 0.012 * near * share;
     },
     hide() { for (const l of lamps) l.intensity = 0; for (let i = 0; i < 4; i++) { uBlastPos[i].set(0, -500, 0, 1); uBlastCol[i].set(0, 0, 0); } jump = veil = 0; },
     exposureKick: () => jump * mild,

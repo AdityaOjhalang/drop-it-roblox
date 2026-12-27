@@ -448,7 +448,7 @@ export function createView(canvas, building, options = {}) {
     fx.update(edt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
     const film = cameras.filmed();
-    if (film?.movie) exposure = film.shot.light ?? 0.96; // a film keeps its light, also over a cut
+    if (film?.movie) exposure = (film.shot.light ?? 0.96) * (tick >= film.shot.charge?.go ? 0.32 : 1); // the charge at the lens fires: the lens closes, so one sees fire and no white picture. A film keeps its light, also over a cut
     else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
     post.final.uWaves.value = fx.rings.at; post.final.uWaveK.value = fx.rings.strength; post.final.uToWorld.value = camera.matrixWorld;
