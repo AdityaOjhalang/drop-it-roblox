@@ -2,7 +2,7 @@
 // and the moment of the run, in the shader; the processor only says which ones live and in which order (from far to near).
 import * as THREE from 'three';
 
-const MAX = 9000, WIDE = 5;
+const MAX = 14000, WIDE = 5;
 const WIND = [-1.25, 0.5]; // m/s, as in dust/plan.js
 
 export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffLights, pale }) {
@@ -14,7 +14,7 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
   const res = { value: new THREE.Vector2(1, 1) }, now = { value: 0 };
   const material = new THREE.ShaderMaterial({
     uniforms: { table: { value: table }, now, sun: { value: sunDir }, dustNoise: { value: noise }, gritNoise: { value: grit }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far },
-      pale: { value: new THREE.Color(pale) }, dark: { value: new THREE.Color('#3b3835') }, uBlastPos: { value: puffLights.uBlastPos }, uBlastCol: { value: puffLights.uBlastCol } },
+      pale: { value: new THREE.Color(pale) }, dark: { value: new THREE.Color('#827c72') }, uBlastPos: { value: puffLights.uBlastPos }, uBlastCol: { value: puffLights.uBlastCol } },
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       attribute float iId; uniform highp sampler2D table; uniform float now; uniform vec3 sun, pale, dark; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
@@ -47,11 +47,11 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
         if (vFlash > 0.5) vAlpha = d.y * exp(-age * 21.0);
         // the side of the cloud that looks at the sun is bright, the other lies in its shadow
         vec3 off = p - (m.xyz + b.xyz * b.w * 0.45 * out1 + vec3(${WIND[0].toFixed(2)}, -0.4, ${WIND[1].toFixed(2)}) * slow);
-        vLit = d.w * (m.y > -100.0 ? clamp(0.62 + dot(off, sun) / (1.2 + R * 1.6), 0.22, 1.15) : 1.0);
+        vLit = d.w * (m.y > -100.0 ? clamp(0.7 + dot(off, sun) / (1.2 + R * 1.6), 0.35, 1.15) : 1.0);
         vTint = mix(pale, dark, d.x * (0.45 + 0.55 * exp(-age / 1.3)));
-        // the fire inside: white, then orange, then only a red glimmer behind the smoke
+        // the flash inside: white and warm, gone after a tenth of a second
         float ca = now - m.w, l = distance(p, m.xyz);
-        vHot = ca > 0.0 && ca < 0.7 ? exp(-l * l / 11.0) * (vec3(9.0, 5.6, 2.3) * exp(-ca / 0.035) + vec3(1.5, 0.36, 0.06) * exp(-ca / 0.11)) : vec3(0.0);
+        vHot = ca > 0.0 && ca < 0.1 ? exp(-l * l / 11.0) * vec3(9.0, 6.6, 3.8) * exp(-ca / 0.03) * smoothstep(0.1, 0.06, ca) : vec3(0.0);
         for (int i = 0; i < 4; i++) { float q = max(0.0, 1.0 - distance(uBlastPos[i].xyz, p) / max(1.0, uBlastPos[i].w)); vHot += uBlastCol[i] * q * q * q * 0.35 * vTint; }
         vHigh = low;
       }`,
@@ -66,7 +66,7 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
         if (vFlash > 0.5) {
           float a = atan(vP.y, vP.x), g = texture(gritNoise, vec3(vP * 0.5 + vSeed * 7.0, vSeed)).r;
           float body = exp(-rr * 9.0 * (0.4 + 1.5 * g)) * 3.4 + exp(-sqrt(rr) * 5.0) * 0.5; body *= smoothstep(1.0, 0.3, sqrt(rr)) * smoothstep(-vR * 0.9, vR * 0.4, gap);
-          gl_FragColor = vec4(mix(vec3(1.0, 0.55, 0.2), vec3(1.0, 0.92, 0.78), clamp(body * 0.7, 0.0, 1.0)) * body * vAlpha * 5.0, 0.0);
+          gl_FragColor = vec4(mix(vec3(1.0, 0.72, 0.42), vec3(1.0, 0.94, 0.82), clamp(body * 0.7, 0.0, 1.0)) * body * vAlpha * 5.0, 0.0);
           return;
         }
         float soft = clamp(gap / (vR * 0.7) + 0.12, 0.0, 1.0) * smoothstep(1.0 + 7.0 * vHigh, 6.0 + 26.0 * vHigh, vZ);
@@ -77,11 +77,15 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
         vec3 w = q + (grain - 0.5) * 0.05;
         float big = texture(dustNoise, w).r, lump = big * 0.6 + texture(dustNoise, w * 2.3).r * 0.4;
         float sunLump = texture(dustNoise, w + vSun * 0.055).r * 0.6 + texture(dustNoise, w * 2.3 + vSun * 0.10).r * 0.4;
-        float body = (1.0 - rr) * 1.25 + (lump - 0.5) * 0.95 + (grain - 0.5) * 1.15;
-        float a = smoothstep(0.34, 1.02, body) * smoothstep(1.0, 0.72, rr) * vAlpha * soft;
+        // threads along its way (vP.x), torn finest at the rim and at the tip
+        float thread = texture(gritNoise, vec3(vP.x * 0.16 + vSeed * 3.0, vP.y * 0.85 + vSeed * 11.0, vSeed * 5.0)).r * 0.6 + texture(gritNoise, vec3(vP.x * 0.5, vP.y * 2.1 + vSeed * 7.0, vSeed * 9.0)).r * 0.4;
+        float body = (1.0 - rr) * 1.2 + (lump - 0.5) * 0.8 + (grain - 0.5) * 0.9 + (thread - 0.5) * mix(0.9, 1.9, rr);
+        float a = smoothstep(0.36, 1.08, body) * smoothstep(1.0, 0.7, rr) * vAlpha * soft;
         if (a < 0.004) discard;
         float round = clamp(dot(n, vSun) * 0.5 + 0.5, 0.0, 1.0), relief = clamp(0.62 + (lump - sunLump) * 2.4 + (grain - 0.5) * 0.7, 0.1, 1.5);
-        vec3 light = vec3(1.0, 0.9, 0.77) * 2.25 * vLit * mix(round, relief * round, 0.7) + vec3(0.36, 0.40, 0.46) * (0.55 + 0.45 * dot(n, vUp)) * (0.6 + 0.5 * lump);
+        // light goes from grain to grain: the side away from the sun is grey, not black, and what is thin glows when the sun stands behind it
+        float thin = 1.0 - smoothstep(0.1, 0.85, a / max(0.05, vAlpha)), against = max(0.0, -vSun.z);
+        vec3 light = vec3(1.0, 0.92, 0.80) * 2.0 * vLit * mix(round, relief * round, 0.7) + vec3(0.66, 0.65, 0.64) * (0.85 + 0.15 * dot(n, vUp)) * (0.75 + 0.45 * lump) + vec3(1.0, 0.86, 0.66) * against * (0.35 + 1.1 * thin);
         vec3 hot = vHot * mix(0.15, 1.7, smoothstep(0.62, 0.3, lump + (grain - 0.5) * 0.6));
         gl_FragColor = vec4((vTint * light + hot) * a, a);
       }`,

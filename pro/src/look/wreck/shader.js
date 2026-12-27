@@ -42,15 +42,9 @@ void wMove(inout vec3 pos, inout vec3 nor) {
   pos = P + wTurn(q, pos * size); nor = normalize(wTurn(q, nor / size));
   #else
   vec4 t6 = wT(id, 6); vec3 n = vec3(t6.x, 0.0, t6.y), up = vec3(0.0, 1.0, 0.0), r = cross(up, n); float v;
-  #ifdef W_BACK
-  if (wState.y < -3.0 || wTick > t0.w - 2.0) { pos = vec3(0.0, -90.0, 0.0); return; }
-  #endif
   if (t5.z >= 0.0) {
     int sid = int(t5.z + 0.5); vec4 s0 = wT(sid, 0), s7 = wT(sid, 7);
     if (wTick > s7.x) {
-      #ifdef W_BACK
-      pos = vec3(0.0, -90.0, 0.0); return; // the room stays behind
-      #endif
       vec3 d = pos - s0.xyz; float age = (min(wTick, s0.w) - s7.x) / 60.0, L = -d.y, w = dot(d, n);
       // it opens, hangs over, and swings
       float open = 1.0 - exp(-age * 1.9), a0 = open * (0.32 + 0.2 * sin(age * 3.1 + s7.w)), k = max(0.004, open * s7.z * (0.7 + 0.5 * sin(age * 2.3 + s7.w * 1.7))), a = a0 + k * L, am = a0 + k * s7.y * 0.5;
@@ -81,7 +75,7 @@ void wMove(inout vec3 pos, inout vec3 nor) {
   } else {
     wFly(id, t0, P, q);
     vec3 d = pos - t0.xyz; float gone = clamp((wTick - t0.w) / 20.0, 0.0, 1.0);
-    d += n * dot(d, d) * (wState.w - 0.35) * 0.22 * gone; // it is bent, not flat
+    d += (n * (wState.w - 0.35) + r * 0.3 * sin(wState.w * 50.0) * abs(d.y)) * dot(d, d) * (t5.w > 0.5 ? 0.22 : 0.42) * gone; // it is bent, not flat
     pos = P + wTurn(q, d); nor = wTurn(q, nor); wState.z = 1.0;
   }
   #endif

@@ -31,7 +31,7 @@ function wispTile() {
   }, { srgb: false, repeat: false });
 }
 
-export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M, sheets, patch = null }) {
+export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M, sheets }) {
   const halfW = H.size.w / 2, halfD = H.size.d / 2;
   const isBrickBuilding = H.bodies.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
   const isSky = H.size.h >= 110 || !!H.belts;
@@ -93,11 +93,11 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, shards = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
-  const pale = isBrickBuilding && !homes ? '#7c736b' : isSky ? '#a3a09c' : '#817c73'; // real.js DUST: glass towers are colder and darker
+  const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#aaa498' : '#938d82', shade = '#7d776d'; // pale dust of concrete; shade: where it is dense and mixed with coarse grit, never black
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
-    pale, smoke: '#26221f', brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
+    pale, smoke: shade, brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
   // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells
-  const jetVolume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value, pale, smoke: '#26221f', dims: [40, 96], order: 4.9, roll: 0 });
+  const jetVolume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value, pale, smoke: shade, dims: [40, 96], order: 4.9, roll: 0 });
   const jets = Array.from({ length: 800 }, () => ({ x: 0, y: 0, z: 0, r: 0, a: 0, tone: 0 }));
   // what goes into the volume this frame
   const poured = Array.from({ length: MAX_DUST + 900 }, () => ({ x: 0, y: 0, z: 0, r: 0, a: 0, tone: 0 }));
@@ -276,7 +276,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     }
   }
 
-  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), patch, puff, glass, stones, noise: volume.noise, pale });
+  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), puff, glass, stones, noise: volume.noise, pale });
 
   /** one loose piece, dt seconds further; false when its time is over */
   function fly(o, dt, set) {
@@ -321,7 +321,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     blastSys.plan(activeRun, high, trees.map((t) => ({ x: t.x, z: t.z, h: t.h ?? 6 })));
     // the wave of the charges (blast/wave.js) blows dust out of the floors it passes
     const r = seeded(31);
-    if (plan) for (const w of api.waves) for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.6, 0, 0.6]) {
+    if (plan && !isSky) for (const w of api.waves) for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.6, 0, 0.6]) {
       if (r() < 0.3) continue;
       const side = s + r(0.2, -0.2);
       plan.list.push({ layer: 5, rank: r(), t0: w.tick / 60 + r(0.12), x: (dx * 0.98 + dz * side) * halfW, z: (dz * 0.98 + dx * side) * halfD, y0: H.levels[w.storey] + 1.8, dx: dx + dz * r(0.3, -0.3), dz: dz + dx * r(0.3, -0.3), v: r(15, 7) * (0.5 + 0.5 * w.strength), r0: r(1.0, 0.6), r1: r(3.6, 2.0), alpha: r(0.7, 0.35) * w.strength, tone: 0 });

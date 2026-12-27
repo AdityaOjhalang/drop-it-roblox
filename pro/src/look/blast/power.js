@@ -3,14 +3,14 @@
 import { seeded } from '../geo.js';
 
 /** What kind of blast it is, for the eye only. Neighbours in a salvo never get the same one.
- * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach), soot: dark smoke above; streaks of grit; dusty */
+ * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach); streaks of grit; dusty. The smoke is pale dust of concrete */
 const CALM = { size: 0.75, fire: 0.16, smoke: '#a39c91' };
 const LOOKS = [
-  { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, soot: 1, streaks: 2, dusty: 0.9, smoke: '#5d554c' }, // a ball of fire
-  { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, soot: 0, streaks: 5, dusty: 1.0, smoke: '#857c6f' }, // nearly all flash and grit
-  { size: 1.02, fire: 0.95, flash: 0.9, bursts: 1, round: 0.3, wide: 0.78, tall: 1.5, jets: 0, reach: 1, soot: 2, streaks: 1, dusty: 0.85, smoke: '#35322f' }, // a tall column of thick smoke
-  { size: 0.98, fire: 1.3, flash: 1.15, bursts: 0, round: 0, wide: 1, tall: 1, jets: 2, reach: 1.35, soot: 1, streaks: 3, dusty: 0.95, smoke: '#5d554c' }, // tongues far out to the side
-  { size: 1.08, fire: 0.6, flash: 0.75, bursts: 1, round: 0, wide: 1.55, tall: 0.72, jets: 1, reach: 0.8, soot: 0, streaks: 3, dusty: 1.35, smoke: '#857c6f' }, // low and broad, full of dust
+  { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, streaks: 2, dusty: 0.9, smoke: '#9a9185' }, // a round burst
+  { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, streaks: 5, dusty: 1.0, smoke: '#a39a8d' }, // nearly all flash and grit
+  { size: 1.02, fire: 0.95, flash: 0.9, bursts: 1, round: 0.3, wide: 0.78, tall: 1.5, jets: 0, reach: 1, streaks: 1, dusty: 0.85, smoke: '#928a7f' }, // a tall one
+  { size: 0.98, fire: 1.3, flash: 1.15, bursts: 0, round: 0, wide: 1, tall: 1, jets: 2, reach: 1.35, streaks: 3, dusty: 0.95, smoke: '#9a9185' }, // tongues far out to the side
+  { size: 1.08, fire: 0.6, flash: 0.75, bursts: 1, round: 0, wide: 1.55, tall: 0.72, jets: 1, reach: 0.8, streaks: 3, dusty: 1.35, smoke: '#a39a8d' }, // low and broad, full of dust
 ];
 
 /** Pre-index building openings (windows/facade bays) and member metadata for fast per-blast lookup. */
@@ -216,7 +216,7 @@ export function createBlastContext(H) {
     };
     const ex = Math.abs(ev.x) / halfW, ez = Math.abs(ev.z) / halfD;
     if (Math.max(ex, ez) < 0.6) for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-1, 1]) add(nx, nz, s * r(6.5, 1.5), r(0.5, 0.28), 0.03 + r(0.03)); // from the middle of the house it comes out on all sides, weaker and later
-    else { const [nx, nz] = ex > ez ? [Math.sign(ev.x), 0] : [0, Math.sign(ev.z)], u = nx ? ev.z : ev.x; add(nx, nz, u - r(1.9, 1.3), r(1.1, 0.75), 0); add(nx, nz, u + r(1.9, 1.3), r(1.1, 0.75), r(0.02)); add(nx, nz, u + (r() < 0.5 ? -1 : 1) * r(4.6, 3.8), r(0.6, 0.3), 0.02); }
+    else { const [nx, nz] = ex > ez ? [Math.sign(ev.x), 0] : [0, Math.sign(ev.z)], u = nx ? ev.z : ev.x; for (const [d, k] of [[0, 1], [-1.7, 0.62], [1.7, 0.62], [-3.4, 0.42], [3.4, 0.42]]) add(nx, nz, u + d + r(0.3, -0.3), k * r(1.1, 0.9), Math.abs(d) * 0.008); } // a row of small puffs, the strongest at the column
     return out;
   }
 

@@ -2,7 +2,7 @@
 // show the same picture for the same moment. Game values only, made up to look right.
 import { seeded } from '../geo.js';
 import { isWreck, planWreck } from '../wreck/plan.js';
-import { MIX, cloudHeight, dustFront, dustLeft, jetReach, jetSpeed, smokeDark } from '../real.js';
+import { cloudHeight, dustFront, dustLeft, jetReach, jetSpeed } from '../real.js';
 
 // How the dust runs is taken from real demolitions (../real.js). Here is only how much the game bends it,
 // so that the street fits and the pile can be read. [low house, 28 m and more, tower from 50 m]
@@ -10,7 +10,6 @@ const COURSE = {
   reach: [0.9, 0.75, 0.4], // share of the real run of the front
   most: [0.6, 0.55, 0.25], // billows: greatest share of the house height
   hurry: 12, // the haze thins this many times faster than in life
-  look: MIX.film, // the smoke of the charges, black beside the fire
   wind: [-1.25, 0.5], // m/s, a light breeze
   size: [1.0, 1.35, 2.7], // times the size of one roll of dust
   long: [1, 1.15, 1.45], // times how long the thick cloud holds
@@ -243,12 +242,12 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     }
   }
 
-  // dark smoke of the charges near the ground, turning pale as it mixes into the dust
-  for (const e of run.events) {
+  // dust of the charges near the ground: a little greyer at first. The glass tower has its own (blast/course.js)
+  if (!high_) for (const e of run.events) {
     if (e.type !== 'blast' || e.y > (isTower ? 30 : 60)) continue;
     const dx = e.x, dz = e.z, l = Math.hypot(dx / halfW, dz / halfD) || 1;
     for (let k = 0; k < 2; k++) {
-      add({ layer: 4, t0: e.tick / 60 + 0.2 + k * 0.25, x: e.x, z: e.z, y0: Math.max(0.8, e.y), dx: (dx / halfW / l) * r(4.5, 1.5) + r(1, -1), dz: (dz / halfD / l) * r(4.5, 1.5) + r(1, -1), climb: r(4.5, 1.5) * (1 + k), r0: size * r(1.2, 0.7), r1: size * r(3.2, 2.0), alpha: r(1.3, 0.9) / (1 + k * 0.4), tone: 1 });
+      add({ layer: 4, t0: e.tick / 60 + 0.2 + k * 0.25, x: e.x, z: e.z, y0: Math.max(0.8, e.y), dx: (dx / halfW / l) * r(4.5, 1.5) + r(1, -1), dz: (dz / halfD / l) * r(4.5, 1.5) + r(1, -1), climb: r(1.6, 0.4) * (1 + k), r0: size * r(1.2, 0.7), r1: size * r(3.2, 2.0), alpha: r(0.9, 0.6) / (1 + k * 0.4), tone: 0.6 });
     }
   }
   /** how far the dust has come over the ground at time t: the street, cars and roofs turn pale that far */
@@ -297,8 +296,8 @@ export function dustAt(p, t, water, out, plan) {
     x = p.x + p.dx * go * far + COURSE.wind[0] * blown;
     z = p.z + p.dz * go * far + COURSE.wind[1] * blown;
     y = p.y0 + p.climb * go * far;
-    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - 0.8) / (2.6 * long));
-    tone = smokeDark(age + 0.45, COURSE.look);
+    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - 0.6) / (1.5 * long));
+    tone = p.tone * Math.exp(-age / 1.5);
   } else if (p.layer === 5) {
     const out1 = jetReach(age, p.v) * far;
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.1)) + age * 0.2) * size;

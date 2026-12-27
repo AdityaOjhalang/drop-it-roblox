@@ -511,11 +511,13 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           .replace('#include <color_fragment>', `#include <color_fragment>
   if (vDust > 0.001) {
     float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-    float dAmt = clamp(vDust * (0.48 + 0.32 * max(0.0, vBodyUp)), 0.0, ${dustCap});
+    float dAmt = clamp(vDust * (${gate ? 0.8 : 0.48} + ${gate ? 0.1 : 0.32} * max(0.0, vBodyUp)), 0.0, ${dustCap});
     vec3 dustTone = ${dustRgb} * (0.52 + 1.05 * lum);
     diffuseColor.rgb = mix(diffuseColor.rgb, dustTone, dAmt);
   }`);
       }
+      // the light goes through the open floors and from one dusty slab to the next: they are pale inside, no black band
+      if (gate) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * min(1.0, vDust * 1.2) * 0.62;');
       if (s.fragmentShader.includes('#include <roughnessmap_fragment>')) {
         s.fragmentShader = s.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.96, vDust * 0.85);`);
@@ -683,9 +685,11 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
 
   // per-storey blast tick map (for belted/multi-cut skyscrapers so glass shatters right where high blasts fire, not prematurely on unblasted storeys)
   const storeyBlast = new Float32Array(maxStorey + 1).fill(Infinity);
+  const opened = new Float32Array(maxStorey + 1).fill(Infinity), openTo = new Float32Array(maxStorey + 1); // Glass Tower: when the glass of a floor is blown out, and how pale its slabs, columns and ceilings turn with dust
   function planBlasts() {
-    storeyBlast.fill(Infinity);
+    storeyBlast.fill(Infinity); opened.fill(Infinity); openTo.fill(0);
     if (!run) return;
+    if (gate) for (const [e, tick] of shownAt(run.events)) for (let s = 0; s <= maxStorey; s++) { const d = Math.abs((building.grid.levels[s] + building.grid.levels[s + 1]) / 2 - e.y); if (d < 24) { opened[s] = Math.min(opened[s], tick + d * 0.6); openTo[s] = Math.max(openTo[s], 0.95 - d * 0.016); } }
     for (const e of run.events) {
       if (e.type !== 'blast') continue;
       const s = e.storey ?? (e.body >= 0 ? list[e.body]?.storey : -1);
@@ -1106,7 +1110,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         // dust coats every fallen/broken piece in the pile (deterministic from motion/shatter so jumping matches playing)
         const targetDust = shattered[i]
           ? Math.min(0.92, 0.55 + (tick - shatterAt[i]) / 45)
-          : W?.on ? Math.min(0.86, Math.max(changed.has(i) ? 0.6 : 0, (tick - hitAt + 20) / 40, Math.min(0.5, drop * 0.015))) : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
+          : W?.on ? Math.min(0.86, Math.max(changed.has(i) ? 0.6 : 0, (tick - hitAt + 20) / 40, openTo[b.storey] * Math.min(1, Math.max(0, (tick - opened[b.storey]) / 24)), Math.min(0.5, drop * 0.015))) : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
         if (targetDust > dust[i]) dust[i] = targetDust;
 
         last.set(pos, i * 3);

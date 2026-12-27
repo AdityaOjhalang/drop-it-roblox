@@ -121,17 +121,17 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   };
   for (const [m, parts] of groups) show(merge(parts), moved(M[m], '', 'dusty', dusty), '', true);
 
-  /** the glass: small sheets, so that a pane can bend, with the picture of the house's own glass. back: the dark room behind it */
-  function sheet(items, back) {
+  /** the glass: small sheets, so that a pane can bend, with the picture of the house's own glass */
+  function sheet(items) {
     const p = [], n = [], u = [], c = [], b = [], w = [], idx = [], col = new THREE.Color();
     for (const o of items) {
       const [ox, oz] = o.out, au = ox ? 2 : 0, axis = ox ? 0 : 2, f = o.from, ou = (f.c[0] * 7.31 + f.c[2] * 3.77 + f.c[1] * 1.13) % 4;
-      const wide = o.s[au], high = o.s[1], nu = back || detail < 0.5 ? 1 : 2, nv = back ? 1 : detail < 0.5 ? 2 : 3;
-      if (back) { const k = 0.35 + 0.65 * Math.abs(Math.sin(o.id * 12.9898)); col.setRGB(0.026 * k, 0.027 * k, 0.03 * k); } else col.set(f.t ?? 0xffffff);
-      for (const sign of back ? [1] : [1, -1]) {
+      const wide = o.s[au], high = o.s[1], nu = detail < 0.5 ? 1 : 2, nv = detail < 0.5 ? 2 : 3;
+      col.set(f.t ?? 0xffffff);
+      for (const sign of [1, -1]) {
         const base = p.length / 3, face = (ox || oz) * sign, su = ox ? -face : face;
         for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
-          const q = [...o.c]; q[au] += (i / nu - 0.5) * wide * (back ? 0.96 : 1); q[1] += (j / nv - 0.5) * high; q[axis] += (ox || oz) * (back ? -0.75 : sign * o.s[axis] / 2);
+          const q = [...o.c]; q[au] += (i / nu - 0.5) * wide; q[1] += (j / nv - 0.5) * high; q[axis] += (ox || oz) * sign * o.s[axis] / 2;
           p.push(...q); n.push(ox * sign, 0, oz * sign); u.push(su * (q[au] - f.c[au]) + ou, q[1]); c.push(col.r, col.g, col.b); b.push(o.id); w.push(i / nu, j / nv, wide, high);
         }
         for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * (nu + 1) + i, d = a + nu + 1; if (su < 0) idx.push(a, d, a + 1, a + 1, d, d + 1); else idx.push(a, a + 1, d, a + 1, d + 1, d); }
@@ -154,9 +154,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
       .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vec3(0.62, 0.68, 0.68), wNet * 0.8); diffuseColor.a = max(diffuseColor.a, wNet);\n#include <opaque_fragment>');
   };
   const byGlass = new Map(); for (const p of panes) into(byGlass, p.m).push(p);
-  for (const [m, items] of byGlass) show(sheet(items, false), moved(M[m], '', 'cracked', cracked), '', false).renderOrder = 1;
-  // behind a pane that fell out one does not look through the house: blinds, ceilings, walls in the dark
-  show(sheet(panes.filter((p) => p.m === 'skyGlass' && !p.from.roof && Math.abs(Math.sin(p.id * 78.233)) < 0.86), true), moved(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: 0.25, side: THREE.DoubleSide }), 'W_BACK'), '', false);
+  for (const [m, items] of byGlass) show(sheet(items), moved(M[m], '', 'cracked', cracked), '', false).renderOrder = 1;
 
   function many(o, material, shadow) {
     const g = new THREE.InstancedBufferGeometry();
@@ -167,7 +165,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
     return show(g, material, 'W_LOOSE', shadow);
   }
   const stone = moved(M.broken, 'W_LOOSE', 'grit', (s) => { // pale outside, darker where it broke, every piece a little different
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(0.82, 0.98, 1.20) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(1.6, 3.4, wState.w);');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(0.90, 0.98, 1.08) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(2.2, 3.6, wState.w);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
   });
   for (const k of KINDS) many(k, stone, true);
   many(shards, moved(new THREE.MeshStandardMaterial({ color: '#8fa39d', roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.6, vertexColors: true }), 'W_LOOSE', 'glint', (s) => {
@@ -219,7 +217,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       void main() {
         float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; z = 2.0 * near * far / (far + near - z * (far - near));
         float a = texture2D(map, vUv).a * vA * clamp((z - vZ) / (vS * 0.6) + 0.3, 0.0, 1.0); if (a < 0.006) discard;
-        gl_FragColor = vec4(mix(vec3(0.30, 0.275, 0.25), vec3(0.66, 0.57, 0.47), vT) * (0.75 + 0.5 * vUv.y), a);
+        gl_FragColor = vec4(mix(vec3(0.46, 0.435, 0.40), vec3(0.70, 0.63, 0.54), vT) * (0.8 + 0.4 * vUv.y), a);
       }`,
   }));
   puffs.frustumCulled = false; puffs.renderOrder = 5.5; puffs.visible = false; over.parent.add(puffs);
@@ -307,7 +305,8 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 1.6 : rr(3.5, 1.5), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < 0.3) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 1.6 : rr(3.5, 1.5), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;
       // its splinters

@@ -18,6 +18,21 @@ export function shownAt(events) {
   return out;
 }
 
+/** The same wave for the eye, one entry for every real floor (3.4 m) that has no charge: [{ tick, y, strength }]. An even beat down the house: from one
+ *  charged floor to the next every floor takes the same time. Above the first and beyond the last charged floor it runs on, weaker and weaker, so a plan
+ *  with charges at the foot only is seen as one: strong at the foot, a short weak run above it. */
+export function rhythm(events, high, floor = 3.4) {
+  const seen = shownAt(events), at = new Map(), out = [], most = Math.round(high / floor) - 1;
+  for (const [e, tick] of seen) { const f = Math.floor(e.y / floor); at.set(f, Math.min(at.get(f) ?? Infinity, tick)); }
+  const list = [...at].sort((a, b) => a[1] - b[1] || b[0] - a[0]), add = (f, tick, strength) => { if (f >= 0 && f <= most && !at.has(f)) out.push({ tick, y: (f + 0.5) * floor, strength }); };
+  for (let k = 0; k + 1 < list.length; k++) { const [a, t0] = list[k], [b, t1] = list[k + 1], n = Math.abs(a - b); for (let i = 1; i < n; i++) add(a + Math.sign(b - a) * i, t0 + (t1 - t0) * i / n, 1); }
+  if (!list.length) return out;
+  const run = (from, tick, dir, strength, floors) => { for (let i = 1; i <= floors; i++) add(from + dir * i, tick + i * 3, strength * (1 - i / (floors + 1))); };
+  if (list.length > 1) run(list[0][0], list[0][1], Math.sign(list[0][0] - list[1][0]), 1, 12);
+  else run(list[0][0], list[0][1], list[0][0] > most / 2 ? -1 : 1, 0.75, 14);
+  return out.sort((a, b) => a.tick - b.tick);
+}
+
 /** [{ tick, storey, strength }] in the order of the ticks. storeys: how many the house has */
 export function floorWave(events, storeys) {
   const seen = shownAt(events), fired = new Map(), out = [];

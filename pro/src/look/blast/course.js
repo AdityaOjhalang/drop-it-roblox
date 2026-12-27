@@ -6,39 +6,34 @@ import { shockTime } from '../real.js';
 const TAU = 0.21; // s: dust shot out stands nearly still after this [R: two thirds of the way in 0.2 s]
 const FLOOR = 3.4;
 
-/** charges: [{ e, t, power, openings, nx, nz, size }]; high(x, z): is there a house; trees: [{ x, z, h }] */
-export function planCourse({ charges, H, sunAt, trees = [], high = () => false, sky = false, brick = false }) {
-  const r = seeded(1811), puffs = [], bits = [], holes = [], hx = H.size.w / 2, hz = H.size.d / 2;
+/** beat: the floors between the charges, see rhythm() in wave.js. charges: [{ e, t, power, openings, nx, nz, size }]; high(x, z): is there a house; trees: [{ x, z, h }] */
+export function planCourse({ charges, H, sunAt, trees = [], high = () => false, sky = false, brick = false, beat = [] }) {
+  const r = seeded(1811), puffs = [], bits = [], hx = H.size.w / 2, hz = H.size.d / 2;
   const puff = (o) => { puffs.push({ vx: 0, vy: 0, vz: 0, tau: 0.3, sink: 0.25, tone: 0.5, alpha: 0.6, life: 3, seed: r(), lit: 1, rank: r(), mx: 0, my: -900, mz: 0, tc: -99, ...o }); };
   const crowd = Math.min(1, 24 / Math.max(1, charges.length)); // very many charges share the dust
   for (const c of charges) {
     const { t, power, size } = c;
     for (const [oi, o] of c.openings.entries()) {
       const [tx, tz] = [-o.nz, o.nx], turn = r(0.26, -0.26), cs = Math.cos(turn), sn = Math.sin(turn), dx = o.nx * cs - o.nz * sn, dz = o.nx * sn + o.nz * cs;
-      const own = size * o.k * r(1.25, 0.72), V = (sky ? 80 : 58) * own ** 0.8, late = t + o.late + r(0.02), rise = r(0.10, -0.09) + (c.y < 7 ? 0.2 : 0.04), lit = sunAt(o.x + o.nx * 5, o.y, o.z + o.nz * 5), dark = r(0.62, 0.22);
+      const own = size * o.k * r(1.25, 0.72), V = (sky ? 62 : 58) * own ** 0.8, late = t + o.late + r(0.02), rise = r(0.05, -0.1) + (c.y < 7 ? 0.12 : 0), lit = sunAt(o.x + o.nx * 5, o.y, o.z + o.nz * 5), dark = r(0.5);
       const mouth = { mx: o.x + o.nx * 0.4, my: o.y, mz: o.z + o.nz * 0.4, tc: late };
       // the flash in the opening
-      puff({ ...mouth, x: o.x + o.nx * 0.5, y: o.y, z: o.z + o.nz * 0.5, t0: late, r0: (sky ? 4.6 : 2.4) * own + 0.8, r1: (sky ? 8 : 4.2) * own + 0.9, life: 0.11, tone: -1, alpha: (o.k > 0.6 ? 1 : 0.55) * (brick ? 0.6 : 1), rank: 0, sink: 0 });
+      puff({ ...mouth, x: o.x + o.nx * 0.5, y: o.y, z: o.z + o.nz * 0.5, t0: late, r0: (sky ? 3.4 : 2) * own + 0.8, r1: (sky ? 6 : 3.4) * own + 0.9, life: 0.1, tone: -1, alpha: (o.k > 0.6 ? 1 : 0.55) * (brick ? 0.6 : 1), rank: 0, sink: 0 });
       // the jet: from the mouth to the tip, thin and fast in front, thick and slow behind; it frays into fingers
       const fingers = Array.from({ length: 4 }, () => ({ a: r(0.42, -0.42), b: r(0.24, -0.16), k: r(1.2, 0.35), s: r(o.w * 0.42, -o.w * 0.42), h: r(o.h * 0.36, -o.h * 0.36) }));
-      const n = Math.round(58 * crowd * (0.55 + 0.45 * o.k));
+      const n = Math.round((sky ? 30 : 50) * crowd * (0.45 + 0.55 * o.k));
       for (let i = 0; i < n; i++) {
         const f = fingers[i % 4], far = ((i + r()) / n) ** 0.85, v = V * f.k * (0.05 + 0.95 * far), wide = 0.10 + 0.10 * (1 - far), a = f.a + r(wide, -wide), b = f.b + rise + r(wide, -wide) * 0.8;
-        const r1 = (0.7 + 1.9 * (1 - far) + r(0.8) * r()) * (0.75 + 0.45 * own) * (sky ? 1.5 : 1.15);
+        const r1 = (0.6 + 1.5 * (1 - far) + r(0.8) * r()) * (0.75 + 0.45 * own) * (sky ? 1.1 : 1.05);
         puff({ ...mouth, x: o.x + tx * f.s - o.nx * 0.5, y: o.y + f.h, z: o.z + tz * f.s - o.nz * 0.5, vx: (dx + tx * a) * v, vy: b * v, vz: (dz + tz * a) * v, tau: TAU * r(1.2, 0.85), t0: late + 0.012 + r(0.03) * (1 - far),
-          r0: 0.38 + 0.3 * (1 - far), r1, life: r(4.4, 2.2) * (0.7 + 0.5 * (1 - far)), tone: Math.min(1, dark + r(0.45)), alpha: r(0.95, 0.65) * (1 - 0.25 * far), sink: r(0.75, 0.2), lit });
+          r0: 0.38 + 0.3 * (1 - far), r1, life: r(1.9, 1.0) * (0.7 + 0.4 * (1 - far)), tone: Math.min(1, dark + r(0.45)), alpha: r(0.9, 0.6) * (1 - 0.25 * far), sink: r(2.4, 1.0), lit });
       }
-      // what was a window is a hole: thin smoke for some seconds, soot round it
-      for (let i = 0; i < 7 * crowd; i++) puff({ x: o.x + tx * r(o.w * 0.4, -o.w * 0.4), y: o.y + r(o.h * 0.4, -o.h * 0.1), z: o.z + tz * r(o.w * 0.4, -o.w * 0.4), vx: o.nx * r(3, 1), vy: r(1.6, 0.4), vz: o.nz * r(3, 1), tau: 0.8, t0: late + 0.25 + i * r(0.42, 0.22), r0: 0.35, r1: r(2.0, 1.2), life: r(2.6, 1.6), tone: r(0.75, 0.4), alpha: 0.34, sink: -0.5, lit });
-      holes.push({ x: o.x, y: o.y, z: o.z, nx: o.nx, nz: o.nz, w: o.w, h: o.h, t: late, b: o.b ?? -1, k: o.k, seed: r() });
       // pieces: concrete, dark steel and glass, most of them small
-      for (let i = 0, m = Math.round((sky ? 34 : 26) * crowd * o.k); i < m; i++) {
+      for (let i = 0, m = Math.round((sky ? 18 : 26) * crowd * o.k); i < m; i++) {
         const glass = r() < (sky ? 0.5 : 0.3), a = r(0.5, -0.5), v = r(1, 0.25) ** 1.3 * (glass ? 34 : 40) * (0.7 + 0.4 * own), s = glass ? r(0.3, 0.07) : 0.05 + 0.34 * r() ** 3.2;
         bits.push({ x: o.x + tx * r(o.w * 0.45, -o.w * 0.45), y: o.y + r(o.h * 0.42, -o.h * 0.42), z: o.z + tz * r(o.w * 0.45, -o.w * 0.45), vx: (dx + tx * a) * v, vy: r(0.30, -0.16) * v, vz: (dz + tz * a) * v, t0: late + r(0.03), drag: glass ? r(1.6, 0.7) : r(0.8, 0.2), g: 9.8,
-          sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : r() < 0.45 ? r(0.09, 0.03) : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.42, 0.2), rank: r() });
+          sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.5, 0.25), rank: r() });
       }
-      // few sparks
-      for (let i = 0; i < 4 * o.k * (brick ? 0.3 : 1); i++) { const a = r(0.7, -0.7), v = r(46, 18); bits.push({ x: o.x, y: o.y, z: o.z, vx: (dx + tx * a) * v, vy: r(0.35, -0.2) * v, vz: (dz + tz * a) * v, t0: late, drag: 2.4, g: 9.8, sx: 0.025, sy: 0.025, sz: 0.05, seed: r(), kind: 2, shade: 1, rank: r(), life: r(0.4, 0.14) }); }
       if (oi === 0 && c.y < 7) {
         // near the ground the push goes on flat over the square: a low roll of dust
         for (let i = 0, m = Math.round(90 * crowd); i < m; i++) {
@@ -47,6 +42,14 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
         }
       }
     }
+  }
+
+  // ---------------- the floors between the charges, in the same beat: a row of small pale puffs out of the windows, no light, no pieces
+  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -11.2; u <= 11.3; u += 2.8) {
+    if (r() < 0.12) continue;
+    const v = u + r(0.9, -0.9), x = nx ? nx * (hx + 0.1) : v, z = nz ? nz * (hz + 0.1) : v, V = r(26, 15) * (0.55 + 0.45 * b.strength), a = r(0.3, -0.3), t0 = b.tick / 60 + r(0.02), lit = sunAt(x + nx * 4, b.y, z + nz * 4);
+    for (let i = 0; i < 4; i++) { const far = (i + r()) / 4, s = V * (0.15 + 0.85 * far); puff({ x: x - nx * 0.3, y: b.y + r(0.5, -0.5), z: z - nz * 0.3, mx: x, my: b.y, mz: z, vx: (nx - nz * (a + r(0.4, -0.4))) * s, vy: r(0.04, -0.16) * s, vz: (nz + nx * (a + r(0.4, -0.4))) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far),
+      r0: 0.3, r1: (0.6 + 0.8 * (1 - far)) * r(1.3, 0.6), life: r(1.2, 0.6), tone: r(0.3), alpha: r(0.75, 0.35) * (0.35 + 0.65 * b.strength), sink: r(2.2, 0.9), lit }); }
   }
 
   // ---------------- the waves: charges that belong together (one floor within half a second) push the town as one
@@ -80,5 +83,5 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     const l = Math.hypot(q.x, q.z) || 1;
     for (let i = 0, n = 6 + 26 * w[1]; i < n; i++) { const v = r(11, 3) * (0.35 + w[1]); bits.push({ x: q.x + r(1.8, -1.8), y: q.h * r(0.95, 0.4), z: q.z + r(1.8, -1.8), vx: q.x / l * v + r(1.5, -1.5), vy: r(2.5, -0.5), vz: q.z / l * v + r(1.5, -1.5), t0: w[0] + r(0.25), drag: r(1.6, 0.8), g: r(2.2, 1.2), sx: r(0.11, 0.06), sy: 0.004, sz: r(0.09, 0.05), seed: r(), kind: 3, shade: r(1, 0.5), rank: r() }); }
   }
-  return { puffs, bits, holes, waves };
+  return { puffs, bits, waves };
 }

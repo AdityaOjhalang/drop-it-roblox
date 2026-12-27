@@ -176,7 +176,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float fineSun = texture(gritNoise, grain + sunWorld * 0.05).r - coarse;
         direct = clamp(direct * (1.0 + (threads - 0.52) * 1.1 * grit) - fineSun * 0.8 * grit, 0.0, 1.3);
         vec3 light = mix(vec3(1.0, 0.9, 0.77) * mix(direct, 0.55, 0.3) * relief * 2.1 * vTint.a
-            + mix(vec3(0.17, 0.155, 0.145), vec3(0.42, 0.45, 0.5), lit.b) * (0.35 + 0.65 * fire.b) * (0.55 + 0.6 * lumps) * 1.2,
+            + mix(vec3(0.44, 0.42, 0.40), vec3(0.56, 0.57, 0.6), lit.b) * (0.6 + 0.4 * fire.b) * (0.55 + 0.6 * lumps) * 1.2,
           vec3(1.0, 0.93, 0.8) * direct * direct * 3.6 * vTint.a + mix(vec3(0.6, 0.52, 0.44), vec3(0.43, 0.46, 0.5), smoothstep(0.15, 0.85, fire.g)) * (0.35 + 0.65 * lit.b) * (0.35 + 0.65 * fire.b), hot);
         for (int i = 0; i < 4; i++) {
           float reach = max(1.0, uBlastPos[i].w), d = max(0.0, 1.0 - distance(uBlastPos[i].xyz, vW) / reach);
@@ -185,9 +185,8 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         float heat = -2.5 * log(max(0.004, 1.0 - fire.r * fire.r)) * vData.y;
         heat /= 1.0 + heat * 0.24;
         heat *= smoothstep(0.0, 0.32, heat);
-        // the fire is torn: a few soft white holes and a little black smoke right beside them
+        // the fire is torn: a few soft white holes
         float torn = texture(dustNoise, vW * 0.21 + vec3(0.0, -time * 0.45, 0.0)).g * 0.65 + small * 0.35;
-        light *= 1.0 - 0.45 * (1.0 - smoothstep(0.2, 0.42, torn)) * hot;
         heat *= mix(0.75, 1.8, smoothstep(0.25, 0.65, torn)) * mix(1.0, mix(0.55, 1.4, smoothstep(0.36, 0.62, coarse * 0.6 + threads * 0.4)), grit * smoothstep(0.12, 0.4, age));
         // no drawn outline: the thin cold rim of a burning ball is clear air, only thick black smoke stays
         cover *= 1.0 - hot * (1.0 - smoothstep(0.03, 0.45, heat)) * (1.0 - smoothstep(0.4, 0.9, fire.g));
@@ -227,7 +226,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   overlay.add(mesh);
 
   const lamps = Array.from({ length: LAMPS }, () => {
-    const light = new THREE.PointLight('#ffb765', 0, 56, 1.5);
+    const light = new THREE.PointLight('#ffdcb0', 0, 56, 1.5);
     scene.add(light);
     return { light, age: 9, peak: 0, time: 0.2 };
   });
@@ -275,11 +274,11 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
     // the flash and its light on street, house fronts and dust
     const ahead = 0.8 + size * 0.1;
     take({ kind: FLASH, x: first.x + first.nx * ahead, y: Math.max(0.8, first.y), z: first.z + first.nz * ahead, size: size * 1.7 * L.flash, heat: (6 + 4 * power) * share * L.flash, picture: rand(6.28), wait: late, fade: [0, 0.16] });
-    glow(first.x + first.nx * (1.6 + size * 0.22), Math.max(1.6, first.y + 0.5), first.z + first.nz * (1.6 + size * 0.22), (ctx.isTower ? 6.5 : 11) * size * size * (0.5 + 0.5 * power) * share * L.flash, size * 7, 0.2 + 0.12 * power);
+    glow(first.x + first.nx * (1.6 + size * 0.22), Math.max(1.6, first.y + 0.5), first.z + first.nz * (1.6 + size * 0.22), (ctx.isTower ? 6.5 : 11) * size * size * (0.5 + 0.5 * power) * share * L.flash, size * 7, 0.07);
     const near = Math.min(1.25, (size * 3.2) / b.camDist);
     if (clock - lastJump > 0.32) { jump = Math.min(0.42, jump + 0.4 * near * power); veil = Math.min(0.05, veil + 0.04 * near * power); lastJump = clock; }
     else { jump = Math.max(jump, 0.12 * near); } // a salvo keeps the light up, it does not flicker
-    const flip = () => (rand() < 0.5 ? -1 : 1), rich = quality > 0.5 && budget > 0.4;
+    const flip = () => (rand() < 0.5 ? -1 : 1);
 
     // streaks of grit: they are there first, all round the mouth of the opening, some of them high up
     for (let i = 0, n = quality > 0.5 && L.streaks > 2 ? 1 : 0; i < n; i++) {
@@ -301,19 +300,14 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       take({ kind: rand() < L.round ? BALL : TORN, x: o.x + o.nx * away + o.nz * rand(1, -1) * size * 0.18, y: Math.max(size * 0.2, o.y + size * rand(0.12, 0.0) * L.tall), z: o.z + o.nz * away + o.nx * rand(1, -1) * size * 0.18, size: size * (i ? rand(0.75, 0.5) : rand(1.05, 0.8)), wide, tall: L.tall * rand(1.1, 0.9), heat: b.fire * rand(1.2, 0.9), tint: b.smoke,
         mirror: flip(), tilt: rand(1.1, -1.1), rate: rand(1.4, 0.95), wait: late + i * rand(0.1, 0.03), grit: rand(1, 0.7), fade: [0.6, rand(1.55, 1.2)], vx: o.nx * size * 0.5, vz: o.nz * size * 0.5, vy: 0.4 + 1.4 * (L.tall - 1) });
     }
-    // black smoke stands above and beside the fire
-    for (let i = 0; i < (rich ? L.soot : 0); i++) {
-      const side = flip() * size * rand(0.6, 0.25), high = i ? rand(1.1, 0.8) : rand(0.75, 0.45);
-      take({ kind: rand() < 0.3 ? BALL : TORN, x: first.x + first.nx * size * 0.25 + first.nz * side, y: first.y + size * high * L.tall, z: first.z + first.nz * size * 0.25 - first.nx * side, size: size * rand(0.9, 0.55), wide: rand(1.1, 0.7), tall: rand(1.3, 0.85), heat: 0, tint: b.smoke, mirror: flip(), tilt: rand(3.1, -3.1), rate: rand(1.2, 0.8), behind: 1, wait: late + 0.05 + rand(0.09), cover: 0.85, grit: 1, fade: [0.45, rand(1.6, 1.2)], vy: rand(3, 1) });
-    }
     // the dust that is blown out and pressed flat along the ground: smoke.js
   }
 
-  /** the light of the charges at the moment t: hard and white for two or three pictures, then a short orange rest. In the floor behind the glass, and in front of it */
+  /** the light of the charges at the moment t: hard and white for two or three pictures, then nothing. In the floor behind the glass, and in front of it */
   const lit = [];
   function shine(charges, t) {
     lit.length = 0;
-    for (const c of charges) { const a = t - c.t; if (a < 0 || a > 0.42) continue; lit.push([c.size * (Math.exp(-a / 0.03) + 0.16 * Math.exp(-a / 0.11)), a, c]); }
+    for (const c of charges) { const a = t - c.t; if (a < 0 || a > 0.1) continue; lit.push([c.size * Math.exp(-a / 0.03), a, c]); }
     lit.sort((a, b) => b[0] - a[0]);
     for (let i = 0; i < LAMPS; i++) {
       const l = lamps[i], on = lit[i >> 1];
@@ -322,7 +316,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       const [k, a, c] = on, o = c.openings[0], out = i & 1, u = Math.min(1, a / 0.12);
       if (out) l.light.position.set(o.x + o.nx * 4.2, Math.max(1.4, o.y + 0.4), o.z + o.nz * 4.2); else l.light.position.set(c.x * 0.72, c.y + 0.6, c.z * 0.72);
       l.light.distance = out ? 62 : 26; l.light.intensity = k * (out ? 1500 : 900);
-      l.light.color.setRGB(1, 0.80 - 0.34 * u, 0.56 - 0.44 * u);
+      l.light.color.setRGB(1, 0.84 - 0.1 * u, 0.64 - 0.14 * u);
     }
     const near = lit[0] ? Math.min(1, 40 / Math.max(20, camera.position.distanceTo(look.set(lit[0][2].x, lit[0][2].y, lit[0][2].z)))) * Math.min(1, lit[0][0]) : 0;
     jump = 0.16 * near; veil = 0.012 * near;
@@ -347,7 +341,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       if (!l) { uBlastPos[i].set(0, -500, 0, 1); uBlastCol[i].set(0, 0, 0); continue; }
       const k = Math.min(3, (l.light.intensity / (l.light.distance * l.light.distance)) * 2.6);
       uBlastPos[i].set(l.light.position.x, l.light.position.y, l.light.position.z, l.light.distance * 0.6);
-      uBlastCol[i].set(1.5 * k, 0.78 * k, 0.28 * k);
+      uBlastCol[i].set(1.4 * k, 1.08 * k, 0.72 * k);
     }
     if (!given) { jump *= Math.exp(-dt * 9); veil *= Math.exp(-dt * 20); }
 
@@ -381,13 +375,14 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
         r.copy(p.dir);
         if (flat < 0.8) r.addScaledVector(camRight, (along < 0 ? -1 : 1) * (0.8 - flat) * 1.5).normalize();
         up.copy(camUp).multiplyScalar(0.72 + 0.28 * Math.min(1, flat));
+        heat *= Math.max(0, 1 - p.age / 0.1); // the fire is a flash, what stays is dust
         x += r.x * half + up.x * p.size * 0.14; y += r.y * half + up.y * p.size * 0.14; z += r.z * half + up.z * p.size * 0.14;
       } else {
         const c = Math.cos(p.tilt), s = Math.sin(p.tilt);
         r.copy(camRight).multiplyScalar(c).addScaledVector(camUp, s).multiplyScalar(p.mirror);
         up.copy(camUp).multiplyScalar(c).addScaledVector(camRight, -s);
         if (p.kind === FLASH) heat *= Math.exp(-p.age * 26) * Math.max(0, 1 - p.age / p.fade[1]);
-        else { x += up.x * p.size * 0.07; y += up.y * p.size * 0.07; z += up.z * p.size * 0.07; }
+        else { heat *= Math.max(0, 1 - p.age / 0.1); x += up.x * p.size * 0.07; y += up.y * p.size * 0.07; z += up.z * p.size * 0.07; }
       }
       const gone = p.kind === FLASH ? 1 : 1 - Math.max(0, (p.age - p.fade[0]) / (p.fade[1] - p.fade[0]));
       iPos.setXYZ(i, x, y, z);
