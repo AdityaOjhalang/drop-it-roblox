@@ -16,7 +16,7 @@ export function replan(plan, run, building) {
 export function shed(id, o, b, shows, loose, plan, bend) {
   if (!o.out || !(plan.start < Infinity) || b.storey <= plan.base) return loose;
   const g = o.group >= 0 ? o.group : id, c = o.gmid ?? o.mid, corner = Math.abs(c[0]) > 9.5 || Math.abs(c[0]) > 11.5 ? 0.35 : 0;
-  if (h(g + 0.5) > (plan.sag?.[b.storey] ? 0.5 : 0.15 + corner * 0.7)) return loose;
+  if (h(g + 0.5) > (plan.sag?.[b.storey] ? 0.3 : 0.08 + corner * 0.45)) return loose;
   o.early = true; if (bend) bend.a *= 0.35; // held only a moment: it drops rather than hovering out
   return Math.min(loose, Math.max(shows + 6, plan.start + 24 + h(g + 0.7) * (loose - plan.start - 24) * 0.8));
 }
