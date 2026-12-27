@@ -1,5 +1,5 @@
 // The picture may not contradict the verdict: where the simulation leaves a floor inside the landing zone, its big pieces lie inside too; what the simulation
-// has outside may lie outside. Glass Tower, and what is built on src/look/wreck/concrete. No browser.
+// has outside may lie outside. Glass Tower, and what is built on src/look/wreck/concrete (Brick House with its own kind). No browser.
 //   node tools/truth-check.mjs [--building pencil-office] [--goal strip]
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
@@ -10,11 +10,11 @@ import { arg } from './film-lib.mjs';
 
 const name = arg('building') ?? 'pencil-office';
 mkdirSync('out/truth', { recursive: true });
-await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createWreck, isWreck } from './src/look/wreck/index.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/truth/lib.mjs', loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
-const { harbourHouse, createConcrete, createWreck, isWreck, THREE } = await import(pathToFileURL(resolve('out/truth/lib.mjs')).href);
+await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createWreck, isWreck } from './src/look/wreck/index.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export { createBrick, isBrick } from './src/look/wreck/brick/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/truth/lib.mjs', loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
+const { harbourHouse, createConcrete, createBrick, isBrick, createWreck, isWreck, THREE } = await import(pathToFileURL(resolve('out/truth/lib.mjs')).href);
 await loadSim();
 const building = getBuilding(name), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) });
-const all = { scene: Object.assign(new THREE.Scene(), { userData: { dustMesh: new THREE.Group().add(new THREE.Mesh()).children[0] } }), H, materials: M, building, before: new Map(), detail: 1 }, glass = isWreck(building), K = glass ? createWreck(all) : createConcrete(all);
+const all = { scene: Object.assign(new THREE.Scene(), { userData: { dustMesh: new THREE.Group().add(new THREE.Mesh()).children[0] } }), H, materials: M, building, before: new Map(), detail: 1 }, glass = isWreck(building), K = glass ? createWreck(all) : (isBrick(building) ? createBrick : createConcrete)(all);
 const wide = glass ? K.check.TEXELS : 8, table = glass ? K.check.table : K.table;
 const parts = () => (glass ? K.check.kinds.flatMap(([a, b, big]) => (big ? Array.from({ length: b - a }, (_, i) => ({ id: a + i, body: K.check.bodyOf[a + i] })) : [])) : K.recs.map((o, id) => ({ id, body: o.body, big: o.type !== 'pane' && ((o.size ?? 0) >= 1 || (o.gmid && o.group >= 0)) })).filter((o) => o.big));
 for (const [goal, kinds] of Object.entries(levelPlans[name])) for (const [kind, plans] of Object.entries(kinds)) if (Array.isArray(plans)) for (const [label, plan] of plans) {

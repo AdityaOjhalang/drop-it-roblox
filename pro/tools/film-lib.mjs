@@ -28,7 +28,7 @@ const reversed = (plan) => {
 export const JOBS = [
   ['harbour-fold', 'harbour', 'footprint', { good: { goal: 'footprint', ...examples.foldWell }, bad: { goal: 'footprint', ...examples.allAtOnce }, few }],
   ['harbour-lay', 'harbour', 'carpark', { good: examples.carpark, bad: { ...examples.foldWell, goal: 'carpark' }, few: { ...few, goal: 'carpark' } }],
-  ['brick-fold', 'brick', 'footprint', of('brick-house', 'footprint')],
+  ['brick-fold', 'brick', 'footprint', { ...of('brick-house', 'footprint'), wrong: reversed(of('brick-house', 'footprint').good) }],
   ['brick-lay', 'brick', 'away', of('brick-house', 'away')],
   ['pencil-strip', 'pencil', 'strip', { ...of('pencil-office', 'strip'), front: leans('z+'), right: leans('x+'), left: leans('x-'), back: leans('z-') }],
   ['pencil-sections', 'pencil', 'sections', of('pencil-office', 'sections')],
