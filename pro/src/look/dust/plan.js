@@ -196,7 +196,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
 
   // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
   const q = {};
-  for (const at of [endT - 3, endT, endT + 2]) {
+  for (const at of high_ ? [first + 0.8, first + 1.6, first + 2.4, endT - 3, endT, endT + 2] : [endT - 3, endT, endT + 2]) {
     const all = [];
     for (const p of list) if (p.layer < 3 && dustAt(p, at, false, q, plan)) all.push({ p, x: q.x, z: q.z, r: q.r, a: q.a });
     for (const o of all) {

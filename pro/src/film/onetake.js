@@ -7,7 +7,7 @@ import { stillsOf } from './stills.js';
 export const plan = (...a) => stillsOf(moments)(...a);
 
 function moments(f, { roof, when, waves, lean }) {
-  const H = f.high, w = waves[1] ?? waves[0], give = when(0.85), sink = when(0.44), out = lean.z; // out: metres that the house comes forward
+  const H = f.high, w = waves[1] ?? waves[0], give = when(0.82), sink = when(0.44), out = lean.z; // out: metres that the house comes forward
   const city = { pos: [97.5, H * 0.7, 200], at: [-6, H * 0.45, 0], fov: 64 };
   return [
     { name: 'city', line: 'The city: one tower stands above all others', tick: 0, ...city },
