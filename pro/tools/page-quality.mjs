@@ -1,5 +1,5 @@
 // Stops and memory: what the player feels when a level opens, at "Again", at the jump to the end and at the result, and
-// whether opening and leaving levels ten times lets memory grow.
+// whether opening and leaving levels eleven times lets memory grow.
 //   node tools/turn.mjs --alone node tools/page-quality.mjs [pc|phone] [--q low|middle|high] [--page file.html] [--only glass]
 import { chromium } from 'playwright-core';
 import { resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { JOBS, SIZES, arg } from './film-lib.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url)), mode = process.argv[2] === 'phone' ? 'phone' : 'pc';
 const [width, height] = SIZES[mode === 'phone' ? 'tall' : 'hd'], touch = mode === 'phone';
 const q = arg('q') ? `?q=${arg('q')}` : '', file = pathToFileURL(resolve(arg('page') ?? `${root}../release/drop-it-pro.html`)).href;
-const LEVELS = ['harbour', 'brick', 'pencil', 'glass'].filter((l) => !arg('only') || arg('only').split(',').includes(l));
+const LEVELS = ['harbour', 'brick', 'pencil', 'glass', 'street', 'theatre', 'drum'].filter((l) => !arg('only') || arg('only').split(',').includes(l));
 const errors = [], rows = [];
 let fails = 0;
 const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--mute-audio', '--js-flags=--expose-gc'] });
@@ -61,7 +61,7 @@ try {
     await open(level);
     let t = await since();
     await page.waitForTimeout(2500);
-    row(level, `opens (${await page.evaluate(() => window.game.view.stats.level)})`, await longest(t));
+    row(level, `opens (${await page.evaluate(() => `${window.game.view.stats.level}, measured ${window.game.view.stats.measured?.toFixed(1)} ms`)})`, await longest(t));
     await act(`job ${level} ${job}`);
     await page.waitForTimeout(500);
     await page.keyboard.press('Shift'); await page.waitForTimeout(500);
@@ -95,7 +95,7 @@ try {
     return { heap: Math.round(usedSize / 1048576), canvases: await page.evaluate(() => document.querySelectorAll('canvas').length) };
   };
   const held = [], gpu = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     const level = LEVELS[i % LEVELS.length];
     await open(level);
     await page.waitForTimeout(1200);
@@ -103,7 +103,7 @@ try {
     await leave();
     held.push(await memory());
   }
-  console.log(`memory after each of ten times in and out, MB: ${held.map((h) => h.heap).join(' ')}; canvases: ${held.map((h) => h.canvases).join(' ')}; geometries/textures in the level: ${gpu.join(' ')}`);
+  console.log(`memory after each of eleven times in and out, MB: ${held.map((h) => h.heap).join(' ')}; canvases: ${held.map((h) => h.canvases).join(' ')}; geometries/textures in the level: ${gpu.join(' ')}`);
   // the same level comes round every LEVELS.length times: compare like with like
   const grown = held.at(-1).heap - held.at(-1 - LEVELS.length).heap;
   if (grown > 25) { console.log(`memory grows: ${grown} MB`); process.exitCode = 1; }

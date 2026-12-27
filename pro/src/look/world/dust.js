@@ -2,9 +2,12 @@
 // site.setDust(x, z, radius, amount) is all a caller needs; amount 0 cleans it again.
 import * as THREE from 'three';
 
+// one for all levels: some materials outlive a level (hurt.js) and must take the dust only once
+const disc = { value: new THREE.Vector4(0, 0, 1, 0) }; // x, z, radius, amount
+const done = new WeakSet();
+
 export function createDust() {
-  const disc = { value: new THREE.Vector4(0, 0, 1, 0) }; // x, z, radius, amount
-  const done = new WeakSet();
+  disc.value.w = 0;
   function dustify(m) {
     if (!m?.isMeshStandardMaterial || done.has(m)) return;
     done.add(m);
