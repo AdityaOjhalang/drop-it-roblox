@@ -195,14 +195,26 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
 
   // where a storey closes, the air in it shoots out of the openings and takes its dust along
   const broken = isWreck(H) && run.done ? planWreck(run, { bodies: H.bodies, grid: { levels: H.levels, x: H.xs, z: H.zs } }) : null;
-  if (broken) for (const j of broken.jets) {
-    // the Glass Tower: floor after floor, bay after bay. First a hard, thin jet at every window row, then the thick breath of the floor that is crushed
-    const t0 = j.tick / 60, v = Math.max(9, jetSpeed(Math.max(4, j.fall), 64, 26)), a = r(0.5, -0.5);
-    if (j.y < 4) continue;
-    // high up it is thin, falls, and is gone at once: only the floors that close at this moment give dust, no collar stays round the house. Low down it feeds the cloud
-    const low = ease((44 - j.y) / 22), b = (up, down) => up + (down - up) * low;
-    add({ layer: 5, t0: t0 - 0.12, x: j.x, z: j.z, y0: j.y, dx: j.dx + j.dz * a * 0.7, dz: j.dz + j.dx * a * 0.7, v: v * r(1, 0.45), r0: b(0.7, 1) * r(1.5, 0.9), r1: b(0.6, 1) * r(5.2, 2.6), alpha: b(0.75, 1) * r(1, 0.6), tone: r(0.3), life: b(0.32, 1) * r(1.5, 0.8), brief: b(1, 3), sink: b(4, 1) * r(2, 0.6) });
-    for (let n = 0; n < 2; n++) add({ layer: 5, t0: t0 + r(0.25, 0.05), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2.5, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.5, 0.2), r0: b(0.5, 1) * r(3, 2), r1: b(0.5, 1) * r(8, 3.6), alpha: b(0.6, 1) * r(0.8, 0.45), tone: r(0.45, 0.1), life: b(0.3, 1) * r(2.4, 1.3), brief: b(1.1, 3.4), sink: b(4, 1) * r(2.6, 1.2) });
+  if (broken) {
+    // the Glass Tower. Floor after floor, bay after bay: a hard, thin jet at every window row of a floor that closes, and its breath
+    const low = (y) => ease((44 - y) / 22);
+    // the crush front: where the upper part stands on the floors below. Air and dust shoot out all round at that one height, thick and fast; the
+    // height moves down with the fall, and what came out hangs behind it and sinks
+    const half = halfW;
+    for (const f of broken.front) for (let n = 0; n < 8; n++) {
+      if (f.y < 3 || (f.tick < broken.knocks[0] - 30 && n > 3)) continue;
+      const side = (n + (f.tick >> 1)) % 4, [dx, dz] = [[0, 1], [1, 0], [-1, 0], [0, -1]][side], u = r(1.02, -1.02) * half, a = u / half * 0.45 + r(0.25, -0.25), v = Math.min(34, 13 + f.fall * 0.75) * r(1.1, 0.5), big = r() < 0.5;
+      add({ layer: 5, t0: f.tick / 60 + r(0.03), x: f.x + dx * half * 0.8 + dz * u, z: f.z + dz * half * 0.8 + dx * u, y0: f.y + r(1.5, -3), dx: dx + dz * a, dz: dz + dx * a, v: v * (big ? 0.55 : 1), r0: big ? r(2.8, 1.8) : r(1.7, 1), r1: big ? r(8.8, 5.6) : r(5.4, 3), alpha: r(1.05, 0.65), tone: r(0.35), life: big ? r(1.7, 1.1) : r(1.2, 0.7), brief: big ? 2 : 1.4, sink: r(3.4, 1.6) });
+    }
+    // where the parts gap and where a corner breaks off
+    for (const o of broken.seams) for (let n = o.corner ? 1 : 0; n < 2; n++) add({ layer: 5, t0: o.tick / 60 + r(0.12), x: o.x, z: o.z, y0: o.y + r(1.5, -1.5), dx: o.dx + r(0.3, -0.3), dz: o.dz + r(0.3, -0.3), v: r(16, 7) * (o.corner ? 0.6 : 1), r0: r(1.6, 0.9), r1: r(5, 2.8) * (o.corner ? 1.3 : 1), alpha: r(0.95, 0.55), tone: r(0.4), life: r(1.1, 0.6), brief: 1.2, sink: r(4, 2) });
+    // and every floor that closes, at its windows
+    for (const j of broken.jets) {
+      const t0 = j.tick / 60, v = Math.max(9, jetSpeed(Math.max(4, j.fall), 64, 26)), a = r(0.5, -0.5), k = low(j.y);
+      if (j.y < 4 || (k > 0.5 && r() < 0.5)) continue; // low down it is all one with the cloud
+      add({ layer: 5, t0: t0 - 0.12, x: j.x, z: j.z, y0: j.y, dx: j.dx + j.dz * a * 0.7, dz: j.dz + j.dx * a * 0.7, v: v * r(1, 0.5), r0: r(1.4, 0.8), r1: r(4.6, 2.4), alpha: r(1, 0.6), tone: r(0.3), life: r(1.1, 0.6), brief: 1.3, sink: r(3, 1.2) });
+      if (r() < 0.6) add({ layer: 5, t0: t0 + r(0.2, 0.04), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.6, 0.3), r0: r(2.6, 1.6), r1: r(7, 3.6), alpha: r(0.9, 0.5), tone: r(0.45, 0.1), life: r(1.6, 0.9), brief: 1.7, sink: r(3, 1.4) });
+    }
   }
   const floors = [];
   H.bodies.forEach((b, i) => { if (b.kind === 'slab') (floors[b.storey] ??= []).push(i); });

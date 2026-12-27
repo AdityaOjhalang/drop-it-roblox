@@ -66,26 +66,39 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
       recs.push({ c, out, body: p.bd, s: storeyOf(c[1]), roof: !!p.roof, glass: true });
     }
   }
-  const stripAt = recs.length, STRIPS = Math.round(44 * (0.4 + 0.6 * detail));
+  const stripAt = recs.length, STRIPS = Math.round(60 * (0.4 + 0.6 * detail));
 
   // ---------------- the loose pieces: a few large, more in the middle, very many small ones
   const lr = seeded(77);
   const slabPiece = (w, d) => join([plate(lr, w, d, 0.34, 0.42), ...[0, 1.57, 3.14, 4.71].map((a) => tint(put(bars(lr, 5, 1.1, [1, -0.1, 0], 0.7, 0.55), Math.cos(a) * w * 0.4, 0, -Math.sin(a) * d * 0.4, a), ...RUST))]);
   const column = (len) => join([stub(lr, len, 0.95, 0.9, 0.5), tint(put(bars(lr, 7, 1.3, [1, 0, 0], 0.4, 0.5), len * 0.46, 0, 0), ...RUST), tint(put(bars(lr, 7, 1.2, [1, 0, 0], 0.4, 0.5), -len * 0.46, 0, 0, Math.PI), ...RUST)]);
-  // n: how many for a bay that breaks. size from..to, speed outwards, drag in s (small: the air holds it), turns a second
+  /** a piece of the front, several floors high and bent: posts and rails, some panes still in it. It lies flat, y is its outside */
+  const panel = (w, h) => {
+    const list = [], bend = (g) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / h, k = p.getZ(i) / w; p.setY(i, p.getY(i) + 1.5 * u * u - 0.5 * k * u + 0.3 * Math.sin(u * 7 + k * 3)); } g.computeVertexNormals(); return g; };
+    for (let k = 0; k <= 3; k++) list.push(tint(bend(put(section(lr, h * lr(1.05, 0.8), 0.2, 0.25), lr(0.4, -0.4), 0, (k / 3 - 0.5) * w)), 0.42, 0.44, 0.47));
+    const rows = Math.round(h / 1.7); for (let k = 0; k <= rows; k++) list.push(tint(bend(put(section(lr, w * lr(1, 0.7), 0.16, 0.2), (k / rows - 0.5) * h, 0.02, 0, Math.PI / 2)), 0.6, 0.62, 0.64));
+    for (let a = 0; a < rows; a++) for (let b = 0; b < 3; b++) if (lr() < 0.62) list.push(tint(bend(put(plate(lr, h / rows * 0.92, w / 3 * 0.92, 0.05, 0.05), ((a + 0.5) / rows - 0.5) * h, -0.05, ((b + 0.5) / 3 - 0.5) * w)), ...(lr() < 0.7 ? [0.16, 0.27, 0.32] : [0.5, 0.56, 0.58])));
+    return join(list);
+  };
+  const girder = (len) => join([tint(section(lr, len, 0.6, 1.3), 0.5, 0.48, 0.46), tint(put(section(lr, len * 0.5, 0.3, 0.8), len * 0.2, 0.3, 0.9, 0.7), 0.42, 0.33, 0.27), tint(put(bars(lr, 5, 1.6, [1, 0, 0], 0.5, 0.6), len * 0.48, 0, 0), ...RUST)]);
+  // n: how many for a bay that breaks. size from..to, speed outwards, drag in s (small: the air holds it), turns a second. Few and heavy: what is
+  // small comes out of the low floors, into the dust and onto the pile, not out of the sky
   const KINDS = [
-    { geo: slabPiece(3.6, 2.6), n: 1.5, size: [0.75, 1.25], out: [3, 10], drag: 9, spin: 0.22, big: 1 },
-    { geo: slabPiece(2.2, 1.7), n: 2.4, size: [0.6, 1.15], out: [3, 13], drag: 7, spin: 0.4, big: 1 },
-    { geo: column(3.1), n: 1.4, size: [0.7, 1.1], out: [3, 10], drag: 9, spin: 0.25, big: 1 },
-    { geo: tint(section(lr, 4.4, 0.42, 0.9), ...STEEL), n: 2.2, size: [0.6, 1.2], out: [3, 12], drag: 7, spin: 0.35, big: 1 },
-    { geo: rock(lr, 0.9), n: 10, size: [0.25, 1], out: [3, 16], drag: 4.5, spin: 0.9 },
-    { geo: plate(lr, 1.1, 0.8, 0.22, 0.5), n: 8, size: [0.3, 1.1], out: [3, 16], drag: 3.5, spin: 1 },
-    { geo: crumb(), n: 46, size: [0.08, 0.34], out: [5, 24], drag: 3, spin: 1.9 },
+    { geo: slabPiece(7.2, 5.2), n: 0.8, size: [0.75, 1.1], out: [2, 7], drag: 14, spin: 0.1, big: 1 },
+    { geo: slabPiece(3.8, 2.8), n: 1.8, size: [0.75, 1.3], out: [2, 9], drag: 10, spin: 0.2, big: 1 },
+    { geo: slabPiece(2.2, 1.7), n: 1.4, size: [0.7, 1.2], out: [2, 10], drag: 8, spin: 0.35, big: 1 },
+    { geo: column(7.4), n: 0.7, size: [0.8, 1.1], out: [2, 7], drag: 14, spin: 0.12, big: 1 },
+    { geo: column(3.1), n: 1.1, size: [0.8, 1.15], out: [2, 9], drag: 10, spin: 0.22, big: 1 },
+    { geo: panel(4.2, 8.5), n: 0.9, size: [0.7, 1.1], out: [3, 8], drag: 5, spin: 0.1, big: 1, metal: 1 },
+    { geo: girder(8), n: 0.7, size: [0.7, 1.1], out: [2, 7], drag: 14, spin: 0.12, big: 1, metal: 1 },
+    { geo: rock(lr, 0.9), n: 7, size: [0.35, 1.25], out: [2, 12], drag: 6, spin: 0.7, low: 1 },
+    { geo: plate(lr, 1.1, 0.8, 0.26, 0.5), n: 2.2, size: [0.5, 1.2], out: [2, 11], drag: 6, spin: 0.6, low: 1 },
+    { geo: crumb(), n: 16, size: [0.1, 0.4], out: [3, 16], drag: 4, spin: 1.5, low: 1 },
   ];
   const slabs = [...list.keys()].filter((i) => list[i].kind === 'slab');
   let next = stripAt + STRIPS;
   for (const k of KINDS) { k.count = Math.round(slabs.length * k.n * (k.big ? 0.5 + 0.5 * detail : detail)); k.first = next; next += k.count; }
-  const PER = Math.max(1, Math.round(5 * detail)), shards = { geo: splinter(), first: next, count: panes.length * PER };
+  const PER = Math.max(1, Math.round(2 * detail)), shards = { geo: splinter(), first: next, count: panes.length * PER };
   next += shards.count;
   const tall = Math.ceil((next * TEXELS) / WIDE), table = new Float32Array(WIDE * tall * 4), tabTex = new THREE.DataTexture(table, WIDE, tall, THREE.RGBAFormat, THREE.FloatType);
   own.wTab.value = tabTex;
@@ -116,7 +129,8 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   /** what the front has reached is grey with dust */
   const dusty = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', `#include <color_fragment>
-  float wDust = clamp(wState.x / 60.0, 0.0, 1.0) * 0.72; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.26, 0.295, 0.34) * (0.7 + 0.5 * wState.w), wDust);`)
+  float wDust = clamp(wState.x / 60.0, 0.0, 1.0) * 0.72; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.335, 0.33) * (0.7 + 0.5 * wState.w), wDust);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * wDust * 0.55; // light from the pale dust all round')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.95, wDust);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - wDust;');
   };
   for (const [m, parts] of groups) show(merge(parts), moved(M[m], '', 'dusty', dusty), '', true);
@@ -167,7 +181,10 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   const stone = moved(M.broken, 'W_LOOSE', 'grit', (s) => { // pale outside, darker where it broke, every piece a little different
     s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.985, 0.95) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(2.2, 3.6, wState.w);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
   });
-  for (const k of KINDS) many(k, stone, true).receiveShadow = false; // the sun is to find the pile, also behind a neighbour
+  const metal = moved(M.broken, 'W_LOOSE', 'metal', (s) => {
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vColor.rgb * mix(0.75, 1.15, wState.w); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.40, 0.37), 0.28);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3;');
+  });
+  for (const k of KINDS) many(k, k.metal ? metal : stone, true).receiveShadow = false; // the sun is to find the pile, also behind a neighbour
   many(shards, moved(new THREE.MeshStandardMaterial({ color: '#8fa39d', roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.6, vertexColors: true }), 'W_LOOSE', 'glint', (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <opaque_fragment>', `float wEdge = 1.0 - abs(dot(normal, geometryViewDir)); diffuseColor.a = mix(diffuseColor.a, 0.95, wEdge * wEdge);
 #if NUM_DIR_LIGHTS > 0
@@ -188,11 +205,11 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
 uniform sampler2D wHill; varying float vHigh;
 float hAt(vec2 p) { vec2 g = clamp(p / ${cell.toFixed(1)} + ${(N / 2 - 0.5).toFixed(1)}, vec2(0.0), vec2(${N - 2}.0)); ivec2 i = ivec2(floor(g)); vec2 f = fract(g); return mix(mix(texelFetch(wHill, i, 0).r, texelFetch(wHill, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(wHill, i + ivec2(0, 1), 0).r, texelFetch(wHill, i + ivec2(1, 1), 0).r, f.x), f.y); }
 float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }`).replace('#include <begin_vertex>', `vec3 transformed = position; float h0 = hAt(position.xz);
-  vHigh = h0; float uneven = min(1.0, h0 * 0.5); transformed.y = h0 * 0.8 - 0.1 + uneven * ((hn(position.xz * 1.9) - 0.5) * 0.9 + (hn(position.xz * 0.6 + 9.0) - 0.5) * 1.5); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
+  vHigh = h0; float uneven = min(1.0, h0 * 0.5); transformed.y = h0 * 0.8 - 0.1 + uneven * ((hn(position.xz * 1.9) - 0.5) * 0.8 + (hn(position.xz * 0.35 + 9.0) - 0.5) * 2.0); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  if (vHigh < 0.12) discard;');
     };
     const m = M.broken.clone(), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(1.0, 0.985, 0.94) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 2.4;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
+    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(1.0, 0.985, 0.94) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * mix(0.9, 2.1, fract(sin(dot(floor(vUvHill * 1.3), vec2(12.9, 78.2))) * 43758.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.385, 0.36), 0.4);').replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;'); s.vertexShader = s.vertexShader.replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;').replace('vHigh = h0;', 'vHigh = h0; vUvHill = position.xz;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
     const mesh = show(g, m, '', true); mesh.customDepthMaterial = d; mesh.receiveShadow = false;
     return { data, tex, mesh };
   })();
@@ -237,9 +254,9 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   /** place P at tick t, and the speed there in m/s, not faster than things fall here */
   function start(c, t, most = -38) { plan.place(...c, t - 4, Q); plan.place(...c, t, P); return [0, 1, 2].map((n) => Math.max(most, Math.min(10, (P[n] - Q[n]) * 15))); }
   /** writes the flight of piece id: from p with speed v at t0; drag, turns a second, its thin axis, how high its middle lies over the ground, slide */
-  function flight(id, t0, p, v, drag, spin, thin, lift, slide, rr) {
+  function flight(id, t0, p, v, drag, spin, thin, lift, slide, rr, later = 0) {
     const o = at(id, 0), g = 9.81 * drag; let s = 0, x = 0, y = 0, z = 0, floor = 0;
-    const where = (t) => { const e = 1 - Math.exp(-t / drag); x = p[0] + v[0] * drag * e; y = p[1] + (v[1] + g) * drag * e - g * t; z = p[2] + v[2] * drag * e; floor = plan.pile(x, z, t0 + t * 60) * 0.93 + lift; };
+    const where = (t) => { const e = 1 - Math.exp(-t / drag); x = p[0] + v[0] * drag * e; y = p[1] + (v[1] + g) * drag * e - g * t; z = p[2] + v[2] * drag * e; floor = plan.pile(x, z, t0 + t * 60 + later) * 0.93 + lift; };
     for (; s < 14; s += 0.08) { where(s); if (y <= floor) break; }
     let a = Math.max(0, s - 0.08), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; where(m); if (y <= floor) b = m; else a = m; }
     where(b); s = Math.max(b, 0.03);
@@ -272,33 +289,36 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     };
     // the glass on the roof breaks while the roof is still seen: the storey under it folds, and nothing may hang in the air above
     let sunk = NEVER; { const i = plan.near(S - 1, 0, 0) * 7, y0 = run.pose(0)[i + 1], y1 = run.pose(last)[i + 1]; if (y0 - y1 > 20) for (sunk = 0; sunk < last && y0 - run.pose(sunk)[i + 1] < (y0 - y1) * 0.6; sunk += 4); }
-    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
+    if (plan.falls) sunk = Math.min(sunk, plan.knocks[1] + 2); // the glass of the crown goes at the second hard knock
+    // the floor under a corner that lets go, and the one over it, are torn open at once
+    const seamed = (o) => { let t = NEVER; for (const c of plan.corners) if ((o.s === c.a || o.s === c.b + 1) && o.c[0] * c.sx > 3.9 && o.c[2] * c.sz > 3.9) t = Math.min(t, c.t + 8); return t; };
+    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(seamed(o), o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.34 + c[1] * 0.13 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.21 - c[1] * 0.29 + 4);
 
     // strips: two to six floors that open like a peel, just before the front comes
     const taken = new Map(), tops = [], PANE = 2.15; let strips = 0;
     for (let tries = 0; strips < STRIPS && tries < 900; tries++) {
-      const side = [[1, 0], [0, 1], [-1, 0], [0, -1]][(rr() * 4) | 0], floors = 2 + ((rr() * 5) | 0), y1 = (5 + ((rr() * 39) | 0)) * 3.4 - 0.1, y0 = y1 - floors * 3.4, wide = rr() < 0.45 ? 1 : 2, u0 = -6 + ((rr() * (13 - wide)) | 0), key = side.join();
-      if (y0 < 4 || tops.some((o) => o.key === key && Math.abs(o.u0 - u0) < 3 && Math.abs(o.y1 - y1) < 22)) continue;
+      const side = [[1, 0], [0, 1], [-1, 0], [0, -1]][(rr() * 4) | 0], floors = 3 + ((rr() * 6) | 0), y1 = (5 + ((rr() * 39) | 0)) * 3.4 - 0.1, y0 = y1 - floors * 3.4, wide = rr() < 0.3 ? 2 : 3, u0 = -6 + ((rr() * (13 - wide)) | 0), key = side.join();
+      if (y0 < 4 || y1 > plan.headTop || tops.some((o) => o.key === key && Math.abs(o.u0 - u0) < 3 && Math.abs(o.y1 - y1) < 22)) continue;
       const mine = []; let first = NEVER, late = 0;
       recs.forEach((o, i) => { const u = side[0] ? o.c[2] : o.c[0]; if (o.out[0] === side[0] && o.out[1] === side[1] && !o.roof && !taken.has(i) && o.c[1] > y0 && o.c[1] < y1 && u > u0 * PANE + 0.1 && u < (u0 + wide) * PANE + 0.1) { mine.push(i); first = Math.min(first, when[i]); late = Math.max(late, when[i]); } });
       if (mine.length < 5 || first >= NEVER || first < 150) continue;
-      const id = stripAt + strips++, peel = first - rr(46, 14), off = Math.max(peel + 34, Math.min(late + rr(16), peel + 130)), L = y1 - y0, u = (u0 + wide / 2) * PANE + 0.1, h = side[0] ? [side[0] * 12.9, y1, u] : [u, y1, side[1] * 12.9], curl = rr(0.13, 0.03), swing = rr(6.28), o = at(id, 0);
+      const id = stripAt + strips++, peel = first - rr(46, 14), off = Math.max(peel + 34, Math.min(late + rr(16), peel + 130)), L = y1 - y0, u = (u0 + wide / 2) * PANE + 0.1, h = side[0] ? [side[0] * 12.9, y1, u] : [u, y1, side[1] * 12.9], curl = rr(0.07, 0.02), swing = rr(6.28), o = at(id, 0);
       tops.push({ key, u0, y1 }); for (const i of mine) taken.set(i, id);
       const v = start(h, off); turnOf(side, 0.55);
       const age = (off - peel) / 60, open = 1 - Math.exp(-age * 1.9), a0 = open * (0.32 + 0.2 * Math.sin(age * 3.1 + swing)), k = Math.max(0.004, open * curl * (0.7 + 0.5 * Math.sin(age * 2.3 + swing * 1.7))), a = a0 + k * L / 2;
       const m = V(side[0], 0, side[1]).multiplyScalar((Math.cos(a0) - Math.cos(a)) / k).add(V(0, (Math.sin(a0) - Math.sin(a)) / k, 0)).applyQuaternion(q0), push = rr(6, 2.5);
-      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1], v[2] + side[1] * push], 3.2, 0.12, [side[0], 0, side[1]], 0.35, 0.05, rr);
+      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1], v[2] + side[1] * push], 9, 0.12, [side[0], 0, side[1]], 0.35, 0.05, rr);
       table.set(h, o); table.set(side, o + 24); table.set([peel, L, curl, swing], o + 28);
     }
 
     const paneAt = new Map(panes.map((p, k) => [p.id, k]));
     recs.forEach((o, id) => {
       const t = when[id], strip = taken.get(id), k = at(id, 0), out = o.out, blown = o.glass ? wave(o.c, rr(1.6, 0.6)) : NEVER, patchy = patch(o.c);
-      let fall = NEVER, crack = t - 14, off = t + rr(12, -7); // for steel the crack is where it turns dusty
+      let fall = NEVER, crack = t - 14, off = t + rr(12, -7); if (!o.glass) crack = Math.min(crack, plan.letGo[plan.near(o.s, o.c[0], o.c[2])], plan.falls && o.c[1] > plan.headTop - 24 ? plan.knocks[1] : NEVER); // for steel the crack is where it turns dusty
       if (o.glass) {
         // near the front half of the panes are gone before it comes, far from it nearly none
-        const early = rr() < 0.3 + patchy * 0.55 ? 95 * rr() ** 2.4 * (0.35 + patchy) : rr(6), whole = rr() < 0.05 && !o.roof, peel = strip === undefined ? 0 : table[at(strip, 7)];
+        const early = rr() < 0.3 + patchy * 0.55 ? 95 * rr() ** 2.4 * (0.35 + patchy) : rr(6), whole = rr() < 0.02 && !o.roof, peel = strip === undefined ? 0 : table[at(strip, 7)];
         fall = Math.min(t >= NEVER ? NEVER : strip === undefined ? t - early : rr() < 0.75 ? peel + rr(60, 4) : table[at(strip, 1) + 3], blown); crack = fall - (fall === blown ? 2 : rr(38, 6));
         if (fall !== blown && strip === undefined && whole) { fall = NEVER; crack = t - 20; } else off = NEVER; // a few stay whole and come down as a bent sheet
         if (fall >= last) fall = NEVER;
@@ -307,7 +327,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        if (o.glass || rr() < 0.3) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 1.6 : rr(3.5, 1.5), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < 0.05) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
         else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;
@@ -315,9 +335,9 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const n = paneAt.get(id);
       if (n !== undefined) for (let j = 0; j < PER; j++) {
         const sid = shards.first + n * PER + j;
-        if (fall >= NEVER) { table[at(sid, 0) + 3] = NEVER; continue; }
+        if (fall >= NEVER || rr() < (fall === blown ? 0.25 : 0.5)) { table[at(sid, 0) + 3] = NEVER; continue; }
         const t0 = fall + rr(9), size = panes[n].s, u = rr(0.5, -0.5) * size[out[0] ? 2 : 0], c = [o.c[0] + (out[0] ? 0 : u), o.c[1] + rr(0.5, -0.5) * size[1], o.c[2] + (out[0] ? u : 0)], v = start(c, t0, -34); turnOf(out, 0);
-        const push = fall === blown ? rr(19, 6) : rr(3.2, 0.3), side = rr(1.6, -1.6), big = 0.13 + 0.62 * rr() ** 2.2;
+        const push = fall === blown ? rr(19, 6) : rr(3.2, 0.3), side = rr(1.6, -1.6), big = 0.1 + 0.34 * rr() ** 2;
         flight(sid, t0, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * side, v[1] + rr(1, -1.5), v[2] + out[1] * push + out[0] * side], 1.5 + big * 1.2, 1.3, [0, 0, 1], 0.03, 0.25, rr);
         table.set([big * rr(1.2, 0.7), big * rr(1.9, 0.7), big], at(sid, 7));
       }
@@ -329,18 +349,24 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     for (const k of KINDS) for (let n = 0; n < k.count; n++) {
       const id = k.first + n, o = at(id, 0);
       if (!order.length) { table[o + 3] = NEVER; continue; }
-      const i = order[(n * 7 + ((rr() * 3) | 0)) % order.length], b = list[i], t0 = Math.round(hit[i] + rr(k.big ? 16 : 22, -6)), out = [0, 2].map((a) => (Math.abs(b.pos[a]) > edge / 3 ? Math.sign(b.pos[a]) : 0));
+      let i = order[(n * 7 + ((rr() * 3) | 0)) % order.length]; if (k.low || rr() < 0.62) for (let m = 0; m < 6 && run.pose(Math.min(last, Math.round(hit[i])))[i * 7 + 1] > 26; m++) i = order[(rr() * order.length) | 0];
+      const b = list[i], t0 = Math.round(hit[i] + rr(k.big ? 16 : 22, -6)), out = [0, 2].map((a) => (Math.abs(b.pos[a]) > edge / 3 ? Math.sign(b.pos[a]) : 0));
       if (out[0] && out[1]) out[rr() < 0.5 ? 0 : 1] = 0;
       const c = [b.pos[0] + (out[0] ? out[0] * rr(4.2, 1.5) : rr(4, -4)), b.pos[1] - rr() * (b.floors ?? 1) * 3.2, b.pos[2] + (out[1] ? out[1] * rr(4.2, 1.5) : rr(4, -4))], v = start(c, t0);
       q0.setFromEuler(e1.set(rr(0.5, -0.5), rr(6.28), rr(0.5, -0.5)));
-      const push = k.out[0] + (k.out[1] - k.out[0]) * rr() ** 1.6, side = rr(0.5, -0.5) * push, size = k.size[0] + (k.size[1] - k.size[0]) * rr() ** (k.big ? 1 : 2.2), p = [P[0], P[1], P[2]], v0 = [v[0] + out[0] * push + out[1] * side, v[1] * 0.85 + rr(3, -2), v[2] + out[1] * push + out[0] * side];
-      const end = flight(id, t0, p, v0, k.drag, k.spin, [0, 1, 0], k.big ? 0.22 : 0.2 * size, k.big ? 0.06 : 0.12, rr);
+      // out of the last floors it is thrown as far as the slope of the pile reaches, so the parts lie all over it and round it
+      const far = P[1] < 26 ? Math.min(24, (k.big ? rr(30, 3) : rr(38, 3)) / Math.sqrt((P[1] + 2) / 4.9)) : 0, push = far || k.out[0] + (k.out[1] - k.out[0]) * rr() ** 1.6, side = rr(0.5, -0.5) * push, size = k.size[0] + (k.size[1] - k.size[0]) * rr() ** (k.big ? 1 : 2.2), lying = t0 > 380 && P[1] < 40 && rr() < (k.big ? 0.8 : 0.6), p = [P[0], P[1], P[2]], v0 = [v[0] + out[0] * push + out[1] * side, v[1] * 0.85 + rr(3, -2), v[2] + out[1] * push + out[0] * side];
+      if (lying) { // in the middle of the thick dust nobody sees where it comes from: it falls onto the slope of the pile, all round
+        for (let m = 0; m < 9; m++) { const a = rr(6.28), R = 9 + 37 * Math.sqrt(rr()); p[0] = Math.cos(a) * R; p[2] = Math.sin(a) * R; if (!(Math.abs(p[0]) > 33 && Math.abs(p[2]) < 23) && (R < 33 || rr() < 0.3)) break; p[0] = p[2] = 12; }
+        p[1] = plan.pile(p[0], p[2], t0 + 240) + rr(9, 3); v0[0] = p[0] * 0.05; v0[1] = -8; v0[2] = p[2] * 0.05;
+      }
+      const end = flight(id, t0, p, v0, k.drag, k.spin, [0, 1, 0], k.big ? 0.22 : 0.2 * size, k.big ? 0.06 : 0.12, rr, t0 > 380 ? 240 : 0); // in the thick dust it comes to lie where the pile will be, not under it
       table.set([size * rr(1.25, 0.8), size * rr(1.2, 0.75), size * rr(1.2, 0.8)], o + 28);
       if (!k.big) continue;
       const g = 9.81 * k.drag;
       for (let j = 0; j < TRAIL; j++) {
         const s = (j + rr()) / TRAIL * Math.min(end.s, 1.9), left = Math.exp(-s / k.drag), e = k.drag * (1 - left);
-        setPuff([p[0] + v0[0] * e, p[1] + (v0[1] + g) * e - g * s, p[2] + v0[2] * e], t0 + s * 60, [v0[0] * 0.25, ((v0[1] + g) * left - g) * 0.22, v0[2] * 0.25], size * rr(1.2, 0.6), rr(0.9, 0.5), 0.3 * (1 - s / 2.4), rr(0.75, 0.2));
+        setPuff([p[0] + v0[0] * e, p[1] + (v0[1] + g) * e - g * s, p[2] + v0[2] * e], t0 + s * 60, [v0[0] * 0.25, ((v0[1] + g) * left - g) * 0.22, v0[2] * 0.25], Math.min(1.6, size) * rr(2, 1), rr(1.3, 0.7), 0.42 * (1 - s / 2.4), rr(0.75, 0.2));
       }
       for (let j = 0; j < 3; j++) { const a = rr(6.28), w = rr(6, 2); setPuff([end.x, end.y + 0.3, end.z], end.land + rr(4), [Math.cos(a) * w, rr(2.5, 0.6), Math.sin(a) * w], size * rr(2.6, 1.5), rr(2.6, 1.4), 0.42, rr(0.9, 0.4)); }
     }

@@ -12,13 +12,14 @@ varying vec4 wState; // ticks since the crack, ticks since the glass fell, how m
 vec4 wT(int id, int k) { int i = id * 8 + k; return texelFetch(wTab, ivec2(i % ${WIDE}, i / ${WIDE}), 0); }
 vec3 wTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 vec4 wMul(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
+vec2 wBay; // the middle of the piece: it keeps to one bay, so that nothing is stretched over a gap between two
 void wCloth(vec3 p, out vec3 P, out mat3 J, out float v) {
   int s = 0; for (int k = 1; k < 19; k++) if (p.y > wLevels[k] + 0.001) s = k;
   float tall = wLevels[s + 1] - wLevels[s], w = (p.y - wLevels[s]) / tall;
-  vec2 g = (p.xz + 12.0) / 8.0, c = clamp(floor(g), 0.0, 2.0), f = g - c;
+  vec2 g = (p.xz + 12.0) / 8.0, c = clamp(floor((wBay + 12.0) / 8.0), 0.0, 2.0), f = g - c;
   P = vec3(0.0); J = mat3(0.0); v = w * floor(tall / 3.4 + 0.5);
   for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) for (int d = 0; d < 2; d++) {
-    vec3 q = texelFetch(wLat, ivec2((int(c.x) + a) * 4 + int(c.y) + d, s + b), 0).xyz;
+    vec3 q = texelFetch(wLat, ivec2((int(c.x) * 2 + a) * 6 + int(c.y) * 2 + d, s + b), 0).xyz;
     float A = a == 1 ? f.x : 1.0 - f.x, B = b == 1 ? w : 1.0 - w, D = d == 1 ? f.y : 1.0 - f.y;
     P += q * A * B * D;
     J[0] += q * (a == 1 ? 0.125 : -0.125) * B * D; J[1] += q * (b == 1 ? 1.0 : -1.0) / tall * A * D; J[2] += q * (d == 1 ? 0.125 : -0.125) * A * B;
@@ -33,7 +34,7 @@ void wFly(int id, vec4 t0, out vec3 P, out vec4 q) {
   q = wMul(vec4(t4.xyz * sin(an), cos(an)), wT(id, 3));
 }
 void wMove(inout vec3 pos, inout vec3 nor) {
-  int id = int(aBody + 0.5); vec4 t0 = wT(id, 0), t5 = wT(id, 5), q; vec3 P;
+  int id = int(aBody + 0.5); vec4 t0 = wT(id, 0), t5 = wT(id, 5), q; vec3 P; wBay = t0.xz;
   wState = vec4(wTick - t5.x, wTick - t5.y, 0.0, fract(float(id) * 0.61803));
   #ifdef W_LOOSE
   if (wTick < t0.w) { pos = vec3(0.0, -90.0, 0.0); return; }
@@ -56,7 +57,7 @@ void wMove(inout vec3 pos, inout vec3 nor) {
       nor = r * dot(nor, r) + n * (dot(nor, n) * cos(a) - nor.y * sin(a)) + up * (nor.y * cos(a) + dot(nor, n) * sin(a));
       wState.z = open;
       if (wTick < s0.w) {
-        mat3 J; wCloth(s0.xyz, P, J, v);
+        mat3 J; wBay = s0.xz; wCloth(s0.xyz, P, J, v);
         vec3 R = normalize(J * r), U = normalize(mix(normalize(J[1]), up, 0.55)), O = normalize(cross(R, U)); U = cross(O, R);
         pos = P + R * dot(l, r) + O * dot(l, n) + U * l.y; nor = R * dot(nor, r) + O * dot(nor, n) + U * nor.y;
       } else {
