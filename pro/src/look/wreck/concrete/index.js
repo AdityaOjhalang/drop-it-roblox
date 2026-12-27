@@ -155,7 +155,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (plan.swap0 && !o.out && plan.swap0[i] > shows && !plan.sag?.[b.storey]) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
-      if (!(loose <= last - 2) || (kind && blown && loose > last - 45)) return; // what is blown out just before the end stays: it would hang in the last picture
+      if (!(loose <= last - 2) || (kind && loose > last - (blown ? 45 : 70))) return; // what is blown out just before the end stays: it would hang in the last picture
       if (t === 'column' && !blown) for (let q = shows; q < loose; q++) { // the run whips it round: it lets go there, or, when that is at once, it keeps to its own body
         ride(on, c, q, null, p0); ride(on, c, q + 1, null, p); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) < 0.9) continue;
         if (q < shows + 2 && on !== i) { table[k + 21] = on = i; q = shows - 1; } else { loose = max(q, shows + 1); break; }
@@ -170,6 +170,9 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       }
       if (kind && blown) w[1] = min(w[1], 1.5); // a blown out piece of a low wall: it does not fly high
       flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr);
+      if (kind && table[k + 7] > last - 2 && landed[id]) { // it would still fly in the last picture: it comes down sooner, steeper
+        const d = table[k + 11], b = max(0.1, (last - 2 - loose) / 60), e = 1 - exp(-b / d), g = 9.81 * d; table[k + 7] = loose + b * 60; table[k + 9] = (landed[id][1] - p[1] + g * b) / (d * e) - g; table[k + 30] = 0;
+      }
     });
 
     const order = slabs.filter((i) => hit[i] < last - 4);

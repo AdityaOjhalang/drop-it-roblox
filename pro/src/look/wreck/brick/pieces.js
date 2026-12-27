@@ -2,7 +2,7 @@
 // and side, the gables in bands, inner walls in pieces along stepped joints, timber floors into boards with splinters, beams into lengths. No steel.
 import * as THREE from 'three';
 
-const DUSTY = 0xa08c7e, FRONT = 0xc49a8e, JOINT = 0.3, BRICK = { step: JOINT, edge: new THREE.Color(1.02, 0.6, 0.46) }, GREY = { edge: new THREE.Color(0.95, 0.93, 0.9) };
+const DUSTY = 0x8c7062, FRONT = 0xc49a8e, JOINT = 0.3, BRICK = { step: JOINT, edge: new THREE.Color(1.02, 0.6, 0.46) }, GREY = { edge: new THREE.Color(0.95, 0.93, 0.9) };
 
 /** p: a part of the house, o: its body, h: what cutHouse lends. true: it is cut here */
 export function brickRules(p, o, h) {
@@ -18,6 +18,7 @@ export function brickRules(p, o, h) {
   }
   if (p.m === 'brick' && (o.kind === 'wall' || o.kind === 'partition') && s[1] > 2) { h.plates(p, thin, 3, 2, 'wall', p.m, 0, BRICK); return true; } // inner walls, thick
   if ((p.m === 'steel' || p.m === 'enamel') && Math.min(...s) < 0.1) return true; // thin railings and window frames: in the dust they are not seen, in the pile they stood like white sticks
+  if (p.m === 'frame' && p.skin && s[long] > 0.6) { h.lengths({ ...p, t: DUSTY }, long, [], 'beam', 0, 0); return true; } // sills and balcony edges: dusty, not light grey
   if (p.st === 'core') { h.plates({ ...p, t: DUSTY }, thin, s[2 - thin] > 3 ? 2 : 1, 2, 'core', p.m, 0, GREY); return true; }
   if (p.st === 'slab' && p.m === 'ceiling') { h.plates({ ...p, t: 0xd8c4b0 }, 1, 3, 4, p.roof ? 'roof' : 'slab', 'wood', 1, wood); return true; } // a timber floor: boards
   if (p.st === 'slab' && s[long] > 2.2) { h.lengths({ ...p, t: DUSTY }, long, [-0.3, 0.35].map((x) => x + h.r(0.2, -0.2)), 'beam', 0.35, 0); return true; } // its beams
