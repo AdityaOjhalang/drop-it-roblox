@@ -171,7 +171,8 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (rr() < 0.55) { // the heap spills over its sides
         const x = p[0] - plan.cx, z = p[2] - plan.cz, along = plan.over ? x * plan.dir[0] + z * plan.dir[1] : 0, dx = x - along * plan.dir[0] * plan.over + rr(2, -2), dz = z - along * plan.dir[1] * plan.over + rr(2, -2), d = hypot(dx, dz) || 1, out = rr(plan.over ? 5 : 11, 2); w[0] += dx / d * out; w[2] += dz / d * out;
       }
-      if (kind && blown) w[1] = min(w[1], 1.5); // a blown out piece of a low wall: it does not fly high
+      if (kind && blown) w[1] = min(w[1], 1.5);
+      if (kind?.low !== undefined && (o.out || t === 'rail' || t === 'top')) w[1] = min(w[1], kind.low); // a blown out piece of a low wall: it does not fly high
       flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr);
     });
 
