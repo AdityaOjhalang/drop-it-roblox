@@ -95,7 +95,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   }
   function flight(id, t0, p, w, drag, turns, thin, lift, rr) {
     const o = T(id, 0), g = 9.81 * drag; let s = 0, x = 0, y = 0, z = 0, ground = 0;
-    const go = (t) => { const e = 1 - exp(-t / drag); x = p[0] + w[0] * drag * e; y = p[1] + (w[1] + g) * drag * e - g * t; z = p[2] + w[2] * drag * e; ground = plan.pile(x, z, t0 + t * 60 + 150) * 0.9 + lift; };
+    const go = (t) => { const e = 1 - exp(-t / drag); x = p[0] + w[0] * drag * e; y = p[1] + (w[1] + g) * drag * e - g * t; z = p[2] + w[2] * drag * e; ground = plan.pile(x, z, t0 + t * 60 + (recs[id]?.early ? 0 : 150)) * 0.9 + lift; };
     for (; s < 9; s += 0.07) { go(s); if (y <= ground) break; }
     let a = max(0, s - 0.07), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; go(m); if (y <= ground) b = m; else a = m; }
     go(b); if (b < 0.12) { b = 0.75; w[0] *= 0.25; w[2] *= 0.25; go(b); w[1] += (max(lift, min(ground, p[1] + 2.4)) - y) / (drag * (1 - exp(-b / drag))); } // it is in the heap already: it is thrown up a little and comes to lie on it
@@ -148,9 +148,11 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         const a = corner ? rr(0.7, 0.2) : rr(0.35, 0.08); thin = [o.out[0], 0, o.out[1]]; side[0] = o.out[0]; side[1] = o.out[1]; push = o.strip ? rr(3.5, 1) : rr(6, 1.5); lift = o.strip ? 0.3 : 0.15;
         bend = { p: [c[0], c[1] + (rr() < 0.5 ? 1.2 : -1.2), c[2]], a: a * (rr() < 0.6 ? 1 : -1), x: o.out[1], z: -o.out[0] }; loose += rr(4, -4);
         if (o.type === 'band' && rr() < 0.2) { swings = 1; bend.a = -rr(1.5, 0.9); bend.p[1] = c[1] + 0.4; loose += rr(50, 10); }
+        if (kind?.shed) loose = kind.shed(id, o, b, shows, loose, plan, bend);
       } else if (o.long !== undefined) { thin = o.long === 0 ? [0, 0, 1] : [1, 0, 0]; lift = o.thick * 0.45; }
       if (on !== i && !blown) { ride(on, c, shows, null, p); ride(i, c, shows, null, p0); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) > 0.4) on = i; } // it has left its floor before: it bends round its own end
       loose = max(loose, shows + (blown ? 0 : 1)); table[k + 21] = on;
+      if (plan.swap0 && !o.out && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
       if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
       if (o.group >= 0) done.set(o.group, id);
       if (!(loose <= last - 2)) return;
@@ -196,7 +198,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const same = value && value === run;
       run = value?.done ? value : null; on = group.visible = !!run;
       if (!on) return;
-      if (!same) { plan = planConcrete(run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); build(); }
+      if (!same) { plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); build(); }
       api.pose(0);
     },
     pose(tick) {

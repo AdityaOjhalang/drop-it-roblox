@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { rock } from '../../pieces.js';
 import { createConcrete } from '../concrete/index.js';
 import { brickRules } from './pieces.js';
+import { replan, shed } from './plan.js';
 
 export const isBrick = (o) => (o?.id ?? o?.style) === 'brick-house';
 
@@ -13,18 +14,18 @@ const tinted = (g, c) => { const n = g.attributes.position.count, col = g.attrib
 const box = (x, y, z, c) => tinted(new THREE.BoxGeometry(x, y, z).toNonIndexed(), c);
 
 const BRICK = {
-  rules: brickRules,
+  rules: brickRules, replan, shed,
   hang: 0.4, // timber floors hang on their beams more often than concrete ones on their steel
   /** broken brick: its own red, fresh and lighter where it broke; timber and mortar keep the colour of their piece */
   stone: (s) => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= mix(1.05, 1.55, cState.y);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.1;'); },
   dusty: 'vec3(0.43, 0.34, 0.29)', // red-brown to beige: brick and mortar dust
-  hill: 'diffuseColor.rgb = diffuseColor.rgb * vec3(1.0, 0.6, 0.47) * 1.45;',
+  hill: 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1))), diffuseColor.rgb, 0.55) * vec3(1.0, 0.7, 0.58) * 1.4;',
   /** the loose stuff: where a floor is crushed lumps, crumbs and boards; where a piece of wall lands lumps and single bricks jump out of it */
   kinds: (lr) => [
     { geo: tinted(rock(lr, 0.8), [1, 0.56, 0.42]), n: 9, size: [0.25, 1.0], out: [1, 7] },
     { geo: tinted(new THREE.TetrahedronGeometry(0.6, 0), [0.9, 0.62, 0.5]), n: 14, size: [0.1, 0.35], out: [2, 11] },
-    { geo: box(1, 0.05, 0.17, [1, 1, 1]), n: 2.6, size: [0.9, 2.4], out: [1, 6], m: 'wood' },
-    { geo: box(1, 0.3, 0.48, [1, 0.5, 0.36]), n: 13, size: [0.2, 0.3], out: [1.5, 6], on: ['block', 'wall'] },
+    { geo: box(1, 0.05, 0.17, [1, 1, 1]), n: 3.6, size: [0.9, 2.4], out: [1, 6], m: 'wood' },
+    { geo: box(1, 0.3, 0.48, [1, 0.5, 0.36]), n: 18, size: [0.2, 0.3], out: [1.5, 6], on: ['block', 'wall'] },
     { geo: tinted(rock(lr, 0.7), [1, 0.54, 0.4]), n: 5, size: [0.3, 0.75], out: [1, 4.5], on: ['block', 'wall'] },
   ],
 };

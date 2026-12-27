@@ -16,7 +16,7 @@ export function brickRules(p, o, h) {
   }
   if (p.m === 'brick' && (o.kind === 'wall' || o.kind === 'partition') && s[1] > 2) { h.plates(p, thin, 3, 2, 'wall', p.m, 0, BRICK); return true; } // inner walls, thick
   if (p.st === 'core') { h.plates(p, thin, s[2 - thin] > 3 ? 2 : 1, 2, 'core', p.m, 0, GREY); return true; }
-  if (p.st === 'slab' && p.m === 'ceiling') { h.plates(p, 1, 2, 3, p.roof ? 'roof' : 'slab', p.m, 1, wood); return true; } // a timber floor: boards
+  if (p.st === 'slab' && p.m === 'ceiling') { h.plates({ ...p, t: 0xcfc2b2 }, 1, 3, 4, p.roof ? 'roof' : 'slab', p.m, 1, wood); return true; } // a timber floor: boards
   if (p.st === 'slab' && s[long] > 2.2) { h.lengths(p, long, [-0.3, 0.35].map((x) => x + h.r(0.2, -0.2)), 'beam', 0.35, 0); return true; } // its beams
   if ((p.m === 'tile' || p.m === 'parquet') && s[0] > 4) { h.plates(p, 1, 2, 2, 'cover', p.m, 0); return true; }
   return false;
