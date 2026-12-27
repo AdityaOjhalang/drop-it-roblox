@@ -23,7 +23,7 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
   const list = building.bodies, own = { cTick: { value: 0 }, cTab: { value: null }, bodyTex: { value: scene.userData.bodyTex } }, W = building.grid.x.at(-1), D = building.grid.z.at(-1);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   H.concrete = building; // the dust asks for the same plan (dust/plan.js)
-  let on = false, plan = null, run = null;
+  let on = false, plan = null, run = null, built = null;
   const landed = []; // per piece: where and when it comes down, [x, y, z, tick]
   const { recs, groups } = cutHouse(H, building, detail, kind?.rules);
   // the window frames are drawn here all the time, like the panes: a charge blows them out of a floor that still stands. In the house they count as glass, which bodies.js hides
@@ -211,10 +211,10 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     recs, table, // tools/concrete-check.mjs
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
-      const same = value && value === run;
+      const same = value && value === built; // also after the result, which shows the whole house in between
       run = value?.done ? value : null; on = group.visible = !!run;
       if (!on) return;
-      if (!same) { plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); build(); }
+      if (!same) { built = run; plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); build(); }
       api.pose(0);
     },
     pose(tick) {

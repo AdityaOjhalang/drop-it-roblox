@@ -49,7 +49,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   const latTex = new THREE.DataTexture(lattice, NODES, S + 1, THREE.RGBAFormat, THREE.FloatType);
   const own = { wTick: { value: 0 }, wLat: { value: latTex }, wTab: { value: null }, wLevels: { value: [...levels] } };
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  let on = false, plan = null, run = null;
+  let on = false, plan = null, run = null, built = null;
 
   // ---------------- the front, cut into panes, rails, and posts one floor high. recs: what each piece is
   const recs = [], groups = new Map(), panes = [], into = (map, k) => map.get(k) ?? map.set(k, []).get(k);
@@ -395,10 +395,10 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     house, // bodies.js does not draw the crown of this body: crown.js does
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
-      const same = value && value === run;
+      const same = value && value === built; // also after the result, which shows the whole house in between
       run = value?.done ? value : null; on = !!run; group.visible = puffs.visible = on;
       if (!on) return;
-      if (!same) { plan = planWreck(run, building); build(); }
+      if (!same) { built = run; plan = planWreck(run, building); build(); }
       api.pose(0);
     },
     pose(tick) {

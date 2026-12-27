@@ -641,7 +641,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }
 
   // non-slab broken states (columns, cores, walls, partitions): merged once per run into <= 3 meshes (zero mid-fall hitch)
-  let nonSlabMeshes = [];
+  let nonSlabMeshes = [], built = null; // built: the run the pieces belong to
   const next = (old, c) => ({ parts: c.parts ?? old?.parts ?? null, faces: [...new Set([...(c.parts ? [] : old?.faces ?? []), ...c.brokenFaces])] });
   const worn = (i, s) => next(s, { brokenFaces: wear[i] });
   function clearBroken() {
@@ -944,13 +944,14 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (N < 600 && !K) buildSlabRubble();
     },
     setRun(value) {
-      if (value !== run) { clearBroken(); drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
+      if (value && value !== built) { clearBroken(); built = null; drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
       run = value;
       W?.setRun(run); K?.setRun(run);
       reset();
       H?.own?.setRun(run);
       if (run && !slabMeshes.length && M && !K?.on) buildSlabRubble();
-      if (run?.done && floors && !K) prebuild();
+      if (run?.done && floors && !K && !built) { prebuild(); built = run; }
+      for (const m of nonSlabMeshes) m.visible = !!run; // after the result the whole house is shown; the pieces wait for "Watch again"
       for (const m of slabMeshes) m.visible = !!run && !K?.on;
     },
     moving: () => moving,

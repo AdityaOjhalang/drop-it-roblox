@@ -60,6 +60,8 @@ export function createAuto(storage, device) {
       keep();
       return ms;
     },
+    /** the game was busy with something else than the picture: these pictures say nothing about the card */
+    forget() { frames = []; sum = 0; },
     /** one picture of the game, ms. True: the middle of the last second was too slow, a step was taken down */
     frame(ms, mayMove) {
       if (ms > 250) { frames = []; sum = 0; return false; } // a tab that was away, not a slow machine

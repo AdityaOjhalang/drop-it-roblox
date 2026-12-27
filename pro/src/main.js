@@ -1935,7 +1935,7 @@ function frame(now) {
   if (byHand) return;
   const dt = Math.min(0.05, lastTime ? (now - lastTime) / 1000 : 0.016);
   lastTime = now;
-  if (ui.run && !ui.run.done) ui.run.advance(TALL > TOWER ? 24 : ui.count?.skipped ? 16 : 8); // a tower takes more ticks, and the siren covers only so much
+  if (ui.run && !ui.run.done) view.busy?.(), ui.run.advance(TALL > TOWER ? 24 : ui.count?.skipped ? 16 : 8); // a tower takes more ticks, and the siren covers only so much
   if (ui.phase === 'count') {
     const c = ui.count, left = c.skipped ? 0 : c.seconds - (now - c.t0) / 1000, n = Math.max(1, Math.ceil(left)), digit = $('#count b');
     $('#count').hidden = false;

@@ -94,7 +94,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   scene.userData.dustMesh = dustMesh;
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, shards = 1, water = false;
-  let grounded = false, plan = null, clearFrom = 0, planned = false, runTime = 0, activeRun = null;
+  let grounded = false, plan = null, clearFrom = 0, kept = null, planned = false, runTime = 0, activeRun = null;
   const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#a39b90' : '#94897a', shade = '#716960'; // warm grey-brown dust of concrete; shade: where it is dense and mixed with coarse grit, never black
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
     pale, smoke: shade, brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
@@ -529,11 +529,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     /** the run whose landing dust is shown; the plan is made at the first frame, when the town stands */
     setRun(run, blasts = null) {
       api.clear = null; runTime = 0;
-      if (run && run === activeRun && planned) { plan.clearFrom = clearFrom; return; } // "Watch again": the plan stands, to make it anew stops the picture
+      if (plan) kept = { run: activeRun, plan, clearFrom };
       activeRun = run;
       blastSys.setRun(run, blasts);
-      plan = null;
-      planned = false;
+      planned = !!run && kept?.run === run; // "Watch again": the plan stands, to make it anew stops the picture
+      plan = planned ? kept.plan : null;
+      if (planned) plan.clearFrom = kept.clearFrom;
       makePlan();
     },
     /** sync deterministic cloud clock with run playback / rewind / time-jump */

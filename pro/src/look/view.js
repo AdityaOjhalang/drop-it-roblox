@@ -657,6 +657,8 @@ export function createView(canvas, building, options = {}) {
     },
     /** Auto watches the pictures only while this is on: not while the town is built or the city lies over the game */
     watch(on) { watching = !!on; },
+    /** the fall is being calculated in this picture: Auto must not take that for a slow card */
+    busy() { chooser?.forget(); },
     /** for stills: draw now, without the animation loop */
     render(dt = 1 / 60) { frame(dt); },
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
