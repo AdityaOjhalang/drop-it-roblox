@@ -29,7 +29,7 @@ export function createBits({ scene }) {
       float g = abs(bD.w), e = exp(-bB.w * at);
       vec3 go = vec3(bB.x * e, (bB.y + g / bB.w) * e - g / bB.w, bB.z * e) * (1.0 - lies);
       vec3 transformed = spin(position * bC.xyz, axis, lies > 0.5 ? still : turns);
-      float fast = length(go); if (fast > 1.0) { vec3 w = go / fast; transformed += w * sign(dot(transformed, w)) * fast * (bD.x > 1.5 && bD.x < 2.5 ? 0.034 : 0.0065); }
+      float fast = length(go); if (fast > 1.0) { vec3 w = go / fast; transformed += w * sign(dot(transformed, w)) * fast * (bD.x > 1.5 && bD.x < 2.5 ? 0.034 : 0.018); }
       if (bD.x > 1.5 && bD.x < 2.5) vKind.y = exp(-age * bD.y);
       if (bD.x > 2.5) { transformed.x += 0.25 * sin(at * 5.0 + still) * (1.0 - e); transformed.z += 0.25 * cos(at * 4.0 + still) * (1.0 - e); }
       transformed += bA.xyz + vec3(bB.x * (1.0 - e) / bB.w, (bB.y + g / bB.w) * (1.0 - e) / bB.w - g / bB.w * at, bB.z * (1.0 - e) / bB.w);

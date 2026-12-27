@@ -39,15 +39,15 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
           r0: 0.38 + 0.3 * (1 - far), r1, life: (sky ? r(3.2, 1.7) : r(1.9, 1.0)) * (0.7 + 0.4 * (1 - far)), tone: Math.min(1, dark + r(0.45)), alpha: r(0.9, 0.6) * (1 - 0.25 * far), sink: r(1.3, 0.4), lit });
       }
       // pieces: concrete, dark steel and glass, most of them small
-      for (let i = 0, m = Math.round((sky ? 24 : 26) * crowd * o.k); i < m; i++) {
+      for (let i = 0, m = Math.round((sky ? 7 : 16) * crowd * o.k); i < m; i++) {
         const glass = r() < (sky ? 0.5 : 0.3), a = r(0.5, -0.5), v = r(1, 0.25) ** 1.3 * (glass ? 34 : 40) * (0.7 + 0.4 * own), s = glass ? r(0.3, 0.07) : 0.05 + 0.34 * r() ** 3.2;
         bits.push({ x: o.x + tx * r(o.w * 0.45, -o.w * 0.45), y: o.y + r(o.h * 0.42, -o.h * 0.42), z: o.z + tz * r(o.w * 0.45, -o.w * 0.45), vx: (dx + tx * a) * v, vy: r(0.30, -0.16) * v, vz: (dz + tz * a) * v, t0: late + r(0.03), drag: glass ? (sky ? r(0.75, 0.4) : r(1.6, 0.7)) : sky ? r(0.5, 0.15) : r(0.8, 0.2), g: 9.8,
-          sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.3, 0.09), rank: r() });
+          sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.3, 0.09), rank: r(), life: sky && s < 0.2 ? r(1.5, 0.7) : 0 }); // the small ones are gone before they hang in the sky as dots
       }
       // glowing bits: burning lumps with a short tail, few and thick, that fall in a bow and go dark
       for (let i = 0, m = Math.round((sky ? 9 : 5) * crowd * o.k); i < m; i++) { const a = r(0.9, -0.9), v = r(44, 14) * (sky ? 1 : 0.62), s = (sky ? 0.12 : 0.06) * r(2, 0.6); bits.push({ x: o.x, y: o.y, z: o.z, vx: (dx + tx * a) * v, vy: r(0.6, -0.15) * v, vz: (dz + tz * a) * v, t0: late, drag: r(1.5, 0.7), g: 9.8, sx: s, sy: s, sz: s, seed: r(), kind: 2, shade: r(2.6, 1.1), rank: r(), life: r(1.9, 0.7) }); }
       // the glass round it bursts outward in a ring, as the wave comes to it
-      if (oi === 0) for (let i = 0, m = Math.round((sky ? 34 : 18) * crowd); i < m; i++) { const w = r(6.283), d = r(sky ? 11 : 5, 1.5), ca = Math.cos(w), sa = Math.sin(w), y = o.y + sa * d; if (y < 0.4) continue; const v = r(17, 6), s = r(0.42, 0.12); bits.push({ x: o.x + tx * ca * d, y, z: o.z + tz * ca * d, vx: o.nx * v + tx * ca * v * 0.7, vy: sa * v * 0.6, vz: o.nz * v + tz * ca * v * 0.7, t0: late + shockTime(d, power), drag: r(0.8, 0.4), g: 9.8, sx: s, sy: 0.012, sz: s * r(1.6, 0.7), seed: r(), kind: 1, shade: 1, rank: r() }); }
+      if (oi === 0) for (let i = 0, m = Math.round((sky ? 16 : 14) * crowd); i < m; i++) { const w = r(6.283), d = r(sky ? 11 : 5, 1.5), ca = Math.cos(w), sa = Math.sin(w), y = o.y + sa * d; if (y < 0.4) continue; const v = r(17, 6), s = r(0.42, 0.12); bits.push({ x: o.x + tx * ca * d, y, z: o.z + tz * ca * d, vx: o.nx * v + tx * ca * v * 0.7, vy: sa * v * 0.6, vz: o.nz * v + tz * ca * v * 0.7, t0: late + shockTime(d, power), drag: r(0.8, 0.4), g: 9.8, sx: s, sy: 0.012, sz: s * r(1.6, 0.7), seed: r(), kind: 1, shade: 1, rank: r(), life: sky ? r(1.5, 0.7) : 0 }); }
       if (oi === 0 && c.y < 7) {
         // near the ground the push goes on flat over the square: a low roll of dust
         for (let i = 0, m = Math.round(90 * crowd); i < m; i++) {

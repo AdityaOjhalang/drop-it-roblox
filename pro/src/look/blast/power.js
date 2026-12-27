@@ -3,8 +3,7 @@
 import { seeded } from '../geo.js';
 
 /** What kind of blast it is, for the eye only. Neighbours in a salvo never get the same one.
- * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach); streaks of grit; dusty. The smoke is pale dust of concrete */
-const CALM = { size: 0.75, fire: 0.16, smoke: '#a39c91' };
+ * size, fire; flash: how bright; bursts (round: share of ball-shaped ones, wide, tall), jets (reach); streaks of grit; dusty. What is seen of it (fireballs, dust) is made in course.js: fire for every building, a clear yellow-orange fireball in each explosion */
 const LOOKS = [
   { size: 1.18, fire: 1.3, flash: 1.0, bursts: 2, round: 0.5, wide: 1.1, tall: 1.05, jets: 1, reach: 0.9, streaks: 2, dusty: 0.9, smoke: '#9a9185' }, // a round burst
   { size: 0.86, fire: 0.75, flash: 1.3, bursts: 0, round: 0, wide: 1, tall: 1, jets: 1, reach: 0.75, streaks: 5, dusty: 1.0, smoke: '#a39a8d' }, // nearly all flash and grit
@@ -146,9 +145,8 @@ export function createBlastContext(H) {
     const size = look.size * rand(1.16, 0.86) * (isSky ? 15 : isTower ? 16 : isTall ? 12 : 10.5) * Math.pow(power, 0.85) * farBoost * (1 + 0.3 * Math.max(0, Math.min(1, (salvo - 8) / 12))); // many at one moment rise as one wall of fire
     const fire = look.fire * Math.min(1.2, 0.45 + 0.6 * power);
     return {
-      // the glass tower is taken down floor by floor: short flashes and pale dust out of a row of windows, no balls of fire high up on it
-      size: isSky ? size * CALM.size / farBoost * Math.min(farBoost, 1.5) : size, fire: isSky ? fire * CALM.fire : fire, look, late: salvo <= 1.2 ? 0 : rand(0.09), dusty: look.dusty * rand(1.1, 0.9),
-      smoke: isSky ? CALM.smoke : look.smoke, dust: isBrick ? '#6e5648' : '#6d625a',
+      size, fire, look, late: salvo <= 1.2 ? 0 : rand(0.09), dusty: look.dusty * rand(1.1, 0.9),
+      smoke: look.smoke, dust: isBrick ? '#6e5648' : '#6d625a',
       x: ev.x, y: ev.y, z: ev.z,
       ox, oz,
       storey: ev.storey ?? info?.storey ?? 0,

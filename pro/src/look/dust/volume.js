@@ -182,23 +182,23 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               // relief: brighter where the dust thins towards the sun
               float relief = clamp(0.55 + (lumps - lumpsSun) * ${LIGHT.low ? '2.7' : '3.8'} + (g.r - outer) * 2.3, 0.0, 1.4);
               float direct = (0.04 + 0.96 * g.g) * relief;
-              vec3 light = vec3(1.0, 0.905, 0.77) * direct * 2.25
+              vec3 light = vec3(1.0, 0.93, 0.84) * direct * 2.25
                 + mix(vec3(0.50, 0.48, 0.46), vec3(0.54, 0.57, 0.62), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.6 + 0.4 * g.b) * (0.7 + 0.5 * lumps); // never darker than a concrete wall in the shade
               #ifdef LOW
-              light = vec3(1.0, 0.87, 0.69) * (0.06 + 0.94 * g.g) * relief * 2.05
+              light = vec3(1.0, 0.925, 0.835) * (0.06 + 0.94 * g.g) * relief * 2.05
                 + mix(vec3(0.58, 0.54, 0.50), vec3(0.62, 0.64, 0.68), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.65 + 0.35 * g.b) * (0.5 + 0.75 * lumps);
-              light *= vec3(1.0, 0.957, 0.89) * (0.70 + 0.56 * texture(noise, s * 0.71).r); // concrete, not snow: fine grit in it
+              light *= vec3(1.0, 0.975, 0.94) * (0.70 + 0.56 * texture(noise, s * 0.71).r); // concrete, not snow: fine grit in it
               #endif
               // seen from far away against the evening sun it glows, most where the sun stands behind it and at its rim
-              light = mix(light, vec3(1.0, 0.72, 0.44) * (0.45 + 0.9 * g.g * relief) + vec3(1.0, 0.74, 0.44) * 2.0 * (1.0 - smoothstep(0.02, 0.6, body)) * behind + vec3(0.62, 0.51, 0.43) * (0.7 + 0.5 * lumps), glow);
+              light = mix(light, vec3(1.0, 0.82, 0.66) * (0.45 + 0.9 * g.g * relief) + vec3(1.0, 0.82, 0.62) * 2.0 * (1.0 - smoothstep(0.02, 0.6, body)) * behind + vec3(0.60, 0.53, 0.48) * (0.7 + 0.5 * lumps), glow);
               // against the sun the thin edge glows
-              light += ${LIGHT.low ? 'vec3(1.0, 0.92, 0.80)' : 'vec3(1.0, 0.82, 0.55)'} * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
+              light += ${LIGHT.low ? 'vec3(1.0, 0.94, 0.86)' : 'vec3(1.0, 0.82, 0.55)'} * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
               for (int k = 0; k < 4; k++) {
                 float reach = max(1.0, uBlastPos[k].w), f = max(0.0, 1.0 - distance(uBlastPos[k].xyz, p) / reach);
                 light += uBlastCol[k] * f * f * 1.6;
               }
               // thin dust takes no colour from the light
-              light = mix(${LIGHT.low ? 'vec3(1.05, 0.985, 0.89)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, max(glow, ${LIGHT.low ? 'smoothstep(0.6, 1.8, body)' : 'smoothstep(0.1, 0.8, body)'}));
+              light = mix(${LIGHT.low ? 'vec3(1.03, 0.99, 0.94)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, max(glow, ${LIGHT.low ? 'smoothstep(0.6, 1.8, body)' : 'smoothstep(0.1, 0.8, body)'}));
               vec3 col = mix(PALE * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;

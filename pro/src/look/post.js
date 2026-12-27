@@ -114,9 +114,9 @@ export function createPost(renderer, sunDir, low = 0) {
       vec3 v = i * x; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081;
       return clamp(o * (a / b), 0.0, 1.0); }
     void main(){
-      // the pressure wave of a charge: a shell of thicker air. It is not seen itself, no light and no line: only what lies behind its skin is bent,
-      // and a wall or the ground where it runs over them. uWaves: middle in the eye's space and radius, the strongest first
-      vec2 uv = vUv;
+      // the pressure wave of a charge: a shell of thicker air. One sees it as a thin ring where one looks along its skin, dark on one side and bright on the other: it bends
+      // what lies behind, and it runs over walls and the ground as a line. uWaves: middle in the eye's space and radius, the strongest first
+      vec2 uv = vUv; float waveGlint = 0.0;
       if (uWaveK[0] > 0.004) {
         vec3 here = viewPos(vUv); float deep = length(here); vec3 ray = here / deep;
         for (int wi = 0; wi < 6; wi++) {
@@ -129,12 +129,14 @@ export function createPost(renderer, sunDir, low = 0) {
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
               uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * 2.0;
+              waveGlint += (1.0 - 2.0 * x * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * min(0.8, k * 1.6) * 0.42;
             }
           }
           vec3 far = here - c; float s = (length(far) - R) / wide;
           if (abs(s) < 2.6) {
             vec4 to = proj * vec4(here + far / max(length(far), 0.001) * wide, 1.0); vec2 step2 = to.xy / to.w * 0.5 + 0.5 - vUv;
             uv -= step2 * min(1.0, 0.03 / max(length(step2), 0.0001)) * s * exp(-s * s) * k * 1.0;
+            waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * min(0.8, k * 1.6) * 0.5;
           }
         }
       }
@@ -163,6 +165,7 @@ export function createPost(renderer, sunDir, low = 0) {
         c = sum / w;
       }
       c += (texture2D(b0, uv).rgb * 0.5 + texture2D(b1, uv).rgb * 0.8 + texture2D(b2, uv).rgb + texture2D(b3, uv).rgb) * bloom;
+      c *= 1.0 + waveGlint;
       c += flash * vec3(1.0, 0.88, 0.66);
       c = aces(c * exposure / 0.6);
       // the darkest corners are really black, as in a photo; the rest keeps its brightness

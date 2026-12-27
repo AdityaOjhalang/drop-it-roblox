@@ -68,6 +68,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
         float age = vHeat.x, hot = vHeat.y, seed = vHeat.z, life = vHeat.w, cool = vMore.w;
         float mid = -dot(ro, rd), miss2 = dot(ro, ro) - mid * mid, sceneT = eyeZ() / max(0.05, dot(rd, -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]))) / vBall.w;
         vec3 sum = vec3(0.0); float through = 1.0;
+        float big1 = max(smoothstep(2.4, 6.0, vBall.w) * (1.0 - vFar), smoothstep(5.0, 2.0, length(ro))); // a large ball, or one right before the eye, shows its folds instead of one bright area
         const float ROOM = 1.45;
         if (miss2 < ROOM * ROOM) {
           float half1 = sqrt(ROOM * ROOM - miss2), t0 = max(mid - half1, 1.0 / vBall.w), t1 = min(mid + half1, sceneT), dt = 2.0 * ROOM / float(STEPS);
@@ -75,7 +76,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
           float t = t0 + dt * turn, f = 0.27 * pow(max(1.0, vBall.w / 6.0), 0.35), roll = 0.55 * (1.0 - exp(-age * 1.1)) + 0.03 * age;
           vec3 own = vec3(seed * 17.3, seed * 9.1, seed * 5.7);
           float soft = mix(0.07, 0.6, smoothstep(0.6, 3.0, cool)), gnaw = 0.75 * smoothstep(0.25, 1.0, life), dense = mix(15.0, 5.0, smoothstep(0.8, 3.0, cool)) * mix(1.0, vMore.y, smoothstep(0.6, 1.6, cool)) * (1.0 - smoothstep(0.75, 1.0, life));
-          float big1 = smoothstep(4.5, 8.0, vBall.w) * (1.0 - vFar), heat0 = mix(1.16, 0.64, big1) * hot + 0.9 * exp(-age / 0.06), smoky = smoothstep(0.35, 1.5, cool);
+          float heat0 = mix(1.16, 0.64, big1) * hot + 0.9 * exp(-age / 0.06), smoky = smoothstep(0.35, 1.5, cool);
           for (int i = 0; i < STEPS; i++) {
             if (t > t1 || through < 0.03) break;
             vec3 p = ro + rd * t;
@@ -95,12 +96,12 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
               // as dust: brown and dark where it has just burnt, then the warm grey of the concrete
               vec3 col = vec3(0.0);
               if (heat < 0.75) {
-                vec3 tint = mix(vec3(0.15, 0.105, 0.075), vec3(0.36, 0.295, 0.225), smoothstep(0.8, 3.2, cool)) * (0.75 + 0.5 * fine);
+                vec3 tint = mix(vec3(0.15, 0.105, 0.075), vec3(0.335, 0.295, 0.25), smoothstep(0.8, 3.2, cool)) * (0.75 + 0.5 * fine);
                 vec3 ps = p + sun * 0.26; float shade = heap(ps) - ((texture(dustNoise, q + sun * 0.26 * f).r - 0.52) * 0.62 + (mid2 - 0.5) * 0.15) + gnaw;
                 float day = clamp(0.62 + shade * 2.2, 0.04, 1.0) * vMore.z;
-                vec3 light = vec3(1.0, 0.87, 0.69) * 2.5 * day + mix(vec3(0.36, 0.31, 0.27), vec3(0.50, 0.53, 0.58), clamp(p.y * 0.6 + 0.5, 0.0, 1.0)) * (0.65 + 0.5 * mid2);
+                vec3 light = vec3(1.0, 0.915, 0.81) * mix(1.3, 2.5, smoothstep(0.4, 1.5, cool)) * day + mix(vec3(0.36, 0.31, 0.27), vec3(0.50, 0.53, 0.58), clamp(p.y * 0.6 + 0.5, 0.0, 1.0)) * (0.65 + 0.5 * mid2);
                 vec3 w = vBall.xyz + p * vBall.w;
-                for (int k = 0; k < 4; k++) { float g = max(0.0, 1.0 - distance(uBlastPos[k].xyz, w) / max(1.0, uBlastPos[k].w)); light += uBlastCol[k] * g * g * 0.8; }
+                for (int k = 0; k < 4; k++) { float g = max(0.0, 1.0 - distance(uBlastPos[k].xyz, w) / max(1.0, uBlastPos[k].w)); light += uBlastCol[k] * g * g * mix(0.12, 0.7, smoothstep(0.5, 1.6, cool)); }
                 col = tint * light;
               }
               sum += through * alpha * (col + glow); through *= 1.0 - alpha;
@@ -111,7 +112,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
         // the light in the air round it
         float r = sqrt(max(0.0, miss2)), front = smoothstep(-0.9, 0.5, sceneT - mid);
         float halo = hot * hot * exp(-max(0.0, r - 0.55) * mix(2.3, 1.15, vFar)) * smoothstep(2.65 + 2.5 * vFar, 1.2, r) * front;
-        sum += vec3(1.0, 0.42, 0.08) * halo * mix(0.22 - 0.16 * smoothstep(4.5, 8.0, vBall.w), 0.75, vFar) * through;
+        sum += vec3(1.0, 0.42, 0.08) * halo * mix(0.22 - 0.17 * big1, 0.75, vFar) * through;
         if (through > 0.996 && halo < 0.004) discard;
         gl_FragColor = vec4(sum, 1.0 - through);
       }`,
