@@ -25,16 +25,16 @@ export function plan(run, building, place, { short = false } = {}) {
   const at = (tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; }, tickOf = (t) => clock[max(0, min(clock.length - 1, Math.round(t * HZ)))];
 
   // ---------------- the way
-  const fire = back(tall ? [4, 4.6, 42] : [6, 3.4, 34]), wide = fov(50, 72), mid = [-3, tall ? 7 : 6, 0];
+  const fire = back(tall ? [4, 4.6, 42] : [6, 4.4, 40]), wide = fov(50, 72), mid = [-3, tall ? 7 : 6, 0];
   const tGo = at(f.b1) + 0.35, tHit = held ? tGo + 3 : at(down), list = [], last = lastView(f, tall);
   if (!short) list.push(
     { t: -1.6, pos: [33, 3.9, 42], at: [-6, 5, -6], fov: fov(50, 70) }, { t: 0, pos: [30, 3.9, 41.5], at: [-6, 5, -6], fov: fov(50, 70) },
-    { t: lead - 2.6, pos: back([19, 3.5, 37]), at: [-6, 6, -6], fov: fov(50, 72) }, { t: lead - 1.2, pos: back([12, 3.1, 34]), at: [-4, 6, -3], fov: fov(49, 72) },
+    { t: lead - 2.6, pos: back([19, 3.5, 37]), at: [-6, 6, -6], fov: fov(50, 72) }, { t: lead - 1.2, pos: back([12, 3.6, 38]), at: [-4, 6, -3], fov: fov(49, 72) },
   );
-  list.push({ t: lead + (short ? -1 : 0.25), pos: near(fire, back([9, 3.2, 35]), 0.15), at: near(mid, [-4, 6, -2], 0.2), fov: wide }, { t: tGo, pos: near(fire, back([5, 3.4, 34]), 0.2), at: mid, fov: wide });
+  list.push({ t: lead + (short ? -1 : 0.25), pos: near(fire, back([9, 4, 40]), 0.15), at: near(mid, [-4, 6, -2], 0.2), fov: wide }, { t: tGo, pos: near(fire, back([5, 4.4, 40]), 0.2), at: mid, fov: wide });
   // with the fold: the eye follows what is left of the house, the camera climbs a little towards the bakery
   const eye = (t) => { const r = f.roof(tickOf(t)); return [r[0] * 0.4 - 2, max(3, r[1] * 0.45), r[2] * 0.4]; };
-  const way = [[0.5, back(tall ? [0, 7, 42] : [1, 5.5, 36])], [1, back(tall ? [-5, 13, 42] : [-5, 10, 38])]];
+  const way = [[0.5, back(tall ? [0, 7, 42] : [1, 6.5, 40])], [1, back(tall ? [-5, 13, 42] : [-5, 10.5, 41])]];
   for (const [u, pos] of way) { const t = tGo + (tHit - tGo) * u; list.push({ t, pos, at: eye(t), fov: wide }); }
   const up = max(tHit + 0.9, min(tUp, T - 2.4));
   list.push({ t: up, pos: near(back([-8, 14, 38]), last.pos, 0.5), at: near(eye(up), last.at, 0.6), fov: near([wide], [last.fov], 0.5)[0] }, { t: T - 0.7, pos: near(last.pos, [-9, 15, 37], 0.04), at: last.at, fov: last.fov }, { t: T, ...last }, { t: T + 1, ...last });
