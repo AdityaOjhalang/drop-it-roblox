@@ -605,6 +605,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           q.r = (9 + 10 * ((i * 0.381966) % 1)) * (0.6 + 0.4 * up); q.a = 0.55 * (1 - 0.35 * v) * Math.exp(-open / (9 + 6 * d)); q.tone = 0.05;
         }
       }
+      const thin = isBrickBuilding && api.ownWreck; // Brick House: dense and pale they hung on the red wall like cotton
       for (const o of dust) {
         if (!o.live) continue;
         if (!drift(o, dt, wind)) continue;
@@ -618,7 +619,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         } else {
           if (n >= poured.length) continue; // the volume is full: the plan of this fall has taken all of it
           const q = poured[n++];
-          q.x = o.x; q.y = o.y; q.z = o.z; q.r = o.size * 1.25; q.a = o.curAlpha * 1.1; q.tone = 0.3;
+          q.x = o.x; q.y = o.y; q.z = o.z; q.r = o.size * 1.25; q.a = o.curAlpha * (thin ? 0.4 : 1.1); q.tone = thin ? 0.6 : 0.3;
         }
       }
 

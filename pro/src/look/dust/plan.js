@@ -271,7 +271,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
 
   // dust of the charges near the ground: a little greyer at first. The glass tower has its own (blast/course.js)
   if (!high_) for (const e of run.events) {
-    if (e.type !== 'blast' || e.y > (isTower ? 30 : 60)) continue;
+    if (e.type !== 'blast' || e.y > (isTower ? 30 : 60) || (H.concrete?.id === 'brick-house' && e.y > 4)) continue; // Brick House: up there they came through the closed side wall and hung on it like cotton
     const dx = e.x, dz = e.z, l = Math.hypot(dx / halfW, dz / halfD) || 1;
     for (let k = 0; k < 2; k++) {
       add({ layer: 4, t0: e.tick / 60 + 0.2 + k * 0.25, x: e.x, z: e.z, y0: Math.max(0.8, e.y), dx: (dx / halfW / l) * r(4.5, 1.5) + r(1, -1), dz: (dz / halfD / l) * r(4.5, 1.5) + r(1, -1), climb: r(1.6, 0.4) * (1 + k), r0: size * r(1.2, 0.7), r1: size * r(3.2, 2.0), alpha: r(0.9, 0.6) / (1 + k * 0.4), tone: 0.6 });
