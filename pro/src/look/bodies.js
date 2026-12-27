@@ -6,8 +6,9 @@
 import * as THREE from 'three';
 import { seeded, merge, raw } from './geo.js';
 import { createBreak } from './break.js';
-import { stub } from './pieces.js';
+import { bars, stub } from './pieces.js';
 import { floorWave, shownAt } from './blast/wave.js';
+import { createWreck, isWreck } from './wreck/index.js';
 
 const PARS = /* glsl */`
 attribute float aBody; uniform sampler2D bodyTex;
@@ -353,6 +354,8 @@ export function createBodies(building, detail = 1) {
   const tex = new THREE.DataTexture(data, 4, ROWS, THREE.RGBAFormat, THREE.FloatType);
   const uniforms = { bodyTex: { value: tex } };
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
+  let W = null; // the Glass Tower breaks in its own way (wreck/): W.on while a finished run is shown
+  const plain = new Map(), gate = isWreck(building) ? new Float32Array(N) : null; // the shaders of the materials before patch(); and for break.js the tick the front came, -1: not yet
   let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
   const glazed = new Set();
@@ -436,7 +439,9 @@ export function createBodies(building, detail = 1) {
     data.set([brokeVal, dustVal, 0, 0], o1 + 12);
   };
   function reset() {
-    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], 1, 1, b.pos, 0, 0, b.pos, [0, 0, 0, 1], 0));
+    broke.fill(0);
+    if (W?.on) list.forEach((b, i) => { broke[i] = b.storey === maxStorey ? 0.78 : 1; }); // its front is drawn by wreck/, only the things on the roof stay here
+    list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], W?.on ? 0 : 1, 1, b.pos, broke[i], 0, b.pos, [0, 0, 0, 1], 0));
     data.fill(0, N * 2 * 16); // the pieces of the core do not show yet
     panes.fill(1);
     tex.needsUpdate = true;
@@ -448,13 +453,13 @@ export function createBodies(building, detail = 1) {
     shatterAt.fill(-1);
     since.fill(-1);
     went.fill(-1);
-    broke.fill(0);
     dust.fill(0);
     list.forEach((b, i) => last.set(b.pos, i * 3));
   }
 
   function patch(material) {
     const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
+    if (gate) plain.set(material, { make: prev, key: key.bind(material) });
     material.onBeforeCompile = (s, r) => {
       prev?.call(material, s, r);
       s.uniforms.bodyTex = uniforms.bodyTex;
@@ -499,7 +504,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   }`);
       }
       if (s.fragmentShader.includes('#include <color_fragment>')) {
-        const dustRgb = isBrickBuilding ? 'vec3(0.39, 0.34, 0.32)' : isTower ? 'vec3(0.315, 0.305, 0.285)' : 'vec3(0.32, 0.295, 0.26)';
+        const dustRgb = isBrickBuilding ? 'vec3(0.39, 0.34, 0.32)' : gate ? 'vec3(0.41, 0.46, 0.53)' : isTower ? 'vec3(0.315, 0.305, 0.285)' : 'vec3(0.32, 0.295, 0.26)';
         const dustCap = isBrickBuilding ? '0.46' : '0.78';
         s.fragmentShader = s.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying float vDust; varying float vBodyUp;')
@@ -516,7 +521,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
   roughnessFactor = mix(roughnessFactor, 0.96, vDust * 0.85);`);
       }
     };
-    material.customProgramCacheKey = () => `body4-${isBrickBuilding ? 'b' : isTower ? 't' : 'c'}-${key.call(material)}`;
+    material.customProgramCacheKey = () => `body4-${isBrickBuilding ? 'b' : gate ? 'g' : isTower ? 't' : 'c'}-${key.call(material)}`;
     return material;
   }
 
@@ -836,6 +841,15 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         // on office towers, fallen columns snap into compact fractured concrete rubble + rebar stubs (never clean long white sticks scattered on the pile)
         if (isTower && body.kind === 'column') {
           const [x, y, z] = part.pos.map((v, k) => v + body.pos[k]), [sx, sy, sz] = part.size;
+          if (W?.on) { // it buckles outward and tears in the middle: two lengths at an angle, the bars bent between them
+            const a = Math.abs(x) > Math.abs(z) ? 0 : Math.abs(z) > 1 ? 1 : 2, out_ = [Math.sign(x), Math.sign(z)], tilt = hr(0.42, 0.2), long = sy * hr(0.44, 0.36), way = Math.atan2(a === 0 ? out_[0] : 0, a === 0 ? 0 : out_[1] || 1);
+            for (const up of [1, -1]) {
+              const at = (g, m) => { g.applyMatrix4(hm.makeRotationZ(Math.PI / 2)).translate(0, up * long / 2, 0).applyMatrix4(hm.makeRotationX(-up * tilt)).translate(0, up * 0.3, Math.sin(tilt) * long * 0.8).applyMatrix4(hm.makeRotationY(way)).translate(x, y, z); add(m, raw(g, m, { bd: out.row })); disposables.push(g); };
+              at(stub(hr, long, sx * 0.92, sz * 0.92, 0.5), 'broken');
+              at(bars(hr, 5, 1.1, [1, 0, 0], 0.2, 0.5).translate(long / 2 - 0.2, 0, 0), 'rust'); at(bars(hr, 5, 1.1, [-1, 0, 0], 0.2, 0.5).translate(0.2 - long / 2, 0, 0), 'rust');
+            }
+            continue;
+          }
           const stubH = Math.min(sy * 0.42, 1.35);
           for (const dy of [-sy * 0.24, sy * 0.24]) {
             const g = heapLumps[(i + (dy > 0 ? 1 : 0)) % 2].clone();
@@ -916,11 +930,13 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       scene.userData.bodyTex = tex;
       H.own?.start(ownRow, data, N, M);
       for (const w of H.windows) glazed.add(w.b);
+      if (gate) { W = createWreck({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
       if (N < 600) buildSlabRubble();
     },
     setRun(value) {
       if (value !== run) { clearBroken(); drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
       run = value;
+      W?.setRun(run);
       reset();
       H?.own?.setRun(run);
       if (run && !slabMeshes.length && M) buildSlabRubble();
@@ -951,6 +967,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       }
       step(tick, at, onEvent, far);
       if (H.own?.pose(tick)) moving = true;
+      if (W?.on) { W.pose(tick); if (tick > 0 && tick < run.ticks) moving = true; }
       tex.needsUpdate = true;
     },
     /** where a point of a body is now */
@@ -985,7 +1002,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const e = run.events[evented++];
         const evBody = e.body >= 0 ? list[e.body] : null;
         const evLanded = !evBody || isRoofLanded(e.body, pa[e.body * 7 + 1], evBody.pos[1] - pa[e.body * 7 + 1]);
-        if (e.body >= 0 && isSlab[e.body] && !shattered[e.body] && land[e.body] < 0 && evLanded) {
+        if (!W?.on && e.body >= 0 && isSlab[e.body] && !shattered[e.body] && land[e.body] < 0 && evLanded) {
           if (isSky) {
             // keep falling skyscraper sections crisp & recognizable high in the air; shatter into rubble as they hit the lower crush/pile zone
             if ((e.type === 'impact' && e.y < 18 && (e.strength > 0.25 || e.y < 9)) || (e.type === 'tear' && pa[e.body * 7 + 1] < 12)) {
@@ -1010,9 +1027,10 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const drop = b.pos[1] - pos[1], lean = 2 * (quat.x * quat.x + quat.z * quat.z);
         const burst = run.fireTick !== null && glazed.has(i) && (isSky ? tick >= nearBlast : tick >= run.fireTick + (isTower ? 6 + b.storey * 6 : 8 + b.storey * (isTall ? 11 : 8)));
         // on a skyscraper, keep the blue glass intact & sky-mirroring until a blast hits that floor OR that section genuinely drops/tilts/lands
-        const hang = glassPlan.get(i);
-        const glassBreaks = hang ? shattered[i] || changed.get(i)?.parts : isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
-        if (!loose[i] && glassBreaks) { loose[i] = 1; if (!hang || panes[i] > 0) fx.shatter(i, far, pos, quat, b.pos, hang ? panes[i] : 1); }
+        const hang = W?.on ? null : glassPlan.get(i), hitAt = W?.on ? W.plan.hit[i] : Infinity;
+        if (W?.on) { W.plan.flex(i, pos); gate[i] = tick >= hitAt - 4 ? hitAt - 4 : -1; }
+        const glassBreaks = W?.on ? tick >= hitAt - 10 : hang ? shattered[i] || changed.get(i)?.parts : isSky ? (burst || drop > 6.5 || lean > 0.08 || changed.has(i) || shattered[i]) : (d > (isTower ? 0.35 : 0.22) || burst);
+        if (!loose[i] && glassBreaks) { loose[i] = 1; if (W?.on) { if (!far) fx.shatter(i, far, pos, quat, b.pos, 0); } else if (!hang || panes[i] > 0) fx.shatter(i, far, pos, quat, b.pos, hang ? panes[i] : 1); }
         if (hang && panes[i] > 0) {
           const left = loose[i] ? 0 : 1 - Math.min(1, Math.max(0, (tick - hang.at) / hang.time)) * (1 - hang.keep), was = panes[i], now = hang.wave < tick && !loose[i] ? Math.min(left, 1 - hang.part) : left;
           // the shards fly in handfuls, each as large as the glass that went
@@ -1027,9 +1045,9 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const upperTowerHold = isTower && b.storey >= maxStorey - 2 && pos[1] > 18;
         if (since[i] < 0 && H.falls.has(i)) {
           if (b.storey === maxStorey && roofLanded && drop > 1.0) since[i] = tick;
-          else if (!upperTowerHold && (isSky ? (lean > 0.08 || changed.has(i) || (drop > 4.0 && pos[1] < 24)) : isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
+          else if (!W?.on && !upperTowerHold && (isSky ? (lean > 0.08 || changed.has(i) || (drop > 4.0 && pos[1] < 24)) : isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
         }
-        if (isSlab[i] && !shattered[i] && roofLanded) {
+        if (W?.on) { if (isSlab[i] && !shattered[i] && roofLanded && tick >= hitAt + (i * 7) % 11) { shattered[i] = 1; shatterAt[i] = hitAt + (i * 7) % 11; } } else if (isSlab[i] && !shattered[i] && roofLanded) {
           const hitLow = isSky
             ? ((pos[1] < 11.5 && drop > 2.2) || (pos[1] < 22 && lean > 0.45 && drop > 2.5) || (changed.has(i) && pos[1] < 14) || (b.storey === maxStorey && roofLand[i] >= 0 && tick >= roofLand[i] + 6))
             : isTower
@@ -1044,7 +1062,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
             shatterAt[i] = tick;
           }
         }
-        if (!isSlab[i] && hurt && !torn[i] && wear[i].length) torn[i] = 1;
+        if (!isSlab[i] && (W?.on ? tick >= hitAt : hurt) && !torn[i] && wear[i].length) torn[i] = 1;
         if (since[i] >= 0) {
           const under = below[i], gap = under >= 0 ? (pos[1] - pa[under * 7 + 1]) / (b.pos[1] - list[under].pos[1]) : pos[1] / b.pos[1];
           let want = land[i] >= 0
@@ -1088,13 +1106,13 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         // dust coats every fallen/broken piece in the pile (deterministic from motion/shatter so jumping matches playing)
         const targetDust = shattered[i]
           ? Math.min(0.92, 0.55 + (tick - shatterAt[i]) / 45)
-          : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
+          : W?.on ? Math.min(0.86, Math.max(changed.has(i) ? 0.6 : 0, (tick - hitAt + 20) / 40, Math.min(0.5, drop * 0.015))) : Math.min(0.86, Math.max(changed.has(i) ? 0.72 : 0, drop * 0.24, lean * 3.5));
         if (targetDust > dust[i]) dust[i] = targetDust;
 
         last.set(pos, i * 3);
-        if (hurt && run.done) tear.sag(i, drop, pos, quat, shattered[i] ? Math.min(1, Math.max(0, (tick - shatterAt[i]) / 16)) : 0);
+        if (hurt && run.done && !W?.on) tear.sag(i, drop, pos, quat, shattered[i] ? Math.min(1, Math.max(0, (tick - shatterAt[i]) / 16)) : 0);
         const dropped = drops.get(i);
-        const towerColSnapped = isTower && b.kind === 'column' && (changed.has(i) || tick >= dropped?.tick || (pos[1] < 11 && (drop > 1.4 || lean > 0.16)));
+        const towerColSnapped = isTower && b.kind === 'column' && (changed.has(i) || tick >= dropped?.tick || (W?.on ? tick >= hitAt + (i * 5) % 9 : pos[1] < 11 && (drop > 1.4 || lean > 0.16)));
         let visible = changed.get(i)?.parts || towerColSnapped ? 0 : 1;
         let bVisible = isSlab[i] ? 0 : (changed.has(i) || torn[i] || towerColSnapped ? 1 : 0);
         let bPos = pos;
@@ -1113,23 +1131,23 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           const sm = ease * ease * (3 - 2 * ease);
           const off = settleOff[i];
           // gently compress high stack downward while keeping above ground, and spread outward
-          const yComp = pos[1] > 1.2 ? (pos[1] - 1.2) * 0.22 * sm : 0;
+          const yComp = pos[1] > 1.2 && !W?.on ? (pos[1] - 1.2) * 0.22 * sm : 0;
           bPos = [pos[0] + off.dx * sm, Math.max(0.28, pos[1] + off.dy * sm - yComp), pos[2] + off.dz * sm];
           qTmp.copy(quat).multiply(q2.copy(qId).slerp(off.q, sm));
-          const high = isTower ? Math.min(1, Math.max(0, (pos[1] - 6) / 4)) : 0; // nothing stays hanging over the pile
-          if (isTower && (lean > 0.2 || high > 0)) {
+          const near = W?.on ? Math.min(1, Math.max(0, (5 - pos[1] + endY[i]) / 4)) : 1, high = W?.on ? 0 : isTower ? Math.min(1, Math.max(0, (pos[1] - 6) / 4)) : 0; // nothing stays hanging over the pile
+          if (near > 0 && isTower && (lean > 0.2 || high > 0)) {
             v.set(0, 1, 0).applyQuaternion(qTmp);
             vPrev.copy(off.up); if (v.y < 0) vPrev.negate();
-            const lie = Math.min(1, Math.max(0, (tick - shatterAt[i]) / 34)), ls = lie * lie * soft01(lean), sink = lie * lie * Math.max(soft01(lean), high);
+            const lie = Math.min(1, Math.max(0, (tick - shatterAt[i]) / 34)) * near, ls = lie * lie * soft01(lean), sink = lie * lie * Math.max(soft01(lean), high);
             qTmp.premultiply(q2.setFromUnitVectors(v, vPrev).slerp(qId, 1 - ls));
-            bPos[1] = Math.max(0.35, bPos[1] * (1 + (off.low - 1) * sink));
+            bPos[1] = Math.max(0.35, bPos[1] * (1 + (off.low - 1) * sink * (W?.on ? 0.3 : 1)));
           }
           bQuat = [qTmp.x, qTmp.y, qTmp.z, qTmp.w];
         }
         const broken = coreBreaks.get(i);
         if (broken && tick >= broken.tick) {
           visible = bVisible = 0;
-          if (from < broken.tick && !far) fx.coreBreak(pos[0], pos[1], pos[2]);
+          if (from < broken.tick && !far && !W?.on) fx.coreBreak(pos[0], pos[1], pos[2]);
           broken.bits.forEach((bit, n) => {
             const u = Math.min(1, Math.max(0, (tick - broken.tick - bit.wait) / bit.ticks)), o1 = (broken.first + n) * 16;
             if (u < 1) moving = true;
@@ -1138,10 +1156,10 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
             data.set([qTmp.x, qTmp.y, qTmp.z, qTmp.w, 0, 0, 0, 1, 0, 0.55, 0, 0], o1 + 4);
           });
         }
-        const glassVis = hang ? panes[i] : loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
+        const glassVis = W?.on ? 0 : hang ? panes[i] : loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], glassVis, visible, b.pos, broke[i], dust[i], bPos, bQuat, bVisible, isSky && hurt ? Math.min(0.34, 0.05 + drop * 0.012 + lean * 0.9) : 0, (tick * 0.11) % 251.327);
       }
-      if (run.done) tear.pose(tick, run, data, went, shatterAt);
+      if (run.done) tear.pose(tick, run, data, W?.on ? gate : went, shatterAt);
       const k40 = Math.floor(tick / EVERY);
       if (k40 > 0 && !snaps.has(k40) && tick - k40 * EVERY < 3) snaps.set(k40, { tick, panes: panes.slice(), ...Object.fromEntries(Object.entries(KEEP).map(([n, a]) => [n, a.slice()])) });
   }

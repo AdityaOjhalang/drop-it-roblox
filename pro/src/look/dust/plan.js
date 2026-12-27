@@ -1,6 +1,7 @@
 // The course of the demolition dust: a pure function of the run and the time, so slow motion, pause and going back
 // show the same picture for the same moment. Game values only, made up to look right.
 import { seeded } from '../geo.js';
+import { isWreck, planWreck } from '../wreck/plan.js';
 import { MIX, cloudHeight, dustFront, dustLeft, jetReach, jetSpeed, smokeDark } from '../real.js';
 
 // How the dust runs is taken from real demolitions (../real.js). Here is only how much the game bends it,
@@ -187,12 +188,20 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   }
 
   // where a storey closes, the air in it shoots out of the openings and takes its dust along
+  const broken = isWreck(H) && run.done ? planWreck(run, { bodies: H.bodies, grid: { levels: H.levels, x: H.xs, z: H.zs } }) : null;
+  if (broken) for (const j of broken.jets) {
+    // the Glass Tower: floor after floor, bay after bay. First a hard, thin jet at every window row, then the thick breath of the floor that is crushed
+    const t0 = j.tick / 60, v = Math.max(9, jetSpeed(Math.max(4, j.fall), 64, 26)), a = r(0.5, -0.5);
+    if (j.y < 4) continue;
+    add({ layer: 5, t0: t0 - 0.12, x: j.x, z: j.z, y0: j.y, dx: j.dx + j.dz * a * 0.7, dz: j.dz + j.dx * a * 0.7, v: v * r(1, 0.45), r0: r(1.5, 0.9), r1: r(5.2, 2.6), alpha: r(1, 0.6), tone: r(0.3), life: r(1.5, 0.8), sink: r(2, 0.6) });
+    for (let n = 0; n < 2; n++) add({ layer: 5, t0: t0 + r(0.25, 0.05), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2.5, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.5, 0.2), r0: r(3, 2), r1: r(8, 3.6), alpha: r(0.8, 0.45), tone: r(0.45, 0.1), life: r(2.4, 1.3), sink: r(2.6, 1.2) });
+  }
   const floors = [];
   H.bodies.forEach((b, i) => { if (b.kind === 'slab') (floors[b.storey] ??= []).push(i); });
   const level = (s, pose) => floors[s].reduce((a, i) => a + (pose ? pose[i * 7 + 1] : H.bodies[i].pos[1]), 0) / floors[s].length;
   const shut = new Set();
   let before = run.pose(run.fireTick ?? 0);
-  for (let t = (run.fireTick ?? 0) + 6; t <= run.ticks; t += 6) {
+  if (!broken) for (let t = (run.fireTick ?? 0) + 6; t <= run.ticks; t += 6) {
     const now = run.pose(t);
     for (let s = 0; s < floors.length; s++) {
       if (!floors[s] || shut.has(s) || (s && !floors[s - 1])) continue;
@@ -218,7 +227,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   }
 
   // the falling storeys drag a curtain of dust that hangs behind and beside the house; its front stays clear to watch
-  if (isTower) {
+  if (isTower && !broken) {
     for (let s = 1; s < floors.length; s++) {
       if (!floors[s]) continue;
       let mark = level(s), last = mark;
@@ -273,7 +282,7 @@ export function dustAt(p, t, water, out, plan) {
   if (age <= 0) return false;
   const size = water ? 0.76 : 1, far = water ? 0.68 : 1, long = water ? 0.7 : 1;
   const wind = Math.max(0, age - 1.3), blown = wind - 2.5 * (1 - Math.exp(-wind / 2.5));
-  const fadeIn = ease(age / (p.layer === 3 ? 2.5 : 0.35));
+  const fadeIn = ease(age / (p.layer === 3 ? 2.5 : p.life ? 0.1 : 0.35));
   let x, y, z, r, a, tone = p.tone;
   if (p.layer === 3) {
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 6))) * size;
@@ -296,7 +305,7 @@ export function dustAt(p, t, water, out, plan) {
     x = p.x + p.dx * out1 + COURSE.wind[0] * blown;
     z = p.z + p.dz * out1 + COURSE.wind[1] * blown;
     y = Math.max(r * 0.3, p.y0 - age * age * (p.sink ?? 0.35)); // the hanging curtain sinks
-    a = p.alpha * fadeIn * Math.exp(-age / ((p.sink ? 2.2 : 1.4) * long));
+    a = p.alpha * fadeIn * Math.exp(-age / (p.life ?? (p.sink ? 2.2 : 1.4) * long));
   } else {
     const go = 1 - Math.exp(-age / (p.tau * 0.75)), ease0 = 1 - Math.exp(-age / 0.6);
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.3)) + age * 0.22) * size;
