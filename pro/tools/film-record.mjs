@@ -5,7 +5,7 @@
 //   --from 5 --until 9    without --fps: a film of only this piece, <cut>-pc-clip.mp4, with its sound
 //   --cam x,y,z,x,y,z,fov a camera that stands still: its place, what it looks at, the lens in degrees (best with onetake; for all of the above)
 //   --at 1.2,5.6      only these moments, each as a png of full size
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { arg, SIZES, withJobs } from './film-lib.mjs';
@@ -48,7 +48,13 @@ await withJobs({ size, extra: ['--force-device-scale-factor=1'] }, async (page, 
     for (let i = first; i < n; i++) if (!ff.stdin.write(Buffer.from(await grab(i / HZ, w, 'jpeg', 0.96), 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok));
     ff.stdin.end(); await over;
     writeFileSync(`${name}.wav`, Buffer.from(await page.evaluate((s) => window.film.sound(s), n / HZ), 'base64'));
-    await new Promise((ok) => spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-i', `${name}-silent.mp4`, '-ss', `${first / HZ}`, '-i', `${name}.wav`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', `${name}.mp4`], { stdio: 'inherit' }).on('close', ok));
+    // packing the sound can make its loudest moment louder: measured on the finished film, and turned down until it lies at -1 dB or lower
+    for (let peak = 0, down = 0; ;) {
+      await new Promise((ok) => spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-i', `${name}-silent.mp4`, '-ss', `${first / HZ}`, '-i', `${name}.wav`, '-c:v', 'copy', '-af', `volume=${down.toFixed(2)}dB`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', `${name}.mp4`], { stdio: 'inherit' }).on('close', ok));
+      peak = Number(/.*Peak level dB: (\S+)/s.exec(spawnSync(resolve(FFMPEG), ['-hide_banner', '-i', `${name}.mp4`, '-vn', '-af', 'astats=measure_perchannel=none', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1]);
+      if (!(peak > -1)) { console.log('sound peak', peak.toFixed(1), 'dB'); break; }
+      down -= peak + 1.1;
+    }
     console.log(`${name}.mp4`, ((n - first) / HZ).toFixed(2), 's');
   }
 });
