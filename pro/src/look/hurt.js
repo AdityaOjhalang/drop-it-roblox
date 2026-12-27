@@ -314,8 +314,10 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
   let wallX = at.x, wallZ = at.z;
   const probeY = Math.max(1.2, Math.min(n.height - 1, at.y));
   if (meshes) {
-    const h = cast(meshes, new THREE.Vector3(at.x, probeY, at.z).addScaledVector(nrm, 2.5), nrm.clone().negate(), 4.5);
-    if (h && h.point.distanceTo(new THREE.Vector3(at.x, probeY, at.z)) < 1.2) { wallX = h.point.x; wallZ = h.point.z; }
+    // the drawn house can stand up to 4.5 m inside its box (the bakery); above 2.4 m no fence is in the way
+    const y = Math.max(probeY, Math.min(2.4, n.height - 1));
+    const h = cast(meshes, new THREE.Vector3(at.x, y, at.z).addScaledVector(nrm, 1.2), nrm.clone().negate(), 5.7);
+    if (h) { wallX = h.point.x; wallZ = h.point.z; }
   }
   const wall = new THREE.Vector3(wallX, 0, wallZ);
   const roofAt = (inset, along = 0) => {
