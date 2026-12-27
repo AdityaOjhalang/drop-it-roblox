@@ -1947,7 +1947,7 @@ function frame(now) {
     dark.style.opacity = Math.min(0.25, ((now - c.t0) / 1000) * 0.2).toFixed(3);
     // the plunger comes up only when everything is ready: on a slow machine the fall is computed later than the siren ends,
     // and getting ready then would stand in the picture at the very press
-    if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
+    if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run && !view.preparing) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
     else if (ui.run?.done && ui.reel?.run !== ui.run && (c.skipped || left < c.seconds - 0.5)) prepare();
   }
   if (ui.phase === 'plunger') {

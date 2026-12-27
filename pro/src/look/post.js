@@ -105,7 +105,7 @@ export function createPost(renderer, sunDir, low = 0) {
       gl_FragColor = vec4(s, 1.0); }`, { tex: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
 
   const final = pass(/* glsl */`
-    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec3 lens; uniform vec4 uWaves[6]; uniform float uWaveK[6]; ${POS}
+    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec3 lens; uniform vec4 uWaves[6]; uniform float uWaveK[6]; uniform mat4 uToWorld; ${POS}
     // lens: strength, distance of the sharp plane, widest smear (film). How wide a point is smeared, share of the picture's height
     float smear(vec2 at){ return min(lens.z, lens.x * abs(1.0 / lens.y + 1.0 / viewPos(at).z)); }
     vec3 aces(vec3 x){
@@ -113,6 +113,9 @@ export function createPost(renderer, sunDir, low = 0) {
       const mat3 o = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
       vec3 v = i * x; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081;
       return clamp(o * (a / b), 0.0, 1.0); }
+    float wh(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+    float wn(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0);
+      return mix(mix(mix(wh(i), wh(i + e.yxx), f.x), mix(wh(i + e.xyx), wh(i + e.yyx), f.x), f.y), mix(mix(wh(i + e.xxy), wh(i + e.yxy), f.x), mix(wh(i + e.xyy), wh(i + e.yyy), f.x), f.y), f.z); }
     void main(){
       // the pressure wave of a charge: a shell of thicker air. One sees it as a thin ring where one looks along its skin, dark on one side and bright on the other: it bends
       // what lies behind, and it runs over walls and the ground as a line. uWaves: middle in the eye's space and radius, the strongest first
@@ -124,12 +127,16 @@ export function createPost(renderer, sunDir, low = 0) {
           vec3 c = uWaves[wi].xyz; float R = uWaves[wi].w, m = dot(c, ray), wide = 0.4 + 0.045 * R;
           if (m > 0.0) {
             vec3 off = ray * m - c; float b = length(off), x = (b - R) / wide;
-            if (abs(x) < 2.6) {
-              float f = exp(-x * x) * k * smoothstep(-0.5, 1.5, deep - m);
+            if (abs(x) < 5.0) {
+              // no drawn circle: the shell is uneven, soft, strongest near the ground, and it breaks up as it grows
+              vec3 way = mat3(uToWorld) * off / max(b, 0.001); float n1 = wn(way * 2.6 + float(wi) * 7.0), n2 = wn(way * 7.0 + 3.0 + float(wi) * 5.0), old = smoothstep(12.0, 110.0, R);
+              x = (x + (n1 - 0.5) * 2.4 * (0.4 + old) + (n2 - 0.5) * 0.9) / (1.0 + 1.1 * n2 + 0.5 * old);
+              float part = mix(1.0, smoothstep(0.12, 0.66, n1 * 0.6 + n2 * 0.4), 0.5 + 0.5 * old) * mix(1.7, 0.75, smoothstep(0.0, 0.8, way.y));
+              float f = exp(-x * x) * k * part * smoothstep(-0.5, 1.5, deep - m);
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
               uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * mix(0.45, 2.0, smoothstep(20.0, 90.0, deep - m)); // a wall right behind it hardly bends: a house is not of rubber
-              waveGlint += (1.0 - 2.0 * x * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * min(1.0, k * 1.5) * 0.52;
+              waveGlint += (0.30 * (1.0 - 2.0 * x * x) - 0.85 * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * part * min(1.0, k * 1.8) * 1.05; // light inside, dark outside
             }
           }
           vec3 far = here - c; float s = (length(far) - R) / wide;
@@ -181,7 +188,7 @@ export function createPost(renderer, sunDir, low = 0) {
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },
-    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, lens: { value: new THREE.Vector3(0, 1, 0.01) }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)) }, uWaveK: { value: new Float32Array(6) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
+    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, lens: { value: new THREE.Vector3(0, 1, 0.01) }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uToWorld: { value: new THREE.Matrix4() }, uWaves: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)) }, uWaveK: { value: new Float32Array(6) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
   });
 
   let width = 4, height = 4, useAO = true, useBloom = true;

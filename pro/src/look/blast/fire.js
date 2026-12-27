@@ -30,8 +30,8 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
         vKind = vec2(step(1.5, d.w), 0.0); d.w -= 2.0 * vKind.x; vKind.y = d.w;
         float age = max(0.0, now - a.w), out1 = 1.0 - exp(-age / (0.055 + 0.006 * c.x)), old = 1.0 - exp(-age / 1.4), slow = age - 1.1 * (1.0 - exp(-age / 1.1));
         float eyeFar = smoothstep(260.0, 520.0, distance(cameraPosition, a.xyz)); // from far away it is a point with a glow: a little larger, so that it is seen
-        float R = c.x * (1.0 + 0.45 * eyeFar) * (0.22 + 0.78 * out1) * (1.0 + 0.55 * old);
-        vec3 p = a.xyz + b.xyz * (1.0 - exp(-age / 0.13)) * (1.0 + 0.25 * old) + vec3(${WIND[0].toFixed(2)}, 0.0, ${WIND[1].toFixed(2)}) * slow;
+        float R = c.x * (1.0 + 0.45 * eyeFar) * (0.22 + 0.78 * out1) * (1.0 + 0.55 * old) * (1.0 + 0.95 * vKind.x * (1.0 - exp(-age / 1.6))); // the dark smoke grows on until its balls are one trail
+        vec3 p = a.xyz + b.xyz * (1.0 - exp(-age / 0.13)) * (1.0 + 0.25 * old) + vec3(${WIND[0].toFixed(2)}, 0.0, ${WIND[1].toFixed(2)}) * slow * (1.0 + 1.2 * vKind.x);
         p.y += c.x * 0.42 * old * d.x;
         float toEye = max(1.0, distance(cameraPosition, p));
         float cool = age / c.y, hot = exp(-pow(cool, 1.5) * 1.25);
@@ -76,7 +76,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
           float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
           float t = t0 + dt * turn, f = 0.27 * pow(max(1.0, vBall.w / 6.0), 0.35), roll = 0.55 * (1.0 - exp(-age * 1.1)) + 0.03 * age;
           vec3 own = vec3(seed * 17.3, seed * 9.1, seed * 5.7);
-          float soft = mix(0.07, 0.6, smoothstep(0.6, 3.0, cool)), gnaw = 0.75 * smoothstep(0.25, 1.0, life), dense = mix(15.0, 5.0, smoothstep(0.8, 3.0, cool)) * mix(1.0, vMore.y, smoothstep(0.6, 1.6, cool)) * (1.0 - smoothstep(0.75, 1.0, life));
+          float old2 = vKind.x * smoothstep(0.2, 2.2, age), soft = mix(mix(0.07, 0.6, smoothstep(0.6, 3.0, cool)), 1.1, old2), gnaw = 0.75 * smoothstep(0.25, 1.0, life), dense = mix(15.0, 5.0, smoothstep(0.8, 3.0, cool)) * mix(1.0, vMore.y, smoothstep(0.6, 1.6, cool)) * (1.0 - smoothstep(0.75, 1.0, life)) * (1.0 - 0.55 * old2);
           float heat0 = mix(1.16, 0.64, big1) * hot + 0.9 * exp(-age / 0.06), core = (1.0 - vKind.x) * (1.6 * exp(-miss2 * mix(6.0, 9.0, vKind.y)) * exp(-pow(cool, 1.4) * 3.2) - 0.24 * smoothstep(0.25, 0.9, miss2) * hot), smoky = smoothstep(0.35, 1.5, cool);
           for (int i = 0; i < STEPS; i++) {
             if (t > t1 || through < 0.03) break;
@@ -97,7 +97,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
               // as dust: brown and dark where it has just burnt, then the warm grey of the concrete
               vec3 col = vec3(0.0);
               if (heat < 0.75) {
-                vec3 tint = mix(mix(vec3(0.085, 0.058, 0.042), vec3(0.335, 0.295, 0.25), smoothstep(0.9, 4.5, cool)), vec3(0.055, 0.043, 0.035), vKind.x * (1.0 - 0.72 * smoothstep(1.2, 6.0, age))) * (0.75 + 0.5 * fine);
+                vec3 tint = mix(mix(vec3(0.085, 0.058, 0.042), vec3(0.335, 0.295, 0.25), smoothstep(0.9, 4.5, cool)), vec3(0.055, 0.043, 0.035), vKind.x * (1.0 - 0.85 * smoothstep(0.8, 4.0, age))) * (0.75 + 0.5 * fine);
                 vec3 ps = p + sun * 0.26; float shade = heap(ps) - ((texture(dustNoise, q + sun * 0.26 * f).r - 0.52) * 0.62 + (mid2 - 0.5) * 0.15) + gnaw;
                 float day = clamp(0.62 + shade * 2.2, 0.04, 1.0) * vMore.z;
                 vec3 light = vec3(1.0, 0.915, 0.81) * mix(1.3, 2.5, smoothstep(0.4, 1.5, cool)) * day + mix(vec3(0.36, 0.31, 0.27), vec3(0.50, 0.53, 0.58), clamp(p.y * 0.6 + 0.5, 0.0, 1.0)) * (0.65 + 0.5 * mid2);

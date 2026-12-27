@@ -337,7 +337,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        if (o.glass || rr() < (off === cut ? 0.3 : P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * (push + (off === cut ? 9 : 0)) + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * (push + (off === cut ? 9 : 0)) + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < (off === cut ? 0.08 : P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * (push + (off === cut ? 9 : 0)) + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * (push + (off === cut ? 9 : 0)) + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
         else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;

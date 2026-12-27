@@ -451,7 +451,7 @@ export function createView(canvas, building, options = {}) {
     if (film?.movie) exposure = film.shot.light ?? 0.96; // a film keeps its light, also over a cut
     else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
-    post.final.uWaves.value = fx.rings.at; post.final.uWaveK.value = fx.rings.strength;
+    post.final.uWaves.value = fx.rings.at; post.final.uWaveK.value = fx.rings.strength; post.final.uToWorld.value = camera.matrixWorld;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo && QUALITY[level].lens ? 1 : 0;
