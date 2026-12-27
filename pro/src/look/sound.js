@@ -551,11 +551,11 @@ export async function playTape(list, seconds, rate = 48000) {
     else if (name === 'town') { engine.town(a[0], a[1], at); if (a[0]) for (let k = 1; k < 5; k++) engine.birds({ at: at + k * 3.2, seconds: 3 }); }
     else engine[name]({ ...a[0], at });
   }
-  const b = await ctx.startRendering(), n = b.length, out = new DataView(new ArrayBuffer(44 + n * 4)), bytes = new Uint8Array(out.buffer);
+  const b = await ctx.startRendering(), n = b.length, top = [0, 1].reduce((m, c) => b.getChannelData(c).reduce((a, v) => Math.max(a, Math.abs(v)), m), 0), down = Math.min(1, 0.84 / top), /* the loudest moment lies below -1 dB, also after the film is packed */ out = new DataView(new ArrayBuffer(44 + n * 4)), bytes = new Uint8Array(out.buffer);
   const text = (at, s) => [...s].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
   text(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); text(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true);
   out.setUint32(24, rate, true); out.setUint32(28, rate * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); text(36, 'data'); out.setUint32(40, n * 4, true);
-  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out.setInt16(44 + i * 4 + c * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true); }
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out.setInt16(44 + i * 4 + c * 2, d[i] * down * 32767, true); }
   let s = '';
   for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
   return btoa(s);

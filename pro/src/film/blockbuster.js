@@ -14,7 +14,7 @@ export function plan(run, building, place) {
     const from = clock.length / HZ; clock.push(...ticks);
     const to = clock.length / HZ, long = to - from, own = (t) => ticks[max(0, min(ticks.length - 1, Math.round((t - from) * HZ)))];
     const path = typeof places === 'function' ? (t) => places(own(t), (t - from) / long) : places.map(([k, pos, at, fov]) => ({ t: from + long * k, pos, at, fov }));
-    shots.push({ name, from, to, keys: camera(from, to, path, more.weight ?? 0.3), ...more });
+    shots.push({ name, from, to, evening: more.look === 'far' ? 1 : 0.8, keys: camera(from, to, path, more.weight ?? 0.3), ...more });
   }
   const still = (tick, seconds) => new Array(Math.round(seconds * HZ)).fill(tick), last = () => clock.at(-1);
 
@@ -59,10 +59,10 @@ export function plan(run, building, place) {
     shot('dust', runClock(from6, full, () => max(0.6, (full - from6) / 126)), [[0, wide([-146.5, 1.9, -46.6], [-147, 2.1, -47]), [-60, 9.5, -47.5], wide(42, 58)], [1, wide([-148.6, 1.75, -46.6], [-149, 1.9, -47]), [-60, 9.5, -47.5], wide(42, 58)]], { shake: 0.2 });
   }
 
-  // 7. silence. The same roof, the same people
+  // 7. silence. The same roof, the same people. The time runs faster here, so the dust has sunk and the gap is seen
   const from7 = held ? f.end : max(last(), f.crash.tick + 240);
-  const ticks7 = runClock(from7, from7 + 186, () => 1).map((t) => min(f.end, t));
-  shot('gap', ticks7, [[0, ...far(H * (held ? 0.53 : 0.4), 0)], [1, ...far(H * (held ? 0.53 : 0.4), 0.3)]], { look: 'far', shake: 0, weight: 0.2, hear: { wind: 0.85, talk: 1, loud: [0.1, 0.1, 0, 1], cut: { seconds: 0.02 } } });
+  const ticks7 = new Array(186).fill(0).map((_, i) => Math.round(from7 + i * min(1, i / 60) * 2)).map((t) => min(f.end, t));
+  shot('gap', ticks7, [[0, ...far(H * (held ? 0.53 : 0.4), 0)], [1, ...far(H * (held ? 0.53 : 0.4), 0.3)]], { look: 'far', clear: held ? null : from7 / HZ + 0.2, shake: 0, weight: 0.2, hear: { wind: 0.85, talk: 1, loud: [0.1, 0.1, 0, 1], cut: { seconds: 0.02 } } });
   const [then, end] = shots.slice(-2); // a second in which nothing is heard, over the cut
   then.hear = { ...then.hear, still: [then.to - 0.4, 99] }; end.hear.still = [0, end.from + 0.6];
   clock.push(clock.at(-1));

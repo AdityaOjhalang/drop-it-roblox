@@ -34,7 +34,7 @@ export function createSky(renderer, scene) {
     uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 }, low: { value: LIGHT.low }, dusk: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
-      uniform vec3 sun, ground; uniform float ibl, low, dusk; varying vec3 vDir; // dusk: the two far pictures of the film
+      uniform vec3 sun, ground; uniform float ibl, low, dusk; varying vec3 vDir; // dusk: the evening of BLOCKBUSTER, the same in all its shots; 1: seen from far away against the sun
       float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
@@ -50,9 +50,12 @@ export function createSky(renderer, scene) {
         c = mix(c, vec3(1.08, 0.66, 0.29), low * (0.03 + 0.95 * side * side * side * side) * exp(-up * 3.0));
         c += low * vec3(1.0, 0.72, 0.42) * pow(toSun, 9.0) * 0.55;
         if (dusk > 0.0) {
+          // warm haze round the sun, away from it the softer, paler blue of the same evening; from far away against the sun there is more fire in it
+          float fire = smoothstep(0.8, 1.0, dusk) * 0.72, k = min(1.0, dusk / 0.8);
+          vec3 e = mix(mix(vec3(0.46, 0.42, 0.50), vec3(0.21, 0.26, 0.42), smoothstep(0.05, 0.8, up)), mix(vec3(0.84, 0.62, 0.50), vec3(1.04, 0.68, 0.40), side * side), exp(-up * mix(4.2, 2.4, side * side)));
           vec3 band = mix(vec3(1.22, 0.55, 0.20), vec3(0.98, 0.40, 0.27), smoothstep(0.0, 0.09, up));
           band = mix(mix(band, vec3(0.58, 0.36, 0.46), smoothstep(0.08, 0.2, up)), vec3(0.20, 0.27, 0.50), smoothstep(0.17, 0.42, up));
-          c = mix(c, band * (0.42 + 0.42 * side * side), 0.95 * dusk) + dusk * vec3(1.0, 0.45, 0.13) * (pow(toSun, 160.0) * 0.30 + pow(toSun, 1500.0) * 0.45);
+          c = mix(c, mix(e, band * (0.42 + 0.42 * side * side), fire), 0.93 * k) + k * vec3(1.0, 0.55, 0.22) * (pow(toSun, 160.0) * 0.30 + pow(toSun, 1500.0) * 0.45);
         }
         if (d.y > 0.0) {
           // Smaller, crisper sculpted cumulus clouds with sharp cauliflower edges, sunlit rims & cool shadowed bases
@@ -70,7 +73,7 @@ export function createSky(renderer, scene) {
           vec3 shadowCol = vec3(0.42, 0.55, 0.74);
           vec3 brightCol = vec3(1.18, 1.16, 1.10) + vec3(0.28, 0.24, 0.16) * pow(toSun, 4.0);
           vec3 lit = mix(shadowCol, brightCol, clamp(sunEdge * 0.78 + (1.0 - thickness) * 0.32, 0.0, 1.0));
-          lit = mix(lit, mix(vec3(0.42, 0.27, 0.34), vec3(1.5, 0.78, 0.40), sunEdge), dusk);
+          lit = mix(lit, mix(vec3(0.44, 0.37, 0.44), vec3(1.28, 0.88, 0.60), sunEdge), dusk);
           c = mix(c, lit, cover * smoothstep(0.025, 0.15, d.y) * (1.0 - 0.35 * dusk));
         }
         c += mix(vec3(1.0, 0.95, 0.85) * (pow(toSun, 850.0) * 3.2 + smoothstep(0.99960, 0.99974, toSun) * 18.0), vec3(1.0, 0.66, 0.30) * (pow(toSun, 5000.0) * 1.0 + smoothstep(0.99986, 0.99991, toSun) * 6.0), dusk);

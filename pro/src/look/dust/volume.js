@@ -155,7 +155,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
           vec3 p = ro + rd * t;
           // the whole mass turns over: the bending noise rises and drifts with it
           vec3 q = p + vec3(time * 0.9, -time * 0.7, -time * 0.35);
-          ${LIGHT.low ? 'fine = clamp(cell, 0.6, 1.6) * (1.0 + 1.3 * smoothstep(90.0, 260.0, t)); float close = 1.0 - smoothstep(18.0, 75.0, t); dt = full * mix(0.4, 1.0, smoothstep(8.0, 110.0, t));' : ''}
+          ${LIGHT.low ? 'fine = clamp(cell, 0.6, 1.6) * (1.0 + 1.3 * smoothstep(90.0, 260.0, t)); float close = 1.0 - smoothstep(30.0, 110.0, t); dt = full * mix(0.4, 1.0, smoothstep(8.0, 110.0, t));' : ''}
           vec4 bend = texture(noise, q * (0.042 / fine));
           vec3 pw = p + (bend.gba - 0.42) * (4.4 * fine);
           vec3 uvw = (pw - boxMin) / boxSize;
@@ -171,7 +171,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
             float thick = smoothstep(0.15, 1.1, g.r * 2.4);
             lumps = mix(texture(noise, s * 0.062).g * 0.8 + 0.1, lumps, thick);
             // lumps cut into the mass from outside: thick places stay full, thin places break into wisps
-            float body = g.r * 2.4;
+            float body = g.r * 2.4;${LIGHT.low ? '\n            body = mix(body, min(body, 1.1 + bend.r * 0.35), 0.85 * (1.0 - smoothstep(60.0, 170.0, t))); // near the lens it is never so full that the lumps cannot cut into it' : ''}
             float high = smoothstep(roll * 0.7, roll * 1.6 + 0.01, p.y + (bend.r - 0.4) * 5.0);
             float d = clamp((body - (1.0 - lumps) * 1.45) * mix(mix(2.4, ${LIGHT.low ? '3.4' : '5.5'}, thick), ${LIGHT.low ? '2.0' : '2.6'}, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
             if (d > 0.003) {

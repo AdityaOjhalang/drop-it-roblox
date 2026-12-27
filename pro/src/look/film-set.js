@@ -1,5 +1,5 @@
 // What the picture needs only while one of the two films of the Glass Tower runs: the people on the terrace, the charges as props, a lower sun
-// for the two far pictures, a lens with depth, and little shake. The film says it in its shots { look, focus, shake }; when no film runs
+// for the two far pictures, a lens with depth, and little shake. The film says it in its shots { look, evening, clear, focus, shake }; when no film runs
 // all is as before.
 import * as THREE from 'three';
 import { SUN_DIR } from './sky.js';
@@ -18,9 +18,9 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
   function evening(want, tall) {
     const key = want ? `${tall}` : null; if (key === far) return; far = key;
     if (want) { toward(dusk, tall ? 3.9 : 6.6, tall ? 8.2 : 6.6); SUN_DIR.copy(dusk); fitSun(toward(beam, 52, 15)); } else { SUN_DIR.copy(day); fitSun(day); }
-    sky.material.uniforms.dusk.value = want ? 1 : 0; post.haze.value = want ? 0.8 : 1;
+    post.haze.value = want ? 0.8 : 1;
     people.root.visible = want; if (crowd) crowd.visible = !want;
-    fx.far = want; for (const v of fx.volumes) v.glow(want ? 1 : 0);
+    fx.far = want; for (const v of fx.volumes) v.glow(want ? 0.75 : 0);
   }
   /** the air of the place: wind of the flight and of a roof, the dust that comes nearer, quiet people, and silence round the last cut */
   function heard(c, shot, tick) {
@@ -41,7 +41,8 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
       if (!shot && !on) return;
       heard(c, shot, tick);
       if (!!shot !== on) { on = !!shot; M.grass?.color.copy(on ? green : lawn); if (!on) cameras.setShake(1); }
-      evening(shot?.look === 'far', camera.aspect < 1);
+      evening(shot?.look === 'far', camera.aspect < 1); sky.material.uniforms.dusk.value = shot?.evening ?? 0; // one evening over all shots of a film
+      if (shot) fx.clear = shot.clear ?? null;
       charges.show(on && shot.look !== 'far', tick, c?.t ?? 0);
       const inside = shot?.look === 'inside'; if (inside !== close) { close = inside; for (const v of fx.volumes) v.bare(inside ? 9 : 1); } // no veil between the lens and the charge
       if (shot?.look === 'far') people.pose(c.t, shot.name === 'gap' ? c.t - shot.from + 0.001 : 0, camera.aspect < 1);

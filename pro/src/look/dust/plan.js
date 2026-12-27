@@ -159,13 +159,24 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     add(o);
   }
 
-  // the two streets of the glass tower: a wall of dust between the houses, dense at its front, that goes over the lamps
+  // the streets of the glass tower: one front from house to house, on the ground, low at its head and higher behind it, so the fall stays in sight.
+  // Between the avenue and the other side of the square the same front runs over the open ground: no lump that comes alone
   if (high_) {
     const own = seeded(seed + 3), u = (a = 1, b = 0) => own(a, b), run14 = dustFront(14, h, flow).r;
-    for (const street of Object.values(STREETS)) for (let i = 0; i < 130; i++) {
-      const share = 1 - 0.62 * u() ** 1.5, corners = street(crash.x, crash.z), path = new Float32Array((PATH + 1) * 2), beside = u(1, -1), grain = u();
-      for (let k = 0; k <= PATH; k++) { const [x, z] = along(corners, run14 * share * k / PATH), wide = Math.min(1, k / 3) * 9 * beside - (street === STREETS.avenue ? 2 : 0); path[k * 2] = x + (street === STREETS.avenue ? wide : 0); path[k * 2 + 1] = z + (street === STREETS.side ? wide : 0); }
-      add({ layer: 0, lone: false, kept: true, street: true, t0: crash.t + u(0.25, -0.1), alpha: u(0.85, 0.5) * Math.min(1, strength * 1.3), tone: u(0.2), y0: u(1.4, 0.6), climb: 0, r0: u(3.4, 2), r1: 4 + 4.5 * grain, tau: 1, reach: 0, hold: u(3.8, 2.6), fade: u(2, 1.2), count: 6, path, x: path[0], z: path[1], dx: 0, dz: 0, lift: 0.2, share, run: run14 * share, h, flow, top, frac: u(0.3, 0.01) * (0.5 + 0.5 * share) });
+    const roll = (share, path) => {
+      const grain = u();
+      add({ layer: 0, lone: false, kept: true, street: true, t0: crash.t + u(0.25, -0.1), alpha: u(0.85, 0.5) * Math.min(1, strength * 1.3), tone: u(0.2), y0: u(1.4, 0.6), climb: 0, r0: u(3.0, 1.8), r1: 3.4 + 3.6 * grain, tau: 1, reach: 0, hold: u(3.8, 2.6), fade: u(2, 1.2), count: 6, path, x: path[0], z: path[1], dx: 0, dz: 0, lift: 0.2, share, run: run14 * share, h, flow, top, frac: u(0.42, 0.01) * (1.1 - share) + u(0.05) });
+    };
+    for (const street of Object.values(STREETS)) for (let i = 0; i < 180; i++) {
+      const beside = (i + u()) / 90 - 1, share = (1 - 0.66 * u() ** 1.3) * (0.95 + 0.05 * Math.sin(beside * 7 + i % 3)), corners = street(crash.x, crash.z), path = new Float32Array((PATH + 1) * 2);
+      for (let k = 0; k <= PATH; k++) { const [x, z] = along(corners, run14 * share * k / PATH), wide = Math.min(1, k / 3) * 11.5 * beside; path[k * 2] = x + (street === STREETS.avenue ? wide : 0); path[k * 2 + 1] = z + (street === STREETS.side ? wide : 0); }
+      roll(share, path);
+    }
+    for (let i = 0; i < 230; i++) {
+      const across = (i + u()) / 230, share = (1 - 0.7 * u() ** 1.4) * (0.86 + 0.05 * Math.sin(across * 17) + 0.03 * Math.sin(across * 41)), far = run14 * share, path = new Float32Array((PATH + 1) * 2);
+      const x0 = crash.x + (across - 0.5) * 36, x1 = -62 + 124 * across, z0 = crash.z + 12;
+      for (let k = 0; k <= PATH; k++) { const l = far * k / PATH, out = 1 - Math.exp(-l / 38); path[k * 2] = x0 + (x1 - x0) * out; path[k * 2 + 1] = z0 + Math.sqrt(Math.max(0, l * l - ((x1 - x0) * out) ** 2 * 0.55)); }
+      roll(share, path);
     }
   }
 
