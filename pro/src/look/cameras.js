@@ -53,8 +53,8 @@ export function createCameras(camera, canvas, controls) {
     }
     if (allowShake && pushed > 0.002) { // one soft push away from the charge, and the nose goes up a little; a long lens shows it no stronger than a short one
       const lensed = Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.45);
-      camera.position.addScaledVector(air, 0.34 * shakeScale * lensed);
-      camera.rotateX(pushed * 0.0045 * shakeScale * lensed);
+      camera.position.addScaledVector(air, 0.46 * shakeScale * lensed);
+      camera.rotateX(pushed * 0.006 * shakeScale * lensed);
     }
     camera.updateProjectionMatrix();
   }

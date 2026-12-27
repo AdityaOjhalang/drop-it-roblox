@@ -82,7 +82,7 @@ export function createFireLight({ scene, camera, sunDir, ctx, puffLights }) {
       for (let i = 0; i < 4; i++) {
         const on = lit[i];
         if (!on) { uBlastPos[i].set(0, -500, 0, 1); uBlastCol[i].set(0, 0, 0); continue; }
-        const k = Math.min(3.2, on.k * 0.025);
+        const k = Math.min(1.7, on.k * 0.025);
         uBlastPos[i].set(on.x, on.y, on.z, on.r * 6); uBlastCol[i].set(1.5 * k, 0.66 * k, 0.16 * k);
       }
       const near = lit[0] ? Math.min(1, lit[0].k / 60) * Math.min(1, 70 / Math.max(30, camera.position.distanceTo(look.set(lit[0].x, lit[0].y, lit[0].z)))) : 0;

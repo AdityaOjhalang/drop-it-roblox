@@ -21,19 +21,20 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     vertexShader: /* glsl */`
       attribute float iId; uniform highp sampler2D table; uniform float now;
-      flat varying vec4 vBall, vHeat, vMore, vLobe[${LOBES}]; varying vec3 vAt;
+      flat varying vec4 vBall, vHeat, vMore, vLobe[${LOBES}]; flat varying float vFar; varying vec3 vAt;
       float h(float n) { return fract(sin(n * 78.233) * 43758.5453); }
       void main() {
         int id = int(iId + 0.5);
         // place, start | way it is thrown (m) , lit | size, seconds of fire, of dust, own number | how much it rises, how thick the dust stays, wide, tongue
         vec4 a = texelFetch(table, ivec2(0, id), 0), b = texelFetch(table, ivec2(1, id), 0), c = texelFetch(table, ivec2(2, id), 0), d = texelFetch(table, ivec2(3, id), 0);
         float age = max(0.0, now - a.w), out1 = 1.0 - exp(-age / (0.055 + 0.006 * c.x)), old = 1.0 - exp(-age / 1.4), slow = age - 1.1 * (1.0 - exp(-age / 1.1));
-        float R = c.x * (0.22 + 0.78 * out1) * (1.0 + 0.55 * old);
+        float eyeFar = smoothstep(260.0, 520.0, distance(cameraPosition, a.xyz)); // from far away it is a point with a glow: a little larger, so that it is seen
+        float R = c.x * (1.0 + 0.45 * eyeFar) * (0.22 + 0.78 * out1) * (1.0 + 0.55 * old);
         vec3 p = a.xyz + b.xyz * (1.0 - exp(-age / 0.13)) * (1.0 + 0.25 * old) + vec3(${WIND[0].toFixed(2)}, 0.0, ${WIND[1].toFixed(2)}) * slow;
         p.y += c.x * 0.42 * old * d.x;
         float toEye = max(1.0, distance(cameraPosition, p));
         float cool = age / c.y, hot = exp(-pow(cool, 1.5) * 1.25);
-        vBall = vec4(p, R); vHeat = vec4(age, hot, c.w, clamp(age / c.z, 0.0, 1.0)); vMore = vec4(d.x, d.y, b.w, cool);
+        vFar = eyeFar; vBall = vec4(p, R); vHeat = vec4(age, hot, c.w, clamp(age / c.z, 0.0, 1.0)); vMore = vec4(d.x, d.y, b.w, cool);
         // lobes: more of them away from the wall and to the sides
         vec3 n = normalize(b.xyz + vec3(1e-4));
         for (int i = 0; i < ${LOBES}; i++) {
@@ -44,7 +45,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
         }
         vLobe[0] = mix(vec4(0.0, 0.0, 0.0, 0.50), vec4(n * -0.55, 0.2), d.w);
         // the glow round it needs more room than the ball
-        float room = mix(1.5, 2.7, smoothstep(0.02, 0.2, hot)), gone = step(c.z, age);
+        float room = mix(1.5, 2.7 + 2.6 * eyeFar, smoothstep(0.02, 0.2, hot)), gone = step(c.z, age);
         vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         float wide = R * room * toEye / sqrt(max(toEye * toEye * 0.12, toEye * toEye - R * R * 1.7));
         vAt = p + (right * position.x + up * position.y) * wide;
@@ -53,15 +54,15 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
     fragmentShader: /* glsl */`
       precision highp sampler3D;
       uniform sampler3D dustNoise, gritNoise; uniform sampler2D tDepth; uniform vec2 res; uniform float near, far; uniform vec3 sun; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
-      flat varying vec4 vBall, vHeat, vMore, vLobe[${LOBES}]; varying vec3 vAt;
+      flat varying vec4 vBall, vHeat, vMore, vLobe[${LOBES}]; flat varying float vFar; varying vec3 vAt;
       float eyeZ() { float z = texture2D(tDepth, gl_FragCoord.xy / res).x * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
       float heap(vec3 p) { // the lobes, melted together a little
         float s = 9.0; for (int i = 0; i < ${LOBES}; i++) { float l = length(p - vLobe[i].xyz) - vLobe[i].w, k = max(0.10 - abs(s - l), 0.0); s = min(s, l) - k * k * 2.5; } return s; }
       // colour of the glow: dark red, orange, yellow, white
       vec3 ramp(float t) {
         vec3 c = mix(vec3(0.0), vec3(0.34, 0.045, 0.004), smoothstep(0.10, 0.30, t));
-        c = mix(c, vec3(1.55, 0.36, 0.015), smoothstep(0.26, 0.52, t)); c = mix(c, vec3(3.0, 1.0, 0.035), smoothstep(0.48, 0.90, t));
-        return mix(c, vec3(6.4, 3.7, 0.6), smoothstep(0.92, 1.7, t)); }
+        c = mix(c, vec3(1.55, 0.36, 0.015), smoothstep(0.26, 0.52, t)); c = mix(c, vec3(2.3, 0.64, 0.02), smoothstep(0.50, 0.98, t));
+        return mix(c, vec3(6.4, 3.7, 0.6), smoothstep(1.0, 1.8, t)); }
       void main() {
         vec3 ro = (cameraPosition - vBall.xyz) / vBall.w, rd = normalize(vAt - cameraPosition);
         float age = vHeat.x, hot = vHeat.y, seed = vHeat.z, life = vHeat.w, cool = vMore.w;
@@ -74,7 +75,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
           float t = t0 + dt * turn, f = 0.27 * pow(max(1.0, vBall.w / 6.0), 0.35), roll = 0.55 * (1.0 - exp(-age * 1.1)) + 0.03 * age;
           vec3 own = vec3(seed * 17.3, seed * 9.1, seed * 5.7);
           float soft = mix(0.07, 0.6, smoothstep(0.6, 3.0, cool)), gnaw = 0.75 * smoothstep(0.25, 1.0, life), dense = mix(15.0, 5.0, smoothstep(0.8, 3.0, cool)) * mix(1.0, vMore.y, smoothstep(0.6, 1.6, cool)) * (1.0 - smoothstep(0.75, 1.0, life));
-          float heat0 = 1.16 * hot + 0.9 * exp(-age / 0.05), smoky = smoothstep(0.35, 1.5, cool);
+          float big1 = smoothstep(4.5, 8.0, vBall.w) * (1.0 - vFar), heat0 = mix(1.16, 0.64, big1) * hot + 0.9 * exp(-age / 0.06), smoky = smoothstep(0.35, 1.5, cool);
           for (int i = 0; i < STEPS; i++) {
             if (t > t1 || through < 0.03) break;
             vec3 p = ro + rd * t;
@@ -89,7 +90,7 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
             if (skin < 0.0) {
               float body = smoothstep(0.0, -soft, skin), alpha = 1.0 - exp(-body * dense * dt);
               // hot inside and on the round heads, cold in the folds and, more and more, on the skin
-              float heat = heat0 * (0.62 + 1.15 * clamp(-skin, 0.0, 0.6)) + ((mid2 - 0.5) * 0.85 + (big.r - 0.5) * 0.55 + (fine - 0.5) * 0.45) * (0.62 + 0.35 * smoothstep(0.05, 0.6, cool)) * smoothstep(0.02, 0.2, hot) - 0.22 * smoky;
+              float heat = heat0 * (0.50 + 1.55 * clamp(-skin, 0.0, 0.6)) + ((mid2 - 0.5) * 0.85 + (big.r - 0.5) * 0.55 + (fine - 0.5) * 0.45) * (0.95 + 0.55 * big1 + 0.15 * smoothstep(0.05, 0.6, cool)) * smoothstep(0.02, 0.2, hot) - 0.22 * smoky;
               vec3 glow = ramp(heat);
               // as dust: brown and dark where it has just burnt, then the warm grey of the concrete
               vec3 col = vec3(0.0);
@@ -109,8 +110,8 @@ export function createFire({ overlay, camera, depth, sunDir, noise, grit, puffLi
         }
         // the light in the air round it
         float r = sqrt(max(0.0, miss2)), front = smoothstep(-0.9, 0.5, sceneT - mid);
-        float halo = hot * hot * exp(-max(0.0, r - 0.55) * 2.3) * smoothstep(2.65, 1.2, r) * front;
-        sum += vec3(1.0, 0.42, 0.08) * halo * 0.22 * through;
+        float halo = hot * hot * exp(-max(0.0, r - 0.55) * mix(2.3, 1.15, vFar)) * smoothstep(2.65 + 2.5 * vFar, 1.2, r) * front;
+        sum += vec3(1.0, 0.42, 0.08) * halo * mix(0.22 - 0.16 * smoothstep(4.5, 8.0, vBall.w), 0.75, vFar) * through;
         if (through > 0.996 && halo < 0.004) discard;
         gl_FragColor = vec4(sum, 1.0 - through);
       }`,

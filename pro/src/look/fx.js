@@ -93,7 +93,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const dust = Array.from({ length: MAX_DUST }, () => ({ live: false }));
   let dn = 0, amount = 1, shards = 1, water = false;
   let grounded = false, plan = null, planned = false, runTime = 0, activeRun = null;
-  const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#ab9b84' : '#94897a', shade = '#75695b'; // warm grey-brown dust of concrete; shade: where it is dense and mixed with coarse grit, never black
+  const pale = isBrickBuilding && !homes ? '#8f8378' : isSky ? '#a89b87' : '#94897a', shade = '#75695b'; // warm grey-brown dust of concrete; shade: where it is dense and mixed with coarse grit, never black
   const volume = createDustVolume({ overlay, camera, depth, sunDir, blastPos: blastPosU.value, blastCol: blastColU.value,
     pale, smoke: shade, brick: redHome && { color: '#866c5b', x0: redHome.x0, x1: redHome.x1 }, roll: H.size.h * 0.25 });
   // the jets and curtains of a tall house: a narrow, high grid of their own, so the street cloud keeps its fine cells

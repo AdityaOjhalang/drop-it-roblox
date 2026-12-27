@@ -45,7 +45,7 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
           sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.3, 0.09), rank: r() });
       }
       // glowing bits: burning lumps with a short tail, few and thick, that fall in a bow and go dark
-      for (let i = 0, m = Math.round((sky ? 9 : 5) * crowd * o.k); i < m; i++) { const a = r(0.9, -0.9), v = r(44, 14) * (sky ? 1 : 0.62), s = (sky ? 0.2 : 0.08) * r(1.7, 0.7); bits.push({ x: o.x, y: o.y, z: o.z, vx: (dx + tx * a) * v, vy: r(0.6, -0.15) * v, vz: (dz + tz * a) * v, t0: late, drag: r(1.5, 0.7), g: 9.8, sx: s, sy: s, sz: s, seed: r(), kind: 2, shade: r(2.6, 1.1), rank: r(), life: r(1.9, 0.7) }); }
+      for (let i = 0, m = Math.round((sky ? 9 : 5) * crowd * o.k); i < m; i++) { const a = r(0.9, -0.9), v = r(44, 14) * (sky ? 1 : 0.62), s = (sky ? 0.12 : 0.06) * r(2, 0.6); bits.push({ x: o.x, y: o.y, z: o.z, vx: (dx + tx * a) * v, vy: r(0.6, -0.15) * v, vz: (dz + tz * a) * v, t0: late, drag: r(1.5, 0.7), g: 9.8, sx: s, sy: s, sz: s, seed: r(), kind: 2, shade: r(2.6, 1.1), rank: r(), life: r(1.9, 0.7) }); }
       // the glass round it bursts outward in a ring, as the wave comes to it
       if (oi === 0) for (let i = 0, m = Math.round((sky ? 34 : 18) * crowd); i < m; i++) { const w = r(6.283), d = r(sky ? 11 : 5, 1.5), ca = Math.cos(w), sa = Math.sin(w), y = o.y + sa * d; if (y < 0.4) continue; const v = r(17, 6), s = r(0.42, 0.12); bits.push({ x: o.x + tx * ca * d, y, z: o.z + tz * ca * d, vx: o.nx * v + tx * ca * v * 0.7, vy: sa * v * 0.6, vz: o.nz * v + tz * ca * v * 0.7, t0: late + shockTime(d, power), drag: r(0.8, 0.4), g: 9.8, sx: s, sy: 0.012, sz: s * r(1.6, 0.7), seed: r(), kind: 1, shade: 1, rank: r() }); }
       if (oi === 0 && c.y < 7) {
@@ -59,10 +59,12 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
   }
 
   // ---------------- the floors between the charges, in the same beat: short bursts of fire out of some windows, clearly smaller than a charge, and dust with them
-  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) {
-    const half = (nx ? hz : hx) - 1.5, n = sky && r() < 0.45 ? 2 : 1, from = r(1);
+  const line = [0, 1, 2, 3].map(() => [r(1), r(1)]); // it runs down in one or two lines on each side, so that the bursts of neighbouring floors join
+  for (const b of beat) for (const [side, [nx, nz]] of [[0, 1], [1, 0], [0, -1], [-1, 0]].entries()) {
+    const half = (nx ? hz : hx) - 1.5, n = sky && r() < 0.5 ? 2 : 1;
+    if (r() < 0.3) line[side][0] = r(1);
     for (let j = 0; j < n; j++) {
-      const u = (((from + (j + r(0.3)) / n) % 1) * 2 - 1) * half, x = nx ? nx * (hx + 0.1) : u, z = nz ? nz * (hz + 0.1) : u, R = (sky ? r(4.4, 2.2) : r(2.2, 1.4)) * (0.5 + 0.5 * b.strength), t0 = b.tick / 60 + r(0.05), lit = sunAt(x + nx * 4, b.y, z + nz * 4), V = r(46, 26) * (0.5 + 0.5 * b.strength);
+      const u = Math.max(-half, Math.min(half, (((line[side][0] + j * (0.35 + 0.3 * line[side][1])) % 1) * 2 - 1) * half + r(1.6, -1.6))), x = nx ? nx * (hx + 0.1) : u, z = nz ? nz * (hz + 0.1) : u, R = (sky ? r(5, 2.6) : r(2.2, 1.4)) * (0.5 + 0.5 * b.strength), t0 = b.tick / 60 + r(0.05), lit = sunAt(x + nx * 4, b.y, z + nz * 4), V = r(46, 26) * (0.5 + 0.5 * b.strength);
       fire({ x, y: b.y, z, t0, r: R, dx: nx * R * 0.75 - nz * r(0.3, -0.3) * R, dy: R * r(0.25, -0.1), dz: nz * R * 0.75 + nx * r(0.3, -0.3) * R, tongue: r(1, 0.35), burn: r(0.46, 0.28), life: r(1.7, 1.1), thick: 0.55, small: true, rank: r() });
       for (let i = 0; i < 9; i++) { const far = (i + r()) / 9, s = V * (0.06 + 0.94 * far), a = r(0.3, -0.3); puff({ x, y: b.y + r(0.6, -0.6), z, mx: x, my: b.y, mz: z, tc: t0, vx: (nx - nz * a) * s, vy: r(0.14, -0.1) * s, vz: (nz + nx * a) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far), r0: 0.4, r1: (1.5 + 1.9 * (1 - far)) * r(1.3, 0.8) * (sky ? 1 : 0.6), life: r(1.9, 1), tone: r(0.5), alpha: r(0.42, 0.24) * (0.35 + 0.65 * b.strength), sink: r(1.2, 0.4), lit }); }
     }

@@ -80,12 +80,13 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   limiter.attack.value = 0.001;
   limiter.release.value = 0.055;
 
+  const last = ctx.createGain(); last.gain.value = 0.94; // the limiter lets the first moment of a bang through: no peak above -1 dB
   const breath = ctx.createGain(); // everything holds its breath before a hit
   const weight = ctx.createGain(); // behind the compressor, which makes everything equally loud: the heaviest landings stay below the blasts
   const ends = ctx.createGain(); ends.gain.value = 1; ends.connect(limiter); // these stay beside the compressor: no bang pumps them
   // only a film moves these: how loud the fall is where the camera is now, and a clearer sound for small loudspeakers
   const world = ctx.createGain(), clear = ctx.createBiquadFilter(), boom = ctx.createBiquadFilter(); clear.type = 'highshelf'; clear.frequency.value = 700; clear.gain.value = 0; boom.type = 'lowshelf'; boom.frequency.value = 130; boom.gain.value = 0;
-  master.connect(breath).connect(comp).connect(weight).connect(boom).connect(clear).connect(shaper).connect(world).connect(limiter).connect(destination);
+  master.connect(breath).connect(comp).connect(weight).connect(boom).connect(clear).connect(shaper).connect(world).connect(limiter).connect(last).connect(destination);
 
   // What happens in the fall goes through `scene`: at a cut of the film the sounds of the last place are let go, and the next ones get a new one
   let scene = ctx.createGain(), dry = false;
@@ -305,12 +306,12 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       noiseBurst({ buf: white, type: 'bandpass', freq: Math.min(airCut, 1900 * pitchVar), to: 520 * pitchVar, q: 0.6, gain: 1.0 * level, at: t, attack: 0.0006, decay: 0.026 + 0.012 * power, pan });
 
       // 2. The low push follows the crack and is felt more than heard; short in a quick row, so that every charge stays apart
-      pitchTone({ type: 'sine', freq: (74 + 10 * power) * pitchVar, to: 25, gain: 0.95 * level, at: t + 0.012, attack: 0.006, decay: (0.26 + 0.24 * power) * tailTight, pan: pan * 0.35 });
+      pitchTone({ type: 'sine', freq: (74 + 10 * power) * pitchVar, to: 25, gain: 1.35 * level, at: t + 0.012, attack: 0.006, decay: (0.34 + 0.32 * power) * tailTight, pan: pan * 0.35 });
       pitchTone({ type: 'triangle', freq: 170 * pitchVar, to: 48, gain: 0.26 * level, at: t + 0.004, attack: 0.002, decay: 0.08 * tailTight, pan: pan * 0.5, lp: 380 });
 
       // 3. The body of the bang, dull, and what rolls on behind it
       noiseBurst({ buf: pink, type: 'lowpass', freq: Math.min(airCut * 0.5, 1500 * pitchVar), to: 120, gain: 0.5 * level, at: t + 0.006, attack: 0.003, decay: (0.17 + 0.14 * power) * tailTight, pan });
-      if (crowd < 8) noiseBurst({ buf: brown, type: 'lowpass', freq: 300, to: 55, gain: 0.44 * level / (1 + crowd * 0.3), at: t + 0.03, attack: 0.02, decay: (0.55 + 0.45 * power) * tailTight, pan: pan * 0.3 });
+      if (crowd < 8) noiseBurst({ buf: brown, type: 'lowpass', freq: 300, to: 55, gain: 0.66 * level / (1 + crowd * 0.3), at: t + 0.03, attack: 0.02, decay: (0.8 + 0.6 * power) * tailTight, pan: pan * 0.3 });
 
       // the panes of the houses near the ear rattle in their frames when the wave is there
       if (dist < 100 && crowd < 4) for (let i = 0; i < 9; i++) noiseBurst({ buf: white, type: 'bandpass', freq: rand(5200, 2600), to: 2400, q: 5, gain: 0.10 * level * (1 - i / 10), at: t + 0.03 + i * 0.027 + rand(0.012), attack: 0.001, decay: 0.014, pan: rand(0.8, -0.8) });
@@ -322,7 +323,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
         const echoScale = Math.max(0.7, Math.min(2.2, streetWidth / 28));
         const taps = crowd > 4 ? [0.125, 0.26] : [0.105, 0.19, 0.255, 0.39, 0.66, 1.04];
         const cuts = [2200, 1350, 820, 520, 400, 300];
-        const gains = [0.28, 0.2, 0.15, 0.12, 0.09, 0.06];
+        const gains = [0.38, 0.3, 0.24, 0.19, 0.15, 0.10];
         for (let i = 0; i < taps.length; i++) {
           const et = t + taps[i] * echoScale + rand(0.012, -0.006);
           const epan = (i % 2 === 0 ? -1 : 1) * (0.45 + 0.25 * (1 - i / taps.length)) + pan * 0.25;
