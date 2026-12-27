@@ -19,11 +19,13 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
   H.concrete = building; // the dust asks for the same plan (dust/plan.js)
   let on = false, plan = null, run = null;
   const { recs, groups } = cutHouse(H, building, detail);
+  // the window frames are drawn here all the time, like the panes: a charge blows them out of a floor that still stands. In the house they count as glass, which bodies.js hides
+  scene.traverse((m) => { const a = m.material === M.alu && m.geometry?.attributes.aBody; if (a) for (let i = 0; i < a.count; i++) if (a.getX(i) >= 0 && a.getX(i) % 1 < 0.05) a.setX(i, a.getX(i) + 0.25); });
 
   // the stones between the pieces: how many for a bay that breaks, sizes, speed outwards
   const lr = seeded(77), slabs = [...list.keys()].filter((i) => list[i].kind === 'slab');
   const crumb = new THREE.TetrahedronGeometry(0.6, 0); crumb.setAttribute('color', new THREE.BufferAttribute(new Float32Array(crumb.attributes.position.count * 3).fill(0.85), 3));
-  const KINDS = [{ geo: rock(lr, 0.9), n: 9, size: [0.25, 1.1], out: [1, 8] }, { geo: crumb, n: 14, size: [0.1, 0.36], out: [2, 12] }, { geo: bars(lr, 6, 1.7, [1, 0.1, 0], 0.5, 0.8), n: 2.2, size: [0.7, 1.4], out: [1, 6], steel: 1 }];
+  const KINDS = [{ geo: rock(lr, 0.9), n: 15, size: [0.3, 1.3], out: [1, 8] }, { geo: crumb, n: 24, size: [0.12, 0.45], out: [2, 12] }, { geo: bars(lr, 6, 1.7, [1, 0.1, 0], 0.5, 0.8), n: 2.2, size: [0.7, 1.4], out: [1, 6], steel: 1 }];
   let next = recs.length; for (const k of KINDS) { k.count = Math.round(slabs.length * k.n * detail); k.first = next; next += k.count; }
   const tall = Math.ceil(next * TEXELS / WIDE), table = new Float32Array(WIDE * tall * 4), tex = new THREE.DataTexture(table, WIDE, tall, THREE.RGBAFormat, THREE.FloatType); own.cTab.value = tex;
 
@@ -69,11 +71,11 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
 uniform sampler2D cHill; varying float vHigh;
 float hAt(vec2 p) { vec2 g = clamp(p / ${cell.toFixed(1)} + ${(N / 2 - 0.5).toFixed(1)}, vec2(0.0), vec2(${N - 2}.0)); ivec2 i = ivec2(floor(g)); vec2 f = fract(g); return mix(mix(texelFetch(cHill, i, 0).r, texelFetch(cHill, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(cHill, i + ivec2(0, 1), 0).r, texelFetch(cHill, i + ivec2(1, 1), 0).r, f.x), f.y); }
 float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }`).replace('#include <begin_vertex>', `vec3 transformed = position; float h0 = hAt(position.xz), uneven = min(1.0, h0 * 0.6); vHigh = h0;
-  transformed.y = h0 * 0.86 - 0.12 + uneven * ((hn(position.xz * 1.9) - 0.5) * 0.7 + (hn(position.xz * 0.4 + 9.0) - 0.5) * 1.1); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
+  transformed.y = h0 * 0.78 - 0.12 + uneven * ((hn(position.xz * 1.9) - 0.5) * 0.7 + (hn(position.xz * 0.4 + 9.0) - 0.5) * 1.1); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  if (vHigh < 0.14) discard;');
     };
     const m = M.broken.clone(), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); m.flatShading = true; d.onBeforeCompile = lift; m.customProgramCacheKey = d.customProgramCacheKey = () => 'concrete-hill';
-    m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.97, 0.91) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.3) * 1.35;'); };
+    m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.97, 0.91) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.12) * 1.75;'); };
     const mesh = show(g, m, '', true); mesh.customDepthMaterial = d;
     return { data, map, mesh };
   })();
@@ -90,26 +92,35 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   }
   function flight(id, t0, p, w, drag, turns, thin, lift, rr) {
     const o = T(id, 0), g = 9.81 * drag; let s = 0, x = 0, y = 0, z = 0, ground = 0;
-    const go = (t) => { const e = 1 - exp(-t / drag); x = p[0] + w[0] * drag * e; y = p[1] + (w[1] + g) * drag * e - g * t; z = p[2] + w[2] * drag * e; ground = plan.pile(x, z, t0 + t * 60 + 40) * 0.92 + lift; };
+    const go = (t) => { const e = 1 - exp(-t / drag); x = p[0] + w[0] * drag * e; y = p[1] + (w[1] + g) * drag * e - g * t; z = p[2] + w[2] * drag * e; ground = plan.pile(x, z, t0 + t * 60 + 150) * 0.9 + lift; };
     for (; s < 9; s += 0.07) { go(s); if (y <= ground) break; }
     let a = max(0, s - 0.07), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; go(m); if (y <= ground) b = m; else a = m; }
-    go(b); let start = p[1]; if (b < 0.12) { b = 0.12; go(b); start += ground - y; } // it lies nearly there already
-    table[o + 3] = t0; table.set([p[0], start, p[2], t0 + b * 60, w[0], w[1], w[2], drag, q0.x, q0.y, q0.z, q0.w], o + 4);
+    go(b); if (b < 0.12) { b = 0.75; w[0] *= 0.25; w[2] *= 0.25; go(b); w[1] += (max(lift, min(ground, p[1] + 2.4)) - y) / (drag * (1 - exp(-b / drag))); } // it is in the heap already: it is thrown up a little and comes to lie on it
+    if (id < recs.length) { const e = exp(-b / drag) * 0.18; if (abs(plan.pile(x + w[0] * e, z + w[2] * e, t0 + b * 60 + 150) - (ground - lift) / 0.9) < 0.6) table[o + 30] = 0.18; } // it slides on, but not over an edge
+    table[o + 3] = t0; table.set([p[0], p[1], p[2], t0 + b * 60, w[0], w[1], w[2], drag, q0.x, q0.y, q0.z, q0.w], o + 4);
     // it comes to lie on its broad side, a little askew: one turn round one axis, with whole rounds more for what spins
-    const tilt = rr() < 0.25 ? rr(0.75, 0.3) : rr(0.28), d = rr(6.28), want = V(Math.sin(tilt) * Math.cos(d), Math.cos(tilt), Math.sin(tilt) * Math.sin(d)), now = V(...thin).applyQuaternion(q0); if (now.y < 0) want.negate();
+    const tilt = (rr() < 0.25 ? rr(0.75, 0.3) : rr(0.28)) * (recs[id]?.gmid ? 0.2 : 1), d = rr(6.28), want = V(Math.sin(tilt) * Math.cos(d), Math.cos(tilt), Math.sin(tilt) * Math.sin(d)), now = V(...thin).applyQuaternion(q0); if (now.y < 0) want.negate();
     dq.setFromAxisAngle(UP, rr(0.5, -0.5)).multiply(q1.setFromUnitVectors(now, want)); if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
     const an = 2 * Math.acos(min(1, dq.w)), l = Math.sin(an / 2), rounds = Math.round(turns * b * rr(1.4, 0.5)) * (rr() < 0.5 ? -1 : 1);
     table.set(l > 1e-4 ? [dq.x / l, dq.y / l, dq.z / l] : [1, 0, 0], o + 16); table[o + 19] = an + rounds * Math.PI * 2;
   }
 
   function build() {
-    const rr = seeded(9021), { hit, swap, cut, near } = plan, last = run.ticks, p = [0, 0, 0], p0 = [0, 0, 0], blasts = run.events.filter((e) => e.type === 'blast'), done = new Set(), away = new Set((run.plan?.prep ?? []).filter((o) => o.action === 'remove').map((o) => o.id));
+    const rr = seeded(9021), { hit, swap, cut, near } = plan, last = run.ticks, p = [0, 0, 0], p0 = [0, 0, 0], blasts = run.events.filter((e) => e.type === 'blast'), done = new Map(), away = new Set((run.plan?.prep ?? []).filter((o) => o.action === 'remove').map((o) => o.id));
     table.fill(0);
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.5 + c[1] * 0.21 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.37 - c[1] * 0.33 + 4);
     recs.forEach((o, id) => {
       const i = o.body, b = list[i], t = o.type, shows = t === 'pane' ? 0 : swap[i], dusty = plan.near0[i]?.[1] ?? 0, k = T(id, 0);
-      table.set([...(o.gmid ?? o.mid), NEVER], k); table[k + 7] = NEVER; table.set([shows, i, NEVER, t === 'pane' ? 0 : dusty], k + 20);
-      if (away.has(o.id) || plan.removed[i] || shows > last) { table[k + 20] = NEVER; return; }
+      table.set([...(o.gmid ?? o.mid), NEVER], k); table[k + 7] = NEVER; table.set([shows, i, NEVER, t === 'pane' ? -1 : dusty], k + 20);
+      if (o.own && !away.has(o.id) && !plan.removed[i]) {
+        table[k + 20] = 0; table[k + 23] = shows > last ? -1 : -2 - shows;
+        const e = o.type === 'frame' && blasts.find((q) => abs(o.mid[1] - q.y) < 2.6 && hypot(o.mid[0] - q.x, o.mid[2] - q.z) < 4.4);
+        if (e) { // blown out by the charge beside it
+          const f = Math.round(e.tick + 1 + rr(3)), out = rr(19, 8), dx = (o.out?.[0] ?? 0) + (o.mid[0] - e.x) * 0.25, dz = (o.out?.[1] ?? 0) + (o.mid[2] - e.z) * 0.25, l = hypot(dx, dz) || 1; table.set(o.mid, k); ride(i, o.mid, f, null, p);
+          flight(id, f, p, [dx / l * out, rr(5), dz / l * out], 6, 0.8, [o.out?.[0] ?? 1, 0, o.out?.[1] ?? 0], 0.12, rr); return;
+        }
+        if (shows > last) return;
+      } else if (away.has(o.id) || plan.removed[i] || shows > last) { table[k + 20] = NEVER; return; }
       if (t === 'pane') { // the wave of a charge, the bend, and at the latest the break
         let gone = hit[i] < Infinity ? hit[i] - (rr() < 0.7 ? 46 * rr() ** 2 : 0) - 4 : NEVER; const c = o.mid, s = b.storey;
         for (const e of blasts) { if (abs(c[1] - e.y) > 11) continue; const w = windowBreaks(hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), 1.3, rr(1.6, 0.7)); if (w !== null) gone = min(gone, e.tick + 1 + w * 60); }
@@ -117,7 +128,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         if (plan.falls && s >= plan.base - 1 && patch(c) + rr(0.3) > 0.72) gone = min(gone, plan.t1 + 20 + rr() * (plan.lands - plan.t1 - 30)); // the bend of the whole
         table[k + 22] = gone; return;
       }
-      if (o.group >= 0 && done.has(o.group)) { table.copyWithin(k, T(o.group, 0), T(o.group, TEXELS)); return; } // one piece with the others of its group
+      if (o.group >= 0 && done.has(o.group)) { const a = table[k + 20], b1 = table[k + 23], from = T(done.get(o.group), 0); table.copyWithin(k, from, from + TEXELS * 4); table[k + 20] = a; table[k + 23] = b1; return; } // one piece with the others of its group
       const corner = plan.cornerOf[i], c = o.gmid ?? o.mid, side = [abs(b.pos[0]) > W * 0.6 ? sign(b.pos[0]) : 0, abs(b.pos[2]) > D * 0.6 ? sign(b.pos[2]) : 0];
       let on = i, loose = hit[i] + rr(9), bend = null, push = 1, thin = [0, 1, 0], lift = 0.12, swings = 0, turns = 0.12, blown = false;
       if (t === 'column') { // it cracks slantwise and buckles outward: its foot stands on the floor, its head hangs from the ceiling
@@ -134,15 +145,23 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         bend = { p: [c[0], c[1] + (rr() < 0.5 ? 1.2 : -1.2), c[2]], a: a * (rr() < 0.6 ? 1 : -1), x: o.out[1], z: -o.out[0] }; loose += rr(4, -4);
         if (o.type === 'band' && rr() < 0.2) { swings = 1; bend.a = -rr(1.5, 0.9); bend.p[1] = c[1] + 0.4; loose += rr(50, 10); }
       } else if (o.long !== undefined) { thin = o.long === 0 ? [0, 0, 1] : [1, 0, 0]; lift = o.thick * 0.45; }
+      if (on !== i && !blown) { ride(on, c, shows, null, p); ride(i, c, shows, null, p0); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) > 0.4) on = i; } // it has left its floor before: it bends round its own end
       loose = max(loose, shows + (blown ? 0 : 1)); table[k + 21] = on;
-      if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 30] = 0.18; table[k + 31] = swings;
-      if (o.group >= 0) done.add(o.group);
+      if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
+      if (o.group >= 0) done.set(o.group, id);
       if (!(loose <= last - 2)) return;
+      if (t === 'column' && !blown) for (let q = shows; q < loose; q++) { // the run whips it round: it lets go there, or, when that is at once, it keeps to its own body
+        ride(on, c, q, null, p0); ride(on, c, q + 1, null, p); if (hypot(p[0] - p0[0], p[1] - p0[1], p[2] - p0[2]) < 0.9) continue;
+        if (q < shows + 2 && on !== i) { table[k + 21] = on = i; q = shows - 1; } else { loose = max(q, shows + 1); break; }
+      }
       const s = (loose - shows) / 60, full = bend && { ...bend, a: bend.a * (swings ? 1 - exp(-1.6 * s) * Math.cos(3.4 * s) : 1) };
       if (blown) { ride(on, c, loose, null, p); p0[0] = p[0]; p0[1] = p[1]; p0[2] = p[2]; } else { ride(on, c, loose - 3, full, p0); ride(on, c, loose, full, p); }
       const w = [0, 1, 2].map((n) => max(-34, min(n === 1 ? 6 : 34, (p[n] - p0[n]) * 20))), l = hypot(side[0], side[1]) || 1, wild = rr(0.4, -0.4) * push;
       spin(P, 3, (side[0] / l) * push - side[1] * wild, 0, (side[1] / l) * push + side[0] * wild, v);
       const low = p[1] < 9 ? 1 : 0.6; w[0] += v[0] * low + rr(1.2, -1.2); w[1] += v[1] * low + rr(2.4, -0.8) + (blown ? rr(3) : 0); w[2] += v[2] * low + rr(1.2, -1.2);
+      if (rr() < 0.55) { // the heap spills over its sides
+        const x = p[0] - plan.cx, z = p[2] - plan.cz, along = plan.over ? x * plan.dir[0] + z * plan.dir[1] : 0, dx = x - along * plan.dir[0] * plan.over + rr(2, -2), dz = z - along * plan.dir[1] * plan.over + rr(2, -2), d = hypot(dx, dz) || 1, out = rr(plan.over ? 5 : 11, 2); w[0] += dx / d * out; w[2] += dz / d * out;
+      }
       flight(id, loose, p, w, o.size && o.size < 0.7 ? 7 : 14, turns, thin, lift, rr);
     });
 
@@ -160,6 +179,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   const api = {
     get on() { return on; },
     get plan() { return plan; },
+    recs, table, // tools/concrete-check.mjs
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
       const same = value && value === run;

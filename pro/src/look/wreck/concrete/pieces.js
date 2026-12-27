@@ -89,7 +89,7 @@ export function cutHouse(H, building, detail) {
     }
     return made;
   }
-  const loose = (type, mid, more) => { const id = rec(type, mid, more); (rest.get(part.m) ?? rest.set(part.m, []).get(part.m)).push({ ...part, bd: id, skin: 0, glass: 0 }); return id; };
+  const loose = (type, mid, more) => { const id = rec(type, mid, { own: part.m === 'alu', ...more }); (rest.get(part.m) ?? rest.set(part.m, []).get(part.m)).push({ ...part, bd: id, skin: 0, glass: 0 }); return id; };
   const some = (lo, hi) => { const cuts = []; for (let x = -1 + r(hi, lo); x < 1 - lo * 0.7; x += r(hi, lo)) cuts.push(x); return cuts; }; // lengths as shares of half the whole
 
   const fronts = new Map(); // body, side, real floor -> pieces of the front there
@@ -100,7 +100,7 @@ export function cutHouse(H, building, detail) {
     const edge = o.kind === 'slab' && (Math.abs(c[0]) > W - 0.05 || Math.abs(c[2]) > D - 0.05) ? (Math.abs(c[0]) / W > Math.abs(c[2]) / D ? [Math.sign(c[0]), 0] : [0, Math.sign(c[2])]) : null;
     const face = (id) => { if (!edge) return; const list = Array.isArray(id) ? id : [id], key = `${p.bd} ${edge} ${sub}`; for (const i of list) { recs[i].out = edge; (fronts.get(key) ?? fronts.set(key, []).get(key)).push(i); } };
     if (p.glass) { face(loose('pane', c, { s })); continue; }
-    if (o.kind === 'column') { lengths(p, 1, [r(-0.42, -0.62), r(0.12, -0.12), r(0.62, 0.42)], 'column', 0.85, few ? 3 : 7); continue; }
+    if (o.kind === 'column') { lengths(p, 1, [r(-0.42, -0.62), r(0.12, -0.12), r(0.62, 0.42)], 'column', 0.5, few ? 3 : 7); continue; }
     if (p.st === 'core' || (o.kind === 'core' && p.k === 'box' && Math.min(...s) < 0.5 && s[1] > 2.5 && !p.roof)) { plates(p, thin, s[2 - thin] > 3 ? 2 : 1, s[1] > 4 ? 3 : 2, 'core', p.m, 0.8); continue; }
     if (p.k === 'box' && s[thin] < 0.5 && s[long] > 4 && s[0] > 2 && s[2] > 2 && !p.skin) { if (p.m === 'officeFloor') { plates(p, 1, 2, 2, 'cover', p.m, 0); continue; } plates(p, 1, few ? 2 : 2 + (r() < 0.6), few ? 2 : 2 + (r() < 0.6), p.roof ? 'roof' : 'slab'); continue; }
     if (p.k === 'box' && s[0] > 6 && s[2] > 6) { // the house on the roof: four walls and a lid, and not a solid block

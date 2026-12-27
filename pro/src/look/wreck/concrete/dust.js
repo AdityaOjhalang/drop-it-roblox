@@ -12,6 +12,8 @@ export function concreteDust(plan, list, add, r) {
     // first a hard white puff at the windows, then its breath, slower and wider, that hangs behind
     add({ layer: 5, t0: t0 - 0.08, x: j.x, z: j.z, y0: j.y, dx: dx + dz * wide, dz: dz + dx * wide, v: v * r(1.1, 0.6), r0: r(1.1, 0.6), r1: tear ? r(2.6, 1.4) : r(4, 2.2), alpha: (tear ? 0.6 : 1) * r(1, 0.65), tone: r(0.25), life: r(1.1, 0.6), brief: 1.4, sink: r(3, 1.2) });
     if (tear) continue;
+    // the whole upper part slams down along its length: the air under it goes out on both sides and up, and wraps the pile
+    if (j.kind === 'land') for (let k = 0; k < 2; k++) add({ layer: 5, t0: t0 + r(0.3), x: j.x + r(4, -4), z: j.z + r(4, -4), y0: j.y + r(5, -1), dx: dx + r(0.8, -0.8), dz: dz + r(0.8, -0.8), v: v * r(0.8, 0.25), r0: r(3.2, 1.8), r1: r(9, 5), alpha: r(0.85, 0.5), tone: r(0.4), life: r(2.6, 1.5), brief: 3.4, sink: r(1.2, 0.5) });
     for (let k = 0; k < 2; k++) add({ layer: 5, t0: t0 + r(0.22, 0.02), x: j.x + dz * r(2.4, -2.4), z: j.z + dx * r(2.4, -2.4), y0: j.y + r(0.8, -1.4), dx: dx + dz * r(0.7, -0.7), dz: dz + dx * r(0.7, -0.7), v: v * r(0.65, 0.3), r0: r(2, 1.2), r1: r(5.6, 3), alpha: r(0.95, 0.55), tone: r(0.4, 0.05), life: r(1.7, 1), brief: 2, sink: r(3.4, 1.4) });
   }
 }

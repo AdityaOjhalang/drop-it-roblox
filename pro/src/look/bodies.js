@@ -1036,7 +1036,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
         if (K?.on) { // whole until it breaks, bent as the plan says; then its pieces take over
           const l = K.plan.flex(i, pos, tick), dusty = K.plan.dust(i, tick); if (l[3] < 1) quat.premultiply(q2.set(...l));
-          if (!loose[i] && glazed.has(i) && tick >= K.plan.hit[i] - 10) { loose[i] = 1; if (!far) fx.shatter(i, far, pos, quat, b.pos, 0); }
+          if (!loose[i] && glazed.has(i) && tick >= K.plan.hit[i] - 10) { loose[i] = 1; if (!far && i % 4 === 0) fx.shatter(i, far, pos, quat, b.pos, 0); } // for the ear; each call also throws paper
           row(i, pos, [quat.x, quat.y, quat.z, quat.w], 0, tick >= K.plan.swap[i] ? 0 : 1, b.pos, 0, dusty, pos, undefined, 0); last.set(pos, i * 3);
           continue;
         }

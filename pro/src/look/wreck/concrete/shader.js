@@ -1,7 +1,8 @@
 // How the pieces of a concrete house move, on the card. Eight texels a piece, written once before the plunger; from them and the tick follows where it
 // is: it rides on its body while it cracks, bends and hangs, then it flies free and comes to lie. No state: the same tick gives the same picture.
 //   0 middle at rest, tick it comes loose    1 place there, tick it lands    2 speed there, drag (s)    3 turn there    4 axis, whole angle of the flight
-//   5 tick it shows, the body it rides on (-1: the ground), tick it is gone, how dusty it is already
+//   5 tick it shows, the body it rides on (-1: the ground), tick it is gone, how dusty it is already (-1: never; under that: it shows before its body breaks, and
+//     that is at tick -2 - this)
 //   6 the point it bends round, by how much  7 axis of the bend (x, z), slide on the ground, swings (1) or just bends (0). Loose stones: size x, y, z
 export const WIDE = 1024, TEXELS = 8;
 export const MOVE = /* glsl */`
@@ -11,10 +12,11 @@ vec3 cTurn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w
 vec4 cMul(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz), a.w * b.w - dot(a.xyz, b.xyz)); }
 void cMove(inout vec3 pos, inout vec3 nor) {
   int id = int(aBody + 0.5); vec4 t0 = cT(id, 0), t5 = cT(id, 5), t7 = cT(id, 7);
-  cState = vec2(max(t5.w, clamp((cTick - t5.x + 24.0) / 60.0, 0.0, 0.86)), fract(float(id) * 0.61803));
+  float open = t5.w < -1.5 ? -2.0 - t5.w : t5.x;
+  cState = vec2(t5.w == -1.0 ? 0.0 : max(t5.w, clamp((cTick - open + 24.0) / 60.0, 0.0, 0.86)), fract(float(id) * 0.61803));
   if (cTick < t5.x || cTick >= t5.z) { pos = vec3(0.0, -90.0, 0.0); return; }
   if (cTick < t0.w) {
-    vec4 t6 = cT(id, 6); float s = (cTick - t5.x) / 60.0, u = clamp((cTick - t5.x) / max(1.0, min(t0.w, t5.x + 60.0) - t5.x), 0.0, 1.0), a = t6.w * (t7.w > 0.5 ? 1.0 - exp(-1.6 * s) * cos(3.4 * s) : u * u) * 0.5;
+    vec4 t6 = cT(id, 6); float s = max(0.0, cTick - open) / 60.0, u = clamp((cTick - open) / max(1.0, min(t0.w, open + 60.0) - open), 0.0, 1.0), a = t6.w * (t7.w > 0.5 ? 1.0 - exp(-1.6 * s) * cos(3.4 * s) : u * u) * 0.5;
     vec4 q = vec4(vec3(t7.x, 0.0, t7.y) * sin(a), cos(a));
     pos = t6.xyz + cTurn(q, pos - t6.xyz); nor = cTurn(q, nor);
     if (t5.y >= 0.0) { int row = int(t5.y + 0.5); vec4 b = texelFetch(bodyTex, ivec2(1, row), 0); pos = texelFetch(bodyTex, ivec2(0, row), 0).xyz + cTurn(b, pos - texelFetch(bodyTex, ivec2(2, row), 0).xyz); nor = cTurn(b, nor); }
