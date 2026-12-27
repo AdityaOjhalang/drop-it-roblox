@@ -13,7 +13,7 @@ const COURSE = {
   wind: [-1.25, 0.5], // m/s, a light breeze
   size: [1.0, 1.35, 2.7], // times the size of one roll of dust
   long: [1, 1.15, 1.45], // times how long the thick cloud holds
-  clear: [1.3, 4.5], // s: once the result shows, the thick cloud thins to 1/e in this time: over the pile, and far from it
+  clear: [1.0, 4.0], // s: once the result shows, the thick cloud thins to 1/e in this time: over the pile, and far from it
   high: { reach: 1.6, most: 0.32, size: 3.4, long: 3, n: 1100 }, // the glass tower, 150 m: the front runs through the streets as in life, between the houses
 };
 const PATH = 14;
@@ -320,7 +320,7 @@ export function dustAt(p, t, water, out, plan) {
     // the front stays low while it is pressed out, then it climbs
     y = p.y0 + cloudHeight(age, p.h, p.top) * p.frac * far * ease0 * (p.path ? ease((age - p.lift) / 2) : 1) + age * 0.1;
     y = Math.max(r * 0.28, y);
-    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - plan.clearFrom + 1) / (COURSE.clear[0] + (COURSE.clear[1] - COURSE.clear[0]) * ease(Math.hypot((x - plan.cx) / plan.spanX, (z - plan.cz) / plan.spanZ) - 1.2)));
+    a = p.alpha * fadeIn * Math.exp(-Math.max(0, age - p.hold * long) / (p.fade * long)) * Math.exp(-Math.max(0, t - plan.clearFrom + 1) / (plan.slow ?? 1) / (COURSE.clear[0] + (COURSE.clear[1] - COURSE.clear[0]) * ease(Math.hypot((x - plan.cx) / plan.spanX, (z - plan.cz) / plan.spanZ) - 1.2)));
     // old dust spreads out into a veil, it does not stay behind as small balls
     const spread = Math.max(0, age - p.hold * long * 0.7);
     r *= 1 + spread * 0.1;

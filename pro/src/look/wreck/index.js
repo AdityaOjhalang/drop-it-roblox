@@ -66,7 +66,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
       recs.push({ c, out, body: p.bd, s: storeyOf(c[1]), roof: !!p.roof, glass: true });
     }
   }
-  const stripAt = recs.length, STRIPS = Math.round(34 * (0.4 + 0.6 * detail));
+  const stripAt = recs.length, STRIPS = Math.round(44 * (0.4 + 0.6 * detail));
 
   // ---------------- the loose pieces: a few large, more in the middle, very many small ones
   const lr = seeded(77);
@@ -74,10 +74,10 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   const column = (len) => join([stub(lr, len, 0.95, 0.9, 0.5), tint(put(bars(lr, 7, 1.3, [1, 0, 0], 0.4, 0.5), len * 0.46, 0, 0), ...RUST), tint(put(bars(lr, 7, 1.2, [1, 0, 0], 0.4, 0.5), -len * 0.46, 0, 0, Math.PI), ...RUST)]);
   // n: how many for a bay that breaks. size from..to, speed outwards, drag in s (small: the air holds it), turns a second
   const KINDS = [
-    { geo: slabPiece(3.6, 2.6), n: 0.9, size: [0.75, 1.25], out: [1, 6], drag: 9, spin: 0.22, big: 1 },
-    { geo: slabPiece(2.2, 1.7), n: 1.6, size: [0.6, 1.15], out: [1, 8], drag: 7, spin: 0.4, big: 1 },
-    { geo: column(3.1), n: 0.9, size: [0.7, 1.1], out: [1, 6], drag: 9, spin: 0.25, big: 1 },
-    { geo: tint(section(lr, 4.4, 0.42, 0.9), ...STEEL), n: 1.4, size: [0.6, 1.2], out: [1, 7], drag: 7, spin: 0.35, big: 1 },
+    { geo: slabPiece(3.6, 2.6), n: 1.5, size: [0.75, 1.25], out: [1, 6], drag: 9, spin: 0.22, big: 1 },
+    { geo: slabPiece(2.2, 1.7), n: 2.4, size: [0.6, 1.15], out: [1, 8], drag: 7, spin: 0.4, big: 1 },
+    { geo: column(3.1), n: 1.4, size: [0.7, 1.1], out: [1, 6], drag: 9, spin: 0.25, big: 1 },
+    { geo: tint(section(lr, 4.4, 0.42, 0.9), ...STEEL), n: 2.2, size: [0.6, 1.2], out: [1, 7], drag: 7, spin: 0.35, big: 1 },
     { geo: rock(lr, 0.9), n: 10, size: [0.25, 1], out: [1, 10], drag: 4.5, spin: 0.9 },
     { geo: plate(lr, 1.1, 0.8, 0.22, 0.5), n: 8, size: [0.3, 1.1], out: [1, 10], drag: 3.5, spin: 1 },
     { geo: crumb(), n: 46, size: [0.08, 0.34], out: [2, 15], drag: 1.5, spin: 1.9 },
@@ -165,9 +165,9 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
     return show(g, material, 'W_LOOSE', shadow);
   }
   const stone = moved(M.broken, 'W_LOOSE', 'grit', (s) => { // pale outside, darker where it broke, every piece a little different
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(0.90, 0.98, 1.08) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(2.2, 3.6, wState.w);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.985, 0.95) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(2.2, 3.6, wState.w);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
   });
-  for (const k of KINDS) many(k, stone, true);
+  for (const k of KINDS) many(k, stone, true).receiveShadow = false; // the sun is to find the pile, also behind a neighbour
   many(shards, moved(new THREE.MeshStandardMaterial({ color: '#8fa39d', roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.6, vertexColors: true }), 'W_LOOSE', 'glint', (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <opaque_fragment>', `float wEdge = 1.0 - abs(dot(normal, geometryViewDir)); diffuseColor.a = mix(diffuseColor.a, 0.95, wEdge * wEdge);
 #if NUM_DIR_LIGHTS > 0
@@ -188,17 +188,17 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
 uniform sampler2D wHill; varying float vHigh;
 float hAt(vec2 p) { vec2 g = clamp(p / ${cell.toFixed(1)} + ${(N / 2 - 0.5).toFixed(1)}, vec2(0.0), vec2(${N - 2}.0)); ivec2 i = ivec2(floor(g)); vec2 f = fract(g); return mix(mix(texelFetch(wHill, i, 0).r, texelFetch(wHill, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(wHill, i + ivec2(0, 1), 0).r, texelFetch(wHill, i + ivec2(1, 1), 0).r, f.x), f.y); }
 float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5453); }`).replace('#include <begin_vertex>', `vec3 transformed = position; float h0 = hAt(position.xz);
-  vHigh = h0; float uneven = min(1.0, h0 * 0.5); transformed.y = h0 * 0.86 - 0.1 + uneven * ((hn(position.xz * 1.9) - 0.5) * 1.5 + (hn(position.xz * 0.6 + 9.0) - 0.5) * 1.7); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
+  vHigh = h0; float uneven = min(1.0, h0 * 0.5); transformed.y = h0 * 0.8 - 0.1 + uneven * ((hn(position.xz * 1.9) - 0.5) * 0.9 + (hn(position.xz * 0.6 + 9.0) - 0.5) * 1.5); transformed.xz += uneven * (vec2(hn(position.xz * 3.1 + 3.0), hn(position.xz * 2.7 + 7.0)) - 0.5) * 0.5;`);
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  if (vHigh < 0.12) discard;');
     };
     const m = M.broken.clone(), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-    m.flatShading = true; m.color.set('#b9c4d2'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(0.90, 0.98, 1.07) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 1.7;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
-    const mesh = show(g, m, '', true); mesh.customDepthMaterial = d;
+    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(0.92, 0.98, 1.02) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 1.9;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
+    const mesh = show(g, m, '', true); mesh.customDepthMaterial = d; mesh.receiveShadow = false;
     return { data, tex, mesh };
   })();
 
   // ---------------- soft puffs: the trails of the large pieces and what they throw up where they hit
-  const over = scene.userData.dustMesh, TRAIL = Math.round(9 * detail), PUFFS = KINDS.reduce((s, k) => s + (k.big ? k.count : 0), 0) * (TRAIL + 3), puffGeo = new THREE.InstancedBufferGeometry();
+  const over = scene.userData.dustMesh, TRAIL = Math.round(7 * detail), PUFFS = KINDS.reduce((s, k) => s + (k.big ? k.count : 0), 0) * (TRAIL + 3), puffGeo = new THREE.InstancedBufferGeometry();
   puffGeo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); puffGeo.setIndex([0, 1, 2, 0, 2, 3]);
   const [pA, pB, pC] = ['aA', 'aB', 'aC'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4); puffGeo.setAttribute(k, a); return a; }); puffGeo.instanceCount = PUFFS;
   const puffs = new THREE.Mesh(puffGeo, new THREE.ShaderMaterial({

@@ -45,11 +45,11 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
   }
 
   // ---------------- the floors between the charges, in the same beat: a row of small pale puffs out of the windows, no light, no pieces
-  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -11.2; u <= 11.3; u += 2.8) {
-    if (r() < 0.12) continue;
+  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -12; u <= 12.1; u += 1.6) {
+    if (r() < 0.07) continue;
     const v = u + r(0.9, -0.9), x = nx ? nx * (hx + 0.1) : v, z = nz ? nz * (hz + 0.1) : v, V = r(26, 15) * (0.55 + 0.45 * b.strength), a = r(0.3, -0.3), t0 = b.tick / 60 + r(0.02), lit = sunAt(x + nx * 4, b.y, z + nz * 4);
-    for (let i = 0; i < 4; i++) { const far = (i + r()) / 4, s = V * (0.15 + 0.85 * far); puff({ x: x - nx * 0.3, y: b.y + r(0.5, -0.5), z: z - nz * 0.3, mx: x, my: b.y, mz: z, vx: (nx - nz * (a + r(0.4, -0.4))) * s, vy: r(0.04, -0.16) * s, vz: (nz + nx * (a + r(0.4, -0.4))) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far),
-      r0: 0.3, r1: (0.6 + 0.8 * (1 - far)) * r(1.3, 0.6), life: r(1.2, 0.6), tone: r(0.3), alpha: r(0.75, 0.35) * (0.35 + 0.65 * b.strength), sink: r(2.2, 0.9), lit }); }
+    for (let i = 0; i < 2; i++) { const far = (i + r()) / 2, s = V * (0.15 + 0.85 * far); puff({ x: x - nx * 0.3, y: b.y + r(0.5, -0.5), z: z - nz * 0.3, mx: x, my: b.y, mz: z, vx: (nx - nz * (a + r(0.7, -0.7))) * s, vy: r(0.04, -0.16) * s, vz: (nz + nx * (a + r(0.7, -0.7))) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far),
+      r0: 0.3, r1: (1.3 + 1.2 * (1 - far)) * r(1.7, 0.7), life: r(1.1, 0.5), tone: r(0.3), alpha: r(0.42, 0.14) * (0.35 + 0.65 * b.strength), sink: r(2.2, 0.9), lit }); }
   }
 
   // ---------------- the waves: charges that belong together (one floor within half a second) push the town as one

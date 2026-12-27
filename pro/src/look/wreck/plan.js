@@ -128,6 +128,7 @@ export function planWreck(run, building) {
       tmp.set(f);
       for (let z = 1; z < N - 1; z++) for (let x = 1; x < N - 1; x++) { const n = z * N + x; f[n] = tmp[n] * 0.4 + (tmp[n - 1] + tmp[n + 1] + tmp[n - N] + tmp[n + N]) * 0.15; }
     }
+    for (let n = 0; n < f.length; n++) f[n] *= 1.4; // broken stuff takes more room than whole floors
   }
   function pile(x, z, tick) {
     const k = Math.min(frames - 1, Math.max(0, Math.floor(tick / EVERY))), gx = (x + half) / CELL - 0.5, gz = (z + half) / CELL - 0.5, i = Math.floor(gx), j = Math.floor(gz);

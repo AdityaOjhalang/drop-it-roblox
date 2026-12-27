@@ -575,7 +575,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       makePlan();
       let jetCount = 0;
       if (plan) {
-        if (api.clear !== null) plan.clearFrom = api.clear;
+        if (api.clear !== null) plan.clearFrom = api.clear; plan.slow = api.far ? 4 : 1; // from far away it is to be seen how it goes
         const share = amount < 0.99 ? Math.max(0.42, amount) : 1, grow = Math.pow(1 / share, 0.3);
         let shown = 0, m = 0;
         for (const p of plan.list) {
@@ -594,12 +594,12 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       }
       // from far away: how high the cloud stands over the roofs, as much of it as has come down
       if (api.far && plan?.crash) {
-        const age = runTime - plan.crash.t, k = plan.strength ** 1.6, up = 1 - Math.exp(-Math.max(0, age) / 1.5), open = Math.max(0, runTime - (api.clear ?? Infinity)), sink = Math.exp(-open / 6); // it sinks and opens over the place
+        const age = runTime - plan.crash.t, k = plan.strength ** 1.6, up = 1 - Math.exp(-Math.max(0, age) / 1.5), open = Math.max(0, runTime - (api.clear ?? Infinity)), sink = Math.exp(-open / 14); // it sinks and opens over the place
         if (age > 0) for (let i = 0; i < 300 && n < poured.length; i++) {
           const a = i * 2.39996, u = (i * 0.754877666) % 1, v = (i * 0.569840291) % 1, d = Math.sqrt(u), q = poured[n++];
           const wide = (62 + 74 * k) * up * (0.86 + 0.14 * Math.sin(i * 1.7)), dome = Math.pow(1 - u, 0.62) * (0.72 + 0.28 * Math.sin(a * 3 + 1.3));
           q.x = plan.crash.x + Math.cos(a) * d * wide - age * 0.8; q.z = plan.crash.z + Math.sin(a) * d * wide; q.y = 5 + (0.15 + 0.85 * v) * dome * 98 * k * up * sink + Math.min(age, 6) * 0.7 * v * sink;
-          q.r = (9 + 10 * ((i * 0.381966) % 1)) * (0.6 + 0.4 * up); q.a = 0.55 * (1 - 0.35 * v) * Math.exp(-open / (1.6 + 3.2 * d)); q.tone = 0.05;
+          q.r = (9 + 10 * ((i * 0.381966) % 1)) * (0.6 + 0.4 * up); q.a = 0.55 * (1 - 0.35 * v) * Math.exp(-open / (9 + 6 * d)); q.tone = 0.05;
         }
       }
       for (const o of dust) {
