@@ -10,6 +10,7 @@ import { bars, stub } from './pieces.js';
 import { shownAt } from './blast/wave.js';
 import { createWreck, isWreck } from './wreck/index.js';
 import { createConcrete, isConcrete } from './wreck/concrete/index.js';
+import { createBrick, isBrick } from './wreck/brick/index.js';
 
 const PARS = /* glsl */`
 attribute float aBody; uniform sampler2D bodyTex;
@@ -465,7 +466,7 @@ export function createBodies(building, detail = 1) {
 
   function patch(material) {
     const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
-    if (gate || isConcrete(building)) plain.set(material, { make: prev, key: key.bind(material) });
+    if (gate || isConcrete(building) || isBrick(building)) plain.set(material, { make: prev, key: key.bind(material) });
     material.onBeforeCompile = (s, r) => {
       prev?.call(material, s, r);
       s.uniforms.bodyTex = uniforms.bodyTex;
@@ -939,7 +940,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       H.own?.start(ownRow, data, N, M);
       for (const w of H.windows) glazed.add(w.b);
       if (gate) { W = createWreck({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
-      if (isConcrete(building)) { K = createConcrete({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
+      if (isConcrete(building) || isBrick(building)) { K = (isBrick(building) ? createBrick : createConcrete)({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
       if (N < 600 && !K) buildSlabRubble();
     },
     setRun(value) {
