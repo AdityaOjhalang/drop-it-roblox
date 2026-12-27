@@ -15,23 +15,23 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     const { t, power, size } = c;
     for (const [oi, o] of c.openings.entries()) {
       const [tx, tz] = [-o.nz, o.nx], turn = r(0.26, -0.26), cs = Math.cos(turn), sn = Math.sin(turn), dx = o.nx * cs - o.nz * sn, dz = o.nx * sn + o.nz * cs;
-      const own = size * o.k * r(1.25, 0.72), V = (sky ? 62 : 58) * own ** 0.8, late = t + o.late + r(0.02), rise = r(0.05, -0.1) + (c.y < 7 ? 0.12 : 0), lit = sunAt(o.x + o.nx * 5, o.y, o.z + o.nz * 5), dark = r(0.5);
+      const own = size * o.k * r(1.25, 0.72), V = (sky ? 50 : 58) * own ** 0.8, late = t + o.late + r(0.02), rise = r(0.05, -0.1) + (c.y < 7 ? 0.12 : 0), lit = sunAt(o.x + o.nx * 5, o.y, o.z + o.nz * 5), dark = r(0.5);
       const mouth = { mx: o.x + o.nx * 0.4, my: o.y, mz: o.z + o.nz * 0.4, tc: late };
       // the flash in the opening
       puff({ ...mouth, x: o.x + o.nx * 0.5, y: o.y, z: o.z + o.nz * 0.5, t0: late, r0: (sky ? 3.4 : 2) * own + 0.8, r1: (sky ? 6 : 3.4) * own + 0.9, life: 0.1, tone: -1, alpha: (o.k > 0.6 ? 1 : 0.55) * (brick ? 0.6 : 1), rank: 0, sink: 0 });
       // the jet: from the mouth to the tip, thin and fast in front, thick and slow behind; it frays into fingers
-      const fingers = Array.from({ length: 4 }, () => ({ a: r(0.42, -0.42), b: r(0.24, -0.16), k: r(1.2, 0.35), s: r(o.w * 0.42, -o.w * 0.42), h: r(o.h * 0.36, -o.h * 0.36) }));
+      const fan = sky ? 0.35 : 1, fingers = Array.from({ length: 4 }, () => ({ a: r(0.42, -0.42) * fan, b: r(0.24, -0.16) * fan, k: r(1.2, 0.35), s: r(o.w * 0.42, -o.w * 0.42), h: r(o.h * 0.36, -o.h * 0.36) }));
       const n = Math.round((sky ? 30 : 50) * crowd * (0.45 + 0.55 * o.k));
       for (let i = 0; i < n; i++) {
         const f = fingers[i % 4], far = ((i + r()) / n) ** 0.85, v = V * f.k * (0.05 + 0.95 * far), wide = 0.10 + 0.10 * (1 - far), a = f.a + r(wide, -wide), b = f.b + rise + r(wide, -wide) * 0.8;
-        const r1 = (0.6 + 1.5 * (1 - far) + r(0.8) * r()) * (0.75 + 0.45 * own) * (sky ? 1.1 : 1.05);
+        const r1 = (0.6 + 1.5 * (1 - far) + r(0.8) * r()) * (0.75 + 0.45 * own) * (sky ? 0.62 : 1.05);
         puff({ ...mouth, x: o.x + tx * f.s - o.nx * 0.5, y: o.y + f.h, z: o.z + tz * f.s - o.nz * 0.5, vx: (dx + tx * a) * v, vy: b * v, vz: (dz + tz * a) * v, tau: TAU * r(1.2, 0.85), t0: late + 0.012 + r(0.03) * (1 - far),
-          r0: 0.38 + 0.3 * (1 - far), r1, life: r(1.9, 1.0) * (0.7 + 0.4 * (1 - far)), tone: Math.min(1, dark + r(0.45)), alpha: r(0.9, 0.6) * (1 - 0.25 * far), sink: r(2.4, 1.0), lit });
+          r0: 0.38 + 0.3 * (1 - far), r1, life: (sky ? r(1.15, 0.75) : r(1.9, 1.0)) * (0.7 + 0.4 * (1 - far)), tone: Math.min(1, dark + r(0.45)), alpha: r(0.9, 0.6) * (1 - 0.25 * far), sink: r(2.4, 1.0), lit });
       }
       // pieces: concrete, dark steel and glass, most of them small
       for (let i = 0, m = Math.round((sky ? 18 : 26) * crowd * o.k); i < m; i++) {
         const glass = r() < (sky ? 0.5 : 0.3), a = r(0.5, -0.5), v = r(1, 0.25) ** 1.3 * (glass ? 34 : 40) * (0.7 + 0.4 * own), s = glass ? r(0.3, 0.07) : 0.05 + 0.34 * r() ** 3.2;
-        bits.push({ x: o.x + tx * r(o.w * 0.45, -o.w * 0.45), y: o.y + r(o.h * 0.42, -o.h * 0.42), z: o.z + tz * r(o.w * 0.45, -o.w * 0.45), vx: (dx + tx * a) * v, vy: r(0.30, -0.16) * v, vz: (dz + tz * a) * v, t0: late + r(0.03), drag: glass ? r(1.6, 0.7) : r(0.8, 0.2), g: 9.8,
+        bits.push({ x: o.x + tx * r(o.w * 0.45, -o.w * 0.45), y: o.y + r(o.h * 0.42, -o.h * 0.42), z: o.z + tz * r(o.w * 0.45, -o.w * 0.45), vx: (dx + tx * a) * v, vy: r(0.30, -0.16) * v, vz: (dz + tz * a) * v, t0: late + r(0.03), drag: glass ? (sky ? r(0.75, 0.4) : r(1.6, 0.7)) : sky ? r(0.5, 0.15) : r(0.8, 0.2), g: 9.8,
           sx: s * r(1.8, 0.8), sy: glass ? 0.012 : s * r(0.9, 0.4), sz: s, seed: r(), kind: glass ? 1 : 0, shade: glass ? 1 : brick && r() < 0.6 ? -r(0.5, 0.3) : r(0.5, 0.25), rank: r() });
       }
       if (oi === 0 && c.y < 7) {
@@ -44,12 +44,11 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     }
   }
 
-  // ---------------- the floors between the charges, in the same beat: a row of small pale puffs out of the windows, no light, no pieces
-  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -12; u <= 12.1; u += 1.6) {
-    if (r() < 0.07) continue;
-    const v = u + r(0.9, -0.9), x = nx ? nx * (hx + 0.1) : v, z = nz ? nz * (hz + 0.1) : v, V = r(26, 15) * (0.55 + 0.45 * b.strength), a = r(0.3, -0.3), t0 = b.tick / 60 + r(0.02), lit = sunAt(x + nx * 4, b.y, z + nz * 4);
-    for (let i = 0; i < 2; i++) { const far = (i + r()) / 2, s = V * (0.15 + 0.85 * far); puff({ x: x - nx * 0.3, y: b.y + r(0.5, -0.5), z: z - nz * 0.3, mx: x, my: b.y, mz: z, vx: (nx - nz * (a + r(0.7, -0.7))) * s, vy: r(0.04, -0.16) * s, vz: (nz + nx * (a + r(0.7, -0.7))) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far),
-      r0: 0.3, r1: (1.3 + 1.2 * (1 - far)) * r(1.7, 0.7), life: r(1.1, 0.5), tone: r(0.3), alpha: r(0.42, 0.14) * (0.35 + 0.65 * b.strength), sink: r(2.2, 0.9), lit }); }
+  // ---------------- the floors between the charges, in the same beat: an even row of short thin jets straight out of the windows, no light, no pieces
+  for (const b of beat) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -11; u <= 11.1; u += 2.2) {
+    const v = u + r(0.12, -0.12), x = nx ? nx * (hx + 0.1) : v, z = nz ? nz * (hz + 0.1) : v, V = r(30, 24) * (0.55 + 0.45 * b.strength), a = r(0.06, -0.06), t0 = b.tick / 60, lit = sunAt(x + nx * 4, b.y, z + nz * 4);
+    for (let i = 0; i < 4; i++) { const far = (i + r()) / 4, s = V * (0.06 + 0.94 * far); puff({ x: x - nx * 0.3, y: b.y + r(0.5, -0.5), z: z - nz * 0.3, mx: x, my: b.y, mz: z, vx: (nx - nz * (a + r(0.05, -0.05))) * s, vy: r(0.02, -0.05) * s, vz: (nz + nx * (a + r(0.05, -0.05))) * s, tau: TAU * r(1.2, 0.9), t0: t0 + 0.02 * (1 - far),
+      r0: 0.3, r1: (0.55 + 0.6 * (1 - far)) * r(1.2, 0.85), life: r(0.95, 0.65), tone: r(0.2), alpha: r(0.8, 0.6) * (0.35 + 0.65 * b.strength), sink: r(2.2, 0.9), lit }); }
   }
 
   // ---------------- the waves: charges that belong together (one floor within half a second) push the town as one
@@ -63,7 +62,7 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
   const foot = sky && waves.filter((w) => w.y < 7).sort((a, b) => b.power - a.power)[0];
   if (foot) for (let i = 0; i < 420; i++) {
     const a = i * 2.39996, ca = Math.cos(a), sa = Math.sin(a), v = r(66, 50) * (0.93 + 0.07 * Math.sin(a * 5)), x = ca * hx * 1.15, z = sa * hz * 1.15;
-    puff({ x, y: r(0.7, 0.1), z, vx: ca * v, vy: r(0.8), vz: sa * v, tau: r(1, 0.8), t0: foot.t + 0.05 + r(0.06), r0: 0.5, r1: r(2.6, 1.2), life: r(3, 1.6), tone: r(0.2), alpha: r(0.6, 0.35), sink: 0.1, mx: 0.6, lit: sunAt(x + ca * 30, 1, z + sa * 30) });
+    puff({ x, y: r(0.7, 0.1), z, vx: ca * v, vy: r(0.8), vz: sa * v, tau: r(1, 0.8), t0: foot.t + 0.05 + r(0.06), r0: 0.5, r1: r(4.6, 2.8), life: r(3, 1.6), tone: r(0.2), alpha: r(0.5, 0.3), sink: 0.1, mx: 0.6, lit: sunAt(x + ca * 30, 1, z + sa * 30) });
   }
   /** the first charge that is felt here: [when, how strong] */
   const first = (x, y, z, reach) => { let best = null; for (const c of charges) { const d = Math.hypot(c.x - x, c.y - y, c.z - z); if (d > reach) continue; const w = c.t + shockTime(d, c.power), k = c.power * (1 - d / reach); if (!best || w < best[0]) best = [w, k]; } return best; };
@@ -72,7 +71,7 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
   if (sky || H.size.h > 20) for (let y = sky ? FLOOR : 3.2; y < H.size.h - 1; y += sky ? FLOOR : 3.2) for (const [nx, nz] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) for (let u = -1; u <= 1; u += 3.1 / (nx ? hz : hx)) {
     const v = Math.max(-1, Math.min(1, u + r(0.1, -0.1))), x = nx ? nx * (hx + 0.15) : v * hx, z = nz ? nz * (hz + 0.15) : v * hz, w = first(x, y, z, 27);
     if (!w || r() > 0.4 + w[1]) continue;
-    puff({ x, y: y - r(0.3), z, vx: nx * r(5, 1.5) * (0.4 + w[1]), vy: r(0.6, -0.6), vz: nz * r(5, 1.5) * (0.4 + w[1]), tau: 0.35, t0: w[0], r0: 0.25, r1: r(1.5, 0.7), life: r(2.2, 0.9), tone: r(0.2), alpha: 0.10 + 0.42 * w[1], sink: r(1.6, 0.6), lit: sunAt(x + nx, y, z + nz), mx: 0.45 });
+    puff({ x, y: y - r(0.3), z, vx: nx * r(5, 1.5) * (0.4 + w[1]), vy: r(0.6, -0.6), vz: nz * r(5, 1.5) * (0.4 + w[1]), tau: 0.35, t0: w[0], r0: 0.25, r1: r(1.5, 0.7), life: sky ? r(1, 0.6) : r(2.2, 0.9), tone: r(0.2), alpha: 0.10 + 0.42 * w[1], sink: r(1.6, 0.6), lit: sunAt(x + nx, y, z + nz), mx: 0.45 });
   }
   // dust that jumps off the ground, in the instant the wave runs over it
   const R = sky ? 92 : 46;
@@ -81,7 +80,7 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     if (high(x, z)) continue;
     const w = first(x, 0, z, R * 1.25); if (!w) continue;
     const ox = Math.cos(a), oz = Math.sin(a), k = w[1];
-    puff({ x, y: 0.1, z, vx: ox * r(9, 2) * k, vy: r(sky ? 5 : 3.4, 0.7) * k, vz: oz * r(9, 2) * k, tau: 0.4, t0: w[0], r0: 0.3, r1: r(2.0, 0.9) * (0.6 + 0.7 * k), life: r(2.4, 1.0), tone: r(0.12), alpha: Math.min(sky ? 0.85 : 0.31, (sky ? 1.25 : 0.4) * k), sink: 0.35, mx: 0.62, lit: sunAt(x, 0.5, z) });
+    puff({ x, y: 0.1, z, vx: ox * r(9, 2) * k, vy: r(sky ? 5 : 3.4, 0.7) * k, vz: oz * r(9, 2) * k, tau: 0.4, t0: w[0], r0: 0.3, r1: (sky ? r(5.5, 3.5) : r(2.0, 0.9)) * (0.6 + 0.7 * k), life: r(2.4, 1.0), tone: r(0.12), alpha: Math.min(sky ? 0.2 : 0.31, (sky ? 0.42 : 0.4) * k), sink: 0.35, mx: 0.62, lit: sunAt(x, 0.5, z) });
   }
   // leaves
   for (const q of trees) {

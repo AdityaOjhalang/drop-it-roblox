@@ -136,13 +136,13 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       o.climb = climb * r(0.34, 0.02); o.lift = 1.1; o.top = top; o.frac = r(0.34, 0.02);
       o.r0 = size * r(1.5, 0.8); o.r1 = size * (1.8 + 3.6 * grain);
       o.alpha = r(0.85, 0.5); o.hold = r(1.8, 0.8); o.fade = r(2.6, 1.4);
-      if (high_) o.alpha *= Math.min(1, 0.3 + share * 7); // the first few would lie on the square as single balls
     } else if (layer === 1) {
       x += r(spanX, -spanX) * 0.7; z += r(spanZ, -spanZ) * 0.7;
       const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1;
       o.x = x; o.z = z; o.dx = dx / l + r(0.4, -0.4); o.dz = dz / l + r(0.4, -0.4);
       o.reach = reach * r(0.45, 0.08); o.tau = r(1.6, 0.9); o.y0 = r(2.0, 0.8);
       o.frac = Math.min(1.1, later * (0.1 + 0.9 * Math.pow(r(), 1.5))); o.h = h; o.top = top; o.lift = 0.25;
+      if (high_) o.frac *= 1 - 0.8 * ease((Math.hypot(x + o.dx * o.reach - cx, z + o.dz * o.reach - cz) - 38) / 30); // far out it stays low: one alone over a roof looks as if that house burnt
       o.r0 = size * r(1.6, 0.9); o.r1 = size * (1.7 + 3.8 * grain);
       o.alpha = r(0.8, 0.45); o.hold = r(2.2, 1.0); o.fade = r(3.0, 1.6);
     } else {
@@ -153,10 +153,17 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       o.r0 = size * r(2.0, 1.2); o.r1 = size * r(4.0, 2.4);
       o.alpha = r(0.95, 0.65); o.hold = r(1.8, 0.9); o.fade = r(2.6, 1.5); o.tone = r(0.6, 0.2);
     }
+    if (high_) o.alpha *= Math.min(1, share * 6); // the first few would stand there as single balls: the ring below comes first
     o.hold *= long; o.fade *= long;
     // the thick cloud: how long it counts as the landing cloud (it clears around the end of the run)
     o.count = Math.max(1.2, Math.min(endT + r(1.9, 1.2) - t0, (o.hold + o.fade * 1.1) * (isTower ? 1.6 : 1)));
     add(o);
+  }
+
+  // the first dust at its foot is one low ring, closed all round, its edge torn
+  if (high_) for (let i = 0; i < 320; i++) {
+    const u = seeded(seed + 100 + i), a = i * 2.39996, ca = Math.cos(a), sa = Math.sin(a), share = (0.03 + 0.35 * Math.sqrt((i * 0.618034) % 1)) * (0.94 + 0.05 * Math.sin(a * 5) + 0.04 * Math.sin(a * 11 + 1)), run14 = dustFront(14, h, flow).r * share, x = ca * halfW * 0.95, z = sa * halfD * 0.95;
+    add({ layer: 0, kept: true, t0: first - 0.35 + u(0.3), alpha: u(0.6, 0.4), tone: u(0.2), y0: u(0.9, 0.4), climb: 0, r0: u(3, 2), r1: u(5.4, 4), tau: 1, reach: 0, hold: u(2.4, 1.7), fade: u(1.6, 1.1), count: 5, path: way(high, x, z, ca, sa, run14), x, z, dx: 0, dz: 0, lift: 0.8, share, run: run14, h, flow, top, frac: u(0.05, 0.01) });
   }
 
   // the streets of the glass tower: one front from house to house, on the ground, low at its head and higher behind it, so the fall stays in sight.
@@ -192,8 +199,10 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     // the Glass Tower: floor after floor, bay after bay. First a hard, thin jet at every window row, then the thick breath of the floor that is crushed
     const t0 = j.tick / 60, v = Math.max(9, jetSpeed(Math.max(4, j.fall), 64, 26)), a = r(0.5, -0.5);
     if (j.y < 4) continue;
-    add({ layer: 5, t0: t0 - 0.12, x: j.x, z: j.z, y0: j.y, dx: j.dx + j.dz * a * 0.7, dz: j.dz + j.dx * a * 0.7, v: v * r(1, 0.45), r0: r(1.5, 0.9), r1: r(5.2, 2.6), alpha: r(1, 0.6), tone: r(0.3), life: r(1.5, 0.8), sink: r(2, 0.6) });
-    for (let n = 0; n < 2; n++) add({ layer: 5, t0: t0 + r(0.25, 0.05), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2.5, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.5, 0.2), r0: r(3, 2), r1: r(8, 3.6), alpha: r(0.8, 0.45), tone: r(0.45, 0.1), life: r(2.4, 1.3), sink: r(2.6, 1.2) });
+    // high up it is thin, falls, and is gone at once: only the floors that close at this moment give dust, no collar stays round the house. Low down it feeds the cloud
+    const low = ease((44 - j.y) / 22), b = (up, down) => up + (down - up) * low;
+    add({ layer: 5, t0: t0 - 0.12, x: j.x, z: j.z, y0: j.y, dx: j.dx + j.dz * a * 0.7, dz: j.dz + j.dx * a * 0.7, v: v * r(1, 0.45), r0: b(0.7, 1) * r(1.5, 0.9), r1: b(0.6, 1) * r(5.2, 2.6), alpha: b(0.75, 1) * r(1, 0.6), tone: r(0.3), life: b(0.32, 1) * r(1.5, 0.8), brief: b(1, 3), sink: b(4, 1) * r(2, 0.6) });
+    for (let n = 0; n < 2; n++) add({ layer: 5, t0: t0 + r(0.25, 0.05), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2.5, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.5, 0.2), r0: b(0.5, 1) * r(3, 2), r1: b(0.5, 1) * r(8, 3.6), alpha: b(0.6, 1) * r(0.8, 0.45), tone: r(0.45, 0.1), life: b(0.3, 1) * r(2.4, 1.3), brief: b(1.1, 3.4), sink: b(4, 1) * r(2.6, 1.2) });
   }
   const floors = [];
   H.bodies.forEach((b, i) => { if (b.kind === 'slab') (floors[b.storey] ??= []).push(i); });
@@ -307,7 +316,7 @@ export function dustAt(p, t, water, out, plan) {
     y = Math.max(r * 0.3, p.y0 - age * age * (p.sink ?? 0.35)); // the hanging curtain sinks
     const above = plan?.roof ? Math.max(0, y + r * 0.5 - plan.roof[Math.min(plan.roof.length - 1, Math.max(0, Math.round(t * 10)))]) : 0;
     y -= above * 0.6; // the falling house draws it down: nothing stays in the air over the roof
-    a = p.alpha * fadeIn * Math.exp(-age / (p.life ?? (p.sink ? 2.2 : 1.4) * long) - above / 5);
+    a = p.alpha * fadeIn * Math.exp(-age / (p.life ?? (p.sink ? 2.2 : 1.4) * long) - above / 5) * (p.brief ? 1 - ease(age / p.brief - 0.25) : 1);
   } else {
     const go = 1 - Math.exp(-age / (p.tau * 0.75)), ease0 = 1 - Math.exp(-age / 0.6);
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.3)) + age * 0.22) * size;

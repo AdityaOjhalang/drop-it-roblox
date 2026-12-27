@@ -74,13 +74,13 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   const column = (len) => join([stub(lr, len, 0.95, 0.9, 0.5), tint(put(bars(lr, 7, 1.3, [1, 0, 0], 0.4, 0.5), len * 0.46, 0, 0), ...RUST), tint(put(bars(lr, 7, 1.2, [1, 0, 0], 0.4, 0.5), -len * 0.46, 0, 0, Math.PI), ...RUST)]);
   // n: how many for a bay that breaks. size from..to, speed outwards, drag in s (small: the air holds it), turns a second
   const KINDS = [
-    { geo: slabPiece(3.6, 2.6), n: 1.5, size: [0.75, 1.25], out: [1, 6], drag: 9, spin: 0.22, big: 1 },
-    { geo: slabPiece(2.2, 1.7), n: 2.4, size: [0.6, 1.15], out: [1, 8], drag: 7, spin: 0.4, big: 1 },
-    { geo: column(3.1), n: 1.4, size: [0.7, 1.1], out: [1, 6], drag: 9, spin: 0.25, big: 1 },
-    { geo: tint(section(lr, 4.4, 0.42, 0.9), ...STEEL), n: 2.2, size: [0.6, 1.2], out: [1, 7], drag: 7, spin: 0.35, big: 1 },
-    { geo: rock(lr, 0.9), n: 10, size: [0.25, 1], out: [1, 10], drag: 4.5, spin: 0.9 },
-    { geo: plate(lr, 1.1, 0.8, 0.22, 0.5), n: 8, size: [0.3, 1.1], out: [1, 10], drag: 3.5, spin: 1 },
-    { geo: crumb(), n: 46, size: [0.08, 0.34], out: [2, 15], drag: 1.5, spin: 1.9 },
+    { geo: slabPiece(3.6, 2.6), n: 1.5, size: [0.75, 1.25], out: [3, 10], drag: 9, spin: 0.22, big: 1 },
+    { geo: slabPiece(2.2, 1.7), n: 2.4, size: [0.6, 1.15], out: [3, 13], drag: 7, spin: 0.4, big: 1 },
+    { geo: column(3.1), n: 1.4, size: [0.7, 1.1], out: [3, 10], drag: 9, spin: 0.25, big: 1 },
+    { geo: tint(section(lr, 4.4, 0.42, 0.9), ...STEEL), n: 2.2, size: [0.6, 1.2], out: [3, 12], drag: 7, spin: 0.35, big: 1 },
+    { geo: rock(lr, 0.9), n: 10, size: [0.25, 1], out: [3, 16], drag: 4.5, spin: 0.9 },
+    { geo: plate(lr, 1.1, 0.8, 0.22, 0.5), n: 8, size: [0.3, 1.1], out: [3, 16], drag: 3.5, spin: 1 },
+    { geo: crumb(), n: 46, size: [0.08, 0.34], out: [5, 24], drag: 3, spin: 1.9 },
   ];
   const slabs = [...list.keys()].filter((i) => list[i].kind === 'slab');
   let next = stripAt + STRIPS;
@@ -318,7 +318,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         if (fall >= NEVER) { table[at(sid, 0) + 3] = NEVER; continue; }
         const t0 = fall + rr(9), size = panes[n].s, u = rr(0.5, -0.5) * size[out[0] ? 2 : 0], c = [o.c[0] + (out[0] ? 0 : u), o.c[1] + rr(0.5, -0.5) * size[1], o.c[2] + (out[0] ? u : 0)], v = start(c, t0, -34); turnOf(out, 0);
         const push = fall === blown ? rr(19, 6) : rr(3.2, 0.3), side = rr(1.6, -1.6), big = 0.13 + 0.62 * rr() ** 2.2;
-        flight(sid, t0, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * side, v[1] + rr(1, -1.5), v[2] + out[1] * push + out[0] * side], 0.75 + big * 1.1, 1.3, [0, 0, 1], 0.03, 0.25, rr);
+        flight(sid, t0, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * side, v[1] + rr(1, -1.5), v[2] + out[1] * push + out[0] * side], 1.5 + big * 1.2, 1.3, [0, 0, 1], 0.03, 0.25, rr);
         table.set([big * rr(1.2, 0.7), big * rr(1.9, 0.7), big], at(sid, 7));
       }
     });
@@ -340,7 +340,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const g = 9.81 * k.drag;
       for (let j = 0; j < TRAIL; j++) {
         const s = (j + rr()) / TRAIL * Math.min(end.s, 1.9), left = Math.exp(-s / k.drag), e = k.drag * (1 - left);
-        setPuff([p[0] + v0[0] * e, p[1] + (v0[1] + g) * e - g * s, p[2] + v0[2] * e], t0 + s * 60, [v0[0] * 0.25, ((v0[1] + g) * left - g) * 0.22, v0[2] * 0.25], size * rr(1.5, 0.8), rr(1.7, 0.8), 0.34 * (1 - s / 2.4), rr(0.75, 0.2));
+        setPuff([p[0] + v0[0] * e, p[1] + (v0[1] + g) * e - g * s, p[2] + v0[2] * e], t0 + s * 60, [v0[0] * 0.25, ((v0[1] + g) * left - g) * 0.22, v0[2] * 0.25], size * rr(1.2, 0.6), rr(0.9, 0.5), 0.3 * (1 - s / 2.4), rr(0.75, 0.2));
       }
       for (let j = 0; j < 3; j++) { const a = rr(6.28), w = rr(6, 2); setPuff([end.x, end.y + 0.3, end.z], end.land + rr(4), [Math.cos(a) * w, rr(2.5, 0.6), Math.sin(a) * w], size * rr(2.6, 1.5), rr(2.6, 1.4), 0.42, rr(0.9, 0.4)); }
     }

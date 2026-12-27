@@ -4,6 +4,7 @@
 //   hit      per body: the tick the crush front reaches it (Infinity: never). A floor is hit when the gap to the floor below closes
 //   lattice  the house as one cloth: 20 levels of 4 x 4 crossings, each the mean of the floors that meet there, every 2nd tick
 import { seeded } from '../geo.js';
+import { shownAt } from '../blast/wave.js';
 
 export const STEP = 2, NODES = 16, isWreck = (o) => (o?.id ?? o?.style) === 'glass-tower';
 export const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -45,13 +46,15 @@ export function planWreck(run, building) {
   const knocks = slabs.map((l, s) => ({ t: l.map((i) => hit[i]).sort((a, b) => a - b)[l.length >> 1], y: levels[s + 1] })).filter((o) => o.t < Infinity).sort((a, b) => a.t - b.t);
   const roof = near(S - 1, 0, 0); let first = 0; while (first < run.ticks && list[roof].pos[1] - run.pose(first)[roof * 7 + 1] < 1.5) first += 2; // it begins to sink
   const pivot = Math.min(...knocks.filter((o) => o.t < first).map((o) => o.y), 200) % 200, LEAN = [0.8, -0.6], belts = building.belts?.storeys ?? [], lean = [0, 0, 0];
+  // while a charge up there still waits nothing moves: its packs are strapped to a column that stands still
+  const waits = Math.max(0, ...[...shownAt(run.events)].filter(([e]) => e.y >= pivot - 0.1).map(([, tick]) => tick)), from = Math.max(first - 70, waits);
   /** moves pos; returns the small turn of the piece with it, as a vector (radians) */
   function flex(i, pos, tick) {
     const b = list[i], [x, y, z] = b.pos, still = soft(0.2, 9, pos[1] - end[i * 7 + 1]), drop = y - pos[1];
     lean[0] = lean[1] = lean[2] = 0;
-    if (still <= 0 || tick < first - 70) return lean;
+    if (still <= 0 || tick < from) return lean;
     if (y > pivot) {
-      const a = still * soft(first - 70, first + 50, tick) * (0.024 + 0.022 * soft(4, 60, drop)), up = y - pivot, w = still * soft(first - 50, first + 160, tick) * 0.055;
+      const a = still * soft(from, from + 120, tick) * (0.024 + 0.022 * soft(4, 60, drop)), up = y - pivot, w = still * soft(from + 20, from + 230, tick) * 0.055;
       const ruin = still * soft(0.5, 0.86, drop / Math.max(1, y - end[i * 7 + 1])), top = b.storey === S - 1 ? ruin * 0.2 : 0;
       lean[0] = LEAN[1] * (a + top); lean[1] = w; lean[2] = -LEAN[0] * (a + top);
       const lx = pos[0], lz = pos[2];

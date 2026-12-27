@@ -39,7 +39,10 @@ void wMove(inout vec3 pos, inout vec3 nor) {
   if (wTick < t0.w) { pos = vec3(0.0, -90.0, 0.0); return; }
   wFly(id, t0, P, q);
   vec3 size = wT(id, 7).xyz;
-  pos = P + wTurn(q, pos * size); nor = normalize(wTurn(q, nor / size));
+  pos = wTurn(q, pos * size); nor = normalize(wTurn(q, nor / size));
+  // what is small and fast is drawn a little long, as an eye sees it
+  vec4 t1 = wT(id, 1), t2 = wT(id, 2); if (wTick < t1.w && max(size.x, size.y) < 0.8) { float left = exp(-(wTick - t0.w) / 60.0 / t2.w); vec3 go = vec3(t2.x * left, (t2.y + 9.81 * t2.w) * left - 9.81 * t2.w, t2.z * left); pos += go * sign(dot(pos, go)) * 0.008; }
+  pos += P;
   #else
   vec4 t6 = wT(id, 6); vec3 n = vec3(t6.x, 0.0, t6.y), up = vec3(0.0, 1.0, 0.0), r = cross(up, n); float v;
   if (t5.z >= 0.0) {
