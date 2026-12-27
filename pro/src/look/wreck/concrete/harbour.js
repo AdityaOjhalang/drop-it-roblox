@@ -49,10 +49,12 @@ function shed(id, o, b, shows, loose, plan, bend) {
 
 export const HARBOUR = {
   rules, replan, shed,
+  aim: 90, // its fall is short: a piece is aimed into the zone even when it comes loose late
+  spill: 0.3, // a low house: its heap spreads a little, it does not throw slabs onto the street
   inside: true, // desks, boards and paper stay in their floor until it lands: no flakes in the air
   own: true, // a piece blown out of a column starts where its column is, not where the floor over it is
   low: 1, // the front and the roof edge are not thrown up: they tip and drop
-  push: 0.6, // a brick panel is heavy: it tips out and drops near its wall
+  push: 0.4, // a brick panel is heavy: it tips out and drops near its wall
   /** the loose stuff: where a floor is crushed concrete lumps, crumbs and steel; where a brick panel lands red lumps and single bricks */
   kinds: (lr) => [
     { geo: bars(lr, 6, 1.7, [1, 0.1, 0], 0.5, 0.8), n: 1, size: [0.7, 1.4], out: [1, 3.5], steel: 1 },
