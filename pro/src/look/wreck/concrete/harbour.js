@@ -11,6 +11,11 @@ const tinted = (g, c) => { const n = g.attributes.position.count, col = g.attrib
 /** p: a part of the house, o: its body, k: what cutHouse lends. true: it is cut here */
 function rules(p, o, k) {
   const { c, s, thin, long } = k;
+  if (o.kind === 'column' && p.k === 'box') { // slim columns: four bars at a break, and a thin skin of paint is no column of its own
+    if (Math.min(s[0], s[2]) < 0.12) return true;
+    if (s[1] < 0.5) { k.lengths(p, 1, [], 'column', 0, 0); return true; } // a painted ring: one piece, no bars
+    k.lengths(p, 1, [k.r(-0.42, -0.62), k.r(0.12, -0.12), k.r(0.62, 0.42)], 'column', 0.5, k.few ? 2 : 4); return true;
+  }
   if (p.k !== 'box' || o.kind !== 'slab' || !k.edge) return false;
   if (p.m === 'brick' && p.skin) { // a panel of the front: plates of a metre or two, along the joints
     if (s[long] < 0.25) return true; // a sliver: it goes with the dust
