@@ -2024,7 +2024,7 @@ const filmHook = {
     run.hung = ui.fired.charges;
     while (!run.done) run.advance(200);
     ui.phase = 'playing'; ui.step = 'fire';
-    ui.runDamage = { windows: 0, blastTick: 0, hits: [] };
+    ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, run, FLOOR, state.job.goal) };
     const t0 = performance.now(), next = makeFilm(run, opts), ms = performance.now() - t0;
     if (opts.only) return { ...next, ms };
     view.setRun(run); ui.tick = 0; ui.playing = true; rate = ui.speed = 1; $('#hint').hidden = $('#pointer').hidden = true;
