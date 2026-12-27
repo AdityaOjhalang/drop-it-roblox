@@ -14,6 +14,7 @@ import { plan as directBlockbuster } from './blockbuster.js';
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
 const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
+const LEAP = 13; // ticks: more than this from one picture to the next is a cut in the time (blockbuster.js), not a speed
 const FASTEST = 7; // m/s: a drone. A dolly and a crane are slower
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v));
 const soft = (k) => { const t = clamp(k); return t * t * t * (t * (t * 6 - 15) + 10); };
@@ -206,7 +207,7 @@ function clockOf(f, slowly, whole, short) {
   for (let i = 0; i < (f.stands ? 1.5 : whole ? min(2, f.end / HZ + 2.95 - list.length / HZ) : TAIL) * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));
   return Float32Array.from(list);
 }
-export const tickAt = (film, t) => { const c = film.clock, x = clamp(t * HZ, 0, c.length - 1), i = floor(x); return i + 1 < c.length ? mix(c[i], c[i + 1], x - i) : c[i]; };
+export const tickAt = (film, t) => { const c = film.clock, x = clamp(t * HZ + 1e-6, 0, c.length - 1), i = floor(x); return i + 1 < c.length && c[i + 1] - c[i] < LEAP ? mix(c[i], c[i + 1], x - i) : c[i]; };
 const whenOf = (clock, tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; };
 
 /** The camera at a moment: a cubic B-spline through the keys, so neither place nor speed ever jumps inside a shot. */
@@ -230,8 +231,10 @@ const SLIM = [TASTE[1], TASTE[0], TASTE[2]]; // a slim tower tips: the first fil
 
 /** opts: { cut: A or B, the two ways to film a high house (towers.js), take: 0, 1, 2 (watch again), short: one moving wide shot, slow: slow motion at the big moment } */
 export function plan(run, building, place, opts = {}) {
-  const { take = 0, short = false, slow = true, cut = 'A' } = opts;
-  if (cut === 'onetake' || cut === 'blockbuster') return (cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, opts); // the two that are being made
+  const { take = 0, short = false, slow = true } = opts, high = building.id === 'glass-tower';
+  // the Glass Tower has two films of its own: ONE TAKE, and with "watch again" BLOCKBUSTER, in turns. A plan that is tried again gets the second half of ONE TAKE
+  const cut = opts.cut ?? (high ? (take % 2 && !short ? 'blockbuster' : 'onetake') : 'A');
+  if (cut === 'onetake' || cut === 'blockbuster') return (cut === 'onetake' ? directOneTake : directBlockbuster)(run, building, place, { short });
   if (building.front) return directTheatre(run, building, place, { take, short, slow });
   if (building.ring) return directDrum(run, building, place, { take, short, slow });
   if (building.grid.height * building.grid.storeys > 50 && !short && take === 0) { const film = directTower(run, building, place, { take, slow, cut }); if (film) return film; }

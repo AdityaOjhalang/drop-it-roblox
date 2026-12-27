@@ -79,7 +79,7 @@ export function createPost(renderer, sunDir, low = 0) {
     }`, { tex: { value: null }, step_: { value: new THREE.Vector2() } });
 
   const combine = pass(/* glsl */`
-    varying vec2 vUv; uniform sampler2D tex, tAO; uniform float amount;
+    varying vec2 vUv; uniform sampler2D tex, tAO; uniform float amount, haze;
     #ifdef AIR
     uniform vec3 sun; uniform mat4 camWorld; ${POS} ${AIR}
     #endif
@@ -91,10 +91,10 @@ export function createPost(renderer, sunDir, low = 0) {
       vec3 p = viewPos(vUv); float dist = length(p);
       if (dist < 1200.0) { // the sky has its own air
         vec4 air = airOf(mat3(camWorld) * (p / dist), camWorld[3].y, dist, sun);
-        c.rgb = mix(c.rgb, air.rgb, air.a);
+        c.rgb = mix(c.rgb, air.rgb, min(0.93, air.a * haze));
       }
       #endif
-      gl_FragColor = vec4(c.rgb, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 }, ...(low ? { sun: { value: sunDir }, camWorld: { value: new THREE.Matrix4() }, tDepth: depth, projInv, proj } : {}) }, low ? { defines: { AIR: 1 } } : {});
+      gl_FragColor = vec4(c.rgb, 1.0); }`, { tex: { value: main.texture }, tAO: { value: aoA.texture }, amount: { value: 1 }, haze: { value: 1 }, ...(low ? { sun: { value: sunDir }, camWorld: { value: new THREE.Matrix4() }, tDepth: depth, projInv, proj } : {}) }, low ? { defines: { AIR: 1 } } : {});
 
   const down = pass(/* glsl */`
     varying vec2 vUv; uniform sampler2D tex; uniform vec2 texel; uniform float threshold;
@@ -105,7 +105,9 @@ export function createPost(renderer, sunDir, low = 0) {
       gl_FragColor = vec4(s, 1.0); }`, { tex: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
 
   const final = pass(/* glsl */`
-    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec4 uWaves[4]; ${POS}
+    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec3 lens; uniform vec4 uWaves[4]; ${POS}
+    // lens: strength, distance of the sharp plane, widest smear (film). How wide a point is smeared, share of the picture's height
+    float smear(vec2 at){ return min(lens.z, lens.x * abs(1.0 / lens.y + 1.0 / viewPos(at).z)); }
     vec3 aces(vec3 x){
       const mat3 i = mat3(0.59719, 0.07600, 0.02840, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777);
       const mat3 o = mat3(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602);
@@ -143,6 +145,18 @@ export function createPost(renderer, sunDir, low = 0) {
         }
         c = sum / w;
       }
+      if (lens.x > 0.0) {
+        // what lies before the sharp plane spreads over it, what lies behind does not
+        float own = smear(uv), w = 1.0, here = -viewPos(uv).z, turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 sum = c;
+        for (int i = 1; i < 64; i++) {
+          float a = float(i) * 2.39996 + turn * 6.2832, k = sqrt((float(i) - 0.5 + turn * 0.9) / 64.0) * lens.z;
+          vec2 q = uv + vec2(cos(a) / uAspect, sin(a)) * k; float s = smear(q), far = -viewPos(q).z;
+          if (far > here * 1.05) s = min(s, own);
+          float u = smoothstep(k * 0.7 - 0.0006, k + 0.0006, s);
+          sum += min(texture2D(tex, q).rgb, vec3(5.0)) * u; w += u;
+        }
+        c = sum / w;
+      }
       c += (texture2D(b0, uv).rgb * 0.5 + texture2D(b1, uv).rgb * 0.8 + texture2D(b2, uv).rgb + texture2D(b3, uv).rgb) * bloom;
       c += waveGlint * vec3(1.0, 0.96, 0.88);
       c += flash * vec3(1.0, 0.88, 0.66);
@@ -160,7 +174,7 @@ export function createPost(renderer, sunDir, low = 0) {
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },
-    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0.5, 0.5, 0, 0)) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
+    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, lens: { value: new THREE.Vector3(0, 1, 0.01) }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0.5, 0.5, 0, 0)) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
   });
 
   let width = 4, height = 4, useAO = true, useBloom = true;
@@ -168,6 +182,7 @@ export function createPost(renderer, sunDir, low = 0) {
   return {
     depth: main.depthTexture,
     final: final.uniforms,
+    haze: combine.uniforms.haze,
     setQuality({ aoOn, samples, contact = 8, bloomOn }) {
       useAO = aoOn; useBloom = bloomOn;
       if (aoOn && (ao.defines.SAMPLES !== samples || ao.defines.CONTACT !== contact)) { Object.assign(ao.defines, { SAMPLES: samples, CONTACT: contact }); ao.needsUpdate = true; }

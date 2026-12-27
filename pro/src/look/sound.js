@@ -82,16 +82,21 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   const breath = ctx.createGain(); // everything holds its breath before a hit
   const weight = ctx.createGain(); // behind the compressor, which makes everything equally loud: the heaviest landings stay below the blasts
+  const ends = ctx.createGain(); ends.gain.value = 1; ends.connect(limiter); // these stay beside the compressor: no bang pumps them
   master.connect(breath).connect(comp).connect(weight).connect(shaper).connect(limiter).connect(destination);
+
+  // What happens in the fall goes through `scene`: at a cut of the film the sounds of the last place are let go, and the next ones get a new one
+  let scene = ctx.createGain(), dry = false;
+  scene.connect(master);
 
   // Subtle stereo pan helper (falls back cleanly if StereoPannerNode unavailable)
   const route = (node, pan = 0) => {
     if (typeof ctx.createStereoPanner === 'function' && Math.abs(pan) > 0.02) {
       const sp = ctx.createStereoPanner();
       sp.pan.value = Math.max(-0.85, Math.min(0.85, pan));
-      node.connect(sp).connect(master);
+      node.connect(sp).connect(scene);
     } else {
-      node.connect(master);
+      node.connect(scene);
     }
   };
 
@@ -158,6 +163,46 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     }
   }
 
+  // What only the film needs, told in every picture (api.film): the wind of a flight or of a roof, the dust that rolls nearer, people who talk quietly far off
+  let beds = null;
+  function bed() {
+    if (beds) return beds;
+    beds = {};
+    const loop = (buf, type, freq, q, to, gain = 1) => { const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = buf; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; src.connect(f).connect(g).connect(to); src.start(0, dice(1.4)); return f; };
+    const slow = (hz, depth, param) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = hz; g.gain.value = depth; o.connect(g).connect(param); o.start(0); };
+    for (const name of ['wind', 'rush', 'roll', 'talk']) { const g = ctx.createGain(); g.gain.value = 0; g.connect(ends); beds[name] = g; }
+    const low = loop(pink, 'lowpass', 420, 0.4, beds.wind), air = loop(pink, 'bandpass', 900, 0.6, beds.wind, 0.35);
+    slow(0.23, 130, low.frequency); slow(0.31, 260, air.frequency); slow(0.17, 0.3, beds.wind.gain);
+    beds.wind.gain.value = 0;
+    beds.air = loop(white, 'bandpass', 700, 0.5, beds.rush, 0.5); loop(brown, 'lowpass', 240, 0.5, beds.rush, 1.2);
+    beds.near = loop(brown, 'lowpass', 90, 0.5, beds.roll, 1.6); loop(pink, 'lowpass', 300, 0.4, beds.roll, 0.3);
+    return beds;
+  }
+  /** ten seconds of quiet talk, begun when it is wanted */
+  let talkEnds = -1;
+  function talk(t0) {
+    if (t0 < talkEnds) return;
+    talkEnds = t0 + 9;
+    // six voices: a throat that goes up and down, two hollows of the mouth that move with the syllables, no words
+    for (let v = 0; v < 6; v++) {
+      const o = ctx.createOscillator(), breath = ctx.createGain(), pan = ctx.createStereoPanner?.() ?? ctx.createGain(), base = v % 2 ? dice(215, 170) : dice(128, 92), n = 50;
+      o.type = 'sawtooth'; breath.gain.value = 0;
+      if (pan.pan) pan.pan.value = dice(0.8, -0.8);
+      const f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter(), g2 = ctx.createGain(); f1.type = f2.type = 'bandpass'; f1.Q.value = 5; f2.Q.value = 7; g2.gain.value = 0.35;
+      let t = dice(1.5);
+      o.frequency.setValueAtTime(base, t0);
+      for (let i = 0, left = 0, tone = 1; i < n; i++) { // a sentence, a rest
+        if (left <= 0) { t += dice(1.6, 0.35); left = 3 + Math.floor(dice(9)); tone = dice(1.14, 0.96); }
+        const len = dice(0.23, 0.11), at = t0 + t, loud = dice(1, 0.45); left--;
+        o.frequency.linearRampToValueAtTime(base * tone * dice(1.08, 0.94), at); tone *= 0.985;
+        f1.frequency.setTargetAtTime(dice(730, 300), at, 0.03); f2.frequency.setTargetAtTime(dice(2100, 900), at, 0.03);
+        breath.gain.setTargetAtTime(loud, at, 0.022); breath.gain.setTargetAtTime(left ? 0.1 : 0, at + len * 0.62, 0.03);
+        t += len;
+      }
+      o.connect(f1).connect(breath); o.connect(f2).connect(g2).connect(breath); breath.connect(pan).connect(beds.talk); o.start(t0); o.stop(t0 + t + 1);
+    }
+  }
+
   // what is broken in this fall: panes so far, crashes played, how hard the building has landed
   const dice = makeRng(seed + 7); // its own, so that glass changes nothing in the other sounds
   const glass = { last: -99, crash: -9, dist: 35, panes: 0, crashes: 0, landed: 0, when: -9 };
@@ -176,6 +221,20 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   const api = {
     output: limiter,
+
+    /** Said again in every picture of a film; when nobody says it any more, it dies away. wind: of a roof, 0 to 1; rush: of the flight; roll: how near the dust is; talk: people far off; silent: 1 nothing at all is heard */
+    film({ wind = 0, rush = 0, roll = 0, talk: people = 0, silent = 0 }, at = ctx.currentTime) {
+      const b = bed(), to = (p, v, s) => { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, s); if (v) p.setTargetAtTime(0, at + 0.3, 0.15); };
+      to(b.wind.gain, wind * 0.16, silent ? 0.02 : 0.25); to(b.rush.gain, rush * 0.2, silent ? 0.02 : 0.1); to(b.roll.gain, roll * 0.62, silent ? 0.03 : 0.12); if (people) talk(at); to(b.talk.gain, people * 0.05, silent ? 0.02 : 0.3);
+      b.air.frequency.setTargetAtTime(420 + 900 * rush, at, 0.1); b.near.frequency.setTargetAtTime(60 + 210 * roll, at, 0.12);
+      if (silent !== b.silent || silent) { b.silent = silent; breath.gain.cancelScheduledValues(at); breath.gain.setTargetAtTime(silent ? 0 : 1, at, silent ? 0.035 : 0.05); if (silent) breath.gain.setTargetAtTime(1, at + 0.3, 0.1); }
+    },
+    /** a cut: what was on its way to the last place fades within `seconds`. room: 1 inside, near and dry, without the echo of the streets */
+    cut({ seconds = 0.3, room = 0 } = {}, at = ctx.currentTime) {
+      const old = scene; old.gain.setValueAtTime(1, at); old.gain.setTargetAtTime(0, at, seconds / 3);
+      scene = ctx.createGain(); scene.connect(master); dry = !!room;
+      recentBlasts.length = recentHits.length = 0; lastGroan = lastCrack = lastRoar = lastBlast = -9; Object.assign(glass, { last: -99, crash: -9, panes: 0, crashes: 0, landed: 0, when: -9 });
+    },
 
     /** how loud the town is, 0 to 1, and how long it takes to get there */
     town(level, seconds = 1, at = ctx.currentTime) { hum(); if (!level) glass.last = -99; town.gain.cancelScheduledValues(at); town.gain.setTargetAtTime(level, at, seconds / 3); },
@@ -277,7 +336,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
       // 4. Echo from the surrounding houses (canyon slapback reflections off opposite facades)
       // Throttle echo density during 30-charge salvos so street echoes stay spacious rather than muddy
-      if (crowd < 6 || crowd % 2 === 0) {
+      if (dry) for (const [d, g] of [[0.011, 0.5], [0.019, 0.34], [0.031, 0.2]]) noiseBurst({ buf: white, type: 'bandpass', freq: 1500 * pitchVar, to: 600, q: 0.8, gain: g * level, at: t + d, attack: 0.001, decay: 0.03, pan: d === 0.019 ? -0.5 : 0.5 });
+      else if (crowd < 6 || crowd % 2 === 0) {
         const echoScale = Math.max(0.7, Math.min(2.2, streetWidth / 28));
         const taps = crowd > 4 ? [0.085, 0.21] : [0.072, 0.148, 0.255, 0.39, 0.66, 1.04];
         const cuts = [2200, 1350, 820, 520, 400, 300];
@@ -437,7 +497,12 @@ export function createSound(enabled = true) {
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
 
-  return stage.now = {
+  let held = false;
+  const live = stage.now = {
+    /** while the time leaps over a piece of the fall nothing is heard */
+    hold(on) { held = !!on; },
+    film(o) { if (start()) engine.film(o); },
+    cut(o) { if (ctx && !silent) engine.cut(o); },
     town(level, seconds) { if ((!level && !ctx) || !start()) return; loud = level; engine.town(level, seconds); clearInterval(birds); if (level) birds = setInterval(() => { if (loud && ctx.state === 'running' && !document.hidden) engine.birds({ seconds: 3 }); }, 3200); },
     slow(k) { if (ctx && !silent) engine.slow(k); },
     hush(k) { if (ctx && !silent && (k || hushed)) engine.hush(hushed = k); },
@@ -460,6 +525,35 @@ export function createSound(enabled = true) {
     },
     warm() { try { start(); } catch { /* autoplay blocked until gesture */ } },
     mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend?.().catch(() => {}); else ctx?.resume?.().catch(() => {}); },
-    dispose() { clearInterval(birds); if (stage.now === this) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
+    dispose() { clearInterval(birds); if (stage.now === live) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
+    /** for a recording: every call is written down with the second of the film, nothing is played; see tools/film-record.mjs. null: over */
+    tape(list, clock) { taped = list && { list, clock }; },
   };
+  let taped = null;
+  // the calls of a fall go through here
+  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall']) {
+    const play = live[name];
+    live[name] = (...a) => { if (held && name !== 'cut') return; if (taped) taped.list.push([taped.clock(), name, a]); else return play(...a); };
+  }
+  return live;
+}
+
+/** what was written down (tape), played into a wav file of `seconds`, in base64 */
+export async function playTape(list, seconds, rate = 48000) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(seconds * rate), rate), engine = createSoundEngine(ctx);
+  for (const [t, name, a] of list) {
+    const at = Math.max(0, t);
+    if (name === 'film' || name === 'cut') engine[name](a[0], at);
+    else if (name === 'slow' || name === 'hush') engine[name](a[0], at);
+    else if (name === 'town') { engine.town(a[0], a[1], at); if (a[0]) for (let k = 1; k < 5; k++) engine.birds({ at: at + k * 3.2, seconds: 3 }); }
+    else engine[name]({ ...a[0], at });
+  }
+  const b = await ctx.startRendering(), n = b.length, out = new DataView(new ArrayBuffer(44 + n * 4)), bytes = new Uint8Array(out.buffer);
+  const text = (at, s) => [...s].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); text(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true);
+  out.setUint32(24, rate, true); out.setUint32(28, rate * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); text(36, 'data'); out.setUint32(40, n * 4, true);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) out.setInt16(44 + i * 4 + c * 2, Math.max(-1, Math.min(1, d[i])) * 32767, true); }
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(s);
 }

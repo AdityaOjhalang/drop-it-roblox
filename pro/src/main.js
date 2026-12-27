@@ -33,7 +33,7 @@ import { plan as direct, poseAt, tickAt } from './film/director.js';
 import { plan as directStreet } from './film/street.js';
 import { readGround } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
-import { stage } from './look/sound.js';
+import { playTape, stage } from './look/sound.js';
 import { lensOf } from './look/cameras.js';
 import { savedStep } from './look/quality.js';
 
@@ -1207,7 +1207,8 @@ function makeFilm(run, opts) {
 function rollFilm(next, tick = 0) {
   film = next; filmT = 0;
   while (filmT < next.seconds && tickAt(next, filmT) < tick) filmT += 1 / 60;
-  view.jump({ film: { at: () => poseAt(film ?? next, filmT), taken: cutFilm } }, 0);
+  if (next.movie) { ground.zone(null); ground.bet(null); } // nothing of the game lies in its picture
+  view.jump({ film: { at: () => ({ ...poseAt(film ?? next, filmT), t: filmT, movie: !!next.movie }), taken: cutFilm } }, 0);
 }
 /** the player looks for himself: the fall goes on, the director goes home */
 function cutFilm() { film = null; ui.showing = false; stage.now?.slow(0); stage.now?.hush(0); render(); }
@@ -1229,7 +1230,7 @@ function endShow() {
   render();
 }
 /** 0: the film has the whole picture; 1: the picture has made room for the result sheet */
-function making() { const [a, b] = film.rest, k = Math.max(0, Math.min(1, (filmT - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10); }
+function making() { if (tape) return 0; const [a, b] = film.rest, k = Math.max(0, Math.min(1, (filmT - a) / (b - a))); return k * k * k * (k * (k * 6 - 15) + 10); }
 
 // ---------------- marks in the 3D view
 /** from the siren on, the player's charges (or their wraps) stay on the columns until each one fires */
@@ -1249,7 +1250,7 @@ function hang() {
   for (const id of shown.keys()) if (!wrapped || !left.has(id)) { view.mark(id, null); shown.delete(id); }
   if (wrapped) for (const id of left.keys()) if (!shown.has(id)) { view.mark(id, 'wrapped'); shown.set(id, 'wrapped'); }
   rigs.fall(fell, ui.tick);
-  rigs.sync(wrapped ? null : left, ui.phase === 'idle' ? ui.floor ?? 99 : 99); // above every floor: without the tags
+  rigs.sync(wrapped || (film?.movie && ui.playing) ? null : left, /* the film has charges of its own look */ ui.phase === 'idle' ? ui.floor ?? 99 : 99); // above every floor: without the tags
 }
 /** the ties and props of the wall that must stay, as the plan or the fall has them */
 function fitted() {
@@ -1883,16 +1884,19 @@ function roll(dt) {
   rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.3 : 1)) - rate) * (1 - Math.exp(-dt * 7));
   if (film) { filmT += dt * rate; ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
   if (!ui.showLast) events(from, ui.tick);
-  if (ui.phase === 'playing' || ui.showing) {
-    const now = (ui.tick - from) / Math.max(1e-4, dt * 60); // the speed of time
-    stage.now?.slow(ui.tick > 1 && ui.tick < end && now < 0.8 ? 1 - now : 0);
-    if (!ui.settled && (film ? filmT > film.seconds - 2.6 : ui.tick >= end)) settle();
-  }
-  stage.now?.hush(ui.playing && film?.breaths?.some((b) => ui.tick > b - 38 && ui.tick < b - 1) ? 1 : 0);
-  view.setPose(Math.min(end, ui.tick));
+  if (ui.phase === 'playing' || ui.showing) heard(from, dt, end);
+  // in a film with cuts the time may leap: what lies between is caught up at once
+  view[film?.movie && ui.tick - from > 12 ? 'cutTo' : 'setPose'](Math.min(end, ui.tick));
   if (ui.showing) { if (filmT >= film.seconds) endShow(); }
   else if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
   else if (film ? filmT >= film.seconds : ui.tick >= end + 60) inspect();
+}
+/** what one hears besides the fall itself: slow motion, held breath, the town that comes back */
+function heard(from, dt, end) {
+  const now = (ui.tick - from) / Math.max(1e-4, dt * 60); // the speed of time
+  stage.now?.slow(ui.tick > 1 && ui.tick < end && now < 0.8 ? 1 - now : 0);
+  if (!ui.settled && (film ? filmT > film.seconds - 2.6 : ui.tick >= end)) settle();
+  if (film?.breaths) stage.now?.hush(film.breaths.some((b) => ui.tick > b - 38 && ui.tick < b - 1) ? 1 : 0);
 }
 /** it lies: the last small pieces run down, and the town dares to breathe again */
 function settle() {
@@ -2009,7 +2013,7 @@ function frame(now) {
 
 // For the tests and for clips, picture by picture (see tools/film-perf.mjs): `await film.start(plan, { take, short, only })` fires a plan of
 // src/sim in the open job; `film.at(seconds)` draws the picture of that moment and tells the camera.
-let byHand = false;
+let byHand = false, tape = null; // tape: a clean picture without room for the sheet, and the sounds written down
 const filmHook = {
   async start(p, opts = {}) {
     await loaded;
@@ -2025,6 +2029,7 @@ const filmHook = {
     if (opts.only) return { ...next, ms };
     view.setRun(run); ui.tick = 0; ui.playing = true; rate = ui.speed = 1; $('#hint').hidden = $('#pointer').hidden = true;
     rollFilm(next); render(); $('#hint').hidden = true;
+    ui.settled = false; tape = opts.tape ? [] : null; stage.now?.tape(tape, () => filmT);
     return { ...next, ms };
   },
   at(t, step = 1 / 60) {
@@ -2033,8 +2038,10 @@ const filmHook = {
     const from = filmT, n = Math.max(1, Math.round((t - from) / step));
     for (let i = 1; i <= n; i++) {
       filmT = from + (t - from) * i / n;
+      const was = ui.tick;
       ui.tick = tickAt(film, filmT);
-      view.setPose(Math.min(ui.run.ticks, ui.tick));
+      if (tape) heard(was, step, ui.run.ticks);
+      view[film.movie && ui.tick - was > 12 ? 'cutTo' : 'setPose'](Math.min(ui.run.ticks, ui.tick));
       aside(step, 0);
       hang(); fitted(); rigs.pulse(ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null); rigs.update(filmT);
       view.render(step);
@@ -2043,7 +2050,9 @@ const filmHook = {
     return { ...pose, shot: shot.name, tick: ui.tick };
   },
   get now() { return film && { t: filmT, shot: poseAt(film, filmT).shot.name }; },
-  stop() { byHand = false; film = null; leaveFall(); view.pause(false); go('job'); },
+  /** what was heard so far, as a wav file in base64 (start with { tape: true }) */
+  sound: (seconds) => playTape(tape, seconds),
+  stop() { byHand = false; tape = null; stage.now?.tape(null); film = null; leaveFall(); view.pause(false); go('job'); },
 };
 
 addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });

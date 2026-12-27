@@ -57,7 +57,7 @@ function gritBlock() {
 
 export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ctx, sheets, puffLights, noise, pale }) {
   const res = { value: new THREE.Vector2(1, 1) };
-  const sun = sunDir.clone().normalize();
+  const sun = sunDir;
   const quad = new THREE.InstancedBufferGeometry();
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
   quad.setIndex([0, 1, 2, 0, 2, 3]);
@@ -396,6 +396,10 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
 
   return {
     spawn, update, reset,
+    /** a floor lights up for a moment, all round; k: 0 to 1 */
+    glimmer(y, k) {
+      for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.62, 0, 0.62]) take({ kind: FLASH, x: (nx + nz * s) * (ctx.halfW + 0.5 * nx * nx), y, z: (nz + nx * s) * (ctx.halfD + 0.5 * nz * nz), size: 3.1, heat: 1.5 * k, picture: s + nx, wait: 0.03 * Math.abs(s) + 0.02 * (nx + 1), fade: [0, 0.13] });
+    },
     /** upload everything once before the first blast */
     warm() {
       iPos.setXYZ(0, 0, -200, 0); iRight.setXYZ(0, 0.01, 0, 0); iUp.setXYZ(0, 0, 0.01, 0);

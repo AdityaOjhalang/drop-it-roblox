@@ -37,38 +37,74 @@ function way(high, x, z, dx, dz, length) {
   return points;
 }
 
-/** null: nothing comes down, no dust. high(x, z): is a house in the way there? */
-export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
+/** Round the glass tower the front is pressed into two streets: into the avenue on the right towards the square's far end, and into the side street on
+ * the left. Where the mass lands -> the way of the front as [x, z] corners. The films ask it too: there the camera flees before it. */
+export const STREETS = {
+  avenue: (cx, cz) => [[cx + 22, cz + 16], [66, cz + 44], [70, Math.max(cz + 60, 75)], [70, 330]],
+  side: (cx, cz) => [[cx - 22, cz * 0.4 - 14], [-52, -46], [-70, -47.5], [-330, -47.5]],
+};
+export const HIGH = COURSE.high;
+/** the point `s` metres along these corners */
+export function along(list, s) {
+  let i = 0, l = 0;
+  for (; i < list.length - 1; i++) { l = Math.hypot(list[i + 1][0] - list[i][0], list[i + 1][1] - list[i][1]); if (s <= l || i === list.length - 2) break; s -= l; }
+  const k = Math.min(1, s / l);
+  return [list[i][0] + (list[i + 1][0] - list[i][0]) * k, list[i][1] + (list[i + 1][1] - list[i][1]) * k];
+}
+/** how much comes down, 0 to 1 */
+export function fallen(run, bodies) {
   const end = run.pose(run.ticks);
   let dropped = 0, all = 0;
-  H.bodies.forEach((b, i) => {
+  bodies.forEach((b, i) => {
     const drop = Math.max(0, b.pos[1] - end[i * 7 + 1]), m = b.mass ?? 1;
     if (drop > 1.2) dropped += m * drop;
     all += m * Math.max(1, b.pos[1]) * 0.65;
   });
-  const energy = Math.min(1, dropped / Math.max(1, all));
+  return Math.min(1, dropped / Math.max(1, all));
+}
+export const strengthOf = (energy) => Math.min(1, Math.pow(energy, 0.58));
+/** what comes down and where: the hits, their middle, and the second of the first and of the main one */
+export function landing(run, bodies) {
   const hits = run.events.filter((e) => e.type === 'impact' && e.y < 10 && e.strength > 0.22).sort((a, b) => a.tick - b.tick);
-  if (energy < 0.04 || !hits.length) return null;
-  const strength = Math.min(1, Math.pow(energy, 0.58));
-  const isTower = H.size.h >= 50, halfW = H.size.w / 2, halfD = H.size.d / 2;
-  const rnd = seeded(seed), r = (a = 1, b = 0) => rnd(a, b);
-  const fire = (run.fireTick ?? 0) / 60, endT = run.ticks / 60;
-
-  // where the mass lands
+  if (!hits.length) return null;
   let sum = 0, cx = 0, cz = 0;
   const cum = hits.map((e) => { sum += e.strength; cx += e.x * e.strength; cz += e.z * e.strength; return sum; });
-  cx /= sum; cz /= sum;
-  let spanX = 0, spanZ = 0;
-  for (const e of hits) { spanX += Math.abs(e.x - cx) * e.strength; spanZ += Math.abs(e.z - cz) * e.strength; }
-  spanX = Math.max(halfW, (spanX / sum) * 1.7); spanZ = Math.max(halfD, (spanZ / sum) * 1.7);
   /** the impact at this share of all landed energy */
   const hitAt = (share) => {
     let lo = 0, hi = cum.length - 1;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < share * sum) lo = mid + 1; else hi = mid; }
     return hits[lo];
   };
-  const first = Math.max(fire + 0.7, hits[0].tick / 60);
-  const main = Math.max(first, hitAt(0.35).tick / 60);
+  const first = Math.max((run.fireTick ?? 0) / 60 + 0.7, hits[0].tick / 60);
+  // when most of it comes down at once, and where that lies: from there the streets fill. A house that comes down twice: the last time
+  const high = (t) => { const p = run.pose(Math.max(0, t)); let e = 0; bodies.forEach((o, i) => { e += (o.mass ?? 1) * p[i * 7 + 1]; }); return e; };
+  const list = [], lost = [];
+  for (let t = 0; t <= run.ticks; t += 15) { list.push(high(t)); lost.push(list[Math.max(0, list.length - 4)] - list.at(-1)); }
+  const best = Math.max(...lost); let k = lost.length - 1;
+  while (lost[k] < best * 0.6) k--;
+  while (k > 0 && lost[k - 1] > lost[k]) k--;
+  const at = k * 15;
+  let w = 0, x = 0, z = 0;
+  for (const e of hits) if (e.tick > at - 10 && e.tick < at + 60) { w += e.strength; x += e.x * e.strength; z += e.z * e.strength; }
+  const crash = { t: at / 60, x: w ? x / w : cx / sum, z: w ? z / w : cz / sum };
+  return { hits, sum, crash, cx: cx / sum, cz: cz / sum, hitAt, first, main: Math.max(first, hitAt(0.35).tick / 60) };
+}
+
+/** null: nothing comes down, no dust. high(x, z): is a house in the way there? */
+export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
+  const energy = fallen(run, H.bodies);
+  const land = landing(run, H.bodies);
+  if (energy < 0.04 || !land) return null;
+  const strength = strengthOf(energy);
+  const isTower = H.size.h >= 50, halfW = H.size.w / 2, halfD = H.size.d / 2;
+  const rnd = seeded(seed), r = (a = 1, b = 0) => rnd(a, b);
+  const fire = (run.fireTick ?? 0) / 60, endT = run.ticks / 60;
+
+  // where the mass lands
+  const { hits, sum, cx, cz, crash, hitAt, first, main } = land;
+  let spanX = 0, spanZ = 0;
+  for (const e of hits) { spanX += Math.abs(e.x - cx) * e.strength; spanZ += Math.abs(e.z - cz) * e.strength; }
+  spanX = Math.max(halfW, (spanX / sum) * 1.7); spanZ = Math.max(halfD, (spanZ / sum) * 1.7);
 
   const h0 = H.size.h, k = isTower ? 2 : H.size.h >= 28 ? 1 : 0, high_ = h0 > 100 ? COURSE.high : null, long = high_?.long ?? COURSE.long[k];
   const size = (high_?.size ?? COURSE.size[k]) * (0.7 + 0.3 * strength);
@@ -121,6 +157,16 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     // the thick cloud: how long it counts as the landing cloud (it clears around the end of the run)
     o.count = Math.max(1.2, Math.min(endT + r(1.9, 1.2) - t0, (o.hold + o.fade * 1.1) * (isTower ? 1.6 : 1)));
     add(o);
+  }
+
+  // the two streets of the glass tower: a wall of dust between the houses, dense at its front, that goes over the lamps
+  if (high_) {
+    const own = seeded(seed + 3), u = (a = 1, b = 0) => own(a, b), run14 = dustFront(14, h, flow).r;
+    for (const street of Object.values(STREETS)) for (let i = 0; i < 130; i++) {
+      const share = 1 - 0.62 * u() ** 1.5, corners = street(crash.x, crash.z), path = new Float32Array((PATH + 1) * 2), beside = u(1, -1), grain = u();
+      for (let k = 0; k <= PATH; k++) { const [x, z] = along(corners, run14 * share * k / PATH), wide = Math.min(1, k / 3) * 9 * beside - (street === STREETS.avenue ? 2 : 0); path[k * 2] = x + (street === STREETS.avenue ? wide : 0); path[k * 2 + 1] = z + (street === STREETS.side ? wide : 0); }
+      add({ layer: 0, lone: false, kept: true, street: true, t0: crash.t + u(0.25, -0.1), alpha: u(0.85, 0.5) * Math.min(1, strength * 1.3), tone: u(0.2), y0: u(1.4, 0.6), climb: 0, r0: u(3.4, 2), r1: 4 + 4.5 * grain, tau: 1, reach: 0, hold: u(3.8, 2.6), fade: u(2, 1.2), count: 6, path, x: path[0], z: path[1], dx: 0, dz: 0, lift: 0.2, share, run: run14 * share, h, flow, top, frac: u(0.3, 0.01) * (0.5 + 0.5 * share) });
+    }
   }
 
   // a thin haze stays over the pile, some of it for good
@@ -192,7 +238,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   };
   // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows
   const clearFrom = isTower && H.size.h <= 100 ? Math.min(endT, main + 1.5) : endT;
-  const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, late: isTower ? main + 3.5 : Infinity, low: !!high_ };
+  const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, strength, crash, late: isTower ? main + 3.5 : Infinity, low: !!high_ };
 
   // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
   const q = {};
@@ -203,7 +249,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       if (o.a < 0.05) continue;
       let near = 0;
       for (const n of all) if (n !== o && !n.p.lone && Math.hypot(o.x - n.x, o.z - n.z) < 13) near += n.a;
-      if (near < 2) o.p.lone = true;
+      if (near < 2 && !o.p.kept) o.p.lone = true;
     }
   }
   return plan;

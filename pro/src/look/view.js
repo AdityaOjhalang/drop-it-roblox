@@ -13,6 +13,8 @@ import { createFx } from './fx.js';
 import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
+import { createFilmSet } from './film-set.js';
+import { floorWave, shownAt } from './blast/wave.js';
 import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 
@@ -49,7 +51,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
-  let goalTick = null, warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let set = null, seen = new Map(), waves = [], waved = 0, shots = [], shot = 0, goalTick = null, warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR, LIGHT.low);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -88,10 +90,10 @@ export function createView(canvas, building, options = {}) {
   }
 
   /** a low sun: the streets round the tower, and all that throws a shadow into them */
-  function fitLowSun(h) {
+  function fitLowSun(h, dir = SUN_DIR) {
     const centre = new THREE.Vector3(-30, 0, 20);
     sun.target.position.copy(centre);
-    sun.position.copy(SUN_DIR).multiplyScalar(520).add(centre);
+    sun.position.copy(dir).multiplyScalar(520).add(centre);
     const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert();
     const box = new THREE.Box3(), v = new THREE.Vector3();
     for (const x of [-260, 190]) for (const z of [-190, 230]) box.expandByPoint(v.set(x, 0, z).applyMatrix4(view));
@@ -183,7 +185,7 @@ export function createView(canvas, building, options = {}) {
     for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
       ghost[k] = bodies.patch(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     }
-    createSky(renderer, scene);
+    const sky = createSky(renderer, scene);
     H = harbourHouse(building);
     if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
@@ -221,6 +223,7 @@ export function createView(canvas, building, options = {}) {
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
+    if (LIGHT.low) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
     showBought();
@@ -301,9 +304,10 @@ export function createView(canvas, building, options = {}) {
     const rewound = next < tick;
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
+    if (jumped) { shot = waved = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; while (waved < waves.length && waves[waved].tick <= next) waved++; }
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
     site?.userData.pose?.(next); // what falls against the houses next door
-    bodies.pose(next, tick, (e, vy) => {
+    const happen = (e, vy) => {
       const blast = jumped ? null : fx.event(e, vy);
       if (!jumped) feel(e, blast?.power);
       else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
@@ -316,7 +320,11 @@ export function createView(canvas, building, options = {}) {
         }
       }
       options.onEvent?.(e);
-    });
+    };
+    // the charges of one floor are seen one after the other (blast/wave.js), and between the floors the wave goes on
+    while (!jumped && shot < shots.length && shots[shot][1] <= next) happen(shots[shot++][0], 0);
+    bodies.pose(next, tick, (e, vy) => { if (!seen.has(e)) happen(e, vy); });
+    while (!jumped && waved < waves.length && waves[waved].tick <= next) fx.floorWave(waves[waved++]);
     if (!jumped && H.own) for (const [of, n] of Object.entries(H.own.touched(tick, next))) sound.hall({ of, n, dist: camera.position.distanceTo(at.set(0, 3, 0)) });
     if (siteDamage && site?.userData?.damage) {
       const dmg = site.userData.damage;
@@ -435,9 +443,12 @@ export function createView(canvas, building, options = {}) {
     // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
     const edt = run && tick < run.ticks && !leapt ? Math.min(sdt, Math.max(0, tick - shown) / 60) : sdt;
     shown = tick;
+    set?.update(cameras.filmed(), tick, QUALITY[level].lens);
     fx.update(edt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
-    exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
+    const film = cameras.filmed();
+    if (film?.movie) exposure = film.shot.look === 'inside' ? 0.72 : 0.96; // a film keeps its light, also over a cut
+    else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
     post.final.uWaves.value = fx.shockWaves;
     post.final.time.value = clock % 10;
@@ -584,6 +595,8 @@ export function createView(canvas, building, options = {}) {
       tick = 0;
       playing = false;
       bodies.setRun(next);
+      shot = waved = 0;
+      if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); waves = next ? floorWave(next.events, H.levels.length - 1) : []; if (next) set.ready(next, seen); fx.waves = waves; }
       site?.userData.setRun?.(next);
       fx.reset();
       fx.setRun(next, next?.plan);
@@ -610,6 +623,19 @@ export function createView(canvas, building, options = {}) {
       if (watching && end - tick > LEAP) { goalTick = end; return; }
       goalTick = null;
       show(end);
+    },
+    /**
+     * A cut in the film, and the time goes on elsewhere: what lies between is caught up without a picture and without a sound. The pieces that
+     * fly, the fire and the panes of the last moments are there; what is older lies still.
+     */
+    cutTo(t) {
+      if (!run) return;
+      const end = Math.min(t, run.ticks), from = Math.max(tick, end - 90), steps = Math.ceil((end - from) / 9);
+      cameras.still(); sound.hold(true);
+      if (from - tick > 0) show(from);
+      for (let i = 1; i <= steps; i++) { const next = from + (end - from) * i / steps, dt = (next - tick) / 60; show(next); fx.update(dt, clock, { light: true }); }
+      cameras.still(); sound.hold(false);
+      shown = tick; leapt = false; goalTick = null; dirtyShadow = true;
     },
     get tick() { return tick; },
     play(on = true) { playing = on; },

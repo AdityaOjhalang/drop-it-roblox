@@ -278,14 +278,57 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
 
   const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), dust, puff, glass, stones, noise: volume.noise, pale });
 
+  /** one loose piece, dt seconds further; false when its time is over */
+  function fly(o, dt, set) {
+    if ((o.age += dt) > o.life) return o.live = false;
+    if (o.rest) return true;
+    const isPaper = set === paper, isGlass = set === glass;
+    o.vy -= o.g * dt;
+    if (isPaper) { o.vx *= 1 - dt; o.vz *= 1 - dt; o.vy = Math.max(o.vy, -1.1); o.x += Math.sin(o.age * 4 + o.rx) * dt * 0.6; }
+    if (isGlass && isSky) { o.vx *= 1 - dt * 0.25; o.vz *= 1 - dt * 0.25; o.vy = Math.max(o.vy, -16); }
+    o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+    o.rx += o.spin * dt; o.rz += o.spin * 0.6 * dt;
+    const floor = Math.max(o.floor, o.q0 ? 0.08 : o.sy * 0.3);
+    if (o.y < floor) {
+      o.y = floor;
+      if (Math.abs(o.vy) < 2 || isPaper || isGlass) {
+        // a panel comes to rest on its broad side
+        if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || isGlass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || isGlass ? o.rz : 0; }
+      o.vy = Math.min(3.2, Math.abs(o.vy) * 0.22); o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
+    }
+    return true;
+  }
+  /** the same for a small puff */
+  function drift(o, dt, wind) {
+    if ((o.age += dt) >= o.life) return o.live = false;
+    const k = Math.exp(-o.drag * dt);
+    o.vx = o.vx * k - wind * 4.2 * dt; o.vz = o.vz * k + wind * 1.4 * dt; o.vy = o.vy * k - (o.y > 2.2 ? 0.42 : 0.14) * dt;
+    o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
+    const rest = Math.min(1.6, o.size * 0.24);
+    if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.6); o.vy = Math.max(0, o.vy); }
+    o.size += o.grow * dt * Math.exp(-o.age * 0.95);
+    o.rot += o.spin * dt * Math.exp(-o.age * 0.3);
+    return true;
+  }
+
   /** once per run, when it has been computed: the course of its dust (not inside a frame of the fall, if it can be) */
   function makePlan() {
     if (planned || !activeRun?.done) return;
     planned = true;
     plan = (H.houses ? planStreetDust : planDust)(activeRun, H, houseMap(scene, halfW, halfD, H.size.h > 100));
+    // the wave of the charges (blast/wave.js) blows dust out of the floors it passes
+    const r = seeded(31);
+    if (plan) for (const w of api.waves) for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.6, 0, 0.6]) {
+      if (r() < 0.3) continue;
+      const side = s + r(0.2, -0.2);
+      plan.list.push({ layer: 5, rank: r(), t0: w.tick / 60 + r(0.12), x: (dx * 0.98 + dz * side) * halfW, z: (dz * 0.98 + dx * side) * halfD, y0: H.levels[w.storey] + 1.8, dx: dx + dz * r(0.3, -0.3), dz: dz + dx * r(0.3, -0.3), v: r(15, 7) * (0.5 + 0.5 * w.strength), r0: r(1.0, 0.6), r1: r(3.6, 2.0), alpha: r(0.7, 0.35) * w.strength, tone: 0 });
+    }
   }
 
   const api = {
+    waves: [], far: false, // far: the film sees the cloud from half a kilometre away
+    /** the wave of the charges passes a floor: a short warm light behind its glass, weaker than a charge */
+    floorWave({ storey, strength }) { blastSys.glimmer(H.levels[storey] + 1.9, strength); },
     setQuality(k, glassShare = k) { amount = k; shards = glassShare; blastSys.setQuality(k); volume.setQuality(k); jetVolume.setQuality(k); },
     /** a thick test cloud round the foot of the house, for the measure behind the loading picture */
     cloud(on) {
@@ -302,7 +345,9 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     flash: () => blastSys.flash(),
     exposureKick: () => blastSys.exposureKick(),
     shockWaves: blastSys.shockWaves,
-    puff, burst, stones,
+    /** how far the dust has come on the ground, for the ear */
+    front: () => { const g = plan?.ground(runTime); return g ? { ...g, radius: g.radius * 1.7 } : { x: 0, z: 0, radius: 0, amount: 0 }; },
+    puff, burst, stones, volumes: [volume, jetVolume],
     /** the windows of a body burst (uses live body pose when leaning/falling so tower glass waves shatter in place) */
     shatter(body, quiet, pos = null, quat = null, rest = null, share = 1) {
       const nShard = (quiet ? 2 : isSky ? 10 : isTower ? 7 : 18) * share;
@@ -502,9 +547,11 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       spraying = 0;
       calm = -1;
     },
-    update(dt, clock, { inside, cut, atEnd = false }) {
+    /** light: only what flies goes on, nothing is prepared for a picture (view.catchUp) */
+    update(dt, clock, { inside, cut, atEnd = false, light = false }) {
       if (activeRun && atEnd && dt > 0) runTime += dt;
       blastSys.update(dt);
+      if (light) { for (const set of [...rocks, ...loose, glass, paper]) for (const o of set.items) if (o.live && !o.rest) fly(o, dt, set); for (const o of dust) if (o.live) drift(o, dt, 0); return; }
       // shafts show where one can see into the building
       const mat = shafts.userData.material;
       mat.uniforms.time.value = clock;
@@ -538,16 +585,19 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
           }
         }
       }
+      // from far away: how high the cloud stands over the roofs, as much of it as has come down
+      if (api.far && plan?.crash) {
+        const age = runTime - plan.crash.t, k = plan.strength ** 1.6, up = 1 - Math.exp(-Math.max(0, age) / 1.5);
+        if (age > 0) for (let i = 0; i < 300 && n < poured.length; i++) {
+          const a = i * 2.39996, u = (i * 0.754877666) % 1, v = (i * 0.569840291) % 1, d = Math.sqrt(u), q = poured[n++];
+          const wide = (62 + 74 * k) * up * (0.86 + 0.14 * Math.sin(i * 1.7)), dome = Math.pow(1 - u, 0.62) * (0.72 + 0.28 * Math.sin(a * 3 + 1.3));
+          q.x = plan.crash.x + Math.cos(a) * d * wide - age * 0.8; q.z = plan.crash.z + Math.sin(a) * d * wide; q.y = 5 + (0.15 + 0.85 * v) * dome * 98 * k * up + age * 0.7 * v;
+          q.r = (9 + 10 * ((i * 0.381966) % 1)) * (0.6 + 0.4 * up); q.a = 0.55 * (1 - 0.35 * v); q.tone = 0.05;
+        }
+      }
       for (const o of dust) {
         if (!o.live) continue;
-        if ((o.age += dt) >= o.life) { o.live = false; continue; }
-        const k = Math.exp(-o.drag * dt);
-        o.vx = o.vx * k - wind * 4.2 * dt; o.vz = o.vz * k + wind * 1.4 * dt; o.vy = o.vy * k - (o.y > 2.2 ? 0.42 : 0.14) * dt;
-        o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-        const rest = Math.min(1.6, o.size * 0.24);
-        if (o.y < rest) { o.y += (rest - o.y) * Math.min(1, dt * 1.6); o.vy = Math.max(0, o.vy); }
-        o.size += o.grow * dt * Math.exp(-o.age * 0.95);
-        o.rot += o.spin * dt * Math.exp(-o.age * 0.3);
+        if (!drift(o, dt, wind)) continue;
         const t = o.age / o.life;
         o.curAlpha = o.alpha * (water ? 0.85 : 1.1) * clear * Math.min(1, o.age / 0.08) * Math.pow(1 - t, 1.65);
         if (o.curAlpha <= 0.006) continue;
@@ -590,22 +640,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         const isPaper = set === paper, isGlass = set === glass;
         for (const o of set.items) {
           if (!o.live) continue;
-          if ((o.age += dt) > o.life) { o.live = false; continue; }
-          if (!o.rest) {
-            o.vy -= o.g * dt;
-            if (isPaper) { o.vx *= 1 - dt; o.vz *= 1 - dt; o.vy = Math.max(o.vy, -1.1); o.x += Math.sin(o.age * 4 + o.rx) * dt * 0.6; }
-            if (isGlass && isSky) { o.vx *= 1 - dt * 0.25; o.vz *= 1 - dt * 0.25; o.vy = Math.max(o.vy, -16); }
-            o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt;
-            o.rx += o.spin * dt; o.rz += o.spin * 0.6 * dt;
-            const floor = Math.max(o.floor, o.q0 ? 0.08 : o.sy * 0.3);
-            if (o.y < floor) {
-              o.y = floor;
-              if (Math.abs(o.vy) < 2 || isPaper || isGlass) {
-                // a panel comes to rest on its broad side
-                if (o.q0) { const thin = o.sx < o.sz ? (o.sx < o.sy ? 0 : 1) : o.sz < o.sy ? 2 : 1; o.q0.setFromEuler(e.set(thin === 2 ? -1.45 : 0, o.ry + o.x, thin === 0 ? 1.45 : 0)); o.ry = 0; o.rx = 0; o.rz = 0; } o.rest = true; o.rx = isPaper || isGlass ? -Math.PI / 2 : o.rx * 0.2; o.rz = isPaper || isGlass ? o.rz : 0; }
-              o.vy = Math.min(3.2, Math.abs(o.vy) * 0.22); o.vx *= 0.5; o.vz *= 0.5; o.spin *= 0.4;
-            }
-          }
+          if (!fly(o, dt, set)) continue;
           q.setFromEuler(e.set(o.rx, o.ry, o.rz)); if (o.q0) q.multiply(o.q0); s.set(o.sx, o.sy, o.sz);
           set.mesh.setMatrixAt(n, m.compose(p.set(o.x, o.y, o.z), q, s));
           if (isGlass && !o.rest) {

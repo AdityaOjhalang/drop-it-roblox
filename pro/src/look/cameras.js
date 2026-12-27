@@ -13,7 +13,7 @@ export function createCameras(camera, canvas, controls) {
   const home = { ...HOME }, box = { x: 15.2, y: 19.2, z: 7.7 };
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
   let aspect = 16 / 9, tween = null, time = 0, follow = null;
-  let film = null, glass = 0, kept = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over; what the result keeps of them
+  let film = null, filmed = null, glass = 0, kept = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over; what the result keeps of them
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
   let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
   const late = []; // jolts on their way: the ground and the air bring them with the sound, not with the light
@@ -226,7 +226,7 @@ export function createCameras(camera, canvas, controls) {
       let goal;
       follow = film = null; kept = 0;
       // the director's camera: at() tells every frame where it is, { pos, at, fov }; taken(): the player has taken it over
-      if (to.film) { film = to.film; tween = null; s.mode = 'orbit'; return; }
+      if (to.film) { film = to.film; filmed = null; tween = null; s.mode = 'orbit'; return; }
       // close and low by the ground floor: where the charges are seen one by one
       if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
       // low at the foot of the building looking dramatically up into the sky (keeps ground/street in frame for scale)
@@ -269,6 +269,10 @@ export function createCameras(camera, canvas, controls) {
       tween = { t: 0, seconds: Math.max(0.001, seconds), from: { target: s.target.clone(), pos: s.pos.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist }, goal: { ...goal, yaw: s.yaw + dy } };
       if (follow) follow.from.yaw = tween.goal.yaw;
     },
+    /** what the director says about this picture; null when he is not there */
+    filmed: () => (film ? filmed ?? film.at() : null),
+    /** a cut: the shake of the last place stays there */
+    still() { hit = tremble = 0; late.length = 0; },
     update(dt) {
       time += dt;
       hit *= Math.exp(-dt * 11.5);
@@ -287,7 +291,7 @@ export function createCameras(camera, canvas, controls) {
         s.pos.y = Math.max(0.5, s.pos.y + axis('KeyE', 'KeyQ') * speed);
       }
       if (film) {
-        const c = film.at(), len = s.target.set(...c.at).distanceTo(s.pos.set(...c.pos));
+        const c = filmed = film.at(), len = s.target.set(...c.at).distanceTo(s.pos.set(...c.pos));
         v.copy(s.pos).sub(s.target).divideScalar(len);
         s.yaw = Math.atan2(v.x, v.z); s.pitch = Math.asin(v.y); s.dist = len / spread();
         glass = c.fov - lens(s.pitch);

@@ -56,7 +56,7 @@ function noiseBlock() {
 }
 
 export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, blastCol, pale, smoke, brick = null, dims = [96, 32], order = 5, roll = 6 }) {
-  const sun = sunDir.clone().normalize();
+  const sun = sunDir; // the same one, the film lets it sink
   const noise = noiseBlock();
   let NX = dims[0], NY = dims[1], NZ = dims[0], splatGeo = null, at, tq, dirty = false, count = 0;
   const off = { type: THREE.HalfFloatType, depthBuffer: false };
@@ -66,7 +66,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     grid: { value: lit.texture }, cells: cellsU, tiles: tilesU, noise: { value: noise }, tDepth: { value: depth }, boxMin: { value: new THREE.Vector3() }, boxSize: { value: new THREE.Vector3(1, 1, 1) },
     projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() }, sun: { value: sun }, time: { value: 0 }, cell: { value: 1 },
     pale: { value: new THREE.Color(pale) }, smoke: { value: new THREE.Color(smoke) }, uBlastPos: { value: blastPos }, uBlastCol: { value: blastCol },
-    near: { value: camera.near }, far: { value: camera.far }, roll: { value: roll },
+    near: { value: camera.near }, far: { value: camera.far }, roll: { value: roll }, glow: { value: 0 }, bare: { value: 1 },
     ...(brick && { brick: { value: new THREE.Color(brick.color) }, brickX: { value: new THREE.Vector2(brick.x0, brick.x1) } }), // the red dust round the brick house of a street
   };
   const splatU = { boxMin: marchUniforms.boxMin, boxSize: marchUniforms.boxSize, cells: cellsU, tiles: tilesU };
@@ -126,7 +126,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     fragmentShader: /* glsl */`
       precision highp sampler3D;
       uniform sampler3D noise; uniform sampler2D grid, tDepth; uniform vec3 boxMin, boxSize, sun, pale, smoke; uniform mat4 projInv, camWorld;
-      uniform float time, cell, near, far, roll; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
+      uniform float time, cell, bare, near, far, roll, glow; uniform vec4 uBlastPos[4]; uniform vec3 uBlastCol[4];
       varying vec2 vUv;
       #ifdef BRICK
       uniform vec3 brick; uniform vec2 brickX;
@@ -139,11 +139,12 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
         vec4 v = projInv * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
         vec3 dirView = normalize(v.xyz / v.w), rd = mat3(camWorld) * dirView, ro = camWorld[3].xyz;
         vec3 inv = 1.0 / rd, a = (boxMin - ro) * inv, b = (boxMin + boxSize - ro) * inv, lo = min(a, b), hi = max(a, b);
-        float t0 = max(max(lo.x, max(lo.y, lo.z)), 1.0), t1 = min(hi.x, min(hi.y, hi.z));
+        float t0 = max(max(lo.x, max(lo.y, lo.z)), bare), t1 = min(hi.x, min(hi.y, hi.z));
         float z = texture2D(tDepth, vUv).x * 2.0 - 1.0;
+        float whole = t1 - t0; // not up to the wall behind: its windows would show in the grain of the dust
         t1 = min(t1, 2.0 * near * far / (far + near - z * (far - near)) / -dirView.z);
         if (t1 <= t0) { gl_FragColor = vec4(0.0); return; }
-        float dt = max(cell * 0.45, (t1 - t0) / float(STEPS));
+        float dt = max(cell * 0.45, ${LIGHT.low ? 'whole' : '(t1 - t0)'} / float(STEPS)), full = dt;${LIGHT.low ? '\n        dt = full * mix(0.4, 1.0, smoothstep(8.0, 110.0, t0));' : ''}
         float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float t = t0 + dt * jitter, through = 1.0;
         vec3 sum = vec3(0.0);
@@ -154,30 +155,32 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
           vec3 p = ro + rd * t;
           // the whole mass turns over: the bending noise rises and drifts with it
           vec3 q = p + vec3(time * 0.9, -time * 0.7, -time * 0.35);
+          ${LIGHT.low ? 'fine = clamp(cell, 0.6, 1.6) * (1.0 + 1.3 * smoothstep(90.0, 260.0, t)); float close = 1.0 - smoothstep(18.0, 75.0, t); dt = full * mix(0.4, 1.0, smoothstep(8.0, 110.0, t));' : ''}
           vec4 bend = texture(noise, q * (0.042 / fine));
           vec3 pw = p + (bend.gba - 0.42) * (4.4 * fine);
           vec3 uvw = (pw - boxMin) / boxSize;
           vec4 g = uvw == clamp(uvw, 0.0, 1.0) ? vol(grid, uvw) : vec4(0.0);
           if (g.r > 0.004) {
             // where the dust is not thick, one round lump alone would hang there as a ball: there it is torn finer
-            float ragged = 1.0 - smoothstep(0.7, 1.9, g.r * 2.4), part = mix(0.24, 0.62, ragged);
+            float ragged = 1.0 - smoothstep(0.7, 1.9, g.r * 2.4), part = ${LIGHT.low ? 'mix(0.14, 0.4, ragged)' : 'mix(0.24, 0.62, ragged)'};
             vec3 s = (q + bend.gba * (2.0 + 1.7 * ragged)) / fine;
             float big = texture(noise, s * 0.062).r, small = texture(noise, s * 0.17 + bend.bga * 0.12).r;
             float lumps = mix(big, small, part);
+            ${LIGHT.low ? 'if (close > 0.0) lumps = mix(lumps, mix(small, texture(noise, s * 0.34 + bend.gab * 0.2).r, 0.42), close * 0.62); // near the lens a wall of dust shows its small curls' : ''}
             // thin dust is soft: fine lumps cut into it would stand as grain
             float thick = smoothstep(0.15, 1.1, g.r * 2.4);
             lumps = mix(texture(noise, s * 0.062).g * 0.8 + 0.1, lumps, thick);
             // lumps cut into the mass from outside: thick places stay full, thin places break into wisps
             float body = g.r * 2.4;
             float high = smoothstep(roll * 0.7, roll * 1.6 + 0.01, p.y + (bend.r - 0.4) * 5.0);
-            float d = clamp((body - (1.0 - lumps) * 1.45) * mix(mix(2.4, 5.5, thick), 2.6, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
+            float d = clamp((body - (1.0 - lumps) * 1.45) * mix(mix(2.4, ${LIGHT.low ? '3.4' : '5.5'}, thick), ${LIGHT.low ? '2.0' : '2.6'}, high), 0.0, 2.0) * min(1.0, body * 1.8) + body * 0.1;
             if (d > 0.003) {
               vec3 toSun = sun * (1.3 * fine);
               vec3 sSun = s + sun * 1.1;
               float lumpsSun = mix(texture(noise, sSun * 0.062).r, texture(noise, sSun * 0.17 + bend.bga * 0.12).r, part);
               float outer = vol(grid, clamp((pw + toSun * 2.4 - boxMin) / boxSize, 0.0, 1.0)).r;
               // relief: brighter where the dust thins towards the sun
-              float relief = clamp(0.55 + (lumps - lumpsSun) * 3.8 + (g.r - outer) * 2.3, 0.0, 1.4);
+              float relief = clamp(0.55 + (lumps - lumpsSun) * ${LIGHT.low ? '2.7' : '3.8'} + (g.r - outer) * 2.3, 0.0, 1.4);
               float direct = (0.04 + 0.96 * g.g) * relief;
               vec3 light = vec3(1.0, 0.905, 0.77) * direct * 2.25
                 + mix(vec3(0.14, 0.13, 0.125), vec3(0.4, 0.45, 0.55), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.25 + 0.75 * g.b) * (0.55 + 0.6 * lumps);
@@ -185,21 +188,23 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               light = vec3(1.0, 0.74, 0.46) * (0.06 + 0.94 * g.g) * relief * 3.1
                 + mix(vec3(0.26, 0.23, 0.22), vec3(0.46, 0.52, 0.64), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.35 + 0.65 * g.b) * (0.5 + 0.7 * lumps);
               #endif
+              // seen from far away against the evening sun it glows, most where the sun stands behind it and at its rim
+              light = mix(light, vec3(1.0, 0.44, 0.15) * (0.05 + 0.6 * g.g * relief) + vec3(1.0, 0.58, 0.24) * 2.6 * (1.0 - smoothstep(0.02, 0.5, body)) * behind + vec3(0.17, 0.09, 0.12) * (0.4 + 0.6 * lumps), glow);
               // against the sun the thin edge glows
-              light += vec3(1.0, 0.82, 0.55) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
+              light += vec3(1.0, 0.82, 0.55) * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
               for (int k = 0; k < 4; k++) {
                 float reach = max(1.0, uBlastPos[k].w), f = max(0.0, 1.0 - distance(uBlastPos[k].xyz, p) / reach);
                 light += uBlastCol[k] * f * f * 1.2;
               }
               // thin dust takes no colour from the light
-              light = mix(${LIGHT.low ? 'vec3(1.12, 0.98, 0.80)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, smoothstep(0.1, 0.8, body));
+              light = mix(${LIGHT.low ? 'vec3(1.12, 0.98, 0.80)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, max(glow, smoothstep(0.1, 0.8, body)));
               vec3 col = mix(PALE * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;
               through *= 1.0 - alpha;
             }
             t += dt;
-          } else t += dt * 1.6;
+          } else t += full * ${LIGHT.low ? '1.2' : '1.6'};
         }
         #ifdef LOW
         vec4 air = airOf(rd, ro.y, 0.5 * (t0 + min(t, t1)), sun);
@@ -342,7 +347,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     setQuality(q) {
       let [small, steps, across, up] = LEVELS[q > 0.75 ? 0 : q > 0.45 ? 1 : 2];
       scale = small;
-      if (LIGHT.low) steps = Math.round(steps * 1.4); // a wider cloud, seen along the streets
+      if (LIGHT.low) steps = Math.round(steps * 1.6); // a wider cloud, seen along the streets
       if (march.defines.STEPS !== steps) { march.defines.STEPS = steps; march.needsUpdate = true; }
       const nx = Math.round(dims[0] * across), ny = Math.round(dims[1] * up);
       if (nx !== NX || ny !== NY) allocate(nx, ny, nx);
@@ -352,5 +357,9 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     /** how far the bricks have come from where their house stood */
     drift(dx) { if (brick) marchUniforms.brickX.value.set(brick.x0 + dx, brick.x1 + dx); },
     hide() { lay.visible = false; last = ''; },
+    /** no dust nearer to the lens than this */
+    bare(d) { marchUniforms.bare.value = d; },
+    /** 1: seen from far away against the sun, the cloud glows */
+    glow(k) { marchUniforms.glow.value = k; dirty = true; },
   };
 }

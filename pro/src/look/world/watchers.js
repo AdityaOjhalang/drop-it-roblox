@@ -65,6 +65,7 @@ export function buildWatchers(M) {
   place(-1.25, 13.9, 0.12, { pose: 'stand', tall: 1.66 }); place(3.25, 14.0, -0.1, { pose: 'phone', long: true });
   place(-6.4, 13.4, 0.15, { pose: 'stand' }); place(-7.1, 13.2, 0.1, { pose: 'phone' }); place(7.2, 13.2, -0.1, { pose: 'phone' });
   const people = new THREE.Mesh(mergeGeometries(crowd), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
+  people.userData.crowd = true; // the film has people of its own there
   out.add(house, people);
   out.position.set(TERRACE.x, 0, TERRACE.z);
   out.rotation.y = Math.atan2(TERRACE.look[0], TERRACE.look[1]);

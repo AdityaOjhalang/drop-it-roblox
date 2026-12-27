@@ -1,20 +1,45 @@
-// ONE TAKE: a drone, no cut. The city with its highest tower, round the tower while the charges run, back and down with the fall,
-// ahead of the dust, and up again to the first view, in which the tower is missing.
-// It stays on the sunny side, in front and to the right: over the roof with the water tanks, over the square and the right avenue. No house
-// stands in this air between the six places. The longest way, 1 to 2 and 5 to 6, is 130 m in 5 s.
-import { stillsOf } from './stills.js';
+// ONE TAKE: a drone, no cut. The city with its highest tower; down to the glass and up along a corner of it, floors rushing past; away from it,
+// so that the whole tower is there when the charges run; back and down with the fall; low along the avenue with the dust behind; and up
+// between the houses to the first view, in which the tower is missing.
+// It stays on the sunny side, in front and to the right: over the square and the right avenue, where no house stands.
+import { read, runClock, camera, reel, HZ, near, max, min } from './shots.js';
 
-export const plan = (...a) => stillsOf(moments)(...a);
+const LEAD = 4.5, MOST = 17.9, CHASE = 3.4, RISE = 3.2; // seconds before the clock of the fall starts, longest film, seconds before the dust, seconds up to the last view
+export function plan(run, building, place, { short = false, cut = 'onetake' } = {}) {
+  const f = read(run, building), H = f.high, tall = place.aspect < 1, held = f.stands, lead = short ? 0.5 : LEAD;
 
-function moments(f, { roof, when, waves, lean }) {
-  const H = f.high, w = waves[1] ?? waves[0], give = when(0.82), sink = when(0.44), out = lean.z; // out: metres that the house comes forward
-  const city = { pos: [97.5, H * 0.7, 200], at: [-6, H * 0.45, 0], fov: 64 };
-  return [
-    { name: 'city', line: 'The city: one tower stands above all others', tick: 0, ...city },
-    { name: 'approach', line: 'Gliding round it at half its height, on the sunny side', tick: 0, pos: [84, H * 0.44, 70], at: [-12, H * 0.39, 0], fov: 66 },
-    { name: 'charges', line: 'Same flight: the charges jump from floor to floor, round both corners', tick: w.outer + 5, pos: [40, w.y + 3, 104 + out * 0.4], at: [0, w.y + 3, out * 0.1], fov: 64 },
-    { name: 'gives way', line: 'Back and down: the shaft folds, the top comes after it', tick: give, pos: [58 + out * 0.3, H * 0.24, 118 + out * 0.6], at: [2, roof(give)[1] * 0.45, out * 0.2], fov: 66 },
-    { name: 'wave', line: 'Low over the avenue, ahead of the dust', tick: sink, pos: [70 + out * 0.1, 13, 122 + out * 0.6], at: [12, 27, out * 0.3], fov: 66 },
-    { name: 'gap', line: 'Up again to the first view: the tower is missing', tick: Math.min(f.end, f.land + 310), ...city },
-  ];
+  // ---------------- the clock: as in life; only where a high rest hangs for seconds it may run faster
+  const end = held ? f.end : min(f.end, f.crash.tick + Math.round((CHASE + RISE) * HZ)), quiet = (t) => t > f.b1 + 30 && t < f.crash.tick - 60 && f.roof(t)[1] - f.roof(min(f.end, t + 24))[1] < 3.2;
+  // and if that is not enough, what slowly leans goes a little faster too
+  const slowly = (t) => t > f.b1 + 20 && t < f.crash.tick - 50;
+  let clock, fast = 1;
+  do { clock = [...new Array(Math.round(lead * HZ) + 1).fill(0), ...runClock(0, end, (t) => (quiet(t) ? fast : slowly(t) ? 1 + max(0, fast - 1.5) * 0.17 : 1))]; fast += 0.1; } while (clock.length - 1 > MOST * HZ && fast < 7);
+  clock.length = min(clock.length, MOST * HZ + 1);
+  while (clock.length - 1 < (short ? 8 : held ? 13.2 : 12.6) * HZ) clock.push(min(f.end, clock.at(-1) + 1)); // nothing falls, or it is over soon: the picture stays with what stands there
+  const T = (clock.length - 1) / HZ, at = (tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; }, tickOf = (t) => clock[max(0, min(clock.length - 1, Math.round(t * HZ)))];
+
+  // ---------------- the way
+  const C = tall ? [90, H * 0.74, 206] : [97.5, H * 0.7, 200], cityAt = tall ? [4, H * 0.4, 0] : [-6, H * 0.45, 0], wide = tall ? 72 : 64;
+  // the whole tower, high enough above the charges to see where they sit: low charges are looked at from above
+  const mid = f.waves.reduce((s, w) => s + w.y, 0) / f.waves.length, all = tall ? [52, 84 - mid * 0.12, 138] : [64, 82 - mid * 0.12, 136], allAt = [0, tall ? H * 0.5 : H * 0.53, 0], allFov = tall ? 68 : 67;
+  const tHit = held ? at(f.b1) + 3.2 : at(f.crash.tick), tUp = min(T - RISE, tHit + 4.6), tGo = max(lead + 1.7, min(at(f.b1) + 0.2, tHit - 2.6)), tLow = max(tGo + 1.5, tHit - 0.9);
+  const list = [];
+  if (!short) list.push(
+    { t: -1.6, pos: near(C, [30, 60, 40], -0.03), at: cityAt, fov: wide }, { t: -0.2, pos: near(C, [30, 60, 40], 0.03), at: cityAt, fov: wide },
+    { t: lead - 2.05, pos: [20, 44, 24], at: [-3, 60, 6], fov: 74 },
+    { t: lead - 1.1, pos: [15.5, 84, 21.5], at: [-7, 103, 6], fov: 76 },
+  );
+  list.push({ t: lead + (short ? -1 : 0.6), pos: near(all, [0, 70, 0], 0.05), at: allAt, fov: allFov }, { t: tGo, pos: all, at: allAt, fov: allFov });
+  // down to the avenue with the fall. The eye follows what is left of the house, then the dust that comes; the camera flees before it
+  const eye = (t) => { const r = f.roof(tickOf(t)); return [4 + r[0] * 0.4, max(19, r[1] * 0.46), max(-30, r[2] * 0.42)]; };
+  const wave = (t) => (held ? 0 : f.front('avenue', tickOf(t))[1]), start = max(118, min(150, 118 + f.crash.z * 0.4));
+  list.push({ t: (tGo + tLow) / 2, pos: [64, 38, 128], at: eye((tGo + tLow) / 2), fov: 67 });
+  const n = max(2, Math.round((tUp - tLow) / 0.25));
+  for (let i = 0; i <= n; i++) { const k = i / n, t = tLow + (tUp - tLow) * k; list.push({ t, pos: [70, 8.6 - 2.4 * k, max(start + 5 * k, min(204, wave(t) + 17))], at: near(eye(t), [60, 13, start - 45], 0.55 * k), fov: tall ? 74 : 70 }); }
+  list.push(
+    { t: tUp + (T - tUp) * 0.45, pos: [77, 52, 208], at: near(eye(tUp + 1.5), cityAt, 0.45), fov: near([68], [wide], 0.5)[0] },
+    { t: T - 0.7, pos: near(C, [80, 90, 210], 0.05), at: near(cityAt, [0, 40, 0], 0.1), fov: wide }, { t: T, pos: C, at: cityAt, fov: wide }, { t: T + 1, pos: C, at: cityAt, fov: wide },
+  );
+  const shots = [{ name: 'one take', from: 0, to: T, keys: camera(0, T, list, 0.34), shake: 0.35, hear: { wind: 0.25 } }];
+  return reel(f, place, clock, shots, { cut, short, settle: [T - 1.4, T], marks: { lead, go: tGo, low: tLow, hit: tHit, up: tUp } });
 }

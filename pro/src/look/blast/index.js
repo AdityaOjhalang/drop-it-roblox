@@ -39,6 +39,7 @@ export function createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, 
   return {
     setRun: (run, plan) => ctx.setRun(run, plan),
     trigger,
+    glimmer: (y, k) => fireball.glimmer(y, k),
     update(dt) {
       fireball.update(dt);
       shock.update(dt);
