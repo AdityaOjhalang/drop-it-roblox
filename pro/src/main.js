@@ -838,7 +838,7 @@ const actions = {
   },
   again: () => {
     if (ui.playing && film) return;
-    ui.take = ((ui.take ?? 0) + 1) % (building.id === 'glass-tower' || building.id === 'pencil-office' ? 2 : 3); // from another side; the third time it is the first film again. The Glass Tower and Pencil Office have two films
+    ui.take = ((ui.take ?? 0) + 1) % (['glass-tower', 'pencil-office', 'brick-house', 'harbour-house'].includes(building.id) ? 2 : 3); // from another side; the third time it is the first film again. The Glass Tower and Pencil Office have two films
     ui.showLast = false; ui.loads = false; ui.cause = -1; ui.speed = 1; ui.showing = true;
     view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage);
     ui.tick = 0; ui.playing = true; ui.settled = false;
