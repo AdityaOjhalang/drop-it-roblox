@@ -17,7 +17,7 @@ await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbo
 const { harbourHouse, createConcrete, THREE } = await import(pathToFileURL(resolve(`${OUT}/check-lib.mjs`)).href);
 await loadSim();
 const building = getBuilding(ID), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) }), scene = new THREE.Scene(), t0 = performance.now();
-const K = createConcrete({ scene, H, materials: M, building, before: new Map(), detail: 1 }), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
+const K = createConcrete({ scene, H, materials: M, building, before: new Map(), detail: 1 }), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover', 'block'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
 console.log(`${K.recs.length} pieces in ${(performance.now() - t0).toFixed(0)} ms`);
 
 /** the middle of piece id at this tick; null: not shown */
