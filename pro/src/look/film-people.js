@@ -95,10 +95,10 @@ export function createPeople() {
   return {
     root,
     /** t: seconds of the film; late: 0 before the fall, 1 after it */
-    pose(t, late) {
+    pose(t, late, narrow) { // narrow: a phone held upright, they stand closer together
       list.forEach((p, i) => {
         const a = t * (0.55 + 0.07 * i) + i * 2.1, sway = sin(a) + 0.35 * sin(a * 2.3 + i);
-        p.man.position.x = p.x + sway * 0.016; p.man.rotation.z = -sway * 0.011; p.man.rotation.y = p.turn + 0.03 * sin(a * 0.7 + 1);
+        p.man.position.x = p.x * (narrow ? 0.52 : 1) + sway * 0.016; p.man.rotation.z = -sway * 0.011; p.man.rotation.y = p.turn + 0.03 * sin(a * 0.7 + 1);
         p.head.rotation.set(0.02 * sin(a * 1.1) + (late ? 0.05 : -0.05), 0.07 * sin(a * 0.8 + i * 1.7), 0.03 * sin(a * 0.9));
         p.arms[0].rotation.set(0.02 * sin(a * 1.2), 0, 0); p.arms[1].rotation.set(0.02 * sin(a * 1.2 + 1), 0, 0);
       });

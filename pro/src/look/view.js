@@ -447,7 +447,7 @@ export function createView(canvas, building, options = {}) {
     fx.update(edt, clock, { inside: cameras.inside() || cut !== null, cut, atEnd: !!run && tick >= run.ticks });
     const inside = cameras.inside();
     const film = cameras.filmed();
-    if (film?.movie) exposure = film.shot.look === 'inside' ? 0.72 : 0.96; // a film keeps its light, also over a cut
+    if (film?.movie) exposure = film.shot.light ?? 0.96; // a film keeps its light, also over a cut
     else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
     post.final.uWaves.value = fx.shockWaves;

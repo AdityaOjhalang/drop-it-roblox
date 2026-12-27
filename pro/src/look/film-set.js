@@ -44,10 +44,11 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
       evening(shot?.look === 'far', camera.aspect < 1);
       charges.show(on && shot.look !== 'far', tick, c?.t ?? 0);
       const inside = shot?.look === 'inside'; if (inside !== close) { close = inside; for (const v of fx.volumes) v.bare(inside ? 9 : 1); } // no veil between the lens and the charge
-      if (shot?.look === 'far') people.pose(c.t, shot.name === 'gap' ? c.t - shot.from + 0.001 : 0);
+      if (shot?.look === 'far') people.pose(c.t, shot.name === 'gap' ? c.t - shot.from + 0.001 : 0, camera.aspect < 1);
       if (on) cameras.setShake(shot.shake ?? 0.3);
       const deep = sharp && (shot?.look === 'far' ? [0.066, 650, 0.012] : shot?.focus ? [0.045, shot.focus, 0.025] : null);
-      post.final.lens.value.set(...(deep || [0, 1, 0.01]));
+      const up = camera.aspect < 1 ? 0.6 : 1; // the smear is a share of the height, and a phone held upright is high
+      post.final.lens.value.set(...(deep ? [deep[0] * up, deep[1], deep[2] * up] : [0, 1, 0.01]));
     },
   };
 }

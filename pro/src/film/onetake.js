@@ -22,7 +22,7 @@ export function plan(run, building, place, { short = false, cut = 'onetake' } = 
   const C = tall ? [90, H * 0.74, 206] : [97.5, H * 0.7, 200], cityAt = tall ? [4, H * 0.4, 0] : [-6, H * 0.45, 0], wide = tall ? 72 : 64;
   // the whole tower, high enough above the charges to see where they sit: low charges are looked at from above
   const mid = f.waves.reduce((s, w) => s + w.y, 0) / f.waves.length, all = tall ? [52, 84 - mid * 0.12, 138] : [64, 82 - mid * 0.12, 136], allAt = [0, tall ? H * 0.5 : H * 0.53, 0], allFov = tall ? 68 : 67;
-  const tHit = held ? at(f.b1) + 3.2 : at(f.crash.tick), tUp = min(T - RISE, tHit + 4.6), tGo = max(lead + 1.7, min(at(f.b1) + 0.2, tHit - 2.6)), tLow = max(tGo + 1.5, tHit - 0.9);
+  const tHit = held ? at(f.b1) + 3.2 : at(f.crash.tick), tUp = (() => { let t = min(T - RISE, tHit + 4.6); while (!held && t > tHit + 1.2 && f.front('avenue', tickOf(t))[1] > 182) t -= 0.05; return t; })(), tGo = max(lead + 1.7, min(at(f.b1) + 0.2, tHit - 2.6)), tLow = max(tGo + 1.5, tHit - 0.9);
   const list = [];
   if (!short) list.push(
     { t: -1.6, pos: near(C, [30, 60, 40], -0.03), at: cityAt, fov: wide }, { t: -0.2, pos: near(C, [30, 60, 40], 0.03), at: cityAt, fov: wide },
@@ -37,7 +37,7 @@ export function plan(run, building, place, { short = false, cut = 'onetake' } = 
   const n = max(2, Math.round((tUp - tLow) / 0.25));
   for (let i = 0; i <= n; i++) { const k = i / n, t = tLow + (tUp - tLow) * k; list.push({ t, pos: [70, 8.6 - 2.4 * k, max(start + 5 * k, min(204, wave(t) + 17))], at: near(eye(t), [60, 13, start - 45], 0.55 * k), fov: tall ? 74 : 70 }); }
   list.push(
-    { t: tUp + (T - tUp) * 0.45, pos: [77, 52, 208], at: near(eye(tUp + 1.5), cityAt, 0.45), fov: near([68], [wide], 0.5)[0] },
+    { t: tUp + min(1.5, (T - tUp) * 0.45), pos: [77, 52, 208], at: near(eye(tUp + 1.5), cityAt, 0.45), fov: near([68], [wide], 0.5)[0] },
     { t: T - 0.7, pos: near(C, [80, 90, 210], 0.05), at: near(cityAt, [0, 40, 0], 0.1), fov: wide }, { t: T, pos: C, at: cityAt, fov: wide }, { t: T + 1, pos: C, at: cityAt, fov: wide },
   );
   const shots = [{ name: 'one take', from: 0, to: T, keys: camera(0, T, list, 0.34), shake: 0.35, hear: { wind: 0.25 } }];
