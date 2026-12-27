@@ -341,7 +341,7 @@ export async function loadMaterials(renderer) {
   skyGlassTex.repeat.set(0.16, 0.28);
   M.skyGlass = new THREE.MeshStandardMaterial({
     map: skyGlassTex, color: '#6ec4d2', roughness: 0.045, metalness: 0.54, transparent: true, opacity: 0.85,
-    vertexColors: true, depthWrite: LIGHT.low > 0, envMapIntensity: 2.85, // the air of the evening asks how far away the glass is, not the room behind it
+    defines: { STANDARD: '', ...(LIGHT.low && { LOWSUN: 1 }) }, vertexColors: true, depthWrite: LIGHT.low > 0, envMapIntensity: 2.85, // the air of the evening asks how far away the glass is, not the room behind it
   });
   M.skyGlass.onBeforeCompile = (sh) => {
     sh.uniforms.sgSunDir = { value: SUN_DIR };
@@ -366,10 +366,14 @@ export async function loadMaterials(renderer) {
     float sgBlast = smoothstep(0.85, 2.2, max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b)));
     float sgRefl = clamp(0.18 + sgFres * 0.52, 0.0, 0.64) * (1.0 - sgBlast * 0.65);
     gl_FragColor.rgb = mix(gl_FragColor.rgb * sgSide, sgSky * mix(0.44, 1.18, sgFace), sgRefl);
+    #ifdef LOWSUN
+    gl_FragColor.rgb += vec3(0.42, 0.25, 0.10) * max(0.0, sgSun) * (0.55 + 0.45 * smoothstep(-0.2, 0.3, sgR.y)); // the low sun lies warm on the side that it meets
+    #endif
+    if (max(abs(cameraPosition.x), abs(cameraPosition.z)) < 13.0) gl_FragColor.a *= 0.34; // from a floor one looks out
   }
 #include <dithering_fragment>`);
   };
-  M.skyGlass.customProgramCacheKey = () => 'skyglass-v1';
+  M.skyGlass.customProgramCacheKey = () => 'skyglass-v3';
   M.lobbyGlass = new THREE.MeshStandardMaterial({ color: '#7cc6cc', roughness: 0.02, metalness: 0.62, transparent: true, opacity: 0.28, vertexColors: true, depthWrite: false, envMapIntensity: 2.2 });
   M.lobbyGlow = plain('#fff0c4', 0.2, 0, { emissive: '#ffd27d', emissiveIntensity: 1.95 });
   M.skySteel = plain('#23303a', 0.3, 0.72, { envMapIntensity: 1.3 });

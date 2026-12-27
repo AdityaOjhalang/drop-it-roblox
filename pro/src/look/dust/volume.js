@@ -182,7 +182,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               vec3 light = vec3(1.0, 0.905, 0.77) * direct * 2.25
                 + mix(vec3(0.14, 0.13, 0.125), vec3(0.4, 0.45, 0.55), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.25 + 0.75 * g.b) * (0.55 + 0.6 * lumps);
               #ifdef LOW
-              light = vec3(1.0, 0.80, 0.55) * (0.06 + 0.94 * g.g) * relief * 2.9
+              light = vec3(1.0, 0.74, 0.46) * (0.06 + 0.94 * g.g) * relief * 3.1
                 + mix(vec3(0.26, 0.23, 0.22), vec3(0.46, 0.52, 0.64), clamp(uvw.y * 1.6 + 0.2, 0.0, 1.0)) * (0.35 + 0.65 * g.b) * (0.5 + 0.7 * lumps);
               #endif
               // against the sun the thin edge glows
@@ -192,7 +192,7 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
                 light += uBlastCol[k] * f * f * 1.2;
               }
               // thin dust takes no colour from the light
-              light = mix(vec3(1.02, 1.0, 0.97) * dot(light, vec3(0.3, 0.6, 0.1)), light, smoothstep(0.1, 0.8, body));
+              light = mix(${LIGHT.low ? 'vec3(1.12, 0.98, 0.80)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, smoothstep(0.1, 0.8, body));
               vec3 col = mix(PALE * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;
@@ -340,8 +340,9 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
     resize(v) { res.copy(v); },
     /** one parameter for the three steps: high (q 1), middle (0.6), low (0.35, a phone) */
     setQuality(q) {
-      const [small, steps, across, up] = LEVELS[q > 0.75 ? 0 : q > 0.45 ? 1 : 2];
+      let [small, steps, across, up] = LEVELS[q > 0.75 ? 0 : q > 0.45 ? 1 : 2];
       scale = small;
+      if (LIGHT.low) steps = Math.round(steps * 1.4); // a wider cloud, seen along the streets
       if (march.defines.STEPS !== steps) { march.defines.STEPS = steps; march.needsUpdate = true; }
       const nx = Math.round(dims[0] * across), ny = Math.round(dims[1] * up);
       if (nx !== NX || ny !== NY) allocate(nx, ny, nx);

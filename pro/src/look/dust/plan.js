@@ -82,7 +82,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     // spread evenly over the landed energy, so the cloud grows as long as storeys land
     const share = (i * 0.754877666) % 1, hit = hitAt(share);
     const t0 = Math.max(fire + 0.7, hit.tick / 60 + r(0.3, -0.08));
-    const later = high_ ? 0.3 + 0.85 * share : 0.72 + 0.4 * share; // what lands later is pressed out harder by all that is already there
+    const later = high_ ? 0.15 + 1.05 * share : 0.72 + 0.4 * share; // what lands later is pressed out harder by all that is already there
     const grain = Math.pow(r(), 2.2); // many small, few large
     let x = cx * 0.35 + hit.x * 0.65, z = cz * 0.35 + hit.z * 0.65;
     const o = { layer, t0, alpha: 0, tone: r(0.34), y0: 0, climb: 0, r0: 0, r1: 0, tau: 1, reach: 0, hold: 0, fade: 1, count: 0, path: null, x, z, dx: 0, dz: 0, lift: 0 };
@@ -100,6 +100,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       o.climb = climb * r(0.34, 0.02); o.lift = 1.1; o.top = top; o.frac = r(0.34, 0.02);
       o.r0 = size * r(1.5, 0.8); o.r1 = size * (1.8 + 3.6 * grain);
       o.alpha = r(0.85, 0.5); o.hold = r(1.8, 0.8); o.fade = r(2.6, 1.4);
+      if (high_) o.alpha *= Math.min(1, 0.3 + share * 7); // the first few would lie on the square as single balls
     } else if (layer === 1) {
       x += r(spanX, -spanX) * 0.7; z += r(spanZ, -spanZ) * 0.7;
       const dx = x - cx, dz = z - cz, l = Math.hypot(dx, dz) || 1;

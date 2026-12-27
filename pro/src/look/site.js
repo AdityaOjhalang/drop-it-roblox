@@ -325,6 +325,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     group.add(buildStreetProps(M, r, {
       detail,
       carSpots: skyCars,
+      fine: detail >= 1 ? (x, z) => Math.abs(x) < 160 && z > -70 && z < 215 : null,
       binSpots: skyBins,
       bikeSpots: skyBikes,
       bollardLines: skyBollards,

@@ -10,7 +10,13 @@ const HZ = 60, LEAD = 1, HOLD = 0.4, RAD = PI / 180;
 export const stillsOf = (moments) => (run, building, place, opts = {}) => {
   const f = facts(run, building);
   const roof = (tick) => { const p = kit.outline(run, f, min(tick, f.end)).slice(-4); return [0, 1, 2].map((k) => p.reduce((s, v) => s + v[k], 0) / 4); };
-  const list = opts.looks ?? moments(f, { run, building, roof, ...kit }), clock = [];
+  /** the tick at which the roof has come down to this share of its height */
+  const when = (share) => { let t = 0; while (t < f.end && roof(t)[1] > f.high * share) t += 2; return t; };
+  // the floors that are cut, in the order in which they go: tick of the first charge, of the outer columns, height
+  const waves = [], floors = building.grid.levels;
+  for (const e of f.blasts) { let w = waves.find((o) => o.storey === e.storey); if (!w) waves.push(w = { storey: e.storey, tick: e.tick, outer: e.tick, y: floors[e.storey] + 2 }); if (e.tick <= w.tick + 40) w.outer = e.tick; }
+  const last = kit.outline(run, f, f.end), lean = { x: max(...last.map((p) => p[0])) - 30, z: max(0, max(...last.map((p) => p[2])) - 30) };
+  const list = opts.looks ?? moments(Object.assign(f, { floors }), { roof, when, waves, lean }), clock = [];
   for (let i = 0; i <= LEAD * HZ; i++) clock.push(0);
   for (let t = 1; t <= f.end; t++) clock.push(t);
   let from = 0;

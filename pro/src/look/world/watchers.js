@@ -3,9 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, bar, merge, seeded } from '../geo.js';
+import { TERRACE } from './terrace.js';
 
-/** where the terrace is: its middle, and the direction in which one looks at the tower. Used by the film too. */
-export const TERRACE = (() => { const x = -325, z = 560, l = Math.hypot(x, z); return { x, z, floor: 46, look: [-x / l, -z / l] }; })();
 
 const tint = (g, hex) => { const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
 const V = (p) => new THREE.Vector3(...p);
@@ -24,14 +23,15 @@ function person({ pose = 'stand', coat = '#2c3947', legs = '#23262b', hair = '#2
     out.push(tint(new THREE.SphereGeometry(0.06, 12, 8).scale(0.8, 0.62, 2.1).translate(k * 0.12, 0.04, f + 0.06), '#17181a'));
   }
   // hips, waist, chest and shoulders in one turned shape, flat from front to back
-  const line = [[0, 0.80], [0.150, 0.81], [0.168, 0.90], [0.152, 1.04], [0.166, 1.18], [w, 1.32], [w * 0.98, 1.39], [w * 0.62, 1.46], [0.066, 1.50], [0, 1.51]].map(([r, y]) => new THREE.Vector2(r * (y < 1.2 ? wide : 1), y));
+  const line = [[0, 0.80], [0.150, 0.81], [0.168, 0.90], [0.152, 1.04], [0.166, 1.18], [w * 1.02, 1.32], [w * 1.03, 1.375], [w * 0.8, 1.44], [w * 0.45, 1.49], [0.05, 1.53], [0, 1.53]].map(([r, y]) => new THREE.Vector2(r * (y < 1.2 ? wide : 1), y));
   if (long) line.splice(0, 3, new THREE.Vector2(0, 0.55), new THREE.Vector2(0.2 * wide, 0.56), new THREE.Vector2(0.172 * wide, 0.9));
   out.push(tint(new THREE.LatheGeometry(line, 20).scale(1.14, 1, 0.68), coat));
   out.push(...limb([0, 1.46, 0], [0, 1.56, 0.015], 0.056, 0.052, skin));
-  out.push(tint(new THREE.SphereGeometry(0.1, 18, 14).scale(0.8, 1.16, 0.96).translate(0, 1.65, 0.02), skin));
-  out.push(tint(new THREE.SphereGeometry(0.105, 18, 10, 0, 6.3, 0, 1.75).scale(0.86, 1.13, 1).translate(0, 1.662, 0.004), cap ?? hair));
-  if (cap) out.push(tint(new THREE.CylinderGeometry(0.108, 0.118, 0.016, 20).scale(0.95, 1, 1.25).translate(0, 1.665, 0.03), cap));
-  const arm = (k, elbow, hand) => out.push(...limb([k * w * 1.06, 1.375, 0], elbow, 0.06, 0.047, coat), ...limb(elbow, hand, 0.045, 0.034, coat), tint(new THREE.SphereGeometry(0.043, 10, 8).scale(0.85, 1.2, 0.7).translate(...hand), skin));
+  out.push(tint(new THREE.SphereGeometry(0.106, 18, 14).scale(0.8, 1.16, 0.96).translate(0, 1.625, 0.02), skin));
+  out.push(tint(new THREE.SphereGeometry(0.113, 18, 12, 0, 6.3, 0, cap ? 1.5 : 1.95).rotateX(cap ? 0 : -0.42).scale(cap ? 0.98 : 0.86, 1.12, 1).translate(0, 1.638, cap ? 0.01 : 0), cap ?? hair));
+  if (long) out.push(tint(new THREE.SphereGeometry(0.1, 14, 10).scale(0.95, 1.5, 0.55).translate(0, 1.55, -0.065), hair));
+  if (cap) out.push(tint(new THREE.CylinderGeometry(0.112, 0.126, 0.018, 20).scale(0.98, 1, 1.22).translate(0, 1.648, 0.03), cap));
+  const arm = (k, elbow, hand) => out.push(...limb([k * w * 1.06, 1.365, 0], elbow, 0.068, 0.05, coat), ...limb(elbow, hand, 0.045, 0.034, coat), tint(new THREE.SphereGeometry(0.043, 10, 8).scale(0.85, 1.2, 0.7).translate(...hand), skin));
   if (pose === 'phone') {
     arm(-1, [-0.25, 1.24, 0.2], [-0.06, 1.56, 0.36]); arm(1, [0.25, 1.24, 0.2], [0.06, 1.56, 0.36]);
     out.push(tint(new THREE.BoxGeometry(0.155, 0.078, 0.01).translate(0, 1.6, 0.385), '#0c0d0f'));
@@ -62,6 +62,7 @@ export function buildWatchers(M) {
   place(-4.3, 13.3, 0.1, { pose: 'phone' }); place(-3.72, 13.05, -0.12, { pose: 'arms' }); place(-2.7, 13.7, 0.2, { pose: 'stand', tall: 1.22, wide: 0.86 }); place(-2.25, 13.5, 0.05, { pose: 'stand', long: true });
   place(1.95, 13.6, -0.1, { pose: 'phone', tall: 1.7 }); place(2.62, 13.2, -0.2, { pose: 'point', tall: 1.8 });
   place(4.2, 13.4, 0.05, { pose: 'arms', cap: '#e8e3d5', coat: '#d07a22' }); place(5.0, 13.7, -0.25, { pose: 'stand', cap: '#e8e3d5', coat: '#d07a22' });
+  place(-1.25, 13.9, 0.12, { pose: 'stand', tall: 1.66 }); place(3.25, 14.0, -0.1, { pose: 'phone', long: true });
   place(-6.4, 13.4, 0.15, { pose: 'stand' }); place(-7.1, 13.2, 0.1, { pose: 'phone' }); place(7.2, 13.2, -0.1, { pose: 'phone' });
   const people = new THREE.Mesh(mergeGeometries(crowd), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }));
   out.add(house, people);

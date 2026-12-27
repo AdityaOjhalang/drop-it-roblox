@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { box, bar, merge } from '../geo.js';
 import { canvasTexture } from '../materials.js';
+import { fineCars } from './cars.js';
 
 const CAR_PAINTS = [
   '#2d3b4a', '#c9c6be', '#7b2824', '#4d5359', '#314c3e',
@@ -86,6 +87,7 @@ export function buildStreetProps(M, r, {
   acUnits = [],     // [[x, y, z, ry]]
   aerials = [],     // [[x, y, z, ry]]
   excludeBoxes = [],
+  fine = null,      // (x, z) => true: a car that is seen from near
 } = {}) {
   const out = new THREE.Group();
   const clear = (x, z, pad = 0.6) => !excludeBoxes.some((b) => x >= b.x0 - pad && x <= b.x1 + pad && z >= b.z0 - pad && z <= b.z1 + pad);
@@ -93,12 +95,13 @@ export function buildStreetProps(M, r, {
   // 1. Parked cars in 4 shapes & muted colours (4 instanced draw calls max)
   const carGeos = buildCarGeometries();
   const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.28, envMapIntensity: 1.3 });
-  const byShape = [[], [], [], []];
+  if (fine) carGeos.push(...fineCars());
+  const byShape = carGeos.map(() => []);
   for (const s of carSpots) {
     const [x, z, ry = 0, forced] = s;
     if (!clear(x, z, 1.4)) continue;
     const sh = forced !== undefined ? forced % 4 : (r() < 0.14 ? 3 : (r() * 3) | 0);
-    byShape[sh].push([x, z, ry, sh === 3 ? '#e6e4dc' : CAR_PAINTS[(r() * CAR_PAINTS.length) | 0]]);
+    byShape[fine?.(x, z) ? sh + 4 : sh].push([x, z, ry, sh === 3 ? '#e6e4dc' : CAR_PAINTS[(r() * CAR_PAINTS.length) | 0]]);
   }
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
   byShape.forEach((list, idx) => {

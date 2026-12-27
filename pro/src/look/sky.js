@@ -24,8 +24,8 @@ export const AIR = /* glsl */`
       vec4 airOf(vec3 ray, float eye, float dist, vec3 sun) {
         float y = max(0.0, eye + ray.y * dist), thin = exp(-(max(0.0, eye) + y) * 0.5 / 260.0);
         float side = dot(normalize(ray.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5, warm = side * side * side;
-        vec3 c = mix(vec3(0.36, 0.52, 0.76), vec3(0.96, 0.62, 0.33), warm) + vec3(0.9, 0.55, 0.25) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.6;
-        return vec4(c, min(0.8, 1.0 - exp(-pow(dist * 0.00072 * thin * (0.85 + 0.5 * warm), 1.4))));
+        vec3 c = mix(vec3(0.36, 0.52, 0.76), vec3(0.74, 0.47, 0.25), warm) + vec3(0.9, 0.55, 0.25) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.25;
+        return vec4(c, mix(1.0, 0.55, warm) * min(0.8, 1.0 - exp(-pow(dist * 0.00072 * thin * (0.85 + 0.5 * warm), 1.4))));
       }`;
 
 export function createSky(renderer, scene) {
@@ -47,7 +47,7 @@ export function createSky(renderer, scene) {
         c += vec3(1.0, 0.94, 0.82) * pow(toSun, 7.0) * 0.20 * (1.0 - up * 0.75);
         // low sun: the air near the horizon glows on its side, and stays clear and blue on the other
         float side = dot(normalize(d.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5;
-        c = mix(c, vec3(1.28, 0.80, 0.40), low * (0.03 + 0.95 * side * side * side * side) * exp(-up * 3.4));
+        c = mix(c, vec3(1.08, 0.66, 0.29), low * (0.03 + 0.95 * side * side * side * side) * exp(-up * 3.0));
         c += low * vec3(1.0, 0.72, 0.42) * pow(toSun, 9.0) * 0.55;
         if (d.y > 0.0) {
           // Smaller, crisper sculpted cumulus clouds with sharp cauliflower edges, sunlit rims & cool shadowed bases

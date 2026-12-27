@@ -10,9 +10,9 @@ export function tank(add, x, y, z, s = 1) {
   for (const dx of [-1, 1]) for (const dz of [-1, 1]) add(bar([x + dx * 1.25 * s, y, z + dz * 1.25 * s], [x + dx * 1.15 * s, y + 2.6 * s, z + dz * 1.15 * s], 0.09 * s, M, paint(0x3b3f42)));
   for (const k of [-1, 1]) { add(bar([x - 1.2 * s, y + 0.2, z + k * 1.2 * s], [x + 1.2 * s, y + 2.4 * s, z + k * 1.2 * s], 0.045 * s, M, paint(0x3b3f42))); add(bar([x + k * 1.2 * s, y + 0.2, z - 1.2 * s], [x + k * 1.2 * s, y + 2.4 * s, z + 1.2 * s], 0.045 * s, M, paint(0x3b3f42))); }
   add(box(x - 1.7 * s, y + 2.5 * s, z - 1.7 * s, x + 1.7 * s, y + 2.72 * s, z + 1.7 * s, M, paint(0x4a4e50)));
-  add({ ...bar([x, y + 2.7 * s, z], [x, y + 6.1 * s, z], 1.72 * s, M, paint(0x8a6548)), seg: 20 });
+  add({ ...bar([x, y + 2.7 * s, z], [x, y + 6.1 * s, z], 1.72 * s, 'wood', paint(0xe2bf9c)), seg: 24 });
   for (const k of [0.4, 1.3, 2.2, 3.0]) add({ ...bar([x, y + (2.7 + k) * s, z], [x, y + (2.78 + k) * s, z], 1.76 * s, M, paint(0x35302c)), seg: 20 });
-  add({ ...bar([x, y + 6.1 * s, z], [x, y + 7.5 * s, z], 1.9 * s, M, paint(0x4d4a46)), r1: 0.06, seg: 20 });
+  add({ ...bar([x, y + 6.1 * s, z], [x, y + 7.5 * s, z], 1.9 * s, 'wood', paint(0x8b8078)), r1: 0.06, seg: 24 });
 }
 
 /** a jib crane for the window cleaners at the edge of a roof */

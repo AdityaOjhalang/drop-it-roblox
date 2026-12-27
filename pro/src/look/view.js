@@ -31,7 +31,7 @@ export function createView(canvas, building, options = {}) {
   const sun = new THREE.DirectionalLight('#fff3e2', 6.2);
   if (building.id === 'brick-house') sun.color.set('#ffe9c9'); // red brick glows in a warmer sun
   setLight(building);
-  if (LIGHT.low) { sun.color.set('#ffc58a'); sun.intensity = 8.2; sun.shadow.normalBias = 0.16; sun.shadow.bias = -0.0007; }
+  if (LIGHT.low) { sun.color.set('#ffc58a'); sun.intensity = 8.2; sun.shadow.normalBias = 0.3; sun.shadow.bias = -0.0007; }
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
