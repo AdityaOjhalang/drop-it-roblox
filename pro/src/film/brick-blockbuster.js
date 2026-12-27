@@ -26,7 +26,7 @@ export function plan(run, building, place) {
   shot('charge', runClock(0, f.b0 - 8, () => (f.b0 - 8) / 66), [[0, by(1.0, 0.55, 1.9), by(-0.2, wide(1.6, 2.0), 0.1), wide(62, 74)], [1, by(0.9, 0.6, 1.65), by(-0.2, wide(1.65, 2.05), 0.1), wide(62, 74)]], { look: 'inside', focus: 1.7, shake: 0.12, hear: { wind: 0.04, cut: { seconds: 0.03, room: 0.4 } } });
 
   // 3. from the lot before the tower, over the fence, school and shop at the edges: the cut floors, one after the other, the middle first
-  const to3 = held ? f.end : f.b1 + 24, rate3 = min(1, max(0.5, (to3 - last()) / HZ / 2.3)), street = (k) => [P(-4 + 0.8 * k, 6.5 + 0.3 * k, 35 - 0.6 * k), P(0.5, 9 + high * 0.3, 2), wide(52, 72) + high * 0.1];
+  const to3 = held ? f.end : f.b1 + 24, rate3 = min(1, max(0.5, (to3 - last()) / HZ / 2.3)), street = (k) => [P(-4 + 0.8 * k, 6.5 + 0.3 * k, 35 - 0.6 * k), P(0.5, 6 + high * 0.35, 2), wide(52, 72) + high * 0.3];
   shot('street', held ? [...runClock(last(), to3, () => 0.8), ...still(f.end, 1.6)] : runClock(last(), to3, () => rate3), [[0, ...street(0)], [1, ...street(1)]], { shake: 0.4, hear: { wind: 0.1, cut: { seconds: 0.12 } } });
 
   if (held) shot('stands', still(f.end, 3.4), [[0, P(40, 20, 52), [0, 18, 0], wide(50, 70)], [1, P(37, 22, 49), [0, 22, 0], wide(50, 70)]], { shake: 0.2 });
@@ -42,7 +42,7 @@ export function plan(run, building, place) {
 
     // 6. low in the street: the dust rolls out over the empty lot towards us, the shop beside it
     const roll = (k) => [P(15 + k, 4.6 + 0.4 * k, 46 + 0.5 * k), [end[0] * 0.3 - 3 * m, 6, 0], wide(60, 72)];
-    shot('dust', runClock(last() + 10, min(f.end - 60, last() + 100), () => 1), [[0, ...roll(0)], [1, ...roll(1)]], { shake: 0.3 });
+    shot('dust', runClock(last() + 10, max(last() + 70, min(f.end - 60, last() + 100)), () => 1), [[0, ...roll(0)], [1, ...roll(1)]], { shake: 0.3 });
   }
 
   // 7. silence. Above the street; the time runs faster, so the dust sinks and one sees what is left, and the neighbours whole

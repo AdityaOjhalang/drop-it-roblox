@@ -25,10 +25,10 @@ export function plan(run, building, place, { short = false } = {}) {
   const at = (tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; }, tickOf = (t) => clock[max(0, min(clock.length - 1, Math.round(t * HZ)))];
 
   // ---------------- the way
-  const fire = tall ? P(16, 14, 49) : P(20, 10, 48), wide = fov(44, 68), mid = [0, tall ? 15 : 13, 0];
+  const fire = tall ? P(16, 14, 49) : P(20, 10, 48), wide = fov(48, 68), mid = [0, tall ? 15 : 16, 0];
   const tGo = at(f.b1) + 0.35, tHit = held ? tGo + 3 : at(down), list = [], last = lastView(f, tall);
   if (!short) list.push(
-    { t: -1.6, pos: P(46, 2.0, 22.5), at: P(14, 15, 0), fov: fov(54, 70) }, { t: 0, pos: P(43, 2.1, 22), at: P(14, 15, 0), fov: fov(54, 70) },
+    { t: -1.6, pos: P(38, 2.0, 22.5), at: P(14, 15, 0), fov: fov(54, 70) }, { t: 0, pos: P(36, 2.1, 22), at: P(14, 15, 0), fov: fov(54, 70) },
     { t: lead - 2.6, pos: P(31, 3.2, 19.5), at: P(9, 17, 0), fov: fov(56, 72) }, { t: lead - 1.2, pos: P(24, 7, 32), at: P(4, 15, 0), fov: fov(50, 70) },
   );
   list.push({ t: lead + (short ? -1 : 0.25), pos: near(fire, P(22, 8, 40), 0.12), at: near(mid, [0, 14, 0], 0.15), fov: wide }, { t: tGo, pos: near(fire, P(22, 12, 49), 0.1), at: mid, fov: wide });

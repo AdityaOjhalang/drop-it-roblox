@@ -14,10 +14,12 @@ import { plan as pencilOneTake } from './pencil-onetake.js';
 import { plan as pencilBlockbuster } from './pencil-blockbuster.js';
 import { plan as brickOneTake } from './brick-onetake.js';
 import { plan as brickBlockbuster } from './brick-blockbuster.js';
+import { plan as harbourOneTake } from './harbour-onetake.js';
+import { plan as harbourBlockbuster } from './harbour-blockbuster.js';
 
 const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, sqrt, tan } = Math;
 /** the levels with two films of their own */
-const OWN = { 'brick-house': { onetake: brickOneTake, blockbuster: brickBlockbuster } };
+const OWN = { 'brick-house': { onetake: brickOneTake, blockbuster: brickBlockbuster }, 'harbour-house': { onetake: harbourOneTake, blockbuster: harbourBlockbuster } };
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
 const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
 const LEAP = 13; // ticks: more than this from one picture to the next is a cut in the time (blockbuster.js), not a speed
