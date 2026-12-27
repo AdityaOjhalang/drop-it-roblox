@@ -3,13 +3,21 @@ import * as THREE from 'three';
 
 export const SUN_DIR = new THREE.Vector3(0.46, 0.56, 0.69).normalize();
 
-/** The Glass Tower has a low warm sun, half behind the house as one sees it from its square; all other levels keep the high one.
+/** THE SWITCH for Pencil Office: 'new' is the low sun of the early morning, 'old' the high one that all levels had. `?sun=old` in the address does the same. */
+export const PENCIL_SUN = 'new';
+const pencilSun = () => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('sun')) ?? PENCIL_SUN;
+
+/** The Glass Tower has a low warm sun in the evening, half behind the house as one sees it from its square. Pencil Office has a low cool-gold one in the
+ * early morning, from the left, in front of the house, so its front is bright and every ledge throws a shadow. All other levels keep the high one.
  * Everything that asks for the sun (sky, environment, shadows, dust, charges, glass, leaves) reads SUN_DIR, so this comes first in a new view.
- * LIGHT.low: 0 or 1, how much evening is in the sky and in the air. */
-export const LIGHT = { low: 0 };
+ * LIGHT.low: 0 or 1, a low sun with its air; morning: 0 or 1, that one is the sun of the morning; sun: colour and strength; ground: what its shadow picture covers. */
+const HIGH = { low: 0, morning: 0 }, EVENING = { low: 1, morning: 0, sun: ['#ffc58a', 8.2], ground: { middle: [-30, 20], x: [-260, 190], z: [-190, 230] } };
+const MORNING = { low: 1, morning: 1, sun: ['#ffdaa6', 12], ground: { middle: [0, 20], x: [-165, 150], z: [-130, 190] } };
+export const LIGHT = { ...HIGH };
 export function setLight(building) {
-  LIGHT.low = building?.id === 'glass-tower' ? 1 : 0;
-  if (LIGHT.low) SUN_DIR.set(0.86, 0.36, -0.36).normalize(); else SUN_DIR.set(0.46, 0.56, 0.69).normalize();
+  Object.assign(LIGHT, building?.id === 'glass-tower' ? EVENING : building?.id === 'pencil-office' && pencilSun() !== 'old' ? MORNING : HIGH);
+  if (LIGHT.morning) SUN_DIR.set(-0.74, 0.37, 0.58).normalize(); else if (LIGHT.low) SUN_DIR.set(0.86, 0.36, -0.36).normalize(); else SUN_DIR.set(0.46, 0.56, 0.69).normalize();
+  AIR = LIGHT.morning ? MIST : HAZY;
 }
 
 /** The colours of the clear sky, the same over the levels and over the city of the menu: deep but never clipped
@@ -20,7 +28,8 @@ export const SKY = /* glsl */`
       vec3 clearSky(float up){ return mix(mix(MID, ZENITH, smoothstep(0.12, 0.85, up)), HAZE, exp(-up * 14.0)); }`;
 
 /** The air between the eye and a thing `dist` metres away along `ray`, with a low sun: rgb its colour, a how much of it. Used by the picture (post.js) and by the dust. */
-export const AIR = /* glsl */`
+export let AIR = '';
+const HAZY = /* glsl */`
       vec4 airOf(vec3 ray, float eye, float dist, vec3 sun) {
         float y = max(0.0, eye + ray.y * dist), thin = exp(-(max(0.0, eye) + y) * 0.5 / 260.0);
         float side = dot(normalize(ray.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5, warm = side * side * side;
@@ -28,9 +37,20 @@ export const AIR = /* glsl */`
         return vec4(c, mix(1.0, 0.55, warm) * min(0.8, 1.0 - exp(-pow(dist * 0.00072 * thin * (0.85 + 0.5 * warm), 1.4))));
       }`;
 
+/** the same for the morning: clear near the house, then thin mist that lies between the far houses, their roofs stand out of it. Gold towards the sun, blue away from it */
+const MIST = /* glsl */`
+      vec4 airOf(vec3 ray, float eye, float dist, vec3 sun) {
+        float y = max(0.0, eye + ray.y * dist), e = max(0.0, eye), d = abs(y - e);
+        float low = d < 1.0 ? exp(-e / 26.0) : (exp(-min(e, y) / 26.0) - exp(-max(e, y) / 26.0)) * 26.0 / d; // how much of the way lies in the mist near the ground
+        float side = dot(normalize(ray.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5, warm = side * side * side;
+        vec3 c = mix(vec3(0.42, 0.61, 0.88), vec3(1.02, 0.80, 0.52), warm) + vec3(1.0, 0.72, 0.36) * pow(max(0.0, dot(ray, sun)), 10.0) * 0.35;
+        float far = max(0.0, dist - 125.0);
+        return vec4(c, min(0.86, 1.0 - exp(-far * (0.00045 + 0.0031 * low) * (0.9 + 0.35 * warm))));
+      }`;
+
 export function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
+    side: THREE.BackSide, depthWrite: false, defines: LIGHT.morning ? { MORNING: 1 } : {},
     uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 }, low: { value: LIGHT.low }, dusk: { value: 0 } },
     vertexShader: 'varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: /* glsl */`
@@ -47,8 +67,13 @@ export function createSky(renderer, scene) {
         c += vec3(1.0, 0.94, 0.82) * pow(toSun, 7.0) * 0.20 * (1.0 - up * 0.75);
         // low sun: the air near the horizon glows on its side, and stays clear and blue on the other
         float side = dot(normalize(d.xz + 1e-5), normalize(sun.xz)) * 0.5 + 0.5;
+        #ifdef MORNING
+        c = mix(c, vec3(1.12, 0.84, 0.52), (0.14 + 0.82 * side * side) * exp(-up * 4.6));
+        c += vec3(1.0, 0.80, 0.52) * pow(toSun, 9.0) * 0.45;
+        #else
         c = mix(c, vec3(1.08, 0.66, 0.29), low * (0.03 + 0.95 * side * side * side * side) * exp(-up * 3.0));
         c += low * vec3(1.0, 0.72, 0.42) * pow(toSun, 9.0) * 0.55;
+        #endif
         if (dusk > 0.0) {
           // warm haze round the sun, away from it the softer, paler blue of the same evening; from far away against the sun there is more fire in it
           float fire = smoothstep(0.8, 1.0, dusk) * 0.72, k = min(1.0, dusk / 0.8);

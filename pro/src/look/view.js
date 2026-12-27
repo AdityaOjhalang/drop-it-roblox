@@ -34,7 +34,7 @@ export function createView(canvas, building, options = {}) {
   const sun = new THREE.DirectionalLight('#fff3e2', 6.2);
   if (building.id === 'brick-house') sun.color.set('#ffe9c9'); // red brick glows in a warmer sun
   setLight(building);
-  if (LIGHT.low) { sun.color.set('#ffc58a'); sun.intensity = 8.2; sun.shadow.normalBias = 0.3; sun.shadow.bias = -0.0007; }
+  if (LIGHT.low) { sun.color.set(LIGHT.sun[0]); sun.intensity = LIGHT.sun[1]; sun.shadow.normalBias = 0.3; sun.shadow.bias = -0.0007; }
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.032;
   sun.shadow.radius = 2.4;
@@ -92,12 +92,12 @@ export function createView(canvas, building, options = {}) {
 
   /** a low sun: the streets round the tower, and all that throws a shadow into them */
   function fitLowSun(h, dir = SUN_DIR) {
-    const centre = new THREE.Vector3(-30, 0, 20);
+    const { middle, x: across, z: along } = LIGHT.ground, centre = new THREE.Vector3(middle[0], 0, middle[1]);
     sun.target.position.copy(centre);
     sun.position.copy(dir).multiplyScalar(520).add(centre);
     const view = new THREE.Matrix4().lookAt(sun.position, centre, new THREE.Vector3(0, 1, 0)).setPosition(sun.position).invert();
     const box = new THREE.Box3(), v = new THREE.Vector3();
-    for (const x of [-260, 190]) for (const z of [-190, 230]) box.expandByPoint(v.set(x, 0, z).applyMatrix4(view));
+    for (const x of across) for (const z of along) box.expandByPoint(v.set(x, 0, z).applyMatrix4(view));
     for (const x of [-18, 18]) for (const z of [-18, 18]) box.expandByPoint(v.set(x, h + 5, z).applyMatrix4(view));
     Object.assign(sun.shadow.camera, { left: box.min.x, right: box.max.x, bottom: box.min.y, top: box.max.y, near: 1, far: 1000 });
     sun.shadow.camera.updateProjectionMatrix();
