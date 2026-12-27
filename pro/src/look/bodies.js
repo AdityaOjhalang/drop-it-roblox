@@ -9,6 +9,7 @@ import { createBreak } from './break.js';
 import { bars, stub } from './pieces.js';
 import { shownAt } from './blast/wave.js';
 import { createWreck, isWreck } from './wreck/index.js';
+import { createConcrete, isConcrete } from './wreck/concrete/index.js';
 
 const PARS = /* glsl */`
 attribute float aBody; uniform sampler2D bodyTex;
@@ -358,6 +359,7 @@ export function createBodies(building, detail = 1) {
   const uniforms = { bodyTex: { value: tex } };
   let run = null, H = null, M = null, fx = null, floors = null, scene = null;
   let W = null; // the Glass Tower breaks in its own way (wreck/): W.on while a finished run is shown
+  let K = null; // Pencil Office too (wreck/concrete/): K.on while a finished run is shown
   const plain = new Map(), gate = isWreck(building) ? new Float32Array(N) : null; // the shaders of the materials before patch(); and for break.js the tick the front came, -1: not yet
   let applied = 0, evented = 0, moving = false;
   const changed = new Map(); // body -> {parts, faces}
@@ -445,6 +447,7 @@ export function createBodies(building, detail = 1) {
     broke.fill(0);
     if (W?.on) list.forEach((b, i) => { broke[i] = b.storey === maxStorey && i !== W.house ? 0.78 : 1; }); // its front is drawn by wreck/, only the things on the roof stay here
     list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], W?.on ? 0 : 1, 1, b.pos, broke[i], 0, b.pos, [0, 0, 0, 1], 0));
+    if (K?.on) list.forEach((b, i) => { data[i * 16 + 3] = 0; });
     data.fill(0, N * 2 * 16); // the pieces of the core do not show yet
     panes.fill(1);
     tex.needsUpdate = true;
@@ -462,7 +465,7 @@ export function createBodies(building, detail = 1) {
 
   function patch(material) {
     const prev = material.onBeforeCompile, key = material.customProgramCacheKey;
-    if (gate) plain.set(material, { make: prev, key: key.bind(material) });
+    if (gate || isConcrete(building)) plain.set(material, { make: prev, key: key.bind(material) });
     material.onBeforeCompile = (s, r) => {
       prev?.call(material, s, r);
       s.uniforms.bodyTex = uniforms.bodyTex;
@@ -936,17 +939,18 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       H.own?.start(ownRow, data, N, M);
       for (const w of H.windows) glazed.add(w.b);
       if (gate) { W = createWreck({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
-      if (N < 600) buildSlabRubble();
+      if (isConcrete(building)) { K = createConcrete({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
+      if (N < 600 && !K) buildSlabRubble();
     },
     setRun(value) {
       if (value !== run) { clearBroken(); drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
       run = value;
-      W?.setRun(run);
+      W?.setRun(run); K?.setRun(run);
       reset();
       H?.own?.setRun(run);
-      if (run && !slabMeshes.length && M) buildSlabRubble();
-      if (run?.done && floors) prebuild();
-      for (const m of slabMeshes) m.visible = !!run;
+      if (run && !slabMeshes.length && M && !K?.on) buildSlabRubble();
+      if (run?.done && floors && !K) prebuild();
+      for (const m of slabMeshes) m.visible = !!run && !K?.on;
     },
     moving: () => moving,
     /**
@@ -973,6 +977,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       step(tick, at, onEvent, far);
       if (H.own?.pose(tick)) moving = true;
       if (W?.on) { W.pose(tick); if (tick > 0 && tick < run.ticks) moving = true; }
+      if (K?.on) { K.pose(tick); if (tick > 0 && tick < run.ticks) moving = true; }
       tex.needsUpdate = true;
     },
     /** where a point of a body is now */
@@ -1026,6 +1031,12 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const pos = [0, 1, 2].map((n) => pa[o + n] + (pb[o + n] - pa[o + n]) * k);
         quat.set(pa[o + 3], pa[o + 4], pa[o + 5], pa[o + 6]);
         if (pb !== pa) quat.slerp(q2.set(pb[o + 3], pb[o + 4], pb[o + 5], pb[o + 6]), k);
+        if (K?.on) { // whole until it breaks, bent as the plan says; then its pieces take over
+          const l = K.plan.flex(i, pos, tick), dusty = K.plan.dust(i, tick); if (l[3] < 1) quat.premultiply(q2.set(...l));
+          if (!loose[i] && glazed.has(i) && tick >= K.plan.hit[i] - 10) { loose[i] = 1; if (!far && i % 4 === 0 && pos[1] < 20) fx.shatter(i, far, pos, quat, b.pos, 0); } // for the ear; each call also throws paper
+          row(i, pos, [quat.x, quat.y, quat.z, quat.w], 0, tick >= K.plan.swap[i] ? 0 : 1, b.pos, 0, dusty, pos, undefined, 0); last.set(pos, i * 3);
+          continue;
+        }
         const d = Math.hypot(pos[0] - b.pos[0], pos[1] - b.pos[1], pos[2] - b.pos[2]);
         if (Math.abs(pos[0] - last[i * 3]) + Math.abs(pos[1] - last[i * 3 + 1]) + Math.abs(pos[2] - last[i * 3 + 2]) > 0.001) moving = true;
         const nearBlast = isSky ? storeyBlast[b.storey] + 2 : Infinity;
@@ -1169,7 +1180,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const glassVis = W?.on ? 0 : hang ? panes[i] : loose[i] || changed.get(i)?.parts || shattered[i] ? 0 : 1;
         row(i, pos, [quat.x, quat.y, quat.z, quat.w], glassVis, visible, b.pos, broke[i], dust[i], bPos, bQuat, bVisible, isSky && hurt ? Math.min(0.34, 0.05 + drop * 0.012 + lean * 0.9) : 0, (tick * 0.11) % 251.327);
       }
-      if (run.done) tear.pose(tick, run, data, W?.on ? gate : went, shatterAt);
+      if (run.done && !K?.on) tear.pose(tick, run, data, W?.on ? gate : went, shatterAt);
       const k40 = Math.floor(tick / EVERY);
       if (k40 > 0 && !snaps.has(k40) && tick - k40 * EVERY < 3) snaps.set(k40, { tick, panes: panes.slice(), ...Object.fromEntries(Object.entries(KEEP).map(([n, a]) => [n, a.slice()])) });
   }

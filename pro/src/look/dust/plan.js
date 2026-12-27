@@ -2,6 +2,8 @@
 // show the same picture for the same moment. Game values only, made up to look right.
 import { seeded } from '../geo.js';
 import { isWreck, planWreck } from '../wreck/plan.js';
+import { planConcrete } from '../wreck/concrete/plan.js';
+import { concreteDust } from '../wreck/concrete/dust.js';
 import { cloudHeight, dustFront, dustLeft, jetReach, jetSpeed } from '../real.js';
 
 // How the dust runs is taken from real demolitions (../real.js). Here is only how much the game bends it,
@@ -219,12 +221,13 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
       if (r() < 0.6) add({ layer: 5, t0: t0 + r(0.2, 0.04), x: j.x - j.dx * 2 + j.dz * r(3, -3), z: j.z - j.dz * 2 + j.dx * r(3, -3), y0: j.y - r(2, -1), dx: j.dx + j.dz * a, dz: j.dz + j.dx * a, v: v * r(0.6, 0.3), r0: r(2.6, 1.6), r1: r(7, 3.6), alpha: r(0.9, 0.5), tone: r(0.45, 0.1), life: r(1.6, 0.9), brief: 1.7, sink: r(3, 1.4) });
     }
   }
+  const concrete = H.concrete && run.done ? planConcrete(run, H.concrete) : null; if (concrete) concreteDust(concrete, list, add, r);
   const floors = [];
   H.bodies.forEach((b, i) => { if (b.kind === 'slab') (floors[b.storey] ??= []).push(i); });
   const level = (s, pose) => floors[s].reduce((a, i) => a + (pose ? pose[i * 7 + 1] : H.bodies[i].pos[1]), 0) / floors[s].length;
   const shut = new Set();
   let before = run.pose(run.fireTick ?? 0);
-  if (!broken) for (let t = (run.fireTick ?? 0) + 6; t <= run.ticks; t += 6) {
+  if (!broken && !concrete) for (let t = (run.fireTick ?? 0) + 6; t <= run.ticks; t += 6) {
     const now = run.pose(t);
     for (let s = 0; s < floors.length; s++) {
       if (!floors[s] || shut.has(s) || (s && !floors[s - 1])) continue;
@@ -250,7 +253,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   }
 
   // the falling storeys drag a curtain of dust that hangs behind and beside the house; its front stays clear to watch
-  if (isTower && !broken) {
+  if (isTower && !broken && !concrete) {
     for (let s = 1; s < floors.length; s++) {
       if (!floors[s]) continue;
       let mark = level(s), last = mark;
