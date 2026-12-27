@@ -258,6 +258,7 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
   // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows
   const clearFrom = isTower && H.size.h <= 100 ? Math.min(endT, main + 1.5) : endT;
   const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, strength, crash, late: isTower ? main + 3.5 : Infinity, low: !!high_ };
+  if (broken) { const o = broken.near(broken.S - 1, 0, 0) * 7 + 1, over = 8; plan.roof = Array.from({ length: Math.ceil(run.ticks / 6) + 1 }, (_, k) => run.pose(Math.min(run.ticks, k * 6))[o] + over); } // how high the house stands, every tenth of a second
 
   // a roll that ran off on its own would stay as one white ball on the square: it fades once it has left the others
   const q = {};
@@ -304,7 +305,9 @@ export function dustAt(p, t, water, out, plan) {
     x = p.x + p.dx * out1 + COURSE.wind[0] * blown;
     z = p.z + p.dz * out1 + COURSE.wind[1] * blown;
     y = Math.max(r * 0.3, p.y0 - age * age * (p.sink ?? 0.35)); // the hanging curtain sinks
-    a = p.alpha * fadeIn * Math.exp(-age / (p.life ?? (p.sink ? 2.2 : 1.4) * long));
+    const above = plan?.roof ? Math.max(0, y + r * 0.5 - plan.roof[Math.min(plan.roof.length - 1, Math.max(0, Math.round(t * 10)))]) : 0;
+    y -= above * 0.6; // the falling house draws it down: nothing stays in the air over the roof
+    a = p.alpha * fadeIn * Math.exp(-age / (p.life ?? (p.sink ? 2.2 : 1.4) * long) - above / 5);
   } else {
     const go = 1 - Math.exp(-age / (p.tau * 0.75)), ease0 = 1 - Math.exp(-age / 0.6);
     r = (p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-age / 1.3)) + age * 0.22) * size;

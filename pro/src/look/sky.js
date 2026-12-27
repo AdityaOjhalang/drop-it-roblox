@@ -66,6 +66,7 @@ export function createSky(renderer, scene) {
           float cloud = smoothstep(0.55, 0.635, shape);
           float wisp = smoothstep(0.64, 0.74, fbm(vec2(uv.x * 1.1, uv.y * 3.4) + 14.0)) * 0.22;
           float cover = clamp(cloud + wisp * (1.0 - cloud), 0.0, 1.0);
+          if (dusk > 0.0) cover *= smoothstep(0.018, 0.035, 1.0 - dot(d, vec3(-0.162, 0.859, -0.486))); // seen from the street this one stood behind the top of the tower and looked like smoke
           // Directional self-shadowing: sample toward sun for crisp sunlit side vs cool sky-blue shadow base
           float towardSun = fbm((uv + sun.xz * 0.11) * 1.95 + vec2(4.2, -1.8));
           float sunEdge = clamp(0.52 + (shape - towardSun) * 4.2, 0.0, 1.0);

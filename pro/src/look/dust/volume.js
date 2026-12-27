@@ -191,13 +191,13 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
               // seen from far away against the evening sun it glows, most where the sun stands behind it and at its rim
               light = mix(light, vec3(1.0, 0.72, 0.44) * (0.45 + 0.9 * g.g * relief) + vec3(1.0, 0.74, 0.44) * 2.0 * (1.0 - smoothstep(0.02, 0.6, body)) * behind + vec3(0.62, 0.51, 0.43) * (0.7 + 0.5 * lumps), glow);
               // against the sun the thin edge glows
-              light += vec3(1.0, 0.82, 0.55) * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
+              light += ${LIGHT.low ? 'vec3(1.0, 0.92, 0.80)' : 'vec3(1.0, 0.82, 0.55)'} * (1.0 - glow * 0.7) * behind * (1.0 - smoothstep(0.0, 0.9, body)) * 2.4 * (0.3 + g.g);
               for (int k = 0; k < 4; k++) {
                 float reach = max(1.0, uBlastPos[k].w), f = max(0.0, 1.0 - distance(uBlastPos[k].xyz, p) / reach);
                 light += uBlastCol[k] * f * f * 1.2;
               }
               // thin dust takes no colour from the light
-              light = mix(${LIGHT.low ? 'vec3(1.12, 0.98, 0.80)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, max(glow, smoothstep(0.1, 0.8, body)));
+              light = mix(${LIGHT.low ? 'vec3(1.04, 0.99, 0.92)' : 'vec3(1.02, 1.0, 0.97)'} * dot(light, vec3(0.3, 0.6, 0.1)), light, max(glow, ${LIGHT.low ? 'smoothstep(0.6, 1.8, body)' : 'smoothstep(0.1, 0.8, body)'}));
               vec3 col = mix(PALE * mix(1.08, 0.88, high), smoke, clamp(g.a * 1.15 + (bend.g - 0.45) * g.a, 0.0, 1.0)) * light;
               float alpha = 1.0 - exp(-d * ${KAPPA.toFixed(2)} * dt);
               sum += through * alpha * col;

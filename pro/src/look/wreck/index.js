@@ -192,7 +192,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  if (vHigh < 0.12) discard;');
     };
     const m = M.broken.clone(), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(0.92, 0.98, 1.02) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 1.9;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
+    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(1.0, 0.985, 0.94) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * 2.4;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
     const mesh = show(g, m, '', true); mesh.customDepthMaterial = d; mesh.receiveShadow = false;
     return { data, tex, mesh };
   })();
