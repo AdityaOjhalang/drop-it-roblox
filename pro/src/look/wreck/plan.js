@@ -5,6 +5,7 @@
 //   lattice  the front as cloth: 20 levels, 3 x 3 bays with 2 x 2 crossings each, every 2nd tick. Neighbours share a crossing (the mean of the
 //            floors that meet there) until they are pulled apart there: from then on each bay goes its own way, and the front has a gap
 //   flex     what the eye sees of a piece on top of its pose: the part above the crush front is cut into big parts that lean, knock and come apart
+import { inside, zoneOf } from './truth.js';
 import { seeded } from '../geo.js';
 import { shownAt } from '../blast/wave.js';
 
@@ -163,7 +164,8 @@ export function planWreck(run, building) {
   }
 
   // ---------------- the pile as it grows: a field of heights, every 20 ticks, from the floors that have come to rest or nearly
-  const N = 56, CELL = 1.8, half1 = N * CELL / 2, EVERY = 20, frames = Math.floor(run.ticks / EVERY) + 2, field = new Float32Array(frames * N * N), tmp = new Float32Array(N * N);
+  const N = 56, CELL = 1.8, half1 = N * CELL / 2, EVERY = 20, frames = Math.floor(run.ticks / EVERY) + 2, field = new Float32Array(frames * N * N), tmp = new Float32Array(N * N), zone = zoneOf(building, run);
+  const steepen = new Float32Array(N * N).map((_, m) => 1 + 2.5 * (1 - inside(zone, (m % N + 0.5) * CELL - half1, (Math.floor(m / N) + 0.5) * CELL - half1, 9))); // outside the landing zone lies only what the simulation has there
   for (let k = 0; k < frames; k++) {
     const t = Math.min(run.ticks, k * EVERY), p = run.pose(t), p0 = run.pose(Math.max(0, t - 6)), f = field.subarray(k * N * N, (k + 1) * N * N);
     for (let s = 0; s < S; s++) for (const i of slabs[s]) {
@@ -183,7 +185,7 @@ export function planWreck(run, building) {
     // and it does not stand like a wall: it runs out into a slope all round, uneven, up to the walls of the neighbours and not further
     for (let pass = 0; pass < 2; pass++) for (let up = 0; up < 2; up++) for (let m = 0; m < f.length; m++) {
       const n = up ? f.length - 1 - m : m, x = n % N, z = (n - x) / N; if (x < 1 || z < 1 || x > N - 2 || z > N - 2) continue;
-      const steep = CELL * (0.5 + 0.24 * Math.sin(x * 0.9 + z * 0.37) * Math.sin(z * 0.7 - x * 0.21)), side = up ? 1 : -1;
+      const steep = CELL * steepen[n] * (0.5 + 0.24 * Math.sin(x * 0.9 + z * 0.37) * Math.sin(z * 0.7 - x * 0.21)), side = up ? 1 : -1;
       f[n] = Math.max(f[n], f[n + side] - steep, f[n + side * N] - steep, f[n + side * (N + 1)] - steep * 1.41, f[n + side * (N - 1)] - steep * 1.41);
     }
     for (let z = 0, n = 0; z < N; z++) for (let x = 0; x < N; x++, n++) { const wx = Math.abs((x + 0.5) * CELL - half1), wz = (z + 0.5) * CELL - half1; f[n] *= (1 - soft(10, 35.5 + 9 * soft(22, 32, wz), wx)) * (1 - soft(12, wz > 0 ? 50 : 40, Math.abs(wz))); }
@@ -247,7 +249,7 @@ export function planWreck(run, building) {
   function plan0(tick, y, c = null) {
     for (let k = 0; k < (c ? 4 : 16); k++) { const a = c ? Math.atan2(c.sz, c.sx) + (((k + tick * 0.37) % 4) / 3 - 0.5) * 1.6 : k * 0.3927, m = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), at = c ? levels[c.a] + (levels[c.b + 1] - levels[c.a]) * ((k * 0.618 + tick * 0.173) % 1) : y; place(Math.cos(a) / m * W, at, Math.sin(a) / m * D, tick, out); seams.push({ tick: tick + k % 4, x: out[0], y: out[1], z: out[2], dx: Math.cos(a), dz: Math.sin(a), corner: !!c }); }
   }
-  const plan = { corners, partOf, cornerOf, house, crownAt, crownFree: own4 && [own4.t1, own4.land], headTop: falls ? levels[headAt + 1] : 1e9, front, seams, knocks: J, falls, letGo: list.map((_, i) => cornerOf[i]?.t ?? Infinity), hit, speed, below, flex, lattice, place, pile, jets, field, frames, N, CELL, EVERY, near, levels, S, ticks: run.ticks };
+  const plan = { zone, end, corners, partOf, cornerOf, house, crownAt, crownFree: own4 && [own4.t1, own4.land], headTop: falls ? levels[headAt + 1] : 1e9, front, seams, knocks: J, falls, letGo: list.map((_, i) => cornerOf[i]?.t ?? Infinity), hit, speed, below, flex, lattice, place, pile, jets, field, frames, N, CELL, EVERY, near, levels, S, ticks: run.ticks };
   known.set(run, plan);
   return plan;
 }
