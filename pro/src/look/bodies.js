@@ -182,7 +182,7 @@ function createArchetypes() {
       const len = r(1.25, 0.45);
       const s1 = s0.clone().add(new THREE.Vector3(ux * len * 0.55 + r(0.15, -0.15), r(0.22, -0.12), uz * len * 0.55 + r(0.15, -0.15)));
       const s2 = s1.clone().add(new THREE.Vector3(ux * len * 0.45 + r(0.35, -0.35), r(0.38, -0.28), uz * len * 0.45 + r(0.35, -0.35)));
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s0, s1, s2]), 3, r(0.03, 0.022), 4);
+      const tube = new THREE.TubeGeometry(bent([s0, s1, s2]), 3, r(0.03, 0.022), 4);
       pushGeo(rebar, tube, new THREE.Matrix4(), r(0.95, 0.65));
       tube.dispose();
     }
@@ -242,7 +242,7 @@ function createArchetypes() {
       const a = new THREE.Vector3(r(0.8, -0.8), sh.thick * 0.5 + 0.08, r(0.6, -0.6)).applyMatrix4(sh.mat);
       const b = a.clone().add(new THREE.Vector3(r(0.5, 0.15), r(0.32, 0.08), r(0.5, -0.5)));
       const c = b.clone().add(new THREE.Vector3(r(0.7, 0.2), r(0.05, -0.15), r(0.5, -0.5)));
-      const pipe = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, b, c]), 4, 0.11, 6);
+      const pipe = new THREE.TubeGeometry(bent([a, b, c]), 4, 0.11, 6);
       pushGeo(roofMetal, pipe, new THREE.Matrix4(), 0.78);
       pipe.dispose();
     }
@@ -338,6 +338,9 @@ function packSlabs(entries) {
 }
 
 /** detail: 1 all torn edges, strips and rubble, down to 0.35 for a phone */
+/** a short curve for a bar; measured roughly, which is enough and much faster */
+const bent = (at) => { const c = new THREE.CatmullRomCurve3(at); c.arcLengthDivisions = 16; return c; };
+
 export function createBodies(building, detail = 1) {
   const list = building.bodies, N = list.length;
   const maxStorey = Math.max(1, ...list.map((b) => b.storey));
@@ -566,7 +569,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       const mid = [...s], end = [...s], len = r(0.55, 0.15);
       mid[axis] += sign * len * 0.6; end[axis] += sign * len;
       mid[au] += r(0.08, -0.08); end[au] += r(0.3, -0.3); end[av] += r(0.3, -0.3);
-      const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s, mid, end].map((q) => new THREE.Vector3(...q))), 3, 0.022, 4);
+      const tube = new THREE.TubeGeometry(bent([s, mid, end].map((q) => new THREE.Vector3(...q))), 3, 0.022, 4);
       out.bars.push(raw(tube, 'rust', { bd: out.row }));
     }
   }
@@ -763,7 +766,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
           for (let k = 0; k < 5; k++) {
             const u = cr(0.42, -0.42) * w, s = cr() < 0.5 ? -1 : 1, z = cr(0.3, -0.3) * d, l = cr(0.9, 0.3);
             const at = [[u, s * h * 0.34, z], [u + cr(0.1, -0.1), s * (h * 0.48 + l * 0.5), z], [u + cr(0.5, -0.5), s * (h * 0.48 + l), z + cr(0.5, -0.5)]].map((q) => (thin ? new THREE.Vector3(...q) : new THREE.Vector3(q[2], q[1], -q[0])));
-            const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at), 3, 0.028, 4);
+            const tube = new THREE.TubeGeometry(bent(at), 3, 0.028, 4);
             add('rust', raw(tube, 'rust', { bd })); disposables.push(tube);
           }
           const c0 = new THREE.Vector3(part.pos[0], part.pos[1] + (c - 1) * h, part.pos[2]);
@@ -870,7 +873,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
             const s0 = new THREE.Vector3(bx, y - stubH * 0.4, bz);
             const s1 = new THREE.Vector3(bx + hr(0.25, -0.25), y + hr(0.2, -0.2), bz + hr(0.25, -0.25));
             const s2 = new THREE.Vector3(bx + hr(0.55, -0.55), y + stubH * 0.55 + hr(0.35, -0.2), bz + hr(0.55, -0.55));
-            const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([s0, s1, s2]), 3, 0.026, 4);
+            const tube = new THREE.TubeGeometry(bent([s0, s1, s2]), 3, 0.026, 4);
             out.bars.push(raw(tube, 'rust', { bd: out.row }));
           }
           continue;

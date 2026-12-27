@@ -372,10 +372,9 @@ export function createView(canvas, building, options = {}) {
    * Everything is drawn once, also what is hidden or has nothing to draw yet. A shader is only really ready, and a shape or a
    * picture only on the card, after its first draw; without this that happens at its first appearance, in the middle of the fall.
    */
-  function drawAll(part = 0, parts = 1) {
-    const undo = []; let n = 0;
+  function drawAll() {
+    const undo = [];
     for (const root of [scene, overlay]) root.traverse((o) => {
-      if (o.geometry && n++ % parts !== part) return;
       const g = o.geometry, was = { visible: o.visible, culled: o.frustumCulled, count: o.count, instances: g?.instanceCount };
       o.visible = true;
       o.frustumCulled = false;
@@ -426,7 +425,7 @@ export function createView(canvas, building, options = {}) {
   function finish() { while (later.length) later.shift()(); }
 
   function frame(dt) {
-    later.shift()?.();
+    if (later.length) later.shift()();
     fit();
     clock += dt;
     const sdt = dt * timeScale;
@@ -610,7 +609,7 @@ export function createView(canvas, building, options = {}) {
         sound.warm();
         fit();
         // the broken meshes of this fall are uploaded over the next pictures, while the siren sounds
-        if (next !== warmed) { warmed = next; later = [...(set ? [() => set.ready(next, seen)] : []), () => drawAll(0, 2), () => drawAll(1, 2)]; }
+        if (next !== warmed) { warmed = next; set?.ready(next, seen); later = [...new Array(40).fill(() => {}), drawAll]; } // first the page draws the sheet of the result once (main.js), which it cannot while this goes on
         renderer.shadowMap.needsUpdate = true;
         post.render(scene, camera, overlay);
       }

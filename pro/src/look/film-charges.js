@@ -13,7 +13,10 @@ export function createFilmCharges(scene, H) {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aGo; uniform float uTick; varying vec2 vLamp;').replace('#include <project_vertex>', '#include <project_vertex>\nvLamp = aGo.yz; if (uTick >= aGo.x) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime; varying vec2 vLamp;').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 0.22; material.specularColorBlended *= 0.22; material.specularF90 = 0.22;').replace('#include <emissivemap_fragment>', 'float on = smoothstep(0.0, 0.05, fract(uTime * 1.7 + vLamp.y)) * (1.0 - smoothstep(0.32, 0.5, fract(uTime * 1.7 + vLamp.y))); totalEmissiveRadiance += vLamp.x * vec3(1.0, 0.05, 0.02) * (0.25 + 9.0 * on);');
   };
-  let mesh = null, of = null;
+  // a speck of it while the page loads: its shader is made then, not before the plunger
+  const speck = new THREE.BoxGeometry(0.01, 0.01, 0.01); speck.deleteAttribute('uv'); for (const k of ['color', 'aGo']) speck.setAttribute(k, new THREE.BufferAttribute(new Float32Array(72), 3));
+  let mesh = new THREE.Mesh(speck, mat), of = null;
+  mesh.visible = false; mesh.receiveShadow = true; scene.add(mesh);
   function build(run, seen) {
     of = run; mesh?.geometry.dispose(); mesh?.removeFromParent(); mesh = null;
     const blasts = run.events.filter((e) => e.type === 'blast'), out = [], r = seeded(77);
@@ -23,7 +26,7 @@ export function createFilmCharges(scene, H) {
       for (let i = 0; i < n; i++) { c.toArray(col, i * 3); a.set([go, lamp, phase], i * 3); }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aGo', new THREE.BufferAttribute(a, 3)); g.deleteAttribute('uv'); out.push(g.index ? g.toNonIndexed() : g);
     };
-    const tube = (pts, rad, hex, go) => put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), pts.length * 5, rad, 5), hex, go);
+    const tube = (pts, rad, hex, go) => { const way = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))); way.arcLengthDivisions = 24; put(new THREE.TubeGeometry(way, pts.length * 5, rad, 5), hex, go); };
     const feet = new Map();
     for (const e of blasts) {
       const b = H.bodies[H.members.get(e.member)?.body ?? e.body]; if (!b) continue;
