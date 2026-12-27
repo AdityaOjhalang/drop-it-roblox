@@ -52,7 +52,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
-  let set = null, seen = new Map(), waves = [], waved = 0, shots = [], shot = 0, goalTick = null, warmed = null, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let set = null, seen = new Map(), waves = [], waved = 0, shots = [], shot = 0, goalTick = null, warmed = null, later = [], ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR, LIGHT.low);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -372,9 +372,10 @@ export function createView(canvas, building, options = {}) {
    * Everything is drawn once, also what is hidden or has nothing to draw yet. A shader is only really ready, and a shape or a
    * picture only on the card, after its first draw; without this that happens at its first appearance, in the middle of the fall.
    */
-  function drawAll() {
-    const undo = [];
+  function drawAll(part = 0, parts = 1) {
+    const undo = []; let n = 0;
     for (const root of [scene, overlay]) root.traverse((o) => {
+      if (o.geometry && n++ % parts !== part) return;
       const g = o.geometry, was = { visible: o.visible, culled: o.frustumCulled, count: o.count, instances: g?.instanceCount };
       o.visible = true;
       o.frustumCulled = false;
@@ -421,7 +422,11 @@ export function createView(canvas, building, options = {}) {
     draw();
   }
 
+  /** what is still to be made for this run, one piece a picture while the siren sounds; all of it at once when the fall begins sooner */
+  function finish() { while (later.length) later.shift()(); }
+
   function frame(dt) {
+    later.shift()?.();
     fit();
     clock += dt;
     const sdt = dt * timeScale;
@@ -592,7 +597,7 @@ export function createView(canvas, building, options = {}) {
       playing = false;
       bodies.setRun(next);
       shot = waved = 0;
-      if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); waves = next ? floorWave(next.events, H.levels.length - 1) : []; if (next) set.ready(next, seen); fx.waves = waves; }
+      if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); waves = next ? floorWave(next.events, H.levels.length - 1) : []; fx.waves = waves; }
       site?.userData.setRun?.(next);
       fx.reset();
       fx.setRun(next, next?.plan);
@@ -600,11 +605,12 @@ export function createView(canvas, building, options = {}) {
       if (!next) siteDamage = null;
       for (const c of chunks) if (c.mesh) c.mesh.frustumCulled = !run;
       dirtyShadow = true;
+      if (!next && later.length) { later = []; warmed = null; }
       if (next) {
         sound.warm();
         fit();
-        // the broken meshes of this fall are made and uploaded now, while the siren sounds
-        if (next !== warmed) { warmed = next; drawAll(); }
+        // the broken meshes of this fall are uploaded over the next pictures, while the siren sounds
+        if (next !== warmed) { warmed = next; later = [...(set ? [() => set.ready(next, seen)] : []), () => drawAll(0, 2), () => drawAll(1, 2)]; }
         renderer.shadowMap.needsUpdate = true;
         post.render(scene, camera, overlay);
       }
@@ -615,6 +621,7 @@ export function createView(canvas, building, options = {}) {
      */
     setPose(t) {
       if (!run) return;
+      finish();
       const end = Math.max(0, Math.min(t, run.ticks));
       if (watching && end - tick > LEAP) { goalTick = end; return; }
       goalTick = null;
@@ -626,6 +633,7 @@ export function createView(canvas, building, options = {}) {
      */
     cutTo(t) {
       if (!run) return;
+      finish();
       const end = Math.min(t, run.ticks), from = Math.max(tick, end - 90), steps = Math.ceil((end - from) / 9);
       cameras.still(); sound.hold(true);
       if (from - tick > 0) show(from);
