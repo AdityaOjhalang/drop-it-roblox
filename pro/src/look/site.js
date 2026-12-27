@@ -17,6 +17,8 @@ import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
 import { rippling, swaying } from './shake.js';
 import { LIGHT } from './sky.js';
+import { centreOf, makeHurt, prepareHurt, warmers } from './hurt.js';
+import harbourHouse from '../sim/buildings/harbour-house.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
   if (building?.ring) return drumSite(M, { detail, trees, building, goal });
@@ -560,7 +562,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       goalGroups.push(ng);
     }
 
-    const damage = buildSiteDamage(M, []);
+    const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
@@ -765,7 +767,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       acUnits: townAC,
       excludeBoxes: [...allBuildings, ...allZones, { x0: -16, x1: 16, z0: -16, z1: 84 }],
     }));
-    const damage = buildSiteDamage(M, []);
+    const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
@@ -1031,7 +1033,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
       excludeBoxes: [...allBuildings, ...allRoads],
     }));
-    const damage = buildSiteDamage(M, []);
+    const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
@@ -1321,7 +1323,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
     excludeBoxes: [...allBuildings, ...allRoads],
   }));
-  const damage = buildSiteDamage(M, bakeryPanes);
+  const damage = buildSiteDamage(M, bakeryPanes, building ?? harbourHouse);
   group.add(damage.group);
   group.userData.damage = damage;
   attachTreeApi(group, damage);
@@ -1384,7 +1386,7 @@ export function buildScreens(M, building) {
 }
 
 /** Breakable bakery panes (dark holes + jagged glass teeth + pavement shards) and wall impact scars. */
-function buildSiteDamage(M, panes) {
+function buildSiteDamage(M, panes, building) {
   const root = new THREE.Group();
   const rnd = seeded(91);
   // Order panes so the first ~11 broken panes are unmistakably spread across the shopfront, front upper, and east upper windows
@@ -1505,83 +1507,19 @@ function buildSiteDamage(M, panes) {
     };
   });
 
-  // Wall impact scars (bakery east wall x=-24, workshop south wall z=-17)
+  // the hit neighbours: a breach on the wall that faces the fallen building, where the piece struck (hurt.js)
   const scarGroup = new THREE.Group();
   root.add(scarGroup);
-  const dustRimMat = new THREE.MeshStandardMaterial({ color: '#8f7d6e', roughness: 0.98, polygonOffset: true, polygonOffsetFactor: -3 });
-  const scarMat = new THREE.MeshStandardMaterial({ color: '#3b2821', roughness: 0.96, polygonOffset: true, polygonOffsetFactor: -4 });
-  const crackMat = new THREE.MeshBasicMaterial({ color: '#211612', polygonOffset: true, polygonOffsetFactor: -5 });
-  const brickChipMat = new THREE.MeshStandardMaterial({ color: '#a86752', roughness: 0.9 });
-  const activeScars = new Map();
-
+  const activeScars = new Map(), centre = centreOf(building);
+  let warm = warmers(); // gone at the first look at the hits, after the page has compiled its shaders
+  root.add(warm);
+  // the triangles round each neighbour, collected once just after the site is built (the page is still loading), not at the hit
+  let prepared = false;
+  const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); root.userData.prepMs = performance.now() - t0; };
+  if (building?.neighbours?.length) setTimeout(prepare, 0);
   function makeScar(hit) {
-    const g = new THREE.Group();
-    const isBakery = hit.id === 'bakery';
-    const [hx, hy, hz] = hit.pos;
-    const cx = isBakery ? -23.95 : Math.max(-8.5, Math.min(10.5, hx));
-    const cy = Math.max(1.2, Math.min(isBakery ? 4.8 : 3.4, hy));
-    const cz = isBakery ? Math.max(-6.8, Math.min(4.8, hz)) : -16.95;
-
-    // dusty bruised mortar halo around the gouge
-    const outer = new THREE.Shape();
-    const opts = [[-1.15, -0.6], [-0.45, -1.0], [0.6, -0.9], [1.25, -0.2], [1.0, 0.85], [0.2, 1.05], [-0.8, 0.9], [-1.25, 0.25]];
-    opts.forEach(([u, v], i) => (i ? outer.lineTo(u, v) : outer.moveTo(u, v)));
-    outer.closePath();
-    const halo = new THREE.Mesh(new THREE.ShapeGeometry(outer), dustRimMat);
-    halo.position.set(cx, cy, cz);
-    if (isBakery) halo.rotation.y = Math.PI / 2;
-    g.add(halo);
-
-    if (hit.hit <= 0.1) { halo.scale.setScalar(0.55); return g; } // only a light touch: a dusty mark, no hole
-
-    // irregular smashed brick gouge
-    const shape = new THREE.Shape();
-    const pts = [[-0.85, -0.42], [-0.25, -0.72], [0.5, -0.58], [0.9, -0.1], [0.7, 0.52], [0.1, 0.72], [-0.55, 0.6], [-0.88, 0.16]];
-    pts.forEach(([u, v], i) => (i ? shape.lineTo(u, v) : shape.moveTo(u, v)));
-    shape.closePath();
-    const crater = new THREE.Mesh(new THREE.ShapeGeometry(shape), scarMat);
-    crater.position.set(cx + (isBakery ? 0.008 : 0), cy, cz + (isBakery ? 0 : 0.008));
-    if (isBakery) crater.rotation.y = Math.PI / 2;
-    g.add(crater);
-
-    // short jagged mortar cracks around the gouge
-    const segs = [
-      [0.45, 0.35, 1.05, 0.85], [1.05, 0.85, 1.45, 0.75],
-      [-0.5, 0.3, -1.1, 0.65], [-1.1, 0.65, -1.35, 1.05],
-      [0.35, -0.45, 0.85, -0.95], [-0.4, -0.45, -0.95, -0.8],
-      [-0.75, -0.05, -1.3, -0.25], [0.7, 0.05, 1.25, -0.15],
-    ];
-    for (const [u0, v0, u1, v1] of segs) {
-      const len = Math.hypot(u1 - u0, v1 - v0), ang = Math.atan2(v1 - v0, u1 - u0);
-      const um = (u0 + u1) / 2, vm = (v0 + v1) / 2;
-      const barM = new THREE.Mesh(new THREE.PlaneGeometry(len, 0.036), crackMat);
-      barM.position.set(
-        cx + (isBakery ? 0.014 : um),
-        cy + vm,
-        cz + (isBakery ? -um : 0.014),
-      );
-      if (isBakery) barM.rotation.y = Math.PI / 2;
-      barM.rotation.z = ang;
-      g.add(barM);
-    }
-
-    // fallen broken bricks piled at the wall base
-    const bGeo = new THREE.BoxGeometry(0.28, 0.14, 0.16);
-    for (let k = 0; k < 12; k++) {
-      const chip = new THREE.Mesh(bGeo, brickChipMat);
-      const off = (k - 5.5) * 0.28;
-      const out = 0.25 + (k % 4) * 0.35;
-      chip.position.set(
-        isBakery ? -24 + out : cx + off,
-        0.1 + (k % 3) * 0.08,
-        isBakery ? cz + off : -17 + out,
-      );
-      chip.rotation.set(k * 0.5, k * 1.1, k * 0.3);
-      chip.castShadow = true;
-      chip.receiveShadow = true;
-      g.add(chip);
-    }
-    return g;
+    const n = building?.neighbours?.find((x) => x.id === hit.id);
+    return n ? makeHurt(n, hit, centre, root.parent, root) : new THREE.Group();
   }
 
   let brokenCount = 0;
@@ -1601,10 +1539,12 @@ function buildSiteDamage(M, panes) {
       return newlyBroken;
     },
     setWallHits(hits) {
+      if (warm) { root.remove(warm); for (const m of warm.children) m.geometry.dispose(); warm = null; prepare(); }
       const wantIds = new Set((hits ?? []).map((h) => h.id));
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {
           scarGroup.remove(mesh);
+          mesh.traverse((o) => o.geometry?.dispose()); // the materials are shared and stay
           activeScars.delete(id);
         }
       }
