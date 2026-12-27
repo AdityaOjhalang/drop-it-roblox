@@ -110,7 +110,7 @@ export function createBlastDebris({ scene, ctx, glass, puff }) {
       }
 
       // C. Incandescent sparks that arc outward and bounce sharply off the street/pavement
-      const nEmbers = Math.max(10, Math.round((30 + Math.round(power * 24)) * countMult * opW));
+      const nEmbers = Math.round((4 + power * 4) * countMult * opW);
       const eCap = Math.max(120, Math.round(MAX_EMBERS * quality));
       for (let i = 0; i < nEmbers; i++) {
         const em = embers[(en = (en + 1) % eCap)];

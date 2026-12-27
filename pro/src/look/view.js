@@ -11,7 +11,6 @@ import { createMarks } from './marks.js';
 import { drumMarks } from './drum-marks.js';
 import { createFx } from './fx.js';
 import { pushOf } from './shake.js';
-import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
@@ -223,7 +222,7 @@ export function createView(canvas, building, options = {}) {
     await pause();
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
-    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
+    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
     if (LIGHT.low) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
