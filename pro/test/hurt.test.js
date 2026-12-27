@@ -42,6 +42,8 @@ for (const [id, plan] of CASES) test(`${id}, ${plan.goal ?? ''}: the breach lies
     assert.ok(Math.abs(along[0] - Math.max(along[2], Math.min(along[3], along[1]))) < 4.5, `${hit.id}: breach ${along[0]} far from the hit ${along[1]}`);
     // nothing on a box that was not hit, three meshes at most for one that was
     assert.ok(g.children.length >= 1 && g.children.length <= 3);
+    // a real hit on a house under 15 m breaks its roof: a second hole (40 triangles each)
+    if (hit.hit >= 0.35 && n.height < 15) assert.ok(g.userData.roof, `${hit.id} hit ${hit.hit} has no roof hole`);
   }
 });
 

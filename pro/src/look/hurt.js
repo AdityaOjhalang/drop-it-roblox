@@ -391,34 +391,44 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
   let rr = Math.min(0.7 + 2.2 * s, faceLen * 0.3, (n.x1 - n.x0) * 0.3, (n.z1 - n.z0) * 0.3);
   // the hole must lie on one face of the roof (a gable, a tooth of a sawtooth): smaller until its rim does
   const onePlane = (top, r) => {
-    if (!meshes) return true;
+    if (!meshes) return 6;
     const tN = top.normal;
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * Math.PI * 2, q = top.p.clone().addScaledVector(u, Math.cos(a) * r * 1.25).addScaledVector(nrm, Math.sin(a) * r * 1.25);
       const h = cast(meshes, new THREE.Vector3(q.x, n.height + 15, q.z), DOWN, n.height + 15 - 0.8);
       const want = top.p.y - (tN.x * (q.x - top.p.x) + tN.z * (q.z - top.p.z)) / tN.y;
-      if (!h) return false;
-      if (Math.abs(h.point.y - want) > 0.18) return false;
+      if (!h || Math.abs(h.point.y - want) > 0.18) return k;
     }
-    return true;
+    return 6;
   };
   const onRoof = hit.pos[1] >= eave - 0.5, roofHole = s >= 0.35 || (onRoof && s > 0.15);
-  // along the face: over the breach first, then nearer the middle of the face (away from hips and corners)
-  const uMid = (at.u0 + at.u1) / 2 - (at.face[0] === 'x' ? o.z : o.x), sideU = at.face === 'x0' || at.face === 'z1' ? 1 : -1; // u = up x normal: +z on x0, -z on x1, -x on z0, +x on z1
-  let shift = 0;
-  if (roofHole) for (let k = 0; k < 5 && rr > 0.45; k++) {
-    shift = Math.min(1, k * 0.3) * uMid;
-    const inMin = rr * 1.25 + 0.45, deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0;
-    const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
-    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin)), uOf(wall, u, o) * -1 + shift * sideU), rr)) break;
-    rr = k === 4 ? 0 : Math.max(0.6, rr * 0.8);
+  // a real hit on a house under 15 m always breaks the roof. Search the roof faces near the breach: over it first, then up to 6 m
+  // along the face and up the roof, bigger holes before smaller; if nothing fits whole, the smallest hole where most of its rim does
+  const deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0, hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
+  const sideU = at.face === 'x0' || at.face === 'z1' ? 1 : -1; // u = up x normal: +z on x0, -z on x1, -x on z0, +x on z1
+  const wAxis = at.face[0] === 'x' ? wall.z : wall.x, ends = [(at.u0 - wAxis) * sideU, (at.u1 - wAxis) * sideU]; // the face's ends, along u from the wall point
+  const must = s >= 0.35 && !concrete, uBase = uOf(wall, u, o) * -1, uLo = Math.min(...ends), uHi = Math.max(...ends);
+  let top = null;
+  if (roofHole || must) {
+    const rr0 = rr, sizes = [rr0, rr0 * 0.75, rr0 * 0.55, 0.7].filter((r, i, a) => r >= 0.7 && a.indexOf(r) === i);
+    const spots = [];
+    for (const dIn of [0, 2, 4, 6]) for (const dU of [0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6]) spots.push([dIn, dU]);
+    spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    let best = null;
+    search: for (const r of sizes) {
+      const inMin = r * 1.25 + 0.45, uM = r * 1.25 + 0.3;
+      for (const [dIn, dU] of spots) {
+        const inset = Math.max(inMin, Math.min(deep - inMin, (onRoof ? Math.max(hitIn, inMin) : inMin) + dIn));
+        const uu = Math.max(uLo + uM, Math.min(uHi - uM, uBase + dU));
+        const t = roofAt(inset, uu), score = onePlane(t, r);
+        if (score === 6) { rr = r; top = t; break search; }
+        if (r === sizes.at(-1) && (!best || score > best[0])) best = [score, t, r];
+      }
+    }
+    if (!top && must && best) { rr = best[2]; top = best[1]; }
+    if (!top) rr = 0;
   }
-  if (roofHole && rr > 0.45) {
-    // over the breach, or where the piece came down if that was further in on the roof
-    const deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0, inMin = rr * 1.25 + 0.45;
-    const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
-    const inset = Math.max(inMin, Math.min(deep - inMin, onRoof ? hitIn : inMin));
-    const top = roofAt(inset, uOf(wall, u, o) * -1 + shift * sideU);
+  if (top && rr > 0.45) {
     const tN = top.normal, tu = u.clone().addScaledVector(tN, -u.dot(tN)).normalize(), tv = new THREE.Vector3().crossVectors(tN, tu);
     const oc = top.p.clone().setY(top.y), rph = rnd(6.28);
     B.holeAt(oc, tu, tv, rr, rr * 0.8, rph, [rr * 1.6 + 0.4, -(rr * 1.4 + 0.4), rr * 1.4 + 0.4, 1.4 + rr * 0.4], concrete ? 0.3 : 0.22, concrete ? 2 : 1);
@@ -468,7 +478,9 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
     const g = o.clone().setY(0.035).addScaledVector(nrm, 0.9 + s);
     B.ring(g, u, nrm.clone().negate(), rx * 1.3 + 0.6, 1.1 + 1.4 * s, rnd(6.28), 0, 1.3, C.dust, 0.65, 0, 0, rnd);
   }
-  return group(B.meshes(M), at, o);
+  const g = group(B.meshes(M), at, o);
+  if (top && rr > 0.45) g.userData.roof = { x: top.p.x, y: top.y, z: top.p.z, r: rr };
+  return g;
 }
 const uOf = (o, u, p) => p.clone().sub(o).dot(u) * -1;
 
