@@ -15,7 +15,8 @@ export function createCameras(camera, canvas, controls) {
   let aspect = 16 / 9, tween = null, time = 0, follow = null;
   let film = null, filmed = null, glass = 0, kept = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over; what the result keeps of them
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
-  let hit = 0, tremble = 0, hitDirX = 0, hitDirY = 0, shakeScale = 1;
+  let hit = 0, tremble = 0, shakeScale = 1, pushed = 0;
+  const air = new THREE.Vector3(); // the push of a pressure wave, shake.js
   const late = []; // jolts on their way: the ground and the air bring them with the sound, not with the light
   const keys = new Set(), pointers = new Map(), offs = [];
   const v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -41,14 +42,19 @@ export function createCameras(camera, canvas, controls) {
       camera.updateMatrixWorld();
       right.setFromMatrixColumn(camera.matrixWorld, 0);
       up.setFromMatrixColumn(camera.matrixWorld, 1);
-      // Short sharp multi-harmonic blast hit (19..38 Hz) + directional recoil + roll jolt
-      const hx = (Math.sin(time * 138) * 0.55 + Math.sin(time * 211 + 1.3) * 0.45) * h * 0.48 + hitDirX * h * 0.32;
-      const hy = (Math.sin(time * 163 + 2.1) * 0.6 + Math.cos(time * 247) * 0.4) * h * 0.42 + hitDirY * h * 0.25;
+      // Short sharp multi-harmonic blast hit (19..38 Hz) + roll jolt
+      const hx = (Math.sin(time * 138) * 0.55 + Math.sin(time * 211 + 1.3) * 0.45) * h * 0.48;
+      const hy = (Math.sin(time * 163 + 2.1) * 0.6 + Math.cos(time * 247) * 0.4) * h * 0.42;
       // Long deep seismic rumble when mass hits ground (6..12 Hz heavy vertical heave)
       const tx = (Math.sin(time * 43 + 0.7) * 0.6 + Math.sin(time * 67) * 0.4) * tr * 0.42;
       const ty = (Math.sin(time * 38 + 1.9) * 0.65 + Math.cos(time * 59 + 0.4) * 0.35) * tr * 0.68;
       camera.position.addScaledVector(right, hx + tx).addScaledVector(up, hy + ty);
       camera.rotateZ(Math.sin(time * 149 + 0.5) * h * 0.011 + Math.sin(time * 34 + 1.2) * tr * 0.0085);
+    }
+    if (allowShake && pushed > 0.002) { // one soft push away from the charge, and the nose goes up a little; a long lens shows it no stronger than a short one
+      const lensed = Math.min(1, Math.tan(camera.fov * Math.PI / 360) / 0.45);
+      camera.position.addScaledVector(air, 0.34 * shakeScale * lensed);
+      camera.rotateX(pushed * 0.0045 * shakeScale * lensed);
     }
     camera.updateProjectionMatrix();
   }
@@ -166,26 +172,8 @@ export function createCameras(camera, canvas, controls) {
   return {
     setAspect(a) { aspect = a; },
     setShake(scale) { shakeScale = Math.max(0, Math.min(1, Number(scale) || 0)); },
-    /** short sharp blast hit scaled by charge power & closeness, soft-saturated for rapid salvos */
-    kickBlast(power = 1, dist = 40, reach = 42, worldPos = null) {
-      if (calm || shakeScale <= 0) return;
-      late.push({ at: time + soundDelay(dist), power, dist, reach, worldPos: worldPos && { x: worldPos.x, y: worldPos.y, z: worldPos.z } });
-    },
-    blastHere({ power, dist, reach, worldPos }) {
-      const near = Math.min(1.65, Math.pow(reach / Math.max(12, dist), 0.72));
-      const amt = Math.min(0.95, (0.18 + 0.34 * power) * near);
-      hit = Math.min(1.25, hit + amt * (1 - hit * 0.42));
-      if (worldPos) {
-        camera.updateMatrixWorld();
-        v.set(worldPos.x, worldPos.y, worldPos.z).sub(camera.position).normalize();
-        right.setFromMatrixColumn(camera.matrixWorld, 0);
-        up.setFromMatrixColumn(camera.matrixWorld, 1);
-        hitDirX = -v.dot(right);
-        hitDirY = -v.dot(up) * 0.65 + 0.35;
-      } else {
-        hitDirX = 0; hitDirY = 0.25;
-      }
-    },
+    /** the pressure wave of a charge reaches the camera: how strong it is now and where it pushes */
+    push(k, v) { pushed = k; air.copy(v); },
     /** long deep seismic tremble when heavy mass lands */
     kickTremble(strength = 1, dist = 45, reach = 50) {
       if (calm || shakeScale <= 0) return;
@@ -272,12 +260,12 @@ export function createCameras(camera, canvas, controls) {
     /** what the director says about this picture; null when he is not there */
     filmed: () => (film ? filmed ?? film.at() : null),
     /** a cut: the shake of the last place stays there */
-    still() { hit = tremble = 0; late.length = 0; },
+    still() { hit = tremble = pushed = 0; late.length = 0; },
     update(dt) {
       time += dt;
       hit *= Math.exp(-dt * 11.5);
       tremble *= Math.exp(-dt * 2.15);
-      for (let i = late.length - 1; i >= 0; i--) if (late[i].at <= time) { const [k] = late.splice(i, 1); k.strength === undefined ? this.blastHere(k) : this.trembleHere(k); }
+      for (let i = late.length - 1; i >= 0; i--) if (late[i].at <= time) this.trembleHere(late.splice(i, 1)[0]);
       if (hit < 0.001) hit = 0;
       if (tremble < 0.001) tremble = 0;
       if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {

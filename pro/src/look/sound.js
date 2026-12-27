@@ -300,49 +300,27 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       const level = Math.min(1.25, (0.14 + 0.76 * power) * distGain * rollGain);
       const pitchVar = rand(1.13, 0.89);
 
-      // 1. Razor-sharp supersonic crack (0..26 ms) — gives every charge in a salvo a distinct drum-roll hit!
-      noiseBurst({
-        buf: white, type: 'bandpass',
-        freq: Math.min(airCut, 2900 * pitchVar), to: 680 * pitchVar, q: 0.75,
-        gain: 0.76 * level, at: t, attack: 0.001, decay: 0.032 + 0.015 * power, pan,
-      });
-      noiseBurst({
-        buf: white, type: 'highpass',
-        freq: Math.min(airCut * 0.75, 1900 * pitchVar),
-        gain: 0.42 * level, at: t, attack: 0.001, decay: 0.022, pan,
-      });
+      // 1. The front itself: one hard dry step of pressure, over within some ten milliseconds
+      noiseBurst({ buf: white, type: 'highpass', freq: Math.min(airCut * 0.8, 2300 * pitchVar), gain: 1.05 * level, at: t, attack: 0.0004, decay: 0.009, pan });
+      noiseBurst({ buf: white, type: 'bandpass', freq: Math.min(airCut, 1900 * pitchVar), to: 520 * pitchVar, q: 0.6, gain: 1.0 * level, at: t, attack: 0.0006, decay: 0.026 + 0.012 * power, pan });
 
-      // 2. Deep chest-punch sub-boom (0..450 ms, tightened during rapid drum rolls)
-      const subDecay = (0.28 + 0.26 * power) * tailTight;
-      pitchTone({
-        type: 'sine', freq: (108 + 16 * power) * pitchVar, to: 27,
-        gain: 0.88 * level, at: t, attack: 0.002, decay: subDecay, pan: pan * 0.35,
-      });
-      pitchTone({
-        type: 'triangle', freq: 215 * pitchVar, to: 52,
-        gain: 0.34 * level, at: t, attack: 0.002, decay: 0.11 * tailTight, pan: pan * 0.5, lp: 420,
-      });
+      // 2. The low push follows the crack and is felt more than heard; short in a quick row, so that every charge stays apart
+      pitchTone({ type: 'sine', freq: (74 + 10 * power) * pitchVar, to: 25, gain: 0.95 * level, at: t + 0.012, attack: 0.006, decay: (0.26 + 0.24 * power) * tailTight, pan: pan * 0.35 });
+      pitchTone({ type: 'triangle', freq: 170 * pitchVar, to: 48, gain: 0.26 * level, at: t + 0.004, attack: 0.002, decay: 0.08 * tailTight, pan: pan * 0.5, lp: 380 });
 
-      // 3. Mid-low blast body + rolling pressure wave
-      noiseBurst({
-        buf: pink, type: 'lowpass',
-        freq: Math.min(airCut * 0.6, 2200 * pitchVar), to: 140,
-        gain: 0.62 * level, at: t + 0.004, attack: 0.003, decay: (0.24 + 0.18 * power) * tailTight, pan,
-      });
-      if (crowd < 8) {
-        noiseBurst({
-          buf: brown, type: 'lowpass',
-          freq: 360, to: 62,
-          gain: 0.48 * level * (1 / (1 + crowd * 0.3)), at: t + 0.025, attack: 0.02, decay: (0.55 + 0.45 * power) * tailTight, pan: pan * 0.3,
-        });
-      }
+      // 3. The body of the bang, dull, and what rolls on behind it
+      noiseBurst({ buf: pink, type: 'lowpass', freq: Math.min(airCut * 0.5, 1500 * pitchVar), to: 120, gain: 0.5 * level, at: t + 0.006, attack: 0.003, decay: (0.17 + 0.14 * power) * tailTight, pan });
+      if (crowd < 8) noiseBurst({ buf: brown, type: 'lowpass', freq: 300, to: 55, gain: 0.44 * level / (1 + crowd * 0.3), at: t + 0.03, attack: 0.02, decay: (0.55 + 0.45 * power) * tailTight, pan: pan * 0.3 });
+
+      // the panes of the houses near the ear rattle in their frames when the wave is there
+      if (dist < 100 && crowd < 4) for (let i = 0; i < 9; i++) noiseBurst({ buf: white, type: 'bandpass', freq: rand(5200, 2600), to: 2400, q: 5, gain: 0.10 * level * (1 - i / 10), at: t + 0.03 + i * 0.027 + rand(0.012), attack: 0.001, decay: 0.014, pan: rand(0.8, -0.8) });
 
       // 4. Echo from the surrounding houses (canyon slapback reflections off opposite facades)
       // Throttle echo density during 30-charge salvos so street echoes stay spacious rather than muddy
       if (dry) for (const [d, g] of [[0.011, 0.5], [0.019, 0.34], [0.031, 0.2]]) noiseBurst({ buf: white, type: 'bandpass', freq: 1500 * pitchVar, to: 600, q: 0.8, gain: g * level, at: t + d, attack: 0.001, decay: 0.03, pan: d === 0.019 ? -0.5 : 0.5 });
       else if (crowd < 6 || crowd % 2 === 0) {
         const echoScale = Math.max(0.7, Math.min(2.2, streetWidth / 28));
-        const taps = crowd > 4 ? [0.085, 0.21] : [0.072, 0.148, 0.255, 0.39, 0.66, 1.04];
+        const taps = crowd > 4 ? [0.125, 0.26] : [0.105, 0.19, 0.255, 0.39, 0.66, 1.04];
         const cuts = [2200, 1350, 820, 520, 400, 300];
         const gains = [0.28, 0.2, 0.15, 0.12, 0.09, 0.06];
         for (let i = 0; i < taps.length; i++) {

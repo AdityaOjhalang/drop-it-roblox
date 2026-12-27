@@ -9,7 +9,12 @@ const EACH = 3, MOST = 27; // ticks between two neighbours on a floor, and for a
 export function shownAt(events) {
   const out = new Map(), floors = new Map();
   for (const e of events) if (e.type === 'blast') { const k = `${e.tick} ${e.storey}`; (floors.get(k) ?? floors.set(k, []).get(k)).push(e); }
-  for (const list of floors.values()) [...list].sort((a, b) => (a.z - a.x * 0.8) - (b.z - b.x * 0.8)).forEach((e, i) => out.set(e, e.tick - Math.round((list.length - 1 - i) * Math.min(EACH, MOST / Math.max(1, list.length - 1)))));
+  for (const list of floors.values()) {
+    // no drum machine: one to four pictures lie between two of them. The first and the last keep their moments
+    const n = list.length - 1, all = Math.round(n * Math.min(EACH, MOST / Math.max(1, n))), gap = Array.from({ length: n }, (_, i) => 1 + 3 * ((Math.sin((i + 1) * 78.233 + list[0].storey * 3.7) * 43758.5453 % 1 + 1) % 1)), sum = gap.reduce((a, b) => a + b, 0);
+    let past = 0;
+    [...list].sort((a, b) => (a.z - a.x * 0.8) - (b.z - b.x * 0.8)).forEach((e, i) => { if (i) past += gap[i - 1]; out.set(e, e.tick - all + (n ? Math.round(all * past / sum) : 0)); });
+  }
   return out;
 }
 

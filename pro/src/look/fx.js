@@ -31,7 +31,7 @@ function wispTile() {
   }, { srgb: false, repeat: false });
 }
 
-export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M, sheets }) {
+export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: M, sheets, patch = null }) {
   const halfW = H.size.w / 2, halfD = H.size.d / 2;
   const isBrickBuilding = H.bodies.filter((b) => b.kind === 'wall' && b.material === 'brick').length >= 12;
   const isSky = H.size.h >= 110 || !!H.belts;
@@ -276,7 +276,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     }
   }
 
-  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), dust, puff, glass, stones, noise: volume.noise, pale });
+  const blastSys = createBlast({ overlay, scene, camera, H, depth, sunDir, sheets, puffLights: { uBlastPos: blastPosU.value, uBlastCol: blastColU.value }, lump: lump(9), patch, puff, glass, stones, noise: volume.noise, pale });
 
   /** one loose piece, dt seconds further; false when its time is over */
   function fly(o, dt, set) {
@@ -315,7 +315,10 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   function makePlan() {
     if (planned || !activeRun?.done) return;
     planned = true;
-    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, houseMap(scene, halfW, halfD, H.size.h > 100));
+    const high = houseMap(scene, halfW, halfD, H.size.h > 100);
+    plan = (H.houses ? planStreetDust : planDust)(activeRun, H, high);
+    let trees = []; scene.traverse((o) => { if (o.userData.treeMeta) trees = o.userData.treeMeta.getTrees(api.goal); });
+    blastSys.plan(activeRun, high, trees.map((t) => ({ x: t.x, z: t.z, h: t.h ?? 6 })));
     // the wave of the charges (blast/wave.js) blows dust out of the floors it passes
     const r = seeded(31);
     if (plan) for (const w of api.waves) for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.6, 0, 0.6]) {
@@ -345,7 +348,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     resize(v) { size.value.copy(v); blastSys.resize(v); volume.resize(v); jetVolume.resize(v); },
     flash: () => blastSys.flash(),
     exposureKick: () => blastSys.exposureKick(),
-    shockWaves: blastSys.shockWaves,
+    rings: blastSys.rings, shocks: () => blastSys.waves,
     /** how far the dust has come on the ground, for the ear */
     front: () => { const g = plan?.ground(runTime); return g ? { ...g, radius: g.radius * 1.7 } : { x: 0, z: 0, radius: 0, amount: 0 }; },
     puff, burst, stones, volumes: [volume, jetVolume],
@@ -448,7 +451,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
       if (water) spraying = 7;
       const ev = typeof evOrX === 'object' ? evOrX : { x: evOrX, y, z, strength: 1 };
       const b = blastSys.trigger(ev);
-      for (let i = 0; i < (isTower ? 10 : 5) * amount * b.budget; i++) {
+      if (!isSky) for (let i = 0; i < (isTower ? 10 : 5) * amount * b.budget; i++) {
         paper.take({ x: ev.x, y: ev.y + 0.5, z: ev.z, vx: rand(8, -8), vy: rand(6, 0), vz: rand(8, -8), g: 1.1, life: rand(6.0, 3.5) });
       }
       return b;
@@ -552,6 +555,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     /** light: only what flies goes on, nothing is prepared for a picture (view.catchUp) */
     update(dt, clock, { inside, cut, atEnd = false, light = false }) {
       if (activeRun && atEnd && dt > 0) runTime += dt;
+      if (activeRun) blastSys.show(runTime);
       blastSys.update(dt);
       if (light) { for (const set of [...rocks, ...loose, glass, paper]) for (const o of set.items) if (o.live && !o.rest) fly(o, dt, set); for (const o of dust) if (o.live) drift(o, dt, 0); return; }
       // shafts show where one can see into the building

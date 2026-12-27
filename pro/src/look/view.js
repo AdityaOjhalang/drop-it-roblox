@@ -10,6 +10,7 @@ import { createCameras } from './cameras.js';
 import { createMarks } from './marks.js';
 import { drumMarks } from './drum-marks.js';
 import { createFx } from './fx.js';
+import { pushOf } from './shake.js';
 import { loadBlastSheets } from './blast/fireball.js';
 import { createBodies } from './bodies.js';
 import { createSound } from './sound.js';
@@ -222,7 +223,7 @@ export function createView(canvas, building, options = {}) {
     await pause();
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
-    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail) });
+    fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M, sheets: await loadBlastSheets(!built.detail), patch: bodies.patch });
     if (LIGHT.low) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
@@ -312,12 +313,7 @@ export function createView(canvas, building, options = {}) {
       if (!jumped) feel(e, blast?.power);
       else if (e.type === 'impact' && e.y < 6 && e.strength > 0.35) fx.event(e, vy); // keep rubble on forward jump
       if (!jumped) {
-        if (e.type === 'blast' || (e.type === 'impact' && (e.strength ?? 0) > 0.35)) {
-          if (e.type === 'impact' || clock - lastGust > 0.45 || clock < lastGust) { // the trees show one wave at a time; a salvo is one gust
-            if (e.type === 'blast') lastGust = clock;
-            site?.shock?.(e.x ?? 0, e.z ?? 0, e.type === 'blast' ? 0.7 + 0.9 * (blast?.power ?? 0.7) : (e.strength ?? 0.8), clock);
-          }
-        }
+        if (e.type === 'impact' && (e.strength ?? 0) > 0.35) site?.shock?.(e.x ?? 0, e.z ?? 0, e.strength ?? 0.8, clock); // what a charge does to the trees: shake.js
       }
       options.onEvent?.(e);
     };
@@ -430,6 +426,7 @@ export function createView(canvas, building, options = {}) {
     clock += dt;
     const sdt = dt * timeScale;
     if (run && playing) api.setPose(tick + sdt * 60);
+    cameras.push(run ? pushOf(fx.shocks(), tick / 60, camera.position, jolt) : 0, jolt);
     cameras.update(dt);
     // floors above the cut lift away
     for (let f = 0; f < floors.length; f++) {
@@ -450,7 +447,7 @@ export function createView(canvas, building, options = {}) {
     if (film?.movie) exposure = film.shot.light ?? 0.96; // a film keeps its light, also over a cut
     else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
-    post.final.uWaves.value = fx.shockWaves;
+    post.final.uWaves.value = fx.rings.at; post.final.uWaveK.value = fx.rings.strength;
     post.final.time.value = clock % 10;
     post.final.flash.value = fx.flash();
     post.final.dof.value = photo && QUALITY[level].lens ? 1 : 0;
@@ -478,14 +475,13 @@ export function createView(canvas, building, options = {}) {
     };
   }
   /** the kick and the boom of an event; the sound travels slower than the light */
-  let lastGust = -9;
-  const at = new THREE.Vector3(), side = new THREE.Vector3();
+  const at = new THREE.Vector3(), side = new THREE.Vector3(), jolt = new THREE.Vector3();
   function feel({ type, x, y, z, strength = 1, body = -1 }, power = 1) {
     if (type === 'settled') return;
     const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
     const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
     at.set(x, y, z);
-    if (type === 'blast') { cameras.kickBlast(power, d, reach, at); sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
+    if (type === 'blast') { sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
     else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower, floor: H.bodies[body]?.kind === 'slab' }); } }
     else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });

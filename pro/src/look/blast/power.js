@@ -205,5 +205,20 @@ export function createBlastContext(H) {
     return out;
   }
 
-  return { halfW, halfD, height: H.size.h, isBrick, isSky, isTower, isTall, ledges, setRun, describe };
+  /** where the dust of a charge comes out: [{ x, y, z, nx, nz, w, h, k: share, late: s, b: body of the wall }] */
+  function openings(ev, b) {
+    if (!isSky) return b.openings.map((o, i) => ({ ...o, w: Math.min(o.w, 3), k: [1, 0.6, 0.4][i] ?? 0.4, late: i * 0.02 }));
+    const y = H.levels[ev.storey] + 1.75, list = windowsByStorey.get(ev.storey) ?? [], r = b.rand, out = [];
+    const add = (nx, nz, u, k, late) => {
+      const lim = (nx ? halfD : halfW) - 1.5, v = Math.max(-lim, Math.min(lim, u)), x = nx ? nx * (halfW + 0.1) : v, z = nz ? nz * (halfD + 0.1) : v;
+      const own = list.find((w) => w.side === (nx ? (nx > 0 ? 'x+' : 'x-') : nz > 0 ? 'z+' : 'z-') && v >= w.u0 - 0.3 && v <= w.u1 + 0.3);
+      out.push({ x, y: y + r(0.25, -0.25), z, nx, nz, w: 2.5, h: 2.2, k, late, b: own?.b ?? -1 });
+    };
+    const ex = Math.abs(ev.x) / halfW, ez = Math.abs(ev.z) / halfD;
+    if (Math.max(ex, ez) < 0.6) for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-1, 1]) add(nx, nz, s * r(6.5, 1.5), r(0.5, 0.28), 0.03 + r(0.03)); // from the middle of the house it comes out on all sides, weaker and later
+    else { const [nx, nz] = ex > ez ? [Math.sign(ev.x), 0] : [0, Math.sign(ev.z)], u = nx ? ev.z : ev.x; add(nx, nz, u - r(1.9, 1.3), r(1.1, 0.75), 0); add(nx, nz, u + r(1.9, 1.3), r(1.1, 0.75), r(0.02)); add(nx, nz, u + (r() < 0.5 ? -1 : 1) * r(4.6, 3.8), r(0.6, 0.3), 0.02); }
+    return out;
+  }
+
+  return { halfW, halfD, height: H.size.h, isBrick, isSky, isTower, isTall, ledges, setRun, describe, openings };
 }

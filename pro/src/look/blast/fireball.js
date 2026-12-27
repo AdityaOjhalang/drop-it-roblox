@@ -69,11 +69,11 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   const attrs = [iPos, iRight, iUp, iData, iTint, iMore];
   quad.instanceCount = 0;
 
-  const { uBlastPos, uBlastCol } = puffLights;
+  const { uBlastPos, uBlastCol } = puffLights, grit = gritBlock();
   const material = new THREE.ShaderMaterial({
     uniforms: {
       lightA: { value: sheets[0] }, fireA: { value: sheets[1] }, moveA: { value: sheets[2] }, lightB: { value: sheets[3] }, fireB: { value: sheets[4] }, moveB: { value: sheets[5] }, lightC: { value: sheets[6] }, fireC: { value: sheets[7] }, moveC: { value: sheets[8] },
-      dustNoise: { value: noise }, gritNoise: { value: gritBlock() }, time: { value: 0 }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
+      dustNoise: { value: noise }, gritNoise: { value: grit }, time: { value: 0 }, tDepth: { value: depth }, res, near: { value: camera.near }, far: { value: camera.far }, sun: { value: sun }, uBlastPos: { value: uBlastPos }, uBlastCol: { value: uBlastCol },
     },
     transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -282,7 +282,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
     const flip = () => (rand() < 0.5 ? -1 : 1), rich = quality > 0.5 && budget > 0.4;
 
     // streaks of grit: they are there first, all round the mouth of the opening, some of them high up
-    for (let i = 0, n = quality > 0.5 ? Math.max(1, Math.round(L.streaks * Math.sqrt(budget))) : L.streaks > 2 ? 1 : 0; i < n; i++) {
+    for (let i = 0, n = quality > 0.5 && L.streaks > 2 ? 1 : 0; i < n; i++) {
       const o = openings[i % openings.length], turn = rand(1.35, -1.35), c = Math.cos(turn), s = Math.sin(turn), rise = i % 2 ? rand(1.5, 0.35) : rand(0.3, 0.02);
       take({ kind: GRIT, x: o.x, y: Math.max(0.5, o.y - 0.4), z: o.z, size: size * rand(1.25, 0.6), tall: rand(0.6, 0.3), dir: [o.nx * c - o.nz * s, rise, o.nx * s + o.nz * c], tint: rand() < 0.35 ? b.smoke : pale, rate: rand(1.3, 0.7), wait: late + rand(0.03), cover: rand(1, 0.65), behind: rand() < 0.4 ? 1 : 0, fade: [0.12, rand(0.95, 0.5)] });
     }
@@ -293,8 +293,6 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       const o = openings[i], wide = rand(1.25, 0.25), turn = front(o, wide) < front(o, -wide) ? wide : -wide, c = Math.cos(turn), s = Math.sin(turn), k = (i ? rand(0.8, 0.55) : rand(1.15, 0.85)) * L.reach;
       const dir = [o.nx * c - o.nz * s, 0, o.nx * s + o.nz * c];
       take({ kind: JET, x: o.x - o.nx * 0.5, y: Math.max(0.9, o.y - 0.1), z: o.z - o.nz * 0.5, size: size * k * 1.05, tall: rand(1.2, 0.8), dir, heat: b.fire * rand(1.2, 0.85), tint: b.smoke, rate: rand(1.3, 0.95), wait: late + i * rand(0.07, 0.02), fade: [0.72, 1.55] });
-      // grey dust is blown out of the same opening, a little later and lower
-      if (rich) take({ kind: JET, x: o.x - o.nx * 0.3, y: Math.max(0.6, o.y - 1.0), z: o.z - o.nz * 0.3, size: size * k * b.dusty, tall: rand(0.9, 0.55), dir: [o.nx * c + o.nz * s * 1.6, 0, o.nz * c - o.nx * s * 1.6], heat: 0.02, behind: 1, tint: pale, rate: rand(1.0, 0.75), wait: late + 0.05 + rand(0.07), fade: [0.4, 1.3], cover: 0.8, grit: 1 });
     }
     // the burst itself, right in front
     const bursts = L.bursts > 1 && !(power > 1.1 && budget > 0.5) ? 1 : L.bursts;
@@ -308,11 +306,29 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       const side = flip() * size * rand(0.6, 0.25), high = i ? rand(1.1, 0.8) : rand(0.75, 0.45);
       take({ kind: rand() < 0.3 ? BALL : TORN, x: first.x + first.nx * size * 0.25 + first.nz * side, y: first.y + size * high * L.tall, z: first.z + first.nz * size * 0.25 - first.nx * side, size: size * rand(0.9, 0.55), wide: rand(1.1, 0.7), tall: rand(1.3, 0.85), heat: 0, tint: b.smoke, mirror: flip(), tilt: rand(3.1, -3.1), rate: rand(1.2, 0.8), behind: 1, wait: late + 0.05 + rand(0.09), cover: 0.85, grit: 1, fade: [0.45, rand(1.6, 1.2)], vy: rand(3, 1) });
     }
-    // dust that is knocked off the wall and is pressed out flat along the ground
-    if (b.y < 7 && budget > 0.4) take({ kind: TORN, x: first.x + first.nx * size * 0.2, y: size * 0.07, z: first.z + first.nz * size * 0.2, size: size * b.dusty * 1.15, wide: rand(2.1, 1.4), tall: rand(0.62, 0.4), heat: 0, tint: pale, mirror: flip(), rate: rand(1.1, 0.8), behind: 1, wait: late + rand(0.05), cover: 0.75, grit: 1, fade: [0.3, 1.35], vx: first.nx * size * 1.1, vz: first.nz * size * 1.1 });
+    // the dust that is blown out and pressed flat along the ground: smoke.js
   }
 
-  function update(dt) {
+  /** the light of the charges at the moment t: hard and white for two or three pictures, then a short orange rest. In the floor behind the glass, and in front of it */
+  const lit = [];
+  function shine(charges, t) {
+    lit.length = 0;
+    for (const c of charges) { const a = t - c.t; if (a < 0 || a > 0.42) continue; lit.push([c.size * (Math.exp(-a / 0.03) + 0.16 * Math.exp(-a / 0.11)), a, c]); }
+    lit.sort((a, b) => b[0] - a[0]);
+    for (let i = 0; i < LAMPS; i++) {
+      const l = lamps[i], on = lit[i >> 1];
+      l.age = 0; l.peak = 0;
+      if (!on) { l.light.intensity = 0; continue; }
+      const [k, a, c] = on, o = c.openings[0], out = i & 1, u = Math.min(1, a / 0.12);
+      if (out) l.light.position.set(o.x + o.nx * 4.2, Math.max(1.4, o.y + 0.4), o.z + o.nz * 4.2); else l.light.position.set(c.x * 0.72, c.y + 0.6, c.z * 0.72);
+      l.light.distance = out ? 62 : 26; l.light.intensity = k * (out ? 1500 : 900);
+      l.light.color.setRGB(1, 0.80 - 0.34 * u, 0.56 - 0.44 * u);
+    }
+    const near = lit[0] ? Math.min(1, 40 / Math.max(20, camera.position.distanceTo(look.set(lit[0][2].x, lit[0][2].y, lit[0][2].z)))) * Math.min(1, lit[0][0]) : 0;
+    jump = 0.16 * near; veil = 0.012 * near;
+  }
+
+  function update(dt, given = false) {
     clock += dt;
     material.uniforms.time.value = clock;
     camera.updateMatrixWorld();
@@ -322,7 +338,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
     for (const l of lamps) {
       l.age += dt;
       const u = l.age / l.time;
-      l.light.intensity = u > 3 ? 0 : l.peak * (u < 0.15 ? 1 : 0.55 * Math.exp(-(u - 0.15) * 6) + 0.45 * Math.exp(-(u - 0.15) * 1.1) * (1 - u / 3));
+      if (!given) l.light.intensity = u > 3 ? 0 : l.peak * (u < 0.15 ? 1 : 0.55 * Math.exp(-(u - 0.15) * 6) + 0.45 * Math.exp(-(u - 0.15) * 1.1) * (1 - u / 3));
       if (l.light.intensity > 1) on.push(l);
     }
     on.sort((a, b) => b.light.intensity / b.light.distance - a.light.intensity / a.light.distance);
@@ -333,7 +349,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
       uBlastPos[i].set(l.light.position.x, l.light.position.y, l.light.position.z, l.light.distance * 0.6);
       uBlastCol[i].set(1.5 * k, 0.78 * k, 0.28 * k);
     }
-    jump *= Math.exp(-dt * 9); veil *= Math.exp(-dt * 20);
+    if (!given) { jump *= Math.exp(-dt * 9); veil *= Math.exp(-dt * 20); }
 
     order.length = 0;
     for (const p of list) {
@@ -395,7 +411,7 @@ export function createFireballSystem({ overlay, scene, camera, depth, sunDir, ct
   }
 
   return {
-    spawn, update, reset,
+    spawn, update, reset, shine, sunAt, grit,
     /** a floor lights up for a moment, all round; k: 0 to 1 */
     glimmer(y, k) {
       for (const [nx, nz] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) for (const s of [-0.62, 0, 0.62]) take({ kind: FLASH, x: (nx + nz * s) * (ctx.halfW + 0.5 * nx * nx), y, z: (nz + nx * s) * (ctx.halfD + 0.5 * nz * nz), size: 3.1, heat: 1.5 * k, picture: s + nx, wait: 0.03 * Math.abs(s) + 0.02 * (nx + 1), fade: [0, 0.13] });

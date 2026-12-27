@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../geo.js';
 import { SUN_DIR } from '../sky.js';
+import { SHAKE, SHAKE_GLSL } from '../shake.js';
 
 /**
  * Town trees. trunk: radius, fork: height of the first fork; crown: radius, half height and centre height (metres);
@@ -219,6 +220,7 @@ function makeFoliageMaterial(map, uniforms, key, atlas) {
   });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = uniforms.uTime;
+    Object.assign(sh.uniforms, SHAKE);
     sh.uniforms.uShockOrigin = uniforms.uShockOrigin;
     sh.uniforms.uShockParam = uniforms.uShockParam;
     sh.uniforms.uSunDir = uniforms.uSunDir;
@@ -235,7 +237,8 @@ varying vec3 vWorldP;
 varying float vAutumn;
 varying float vDustAmt;
 varying float vLeafAO;
-varying float vOuter;`)
+varying float vOuter;
+${SHAKE_GLSL}`)
       .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalMatrix * aCrown.xyz;')
       .replace('#include <begin_vertex>', /* glsl */`#include <begin_vertex>
   vec4 instW = instanceMatrix * vec4(transformed, 1.0);
@@ -266,6 +269,11 @@ varying float vOuter;`)
     shockPush = shockPower * env * falloff * osc * (0.4 + hFac * 1.15);
   }
   sway += bDir * shockPush;
+  // the wave of a charge: the crown goes with it, swings back and forth, and the leaves flutter
+  vec4 gale = shake(vec3(rootXZ.x, 5.0, rootXZ.y), 4.6 + phase - floor(phase), 1.0);
+  float ruffle = length(gale.xz);
+  sway += gale.xz * (0.12 + hFac * hFac * 1.05) * (0.7 + 0.3 * vOuter);
+  if (gale.w > 0.0) sway += vec2(sin(gale.w * 38.0 + position.x * 9.0 + rootXZ.x + hFac * 40.0), cos(gale.w * 33.0 + position.y * 8.0 + hFac * 31.0)) * ruffle * 0.10 * position.y;
   vec4 wFinal = modelMatrix * instW;
   wFinal.xyz += vec3(sway.x, -abs(shockPush) * 0.18 + flutter * 0.3, sway.y);
   vWorldP = wFinal.xyz;
@@ -317,7 +325,7 @@ varying float vOuter;`)
   float through = max(0.0, -dot(normalize(vCrownW), uSunDir)) * 0.35 + backLight;
   totalEmissiveRadiance += diffuseColor.rgb * (0.03 + sunWrap * 0.10) * (1.0 - vDustAmt * 0.7) + (sssTint * 1.6 + 0.35) * diffuseColor.rgb * through * vOuter * (1.0 - vDustAmt * 0.7);`);
   };
-  mat.customProgramCacheKey = () => `foliage-v5-${key}`;
+  mat.customProgramCacheKey = () => `foliage-v6-${key}`;
   return mat;
 }
 
@@ -506,7 +514,7 @@ export function buildTrees(M, rSite, {
     uSunDir: { value: SUN_DIR.clone() },
   };
 
-  let lastRealMs = 0, simClock = 0, lastLightEnergy = 0, autoDust = 0;
+  let lastRealMs = 0, simClock = 0, autoDust = 0;
 
   function shock(x = 0, z = 0, power = 1.0, time = null) {
     const t = time !== null && time !== undefined ? time : simClock;
@@ -519,7 +527,6 @@ export function buildTrees(M, rSite, {
   function reset() {
     uniforms.uShockParam.value.set(0, -100, 38, 0);
     autoDust = 0;
-    lastLightEnergy = 0;
   }
 
   // one spray: its twig begins at the origin and grows upwards, the blade a little hollow like a hand
@@ -571,18 +578,6 @@ export function buildTrees(M, rSite, {
         uniforms.uTime.value = simClock;
 
         if (scene) {
-          let maxL = 0, lx = 0, lz = 0;
-          for (let i = 0; i < scene.children.length; i++) {
-            const ch = scene.children[i];
-            if (ch.isPointLight && ch.intensity > maxL) {
-              maxL = ch.intensity;
-              lx = ch.position.x; lz = ch.position.z;
-            }
-          }
-          if (maxL > 4.0 && maxL > lastLightEnergy + 2.0) {
-            shock(lx, lz, Math.min(2.2, 0.75 + maxL * 0.04), simClock);
-          }
-          lastLightEnergy = maxL;
           const dm = scene.userData?.dustMesh;
           if (dm) {
             const cnt = dm.geometry?.instanceCount ?? 0;

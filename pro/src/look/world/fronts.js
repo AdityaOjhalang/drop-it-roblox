@@ -3,6 +3,7 @@
 // materials for a whole town: wall (brick, plaster, stone by shader, with rain dirt), trim, glass and shop signs.
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
+import { PANE_GLSL, SHAKE } from '../shake.js';
 
 let DETAIL = 1;
 /** 1 = desktop, below 1 = phone: nearer houses only, no railings */
@@ -47,6 +48,7 @@ class Mesh4 {
 function patched(key, params, head, color, extra = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...params });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, SHAKE);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aF; varying vec4 vF; varying vec2 vM; varying vec3 vWp; varying vec3 vWn;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vF = aF; vM = uv;')
@@ -105,7 +107,7 @@ const trimMaterial = () => patched('town-front-trim', { roughness: 0.72 }, '', /
 
 // glass: uv = metres inside the opening, aF = [random, kind, width, height]; the colour is the frame's
 // kind: 0 sash, 1 casement, 2 arched, 3 wide, 4 shop, 5 curtain wall, 6 french door
-const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMapIntensity: 1.0 }, 'float gPane, gLit;', /* glsl */`
+const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMapIntensity: 1.0 }, `float gPane, gLit; ${PANE_GLSL}`, /* glsl */`
   {
     float rnd = floor(vF.x * 512.0 + 0.5) / 512.0, kind = floor(vF.y + 0.5); vec2 size = vF.zw, p = vM, s = p / size;
     float fw = max(fwidth(p.x), fwidth(p.y));
@@ -142,7 +144,7 @@ const glassMaterial = () => patched('town-front-glass', { roughness: 0.6, envMap
   dithering_fragment: /* glsl */`
   if (gPane > 0.02) {
     vec3 fv = normalize(cameraPosition - vWp);
-    vec3 fn = normalize(vWn + (vec3(h21(vec2(floor(vF.x * 512.0 + 0.5), 2.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 3.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 5.0))) - 0.5) * 0.07);
+    vec3 fn = normalize(vWn + (vec3(h21(vec2(floor(vF.x * 512.0 + 0.5), 2.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 3.0)), h21(vec2(floor(vF.x * 512.0 + 0.5), 5.0))) - 0.5) * 0.07 + paneShake(vWp, h21(vec2(floor(vF.x * 512.0 + 0.5), 7.0))));
     float fres = 0.05 + 0.95 * pow(1.0 - max(dot(fn, fv), 0.0), 4.0);
     vec3 fr = reflect(-fv, fn);
     vec3 sky = mix(vec3(0.40, 0.50, 0.62), vec3(0.14, 0.30, 0.55), smoothstep(0.0, 0.55, fr.y));

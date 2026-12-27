@@ -105,7 +105,7 @@ export function createPost(renderer, sunDir, low = 0) {
       gl_FragColor = vec4(s, 1.0); }`, { tex: { value: null }, texel: { value: new THREE.Vector2() }, threshold: { value: 0 } });
 
   const final = pass(/* glsl */`
-    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec3 lens; uniform vec4 uWaves[4]; ${POS}
+    varying vec2 vUv; uniform sampler2D tex, b0, b1, b2, b3; uniform float exposure, bloom, dof, focus, time, flash, uAspect; uniform vec2 texel; uniform vec3 lens; uniform vec4 uWaves[6]; uniform float uWaveK[6]; ${POS}
     // lens: strength, distance of the sharp plane, widest smear (film). How wide a point is smeared, share of the picture's height
     float smear(vec2 at){ return min(lens.z, lens.x * abs(1.0 / lens.y + 1.0 / viewPos(at).z)); }
     vec3 aces(vec3 x){
@@ -114,23 +114,27 @@ export function createPost(renderer, sunDir, low = 0) {
       vec3 v = i * x; vec3 a = v * (v + 0.0245786) - 0.000090537, b = v * (0.983729 * v + 0.4329510) + 0.238081;
       return clamp(o * (a / b), 0.0, 1.0); }
     void main(){
-      // Thin spherical shockwave air-bend refraction (0..180 ms, zero flat cards!)
+      // the pressure wave of a charge: a shell of thicker air. One sees it only where one looks along its skin, as a thin line that bends what lies behind,
+      // dark on one side and bright on the other, and where it runs over a wall or the ground. uWaves: middle in the eye's space and radius, the strongest first
       vec2 uv = vUv;
       float waveGlint = 0.0;
-      for (int wi = 0; wi < 4; wi++) {
-        vec4 w = uWaves[wi];
-        if (w.w > 0.001) {
-          vec2 delta = (vUv - w.xy) * vec2(uAspect, 1.0);
-          float dist = length(delta);
-          float band = 0.014 + w.z * 0.08;
-          float x = (dist - w.z) / max(0.006, band);
-          float shell = exp(-x * x * 1.45);
-          if (shell > 0.01) {
-            vec2 rDir = delta / max(0.0001, dist);
-            float bend = -x * shell * w.w * 0.0095;
-            uv += vec2(rDir.x / uAspect, rDir.y) * bend;
-            waveGlint += shell * w.w * 0.075;
+      if (uWaveK[0] > 0.004) {
+        vec3 here = viewPos(vUv); float deep = length(here); vec3 ray = here / deep;
+        for (int wi = 0; wi < 6; wi++) {
+          float k = uWaveK[wi]; if (k < 0.004) break;
+          vec3 c = uWaves[wi].xyz; float R = uWaves[wi].w, m = dot(c, ray), wide = 0.22 + 0.022 * R;
+          if (m > 0.0) {
+            vec3 off = ray * m - c; float b = length(off), x = (b - R) / wide;
+            if (abs(x) < 2.6) {
+              float f = exp(-x * x) * k * smoothstep(-0.5, 1.5, deep - m);
+              vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
+              vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
+              uv -= step1 * min(1.0, 0.02 / max(length(step1), 0.0001)) * x * f * 1.5;
+              waveGlint += (1.0 - 2.0 * x * x) * f * 0.26;
+            }
           }
+          float s = (distance(here, c) - R) / (wide * 1.2);
+          if (abs(s) < 2.6) waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * k * 0.42;
         }
       }
       uv = clamp(uv, vec2(0.001), vec2(0.999));
@@ -158,7 +162,7 @@ export function createPost(renderer, sunDir, low = 0) {
         c = sum / w;
       }
       c += (texture2D(b0, uv).rgb * 0.5 + texture2D(b1, uv).rgb * 0.8 + texture2D(b2, uv).rgb + texture2D(b3, uv).rgb) * bloom;
-      c += waveGlint * vec3(1.0, 0.96, 0.88);
+      c *= 1.0 + waveGlint;
       c += flash * vec3(1.0, 0.88, 0.66);
       c = aces(c * exposure / 0.6);
       // the darkest corners are really black, as in a photo; the rest keeps its brightness
@@ -174,7 +178,7 @@ export function createPost(renderer, sunDir, low = 0) {
       c += (fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 180.0;
       gl_FragColor = vec4(c, 1.0); }`, {
     tex: { value: comp.texture }, b0: { value: levels[0][0].texture }, b1: { value: levels[1][0].texture }, b2: { value: levels[2][0].texture }, b3: { value: levels[3][0].texture },
-    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, lens: { value: new THREE.Vector3(0, 1, 0.01) }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0.5, 0.5, 0, 0)) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
+    exposure: { value: 1 }, bloom: { value: 0.055 }, dof: { value: 0 }, focus: { value: 40 }, lens: { value: new THREE.Vector3(0, 1, 0.01) }, time: { value: 0 }, flash: { value: 0 }, uAspect: { value: 16 / 9 }, uWaves: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -1, 0)) }, uWaveK: { value: new Float32Array(6) }, texel: { value: new THREE.Vector2() }, tDepth: depth, projInv, proj,
   });
 
   let width = 4, height = 4, useAO = true, useBloom = true;

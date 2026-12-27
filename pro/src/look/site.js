@@ -15,6 +15,7 @@ import { furnishRoof, tank } from './world/roofs.js';
 import { buildWatchers } from './world/watchers.js';
 import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
+import { rippling, swaying } from './shake.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
   if (building?.ring) return drumSite(M, { detail, trees, building, goal });
@@ -209,17 +210,19 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   if (isSkyscraper) {
     // ---------------- Skyscraper civic district: goal-gated paved square (+20m office blocks) vs lush park (+pond & boat house), skyline lower than the tower
     const pave = (x0, z0, x1, z1, y = 0.08, tint = null, into = parts) => slab(x0, z0, x1, z1, y, 'paving', tint ? { t: tint } : { t: shade(0.06) }, into);
+    M.postSteel ??= swaying(M.skySteel.clone()); M.postLamp ??= swaying(M.lamp.clone()); // they swing when a wave passes
+    rippling(M.water);
     const lampPost = (x, z, armX = 0, armZ = 0, into = parts) => {
-      add(bar([x, 0.08, z], [x, 6.8, z], 0.085, 'skySteel'), into);
+      add(bar([x, 0.08, z], [x, 6.8, z], 0.085, 'postSteel'), into);
       if (armX || armZ) {
-        add(bar([x, 6.75, z], [x + armX, 7.05, z + armZ], 0.045, 'skySteel'), into);
-        add(box(x + armX - 0.22, 6.94, z + armZ - 0.22, x + armX + 0.22, 7.12, z + armZ + 0.22, 'skySteel'), into);
-        add(box(x + armX - 0.16, 6.88, z + armZ - 0.16, x + armX + 0.16, 6.95, z + armZ + 0.16, 'lamp'), into);
+        add(bar([x, 6.75, z], [x + armX, 7.05, z + armZ], 0.045, 'postSteel'), into);
+        add(box(x + armX - 0.22, 6.94, z + armZ - 0.22, x + armX + 0.22, 7.12, z + armZ + 0.22, 'postSteel'), into);
+        add(box(x + armX - 0.16, 6.88, z + armZ - 0.16, x + armX + 0.16, 6.95, z + armZ + 0.16, 'postLamp'), into);
       } else {
         for (const dx of [-0.75, 0.75]) {
-          add(bar([x, 6.75, z], [x + dx, 7.05, z], 0.04, 'skySteel'), into);
-          add(box(x + dx - 0.2, 6.94, z - 0.2, x + dx + 0.2, 7.12, z + 0.2, 'skySteel'), into);
-          add(box(x + dx - 0.15, 6.88, z - 0.15, x + dx + 0.15, 6.95, z + 0.15, 'lamp'), into);
+          add(bar([x, 6.75, z], [x + dx, 7.05, z], 0.04, 'postSteel'), into);
+          add(box(x + dx - 0.2, 6.94, z - 0.2, x + dx + 0.2, 7.12, z + 0.2, 'postSteel'), into);
+          add(box(x + dx - 0.15, 6.88, z - 0.15, x + dx + 0.15, 6.95, z + 0.15, 'postLamp'), into);
         }
       }
     };

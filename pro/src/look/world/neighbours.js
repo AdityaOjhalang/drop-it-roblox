@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Fronts } from './fronts.js';
 import { HAZE } from '../sky.js';
+import { PANE_GLSL, SHAKE } from '../shake.js';
 
 const AIR = `vec3(${HAZE.r.toFixed(3)}, ${HAZE.g.toFixed(3)}, ${HAZE.b.toFixed(3)})`; // the colour of the air, from the sky
 
@@ -45,6 +46,7 @@ export class Quads {
 export function createFacadeMaterial(key = 'world-facade', haze = 0) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.84, metalness: 0, envMapIntensity: 1.15, fog: haze <= 0 });
   m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, SHAKE);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aHouse; flat varying vec4 vH; varying vec2 vM; varying vec3 vFWPos; varying vec3 vFWNorm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n  vH = aHouse; vM = uv;')
@@ -52,7 +54,7 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
       flat varying vec4 vH; varying vec2 vM; varying vec3 vFWPos; varying vec3 vFWNorm; ${HASH}
-      float gGlass, gLit; vec3 gTurn;
+      float gGlass, gLit; vec3 gTurn; ${PANE_GLSL}
       float inside(vec2 f, vec2 lo, vec2 hi, vec2 w){ vec2 a = smoothstep(lo - w, lo + w, f) * (1.0 - smoothstep(hi - w, hi + w, f)); return a.x * a.y; }`)
       .replace('#include <color_fragment>', /* glsl */`#include <color_fragment>
       {
@@ -143,6 +145,7 @@ export function createFacadeMaterial(key = 'world-facade', haze = 0) {
         gGlass = mix(pane, blank ? 0.0 : share * 0.8, far);
         gLit = (step(ground ? 0.64 : 0.91, k1) * pane) * (1.0 - far) + far * 0.015;
         gTurn = (vec3(k1, k2, h21(id + 3.3 + seed)) - 0.5) * 0.09 * (1.0 - far);
+        if (gGlass > 0.05) gTurn += paneShake(vFWPos, k1) * (1.0 - far); // the pane trembles in its frame
       }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.06, gGlass);')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor = mix(0.0, 0.14, gGlass);')

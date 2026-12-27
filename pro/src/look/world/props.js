@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { box, bar, merge } from '../geo.js';
 import { canvasTexture } from '../materials.js';
 import { fineCars } from './cars.js';
+import { rocking, trembling } from '../shake.js';
 
 const CAR_PAINTS = [
   '#2d3b4a', '#c9c6be', '#7b2824', '#4d5359', '#314c3e',
@@ -94,7 +95,7 @@ export function buildStreetProps(M, r, {
 
   // 1. Parked cars in 4 shapes & muted colours (4 instanced draw calls max)
   const carGeos = buildCarGeometries();
-  const carMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.28, envMapIntensity: 1.3 });
+  const carMat = rocking(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.28, envMapIntensity: 1.3 }));
   if (fine) carGeos.push(...fineCars());
   const byShape = carGeos.map(() => []);
   for (const s of carSpots) {
@@ -255,7 +256,7 @@ export function buildStreetProps(M, r, {
         g.fillText(label, 256, y + 44, 468);
       });
     }, { repeat: false });
-    const signMat = new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.62, metalness: 0.05 });
+    const signMat = trembling(new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.62, metalness: 0.05 }));
     const posArr = [], norArr = [], uvArr = [], idxArr = [];
     const usable = shopSpots.slice(0, 28);
     usable.forEach((sp, i) => {
