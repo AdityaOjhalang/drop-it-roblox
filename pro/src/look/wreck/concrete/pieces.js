@@ -25,27 +25,29 @@ function bag() {
 }
 const WHITE = new THREE.Color(1, 1, 1);
 
-/** H: the house (harbour.js). bodies: of the building. detail: 1 all, 0.35 a phone */
-export function cutHouse(H, building, detail) {
+/** H: the house (harbour.js). bodies: of the building. detail: 1 all, 0.35 a phone. rules: another material asks first (wreck/brick) */
+export function cutHouse(H, building, detail, rules = null) {
   const bodies = building.bodies, { levels } = building.grid, r = seeded(2207), out = bag(), recs = [], rest = new Map(), few = detail < 0.5, W = building.grid.x.at(-1), D = building.grid.z.at(-1), one = building.grid.height;
   let part = null;
   const rec = (type, mid, more = {}) => { recs.push({ type, mid, body: part.bd, id: part.id, group: -1, ...more }); return recs.length - 1; };
   /** a bar that sticks out of a break: it lies hidden in the next piece until the two part */
-  function rod(id, from, dir, len) {
-    const f = dir.clone().normalize(), x = V(0.31, 0.9, 0.2).cross(f).normalize().multiplyScalar(0.02), y = f.clone().cross(x), pts = [from.clone().addScaledVector(f, -0.12), from.clone().addScaledVector(f, len * 0.55), from.clone().addScaledVector(f, len).add(V(r(0.16, -0.16), r(0.05, -0.16), r(0.16, -0.16)).multiplyScalar(len))];
+  function rod(id, from, dir, len, m = RUST, R = 0.02) {
+    const f = dir.clone().normalize(), x = V(0.31, 0.9, 0.2).cross(f).normalize().multiplyScalar(R), y = f.clone().cross(x), pts = [from.clone().addScaledVector(f, -0.12), from.clone().addScaledVector(f, len * 0.55), from.clone().addScaledVector(f, len).add(V(r(0.16, -0.16), r(0.05, -0.16), r(0.16, -0.16)).multiplyScalar(len))];
     for (let k = 0; k < 2; k++) for (let j = 0; j < 3; j++) {
       const c = (P, t) => P.clone().addScaledVector(x, Math.cos(t)).addScaledVector(y, Math.sin(t)), t0 = j * 2.094, t1 = t0 + 2.094, A = c(pts[k], t0), B = c(pts[k], t1), C = c(pts[k + 1], t1), E = c(pts[k + 1], t0), s = r(1, 0.7);
-      out.tri(RUST, id, A, B, C, WHITE, s); out.tri(RUST, id, A, C, E, WHITE, s);
+      out.tri(m, id, A, B, C, WHITE, s); out.tri(m, id, A, C, E, WHITE, s);
     }
   }
-  /** a flat box broken into plates. thin: the axis of its thickness; nu x nv: into how many, some of them stay together */
-  function plates(p, thin, nu, nv, type, m = p.m, bars = 1) {
+  /** a flat box broken into plates. thin: the axis of its thickness; nu x nv: into how many, some of them stay together.
+   *  how (another material): step, its torn lines go in steps of this size (mortar joints); edge, colour of the broken faces; rod(id, at, dir, len), what sticks out */
+  function plates(p, thin, nu, nv, type, m = p.m, bars = 1, how = null) {
     const [u, v] = [[2, 1], [0, 2], [0, 1]][thin], half = p.s.map((q) => q / 2), at = (x, y, w) => { const q = [0, 0, 0]; q[u] = p.c[u] + x; q[v] = p.c[v] + y; q[thin] = p.c[thin] + w; return V(...q); }, tint = color.set(p.t ?? 0xffffff).clone();
     const knot = Array.from({ length: nu + 1 }, (_, i) => Array.from({ length: nv + 1 }, (_, j) => [((i + (i && i < nu ? r(0.3, -0.3) : 0)) / nu * 2 - 1) * half[u], ((j + (j && j < nv ? r(0.3, -0.3) : 0)) / nv * 2 - 1) * half[v]]));
     const lines = new Map(), STEPS = few ? 2 : 4, line = (i, j, k, l) => { // the torn line between two knots, the same for both neighbours
       const key = `${i} ${j} ${k} ${l}`; let q = lines.get(key); if (q) return q;
       const A = knot[i][j], B = knot[k][l], outer = (i === k && (i === 0 || i === nu)) || (j === l && (j === 0 || j === nv)), len = Math.hypot(B[0] - A[0], B[1] - A[1]), n0 = [-(B[1] - A[1]) / len, (B[0] - A[0]) / len]; q = { outer, pts: [A] };
-      for (let s = 1; s < (outer ? 1 : STEPS); s++) { const t = s / STEPS + r(0.06, -0.06), off = r(0.13, -0.13) * Math.min(2.4, len); q.pts.push([A[0] + (B[0] - A[0]) * t + n0[0] * off, A[1] + (B[1] - A[1]) * t + n0[1] * off]); }
+      if (how?.step && !outer) { let u0 = A[0], v0 = A[1]; const k = Math.max(1, Math.round(len / how.step / 1.6)); for (let s = 1; s <= k; s++) { const t = s / k, u1 = s < k ? A[0] + (B[0] - A[0]) * t + r(0.3, -0.3) * how.step : B[0], v1 = s < k ? A[1] + (B[1] - A[1]) * t + r(0.3, -0.3) * how.step : B[1]; q.pts.push(Math.abs(u1 - u0) > Math.abs(v1 - v0) ? [u0, v1] : [u1, v0]); if (s < k) q.pts.push([u1, v1]); u0 = u1; v0 = v1; } } // a staircase along the joints
+      else for (let s = 1; s < (outer ? 1 : STEPS); s++) { const t = s / STEPS + r(0.06, -0.06), off = r(0.13, -0.13) * Math.min(2.4, len); q.pts.push([A[0] + (B[0] - A[0]) * t + n0[0] * off, A[1] + (B[1] - A[1]) * t + n0[1] * off]); }
       q.pts.push(B); lines.set(key, q); return q;
     };
     const cell = Array.from({ length: nu * nv }, (_, k) => k);
@@ -64,10 +66,10 @@ export function cutHouse(H, building, detail) {
       const mu = ring.reduce((s, o) => s + o.A[0], 0) / ring.length, mv = ring.reduce((s, o) => s + o.A[1], 0) / ring.length, mid = at(mu, mv, 0), id = rec(type, [mid.x, mid.y, mid.z], { size: Math.sqrt(p.s[u] * p.s[v] / cell.length * own.length), thin, across: [mu, mv], half: [half[u], half[v]], thick: p.s[thin] });
       const up = V(); up.setComponent(thin, 1); const dn = up.clone().negate(), h = half[thin], T = at(mu, mv, h), L = at(mu, mv, -h);
       for (const { A, B, outer } of ring) {
-        const a1 = at(...A, h), b1 = at(...B, h), a0 = at(...A, -h), b0 = at(...B, -h), away = V().addVectors(a1, b1).multiplyScalar(0.5).sub(T), e = outer ? 1 : r(0.86, 0.6), mm = outer ? m : BROKEN, tt = outer ? tint : WHITE;
+        const a1 = at(...A, h), b1 = at(...B, h), a0 = at(...A, -h), b0 = at(...B, -h), away = V().addVectors(a1, b1).multiplyScalar(0.5).sub(T), e = outer ? 1 : r(0.86, 0.6), mm = outer ? m : BROKEN, tt = outer ? tint : how?.edge ?? WHITE;
         out.tri(m, id, T, a1, b1, tint, 1, up); out.tri(m, id, L, a0, b0, tint, 0.97, dn);
         out.tri(mm, id, a1, b1, b0, tt, e, away); out.tri(mm, id, a1, b0, a0, tt, e * 0.95, away);
-        if (!outer && bars && r() < (few ? 0.2 : 0.5) * bars) rod(id, V().addVectors(a1, b0).multiplyScalar(0.5), away.setComponent(thin, 0), r(0.95, 0.35));
+        if (!outer && bars && r() < (few ? 0.2 : 0.5) * bars) (how?.rod ?? rod)(id, V().addVectors(a1, b0).multiplyScalar(0.5), away.setComponent(thin, 0), r(0.95, 0.35));
       }
       made.push(id);
     }
@@ -98,8 +100,9 @@ export function cutHouse(H, building, detail) {
     part = p;
     const o = bodies[p.bd], c = p.k === 'cyl' ? p.a.map((q, k) => (q + p.b[k]) / 2) : p.c, s = p.s ?? [0.3, 0.3, 0.3], thin = s.indexOf(Math.min(...s)), long = s.indexOf(Math.max(...s)), sub = Math.max(0, Math.min((o.floors ?? 1) - 1, Math.floor((c[1] - levels[o.storey] - 0.25) / one)));
     const edge = o.kind === 'slab' && (Math.abs(c[0]) > W - 0.05 || Math.abs(c[2]) > D - 0.05) ? (Math.abs(c[0]) / W > Math.abs(c[2]) / D ? [Math.sign(c[0]), 0] : [0, Math.sign(c[2])]) : null;
-    const face = (id) => { if (!edge) return; const list = Array.isArray(id) ? id : [id], key = `${p.bd} ${edge} ${sub}`; for (const i of list) { recs[i].out = edge; (fronts.get(key) ?? fronts.set(key, []).get(key)).push(i); } };
+    const face = (id, side = edge, row = sub) => { if (!side) return; const list = Array.isArray(id) ? id : [id], key = `${p.bd} ${side} ${row}`; for (const i of list) { recs[i].out = side; (fronts.get(key) ?? fronts.set(key, []).get(key)).push(i); } };
     if (p.glass) { face(loose('pane', c, { s })); continue; }
+    if (rules?.(p, o, { c, s, thin, long, sub, plates, lengths, loose, edge, face, rod, r, few, W, D, levels })) continue;
     if (o.kind === 'column') { lengths(p, 1, [r(-0.42, -0.62), r(0.12, -0.12), r(0.62, 0.42)], 'column', 0.5, few ? 3 : 7); continue; }
     if (p.st === 'core' || (o.kind === 'core' && p.k === 'box' && Math.min(...s) < 0.5 && s[1] > 2.5 && !p.roof)) { plates(p, thin, s[2 - thin] > 3 ? 2 : 1, s[1] > 4 ? 3 : 2, 'core', p.m, 0.8); continue; }
     if (p.k === 'box' && s[thin] < 0.5 && s[long] > 4 && s[0] > 2 && s[2] > 2 && !p.skin) { if (p.m === 'officeFloor') { plates(p, 1, 2, 2, 'cover', p.m, 0); continue; } plates(p, 1, few ? 2 : 2 + (r() < 0.6), few ? 2 : 2 + (r() < 0.6), p.roof ? 'roof' : 'slab'); continue; }
@@ -115,7 +118,7 @@ export function cutHouse(H, building, detail) {
 
   // the front of a bay comes off whole, in halves, or in bits; its window frames always go in units
   for (const [key, ids] of fronts) {
-    const how = r(), u = (i) => (recs[i].out[0] ? recs[i].mid[2] : recs[i].mid[0]), mean = ids.reduce((s, i) => s + u(i), 0) / ids.length, sets = new Map();
+    const how = rules?.group ? rules.group(r()) : r(), u = (i) => (recs[i].out[0] ? recs[i].mid[2] : recs[i].mid[0]), mean = ids.reduce((s, i) => s + u(i), 0) / ids.length, sets = new Map();
     for (const i of ids) { const o = recs[i]; if (o.type === 'pane') continue; const half = u(i) < mean ? 0 : 1, k = how < 0.35 ? 'all' : how < 0.75 ? half : o.type === 'frame' ? `f${half}` : `${i}`; (sets.get(k) ?? sets.set(k, []).get(k)).push(i); }
     for (const set of sets.values()) { const g = set[0], mid = [0, 1, 2].map((n1) => set.reduce((s, i) => s + recs[i].mid[n1], 0) / set.length); for (const i of set) { recs[i].group = g; recs[i].gmid = mid; recs[i].strip = how < 0.75; } }
     recs[ids[0]].key = key;
