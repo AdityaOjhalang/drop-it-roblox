@@ -73,7 +73,7 @@ vec3 edge(vec3 p, float depth) {
     float b = hash(vec2(row, floor((p.x + off) / 0.22)));
     c = fract(p.y / 0.075) < 0.16 ? vec3(0.6, 0.57, 0.52) : mix(vec3(0.5, 0.27, 0.2), vec3(0.66, 0.38, 0.28), b);
   }
-  return c * lit * (0.82 + 0.18 * n);
+  return c * lit * (0.82 + 0.18 * n) * 0.62;
 }
 // the room behind (a storey, or the attic under a roof)
 vec3 inside(vec3 h, float side, float far) {
@@ -131,7 +131,7 @@ function materials() {
   shared = {
     hole: new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { light: { value: 1.0 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { light: { value: 2.4 } }]),
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }),
     chunks: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }),
@@ -142,25 +142,73 @@ function materials() {
 
 // ---------------------------------------------------------------- finding the real walls and roofs of the neighbour
 
-const ray = new THREE.Raycaster(), V = new THREE.Vector3(), W = new THREE.Vector3();
-/** the meshes of the site that stand on box n (merged groups; instanced trees and cars left out) */
-function meshesOn(site, skip, n) {
-  const out = [], b = new THREE.Box3(), near = new THREE.Box3(new THREE.Vector3(n.x0 - 1.5, 0.3, n.z0 - 1.5), new THREE.Vector3(n.x1 + 1.5, n.height + 12, n.z1 + 1.5));
+const V = new THREE.Vector3(), W = new THREE.Vector3();
+const near = new WeakMap(); // site -> Map(neighbour id -> its triangles)
+/** the triangles of the site's meshes (merged groups; instanced trees and cars left out) round box n, in world space, 9 numbers each,
+ * one list per mesh: a mesh that is hidden now (a house of another job) may be shown at the hit */
+function trianglesOn(site, skip, n) {
+  const lo = [n.x0 - 3, 0.3, n.z0 - 3], hi = [n.x1 + 3, n.height + 12, n.z1 + 3], runs = [], b = new THREE.Box3(), box = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi));
   site.updateMatrixWorld(true);
-  site.traverse((o) => {
-    if (o === skip || !o.visible) return;
-    if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.geometry?.attributes?.position) return;
-    let p = o; while (p && p !== skip) p = p.parent; if (p === skip) return;
-    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    b.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
-    if (b.intersectsBox(near)) out.push(o);
-  });
-  return out;
+  const look = (o) => {
+    if (o === skip) return;
+    if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry?.attributes?.position) {
+      const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
+      b.copy(g.boundingBox).applyMatrix4(o.matrixWorld);
+      if (b.intersectsBox(box)) {
+        const pos = g.attributes.position, idx = g.index, m = o.matrixWorld.elements, same = o.matrixWorld.equals(I), t = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+        const count = idx ? idx.count : pos.count, out = [];
+        for (let i = 0; i < count; i += 3) {
+          let inside = true, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+          for (let k = 0; k < 3; k++) {
+            const j = idx ? idx.getX(i + k) : i + k;
+            let x = pos.getX(j), y = pos.getY(j), z = pos.getZ(j);
+            if (!same) { const X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13], Z = m[2] * x + m[6] * y + m[10] * z + m[14]; x = X; y = Y; z = Z; }
+            t[k * 3] = x; t[k * 3 + 1] = y; t[k * 3 + 2] = z;
+            minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+          }
+          inside = maxX >= lo[0] && minX <= hi[0] && maxY >= lo[1] && minY <= hi[1] && maxZ >= lo[2] && minZ <= hi[2];
+          if (inside) out.push(...t);
+        }
+        if (out.length) runs.push({ o, tris: new Float32Array(out) });
+      }
+    }
+    for (const c of o.children) look(c);
+  };
+  look(site);
+  return { site, runs };
 }
-function cast(meshes, from, dir, far) {
-  ray.set(from, dir); ray.far = far;
-  const hits = ray.intersectObjects(meshes, false);
-  return hits[0] ?? null;
+const shown = (o, site) => { for (; o && o !== site; o = o.parent) if (!o.visible) return false; return true; };
+const I = new THREE.Matrix4();
+/** once, while the page loads: the triangles round every neighbour, so that a hit needs no search through the whole site */
+export function prepareHurt(site, skip, neighbours) {
+  if (!site) return;
+  const map = new Map();
+  for (const n of neighbours ?? []) map.set(n.id, trianglesOn(site, skip, n));
+  near.set(site, map);
+}
+/** the nearest triangle of the meshes shown now along a ray (Moller-Trumbore, both sides): { point, normal } or null */
+function cast(near, from, dir, far) {
+  let best = far, bi = -1, bt = null;
+  const [ox, oy, oz] = [from.x, from.y, from.z], [dx, dy, dz] = [dir.x, dir.y, dir.z];
+  for (const run of near.runs) {
+  if (!shown(run.o, near.site)) continue;
+  const tris = run.tris;
+  for (let i = 0; i < tris.length; i += 9) {
+    const ax = tris[i], ay = tris[i + 1], az = tris[i + 2];
+    const e1x = tris[i + 3] - ax, e1y = tris[i + 4] - ay, e1z = tris[i + 5] - az, e2x = tris[i + 6] - ax, e2y = tris[i + 7] - ay, e2z = tris[i + 8] - az;
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-9) continue;
+    const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, uu = (tx * px + ty * py + tz * pz) * inv;
+    if (uu < 0 || uu > 1) continue;
+    const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, vv = (dx * qx + dy * qy + dz * qz) * inv;
+    if (vv < 0 || uu + vv > 1) continue;
+    const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+    if (t > 1e-4 && t < best) { best = t; bi = i; bt = tris; }
+  }
+  }
+  if (bi < 0) return null;
+  const i = bi, tris = bt, e1 = new THREE.Vector3(tris[i + 3] - tris[i], tris[i + 4] - tris[i + 1], tris[i + 5] - tris[i + 2]), e2 = new THREE.Vector3(tris[i + 6] - tris[i], tris[i + 7] - tris[i + 1], tris[i + 8] - tris[i + 2]);
+  return { point: from.clone().addScaledVector(dir, best), normal: e1.cross(e2).normalize() };
 }
 
 // ---------------------------------------------------------------- building the damage
@@ -258,21 +306,23 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
   const at = breachAt(n, hit, centre), s = Math.min(1, Math.max(0, hit.hit));
   const nrm = new THREE.Vector3(at.normal[0], 0, at.normal[1]), u = new THREE.Vector3().crossVectors(UP, nrm), v = UP.clone();
   const concrete = n.height >= 15, kind = concrete ? 2 : 0;
-  const meshes = site ? meshesOn(site, skip, n) : [];
+  let tris = site ? near.get(site)?.get(n.id) : null;
+  if (site && !tris) { tris = trianglesOn(site, skip, n); near.get(site)?.set(n.id, tris); }
+  const meshes = tris?.runs.length ? tris : null;
 
   // the real wall: a ray from outside towards the box face; the real eave: a ray down just inside it
   let wallX = at.x, wallZ = at.z;
   const probeY = Math.max(1.2, Math.min(n.height - 1, at.y));
-  if (meshes.length) {
+  if (meshes) {
     const h = cast(meshes, new THREE.Vector3(at.x, probeY, at.z).addScaledVector(nrm, 2.5), nrm.clone().negate(), 4.5);
-    if (h) { wallX = h.point.x; wallZ = h.point.z; }
+    if (h && h.point.distanceTo(new THREE.Vector3(at.x, probeY, at.z)) < 1.2) { wallX = h.point.x; wallZ = h.point.z; }
   }
   const wall = new THREE.Vector3(wallX, 0, wallZ);
   const roofAt = (inset, along = 0) => {
     const p = wall.clone().addScaledVector(nrm, -inset).addScaledVector(u, along);
-    const h = meshes.length ? cast(meshes, new THREE.Vector3(p.x, n.height + 15, p.z), DOWN, n.height + 15 - 0.8) : null;
+    const h = meshes ? cast(meshes, new THREE.Vector3(p.x, n.height + 15, p.z), DOWN, n.height + 15 - 0.8) : null;
     if (!h) return { y: n.height, normal: UP.clone(), p: p.setY(n.height) };
-    const nw = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : UP.clone();
+    const nw = h.normal;
     if (nw.y < 0) nw.negate();
     return { y: h.point.y, normal: nw.y < 0.25 ? UP.clone() : nw, p: h.point.clone() };
   };
@@ -297,10 +347,10 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
 
   // ------------------------------------------------ a real hit: a hole through the wall
   const faceLen = at.u1 - at.u0;
-  let rx = Math.min(0.9 + 2.0 * s, faceLen * 0.38), ry = Math.min(rx * 0.78, (eave - 0.6) / 2.6);
+  let rx = Math.min(0.9 + 2.0 * s, faceLen * 0.38), ry = Math.min(rx * 0.78, (eave - 1.1) / 2.6);
   rx = Math.min(rx, ry * 1.6);
   const uC = Math.max(at.u0 + rx * 1.3 + 0.3, Math.min(at.u1 - rx * 1.3 - 0.3, at.face[0] === 'x' ? at.z : at.x));
-  const yc = Math.max(ry * 1.25 + 0.25, Math.min(eave - ry * 1.25 - 0.35, Math.max(at.y, 1.0)));
+  const yc = Math.max(ry * 1.25 + 0.25, Math.min(eave - ry * 1.25 - 0.8, Math.max(at.y, 1.0)));
   const o = at.face[0] === 'x' ? new THREE.Vector3(wallX, yc, uC) : new THREE.Vector3(uC, yc, wallZ);
   const ph = rnd(6.28), T = concrete ? 0.3 : 0.36;
   const roomFloor = -Math.max(ry * 0.9, Math.min(1.6, yc - 0.15));
@@ -338,8 +388,27 @@ export function makeHurt(n, hit, centre, site = null, skip = null) {
 
   // ------------------------------------------------ the roof above: a broken edge, and a hole on a strong hit
   const roofCol = concrete ? C.concrete : rnd() < 0.5 ? C.slate : C.tile;
-  if (s >= 0.35) {
-    const rr = Math.min(0.7 + 2.2 * s, faceLen * 0.3, (n.x1 - n.x0) * 0.3, (n.z1 - n.z0) * 0.3);
+  let rr = Math.min(0.7 + 2.2 * s, faceLen * 0.3, (n.x1 - n.x0) * 0.3, (n.z1 - n.z0) * 0.3);
+  // the hole must lie on one face of the roof (a gable, a tooth of a sawtooth): smaller until its rim does
+  const onePlane = (top, r) => {
+    if (!meshes) return true;
+    const tN = top.normal;
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2, q = top.p.clone().addScaledVector(u, Math.cos(a) * r * 1.25).addScaledVector(nrm, Math.sin(a) * r * 1.25);
+      const h = cast(meshes, new THREE.Vector3(q.x, n.height + 15, q.z), DOWN, n.height + 15 - 0.8);
+      if (!h) return false;
+      const want = top.p.y - (tN.x * (q.x - top.p.x) + tN.z * (q.z - top.p.z)) / tN.y;
+      if (Math.abs(h.point.y - want) > 0.12) return false;
+    }
+    return true;
+  };
+  if (s >= 0.35) for (let k = 0; k < 4 && rr > 0.45; k++) {
+    const inMin = rr * 1.25 + 0.45, deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0;
+    const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
+    if (onePlane(roofAt(Math.max(inMin, Math.min(deep - inMin, hit.pos[1] >= eave - 0.5 ? hitIn : inMin)), uOf(wall, u, o) * -1), rr)) break;
+    rr *= k === 3 ? 0 : 0.72;
+  }
+  if (s >= 0.35 && rr > 0.45) {
     // over the breach, or where the piece came down if that was further in on the roof
     const deep = at.face[0] === 'x' ? n.x1 - n.x0 : n.z1 - n.z0, inMin = rr * 1.25 + 0.45;
     const hitIn = (wall.x - hit.pos[0]) * nrm.x + (wall.z - hit.pos[2]) * nrm.z;
@@ -403,5 +472,16 @@ function group(meshes, at, o) {
   g.name = 'hurt';
   g.add(...meshes);
   g.userData.breach = { face: at.face, x: o.x, y: o.y, z: o.z };
+  return g;
+}
+
+/** three meshes of nothing with the materials of the damage: the page compiles their shaders while it loads, not at the first hit */
+export function warmers() {
+  const M = materials(), B = new Build(), o = new THREE.Vector3(0, -50, 0), x = new THREE.Vector3(1e-4, 0, 0), y = new THREE.Vector3(0, 1e-4, 0);
+  B.holeAt(o, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), 1e-4, 1e-4, 0, [1, -1, 1, 1], 0.3, 0);
+  B.box(o, new THREE.Vector3(1e-4, 1e-4, 1e-4), new THREE.Quaternion(), C.dust);
+  B.tri(o, o.clone().add(x), o.clone().add(y), UP, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]);
+  const g = new THREE.Group();
+  for (const m of B.meshes(M)) { m.frustumCulled = false; g.add(m); }
   return g;
 }

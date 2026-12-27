@@ -17,6 +17,8 @@ import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
 import { rippling, swaying } from './shake.js';
 import { LIGHT } from './sky.js';
+import { centreOf, makeHurt, prepareHurt, warmers } from './hurt.js';
+import harbourHouse from '../sim/buildings/harbour-house.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
   if (building?.ring) return drumSite(M, { detail, trees, building, goal });
@@ -1509,6 +1511,8 @@ function buildSiteDamage(M, panes, building) {
   const scarGroup = new THREE.Group();
   root.add(scarGroup);
   const activeScars = new Map(), centre = centreOf(building);
+  let warm = warmers(); // gone at the first look at the hits, after the page has compiled its shaders
+  root.add(warm);
   function makeScar(hit) {
     const n = building?.neighbours?.find((x) => x.id === hit.id);
     return n ? makeHurt(n, hit, centre, root.parent, root) : new THREE.Group();
@@ -1531,6 +1535,7 @@ function buildSiteDamage(M, panes, building) {
       return newlyBroken;
     },
     setWallHits(hits) {
+      if (warm) { root.remove(warm); for (const m of warm.children) m.geometry.dispose(); warm = null; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); root.userData.prepMs = performance.now() - t0; }
       const wantIds = new Set((hits ?? []).map((h) => h.id));
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {
