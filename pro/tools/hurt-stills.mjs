@@ -1,6 +1,6 @@
 // Stills of every neighbour that a plan hits: from the street, from above and from the film's own camera, at the end of the film.
 // Also measures how long the damage takes to build in the page (it is built at the tick of the hit).
-//   node tools/turn.mjs --free 5 node tools/hurt-stills.mjs --page out/hurt23/page.html --to out/hurt23 [--only pencil-sections]
+//   node tools/turn.mjs --free 5 node tools/hurt-stills.mjs --page out/hurt23/page.html --to out/hurt23 [--only pencil-sections] [--cam x,y,z,x,y,z,fov]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { arg, withJobs } from './film-lib.mjs';
 import { createRun, examples, getBuilding, levelPlans, loadSim } from '../src/sim/index.js';
@@ -36,6 +36,7 @@ await withJobs({ size: 'hd', extra: ['--force-device-scale-factor=1'] }, async (
       other: [b.x + nx * far * 0.8 - tx * far * 0.9, 3 + n.height * 0.45, b.z + nz * far * 0.8 - tz * far * 0.9, b.x, b.y * 0.85, b.z, 42],
       above: [b.x + nx * far * 0.55, n.height + far * 1.1, b.z + nz * far * 0.55, b.x - nx * 2, n.height * 0.6, b.z - nz * 2, 45],
     };
+    if (arg('cam')) { for (const k of Object.keys(views)) delete views[k]; views.cam = arg('cam').split(',').map(Number); }
     for (const [view, cam] of Object.entries(views)) {
       const shot = await page.evaluate(async ([p, cam]) => {
         const f = await window.film.start(p, { cut: 'onetake', tape: true });
