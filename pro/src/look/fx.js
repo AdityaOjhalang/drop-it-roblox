@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { canvasTexture } from './materials.js';
 import { seeded } from './geo.js';
 import { createBlast } from './blast/index.js';
+import { isConcrete } from './wreck/concrete/plan.js';
 import { createDustVolume } from './dust/volume.js';
 import { planDust, dustAt } from './dust/plan.js';
 import { planStreetDust } from './dust/street.js';
@@ -153,6 +154,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
   const looseBars = pool(bentBarGeo, M.rust, 240, true);
   const glass = pool(new THREE.CircleGeometry(0.42, 3), new THREE.MeshStandardMaterial({ color: isSky ? '#a8e4ea' : '#a5b5b8', roughness: isSky ? 0.03 : 0.14, metalness: isSky ? 0.94 : 0.45, side: THREE.DoubleSide, envMapIntensity: isSky ? 3.0 : 0.9 }), MAX_GLASS, false, () => shards);
   const paper = pool(new THREE.PlaneGeometry(0.21, 0.3), new THREE.MeshStandardMaterial({ color: '#efe9da', roughness: 0.9, side: THREE.DoubleSide }), MAX_PAPER, false);
+  if (isConcrete(H)) { const take = paper.take; let n = 0; paper.take = (o) => (n++ % 6 ? null : take(o)); } // slabs and dust, few flakes
   // what cracks off the building keeps its own size and stuff, dusted by the collapse
   const tex = (name, rx, ry, color, more) => {
     const set = M.textures[name], maps = {};
@@ -339,6 +341,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
     resize(v) { size.value.copy(v); blastSys.resize(v); volume.resize(v); jetVolume.resize(v); },
     flash: () => blastSys.flash(),
     exposureKick: () => blastSys.exposureKick(),
+    blastShare: blastSys.share,
     rings: blastSys.rings, shocks: () => blastSys.waves,
     /** how far the dust has come on the ground, for the ear */
     front: () => { const g = plan?.ground(runTime); return g ? { ...g, radius: g.radius * 1.7 } : { x: 0, z: 0, radius: 0, amount: 0 }; },

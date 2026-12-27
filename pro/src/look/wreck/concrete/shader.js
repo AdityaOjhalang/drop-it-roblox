@@ -13,7 +13,7 @@ vec4 cMul(vec4 a, vec4 b) { return vec4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz,
 void cMove(inout vec3 pos, inout vec3 nor) {
   int id = int(aBody + 0.5); vec4 t0 = cT(id, 0), t5 = cT(id, 5), t7 = cT(id, 7);
   float open = t5.w < -1.5 ? -2.0 - t5.w : t5.x;
-  cState = vec2(t5.w == -1.0 ? 0.0 : max(t5.w, clamp((cTick - open + 24.0) / 60.0, 0.0, 0.86)), fract(float(id) * 0.61803));
+  cState = vec2(t5.w == -1.0 ? 0.0 : max(t5.w, clamp((cTick - open + 24.0) / 60.0, 0.0, 0.6)), fract(float(id) * 0.61803));
   if (cTick < t5.x || cTick >= t5.z) { pos = vec3(0.0, -90.0, 0.0); return; }
   if (cTick < t0.w) {
     vec4 t6 = cT(id, 6); float s = max(0.0, cTick - open) / 60.0, u = clamp((cTick - open) / max(1.0, min(t0.w, open + 60.0) - open), 0.0, 1.0), a = t6.w * (t7.w > 0.5 ? 1.0 - exp(-1.6 * s) * cos(3.4 * s) : u * u) * 0.5;

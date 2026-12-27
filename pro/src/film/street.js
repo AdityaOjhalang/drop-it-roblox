@@ -94,7 +94,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
 
   // ---------------- the scenes
   const cuts = [0], firstHit = f.main.length ? when(f.main[0].tick) : t.big, lastHit = f.main.length ? when(f.main.at(-1).tick) : t.big;
-  const c1 = min(t.b0 + 0.45, min(firstHit, t.big) - KEEP - 0.1);
+  const c1 = min(t.b0 - 0.08, min(firstHit, t.big) - KEEP - 0.1); // the close look ends before the bang: from there its fire fills the picture
   if (!short && c1 > 0.75) cuts.push(c1);
   const c3 = max(lastHit, t.big) + 1.25;
   if (!short && f.stands && seconds - 1.1 > t.big + 0.72) cuts.push(seconds - 1.1);
@@ -126,6 +126,8 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
         continue;
       }
       const points = around(tick, scene.name === 'landing'), x = mid(points);
+      // while the charges go off, their feet are in the picture: one sees which houses were fired
+      if (tick < f.b1 + 40) for (const e of f.blasts) points.push([e.x, 0, f.front]);
       x0 ??= x;
       const pos = [a[0] + (x - x0) * follow, a[1] + u * 0.6, a[2] - u * 1.5], c = look(pos, points, place, 2);
       let { at, half } = c;
@@ -135,7 +137,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
         const r = 7.5, near = look(pos, group.flatMap(({ at: [px, py, pz] }) => [[px - r, max(0, py - r), pz], [px + r, py + r * 0.7, pz]]), place, 0);
         at = mix3(at, near.at, w); half = exp(mix(log(half), log(near.half), w));
       }
-      keys.push([...pos, ...at, log(clamp(half, tan(2.5 * RAD), tan(fMax * RAD / 2)))]);
+      keys.push([...pos, ...at, log(clamp(half, tan(2.5 * RAD), tan((tick < f.b1 + 40 ? max(fMax, 76) : fMax) * RAD / 2)))]);
     }
     if (scene.name !== 'charge') keys = smooth(keys);
     if (ends) {

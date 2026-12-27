@@ -45,6 +45,7 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
       if (shot) fx.clear = shot.clear ?? null;
       charges.show(on && shot.look !== 'far', tick, c?.t ?? 0);
       const inside = shot?.look === 'inside'; if (inside !== close) { close = inside; for (const v of fx.volumes) v.bare(inside ? 9 : 1); } // no veil between the lens and the charge
+      fx.blastShare(!inside ? 1 : tick < shot.charge.go ? 0.3 : 0.01); // the packs are read before they fire: the core next to them burns already
       if (shot?.look === 'far') people.pose(c.t, shot.name === 'gap' ? c.t - shot.from + 0.001 : 0, camera.aspect < 1);
       if (on) cameras.setShake(shot.shake ?? 0.3);
       const deep = sharp && (shot?.look === 'far' ? [0.066, 650, 0.012] : shot?.focus ? [0.045, shot.focus, 0.025] : null);

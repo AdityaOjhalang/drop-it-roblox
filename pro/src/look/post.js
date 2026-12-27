@@ -131,12 +131,12 @@ export function createPost(renderer, sunDir, low = 0) {
               // no drawn circle: the shell is uneven, soft, strongest near the ground, and it breaks up as it grows
               vec3 way = mat3(uToWorld) * off / max(b, 0.001); float n1 = wn(way * 2.6 + float(wi) * 7.0), n2 = wn(way * 7.0 + 3.0 + float(wi) * 5.0), old = smoothstep(12.0, 110.0, R);
               x = (x + (n1 - 0.5) * 2.4 * (0.4 + old) + (n2 - 0.5) * 0.9) / (1.0 + 1.1 * n2 + 0.5 * old);
-              float part = mix(1.0, smoothstep(0.12, 0.66, n1 * 0.6 + n2 * 0.4), 0.5 + 0.5 * old) * mix(1.7, 0.75, smoothstep(0.0, 0.8, way.y));
+              float part = mix(1.0, smoothstep(0.12, 0.66, n1 * 0.6 + n2 * 0.4), 0.5 + 0.5 * old) * mix(1.7, 0.6, smoothstep(0.0, 0.8, way.y));
               float f = exp(-x * x) * k * part * smoothstep(-0.5, 1.5, deep - m);
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
               uv -= step1 * min(1.0, 0.03 / max(length(step1), 0.0001)) * x * f * mix(0.45, 2.0, smoothstep(20.0, 90.0, deep - m)); // a wall right behind it hardly bends: a house is not of rubber
-              waveGlint += (0.30 * (1.0 - 2.0 * x * x) - 0.85 * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * part * min(1.0, k * 1.8) * 1.05; // light inside, dark outside
+              waveGlint += (0.30 * (1.0 - 2.0 * x * x) - 0.85 * x) * exp(-x * x) * smoothstep(-0.5, 1.5, deep - m) * part * min(1.0, k * 1.8) * mix(0.62, 1.05, smoothstep(0.3, 0.6, k)); // light inside, dark outside; softer high up, where one sees the whole circle
             }
           }
           vec3 far = here - c; float s = (length(far) - R) / wide;

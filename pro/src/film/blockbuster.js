@@ -26,14 +26,13 @@ export function plan(run, building, place) {
   const seconds1 = late ? 1.7 : 2.1, farTicks = [...still(0, seconds1), ...(late ? runClock(0, f.b0 + 14, (t) => (t > f.b0 ? 0.5 : 1)) : [])];
   shot('far', farTicks, [[0, ...far(H * 0.53, 0.25)], [1, ...far(H * 0.53, 0)]], { look: 'far', shake: 0, weight: 0.2, hear: { wind: 0.55, talk: 0.5 } });
 
-  // 2. inside: a charge near the lens; the cut to the street comes just before it goes off
+  // 2. inside: a charge near the lens; it goes off in the picture, and from the street the same floor is already burning: one blast, not two
   const near0 = last(), list = outer.filter((e) => seen.get(e) >= near0 + 6 || !late), first = min(...list.map((e) => seen.get(e))), wave = list.filter((e) => abs(seen.get(e) - first) < 24);
   const own = [...wave].sort((a, b) => score(b) - score(a))[0], go = seen.get(own);
   const s = f.levels[own.storey], [nx, nz] = abs(own.x) > abs(own.z) ? [Math.sign(own.x), 0] : [0, Math.sign(own.z)], side = nx ? -Math.sign(own.z) : -Math.sign(own.x); // out through the glass; along it, to the middle
   const by = (out, along, up) => [own.x + nx * out + (nx ? 0 : along * side), s + up, own.z + nz * out + (nx ? along * side : 0)];
-  const leave = max(near0 + 1, go - 9), // the cut comes just before the charge: from the street one sees it go off
-    span = (leave - max(near0, go - 44)) / HZ, slow = span / min(2, max(1.5, span / 0.25));
-  shot('inside', runClock(max(near0, go - 44), leave, () => slow), tall ? [[0, by(-1.95, 1.15, 1.62), by(-0.45, 0.1, 1.26), 60], [1, by(-1.72, 1.0, 1.56), by(-0.45, 0.09, 1.28), 60]] : [[0, by(-1.62, 1.3, 1.62), by(-0.1, 0.02, 1.33), 44], [1, by(-1.36, 1.08, 1.56), by(-0.1, 0.06, 1.35), 44]], { look: 'inside', light: near0 ? 0.85 : 1.6, charge: { e: own, out: [nx, nz], side, floor: s }, focus: wide(1.25, 1.5), shake: 0.12, hear: { wind: 0.04, cut: { seconds: 0.03, room: 1 } } });
+  const leave = go + 5, wait = max(near0, go - 44), span = max(1, go - 2 - wait) / HZ, slow = span / min(1.8, max(1.4, span / 0.25));
+  shot('inside', runClock(wait, leave, (t) => (t < go - 2 ? slow : 0.4)), tall ? [[0, by(-1.95, 1.15, 1.62), by(-0.45, 0.1, 1.26), 60], [1, by(-1.72, 1.0, 1.56), by(-0.45, 0.09, 1.28), 60]] : [[0, by(-1.62, 1.3, 1.62), by(-0.1, 0.02, 1.33), 44], [1, by(-1.36, 1.08, 1.56), by(-0.1, 0.06, 1.35), 44]], { look: 'inside', light: near0 ? 1 : 1.6, charge: { e: own, go, out: [nx, nz], side, floor: s }, focus: wide(1.25, 1.5), shake: 0.12, hear: { wind: 0.04, cut: { seconds: 0.03, room: 1 } } });
 
   // 3. from the street: the cuts one after the other, each on its own floor
   const next = f.blasts.map((e) => seen.get(e)).filter((t) => t > last()), start3 = next.length ? max(last(), min(...next) - 40) : last();

@@ -65,7 +65,7 @@ export function createSmoke({ overlay, camera, depth, sunDir, noise, grit, puffL
         float gap = eyeZ() - vZ;
         if (vFlash > 0.5) {
           float a = atan(vP.y, vP.x), g = texture(gritNoise, vec3(vP * 0.5 + vSeed * 7.0, vSeed)).r;
-          float body = exp(-rr * 9.0 * (0.4 + 1.5 * g)) * 3.4 + exp(-sqrt(rr) * 5.0) * 0.5; body *= smoothstep(1.0, 0.3, sqrt(rr)) * smoothstep(-vR * 0.9, vR * 0.4, gap);
+          float body = exp(-rr * 9.0 * (0.4 + 1.5 * g)) * 3.4 + exp(-sqrt(rr) * 5.0) * 0.5; body *= smoothstep(1.0, 0.3, sqrt(rr)) * smoothstep(-vR * 0.9, vR * 0.4, gap) * mix(0.06, 1.0, smoothstep(2.0, 9.0, vZ)); // a lens right at it sees fire, not a white picture
           gl_FragColor = vec4(mix(vec3(1.0, 0.58, 0.2), vec3(1.0, 0.92, 0.72), clamp(body * 0.7, 0.0, 1.0)) * body * vAlpha * 5.0, 0.0);
           return;
         }
