@@ -43,7 +43,7 @@ if (at) {
 } else {
   const parts = pieces.flatMap((_, k) => ['OLD', 'NEW'].map((w) => `${tmp}/${w}-${k}.mkv`));
   for (let down = 0; ;) {
-    ff(...parts.flatMap((f) => ['-i', f]), '-filter_complex', `${parts.map((_, i) => `[${i}:v][${i}:a]`).join('')}concat=n=${parts.length}:v=1:a=1[v][b];[b]volume=${down}dB[a]`, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', to);
+    ff(...parts.flatMap((f) => ['-i', f]), '-filter_complex', `${parts.map((_, i) => `[${i}:v][${i}:a]`).join('')}concat=n=${parts.length}:v=1:a=1[v][b];[b]volume=${down}dB[a]`, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '18', '-maxrate', '19M', '-bufsize', '19M', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', to);
     const peak = Number(/.*Peak level dB: (\S+)/s.exec(spawnSync(FFMPEG, ['-hide_banner', '-i', to, '-vn', '-af', 'astats=measure_perchannel=none', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1]);
     if (!(peak > -1)) { console.log('sound peak', peak, 'dB'); break; }
     down -= peak + 1.1;

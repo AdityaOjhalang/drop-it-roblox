@@ -129,12 +129,12 @@ export function createPost(renderer, sunDir, low = 0) {
               float f = exp(-x * x) * k * smoothstep(-0.5, 1.5, deep - m);
               vec4 to = proj * vec4(ray * m + off / max(b, 0.001) * wide, 1.0), at0 = proj * vec4(ray * m, 1.0);
               vec2 step1 = (to.xy / to.w - at0.xy / at0.w) * 0.5;
-              uv -= step1 * min(1.0, 0.02 / max(length(step1), 0.0001)) * x * f * 1.5;
-              waveGlint += (1.0 - 2.0 * x * x) * f * 0.26;
+              uv -= step1 * min(1.0, 0.02 / max(length(step1), 0.0001)) * x * f * 2.2;
+              waveGlint += (1.0 - 2.0 * x * x) * f * 0.42;
             }
           }
           float s = (distance(here, c) - R) / (wide * 1.2);
-          if (abs(s) < 2.6) waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * k * 0.42;
+          if (abs(s) < 2.6) waveGlint += (s > 0.0 ? 0.5 : 1.0) * -s * exp(-s * s) * k * 0.6;
         }
       }
       uv = clamp(uv, vec2(0.001), vec2(0.999));

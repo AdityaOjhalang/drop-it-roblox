@@ -72,7 +72,7 @@ export function planCourse({ charges, H, sunAt, trees = [], high = () => false, 
     if (high(x, z)) continue;
     const w = first(x, 0, z, R * 1.25); if (!w) continue;
     const ox = Math.cos(a), oz = Math.sin(a), k = w[1];
-    puff({ x, y: 0.1, z, vx: ox * r(9, 2) * k, vy: r(3.4, 0.7) * k, vz: oz * r(9, 2) * k, tau: 0.4, t0: w[0], r0: 0.3, r1: r(2.0, 0.9) * (0.6 + 0.7 * k), life: r(2.4, 1.0), tone: r(0.12), alpha: Math.min(0.62, 0.8 * k) * (sky ? 1 : 0.5), sink: 0.35, mx: 0.62, lit: sunAt(x, 0.5, z) });
+    puff({ x, y: 0.1, z, vx: ox * r(9, 2) * k, vy: r(sky ? 5 : 3.4, 0.7) * k, vz: oz * r(9, 2) * k, tau: 0.4, t0: w[0], r0: 0.3, r1: r(2.0, 0.9) * (0.6 + 0.7 * k), life: r(2.4, 1.0), tone: r(0.12), alpha: Math.min(sky ? 0.85 : 0.31, (sky ? 1.25 : 0.4) * k), sink: 0.35, mx: 0.62, lit: sunAt(x, 0.5, z) });
   }
   // leaves
   for (const q of trees) {
