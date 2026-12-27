@@ -100,7 +100,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     for (; s < 9; s += 0.07) { go(s); if (y <= ground) break; }
     let a = max(0, s - 0.07), b = s; for (let i = 0; i < 5; i++) { const m = (a + b) / 2; go(m); if (y <= ground) b = m; else a = m; }
     go(b); if (b < 0.12) { b = 0.75; w[0] *= 0.25; w[2] *= 0.25; go(b); w[1] += (max(lift, min(ground, p[1] + 2.4)) - y) / (drag * (1 - exp(-b / drag))); } // it is in the heap already: it is thrown up a little and comes to lie on it
-    const [tx, tz] = keep(plan.zone, plan.end[i * 7], plan.end[i * 7 + 2], big, x, z, rr); if ((tx !== x || tz !== z) && run.ticks - t0 > 200) { b = aim(p, w, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + (recs[id]?.early ? 0 : 150)) * 0.9 + lift); go(b); }
+    const [tx, tz] = keep(plan.zone, plan.end[i * 7], plan.end[i * 7 + 2], big, x, z, rr); if ((tx !== x || tz !== z) && run.ticks - t0 > (kind ? 30 : 200)) { b = aim(p, w, drag, b, tx, tz, (x, z, s) => plan.pile(x, z, t0 + s * 60 + (recs[id]?.early ? 0 : 150)) * 0.9 + lift); go(b); }
     const end = (run.ticks - 1 - t0) / 60; if (b > end && end > 0.4) { b = end; go(b); w[1] += (ground - y) / (drag * (1 - exp(-b / drag))); go(b); } // down before the last picture
     if (id < recs.length) landed[id] = [x, max(y, ground), z, t0 + b * 60];
     if (id < recs.length) { const e = exp(-b / drag) * 0.18; if (abs(plan.pile(x + w[0] * e, z + w[2] * e, t0 + b * 60 + 150) - (ground - lift) / 0.9) < 0.6) table[o + 30] = 0.18; } // it slides on, but not over an edge
