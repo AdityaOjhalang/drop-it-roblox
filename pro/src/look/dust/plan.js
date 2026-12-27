@@ -204,7 +204,10 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     for (const f of broken.front) for (let n = 0; n < 8; n++) {
       if (f.y < 3 || (f.tick < broken.knocks[0] - 30 && n > 3)) continue;
       const side = (n + (f.tick >> 1)) % 4, [dx, dz] = [[0, 1], [1, 0], [-1, 0], [0, -1]][side], u = r(1.02, -1.02) * half, a = u / half * 0.45 + r(0.25, -0.25), v = Math.min(34, 13 + f.fall * 0.75) * r(1.1, 0.5), big = r() < 0.5;
-      add({ layer: 5, t0: f.tick / 60 + r(0.03), x: f.x + dx * half * 0.8 + dz * u, z: f.z + dz * half * 0.8 + dx * u, y0: f.y + r(1.5, -3), dx: dx + dz * a, dz: dz + dx * a, v: v * (big ? 0.55 : 1), r0: big ? r(2.8, 1.8) : r(1.7, 1), r1: big ? r(8.8, 5.6) : r(5.4, 3), alpha: r(1.05, 0.65), tone: r(0.35), life: big ? r(1.7, 1.1) : r(1.2, 0.7), brief: big ? 2 : 1.4, sink: r(3.4, 1.6) });
+      // not one even ring: some windows blow hard and far, others hardly, and each for a moment only; the weak ones trail down
+      const at = Math.sin(Math.floor((u + half) / 3.2) * 12.99 + side * 7.3 + Math.floor(f.tick / 16 + side * 0.4) * 4.1) * 43.7, k = at - Math.floor(at); if (k < 0.3 && r() < 0.6) continue;
+      const hard = 0.4 + 1.15 * k * k, trail = k < 0.55 && r() < 0.6;
+      add({ layer: 5, t0: f.tick / 60 + r(0.03), x: f.x + dx * half * 0.8 + dz * u, z: f.z + dz * half * 0.8 + dx * u, y0: f.y + r(1.5, -3), dx: dx + dz * a, dz: dz + dx * a, v: v * hard * (big ? 0.6 : 1.1), r0: big ? r(2.8, 1.5) : r(1.6, 0.8), r1: (big ? r(8.8, 5) : r(5, 2.4)) * (0.72 + 0.45 * k), alpha: r(1.05, 0.65), tone: r(0.35), life: big ? r(1.7, 1.1) : r(1.2, 0.7), brief: big ? 2 : 1.4, sink: trail ? r(13, 7) : r(3.4, 1.2) });
     }
     // where the parts gap and where a corner breaks off
     for (const o of broken.seams) for (let n = o.corner ? 1 : 0; n < 2; n++) add({ layer: 5, t0: o.tick / 60 + r(0.12), x: o.x, z: o.z, y0: o.y + r(1.5, -1.5), dx: o.dx + r(0.3, -0.3), dz: o.dz + r(0.3, -0.3), v: r(16, 7) * (o.corner ? 0.6 : 1), r0: r(1.6, 0.9), r1: r(5, 2.8) * (o.corner ? 1.3 : 1), alpha: r(0.95, 0.55), tone: r(0.4), life: r(1.1, 0.6), brief: 1.2, sink: r(4, 2) });

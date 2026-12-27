@@ -443,7 +443,7 @@ export function createBodies(building, detail = 1) {
   };
   function reset() {
     broke.fill(0);
-    if (W?.on) list.forEach((b, i) => { broke[i] = b.storey === maxStorey ? 0.78 : 1; }); // its front is drawn by wreck/, only the things on the roof stay here
+    if (W?.on) list.forEach((b, i) => { broke[i] = b.storey === maxStorey && i !== W.house ? 0.78 : 1; }); // its front is drawn by wreck/, only the things on the roof stay here
     list.forEach((b, i) => row(i, b.pos, [0, 0, 0, 1], W?.on ? 0 : 1, 1, b.pos, broke[i], 0, b.pos, [0, 0, 0, 1], 0));
     data.fill(0, N * 2 * 16); // the pieces of the core do not show yet
     panes.fill(1);
@@ -682,7 +682,8 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       dir.copy(up).applyQuaternion(quat);
       const a = Math.atan2(dir.z, dir.x) + dr(0.75, -0.75);
       turn.setFromUnitVectors(dir, new THREE.Vector3(Math.cos(a), dr(0.3, -0.3), Math.sin(a)).normalize());
-      drops.set(i, { tick: t, ticks: 8 + 60 * Math.sqrt((2 * Math.max(0, y - to[1])) / 9.8), pos: to, quat: turn.multiply(quat).clone() });
+      const high = W?.on ? Math.max(y, run.pose(Math.min(run.ticks, t))[o + 1]) : y; // it starts where it is then, not where it comes to rest
+      drops.set(i, { tick: t, ticks: 8 + 60 * Math.sqrt((2 * Math.max(0, high - to[1])) / 9.8), pos: to, quat: turn.multiply(quat).clone() });
     });
   }
 
@@ -1051,7 +1052,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         const inCrush = isTower ? (pos[1] < 16 ? (16 - pos[1]) / 16 : 0) : isTall ? (pos[1] < 12 ? (12 - pos[1]) / 12 : 0) : 1;
         const upperTowerHold = isTower && b.storey >= maxStorey - 2 && pos[1] > 18;
         if (since[i] < 0 && H.falls.has(i)) {
-          if (b.storey === maxStorey && roofLanded && drop > 1.0) since[i] = tick;
+          if (b.storey === maxStorey && roofLanded && drop > 1.0 && !(W?.on && pos[1] > 30)) since[i] = tick;
           else if (!W?.on && !upperTowerHold && (isSky ? (lean > 0.08 || changed.has(i) || (drop > 4.0 && pos[1] < 24)) : isTower ? (lean > 0.03 || changed.has(i) || (drop > 0.55 && pos[1] < 18)) : isTall ? (lean > 0.032 || (drop > 0.9 && pos[1] < 14) || changed.has(i)) : hurt)) since[i] = tick;
         }
         if (W?.on) { if (isSlab[i] && !shattered[i] && roofLanded && tick >= hitAt + (i * 7) % 11) { shattered[i] = 1; shatterAt[i] = hitAt + (i * 7) % 11; } } else if (isSlab[i] && !shattered[i] && roofLanded) {
@@ -1126,7 +1127,12 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
         let bQuat = [quat.x, quat.y, quat.z, quat.w];
         if (tick >= dropped?.tick) {
           const t = Math.min(1, (tick - dropped.tick) / dropped.ticks);
-          bPos = pos.map((p, n) => p + (dropped.pos[n] - p) * (n === 1 ? t * t : t));
+          let from = pos;
+          if (W?.on) { // from where it was when it came loose, not from where the run has it by now
+            const p = run.pose(Math.min(run.ticks, dropped.tick)); from = [p[o], p[o + 1], p[o + 2]]; const l = W.plan.flex(i, from, dropped.tick);
+            quat.set(p[o + 3], p[o + 4], p[o + 5], p[o + 6]); if (l[3] < 1) quat.premultiply(q2.set(...l));
+          }
+          bPos = from.map((p, n) => p + (dropped.pos[n] - p) * (n === 1 ? t * t : t));
           qTmp.copy(quat).slerp(dropped.quat, t);
           bQuat = [qTmp.x, qTmp.y, qTmp.z, qTmp.w];
           if (t < 1) moving = true;

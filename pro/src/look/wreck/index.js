@@ -7,6 +7,7 @@ import { shownAt } from '../blast/wave.js';
 import { windowBreaks } from '../real.js';
 import { bars, plate, rock, section, stub } from '../pieces.js';
 import { NODES, isWreck, planWreck } from './plan.js';
+import { createCrown } from './crown.js';
 import { GLASS, MOVE, TEXELS, WIDE } from './shader.js';
 
 export { isWreck };
@@ -179,10 +180,10 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
     return show(g, material, 'W_LOOSE', shadow);
   }
   const stone = moved(M.broken, 'W_LOOSE', 'grit', (s) => { // pale outside, darker where it broke, every piece a little different
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.985, 0.95) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(2.2, 3.6, wState.w);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(vec3(1.0, 0.985, 0.95) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)), diffuseColor.rgb, 0.2) * mix(1.9, 3.7, wState.w); { float k = fract(wState.w * 17.3); diffuseColor.rgb *= k > 0.9 ? vec3(0.72, 0.56, 0.45) : k > 0.74 ? vec3(0.44, 0.45, 0.47) : k > 0.6 ? vec3(0.95, 0.84, 0.68) : vec3(1.0); }').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.45; // light from the pale dust all round: no black chip against the sun');
   });
   const metal = moved(M.broken, 'W_LOOSE', 'metal', (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vColor.rgb * mix(0.75, 1.15, wState.w); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.40, 0.37), 0.28);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', STATE).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vColor.rgb * mix(0.55, 1.15, wState.w) * (fract(wState.w * 9.7) > 0.7 ? vec3(1.15, 0.72, 0.5) : vec3(1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.40, 0.37), 0.28);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * 0.3;');
   });
   for (const k of KINDS) many(k, k.metal ? metal : stone, true).receiveShadow = false; // the sun is to find the pile, also behind a neighbour
   many(shards, moved(new THREE.MeshStandardMaterial({ color: '#8fa39d', roughness: 0.06, metalness: 0.35, transparent: true, opacity: 0.5, side: THREE.DoubleSide, envMapIntensity: 1.6, vertexColors: true }), 'W_LOOSE', 'glint', (s) => {
@@ -209,10 +210,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying float vHigh;\nvoid main() {\n  if (vHigh < 0.12) discard;');
     };
     const m = M.broken.clone(), d = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(1.0, 0.985, 0.94) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * mix(0.9, 2.1, fract(sin(dot(floor(vUvHill * 1.3), vec2(12.9, 78.2))) * 43758.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.385, 0.36), 0.4);').replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;'); s.vertexShader = s.vertexShader.replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;').replace('vHigh = h0;', 'vHigh = h0; vUvHill = position.xz;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
+    m.flatShading = true; m.color.set('#cfcdc8'); d.onBeforeCompile = lift; m.onBeforeCompile = (s) => { lift(s); s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = vec3(1.0, 0.985, 0.94) * dot(diffuseColor.rgb, vec3(0.3, 0.6, 0.1)) * mix(0.9, 2.1, fract(sin(dot(floor(vUvHill * 1.3), vec2(12.9, 78.2))) * 43758.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.40, 0.385, 0.36), 0.4); { float a = sin(vUvHill.x * 0.21 + 1.0) * sin(vUvHill.y * 0.17 + 2.0) + 0.6 * sin(vUvHill.x * 0.53 - vUvHill.y * 0.41); diffuseColor.rgb *= mix(vec3(1.12, 1.1, 1.06), vec3(0.66, 0.56, 0.47), smoothstep(-0.2, 1.0, a)); }').replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;'); s.vertexShader = s.vertexShader.replace('varying float vHigh;', 'varying float vHigh; varying vec2 vUvHill;').replace('vHigh = h0;', 'vHigh = h0; vUvHill = position.xz;'); }; m.customProgramCacheKey = d.customProgramCacheKey = () => 'wreck-hill';
     const mesh = show(g, m, '', true); mesh.customDepthMaterial = d; mesh.receiveShadow = false;
     return { data, tex, mesh };
   })();
+
+  // the roof house, its mast, and the torn ends of the corners
+  const house = list.findIndex((b) => b.id === `K2-${S - 1}`), like = (m) => { const c = M[m].clone(), first = before.get(M[m]); if (first?.make) { c.onBeforeCompile = (s, rd) => first.make.call(M[m], s, rd); c.customProgramCacheKey = () => `crown-${first.key?.() ?? m}`; } return c; };
+  const crown = createCrown({ group, H, building, body: house, like, kit: { plate, stub, bars, section, join, tint } });
 
   // ---------------- soft puffs: the trails of the large pieces and what they throw up where they hit
   const over = scene.userData.dustMesh, TRAIL = Math.round(7 * detail), PUFFS = KINDS.reduce((s, k) => s + (k.big ? k.count : 0), 0) * (TRAIL + 3), puffGeo = new THREE.InstancedBufferGeometry();
@@ -292,8 +297,10 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     if (plan.falls) sunk = Math.min(sunk, plan.knocks[1] + 2); // the glass of the crown goes at the second hard knock
     // the floor under a corner that lets go, and the one over it, are torn open at once
     const seamed = (o) => { let t = NEVER; for (const c of plan.corners) if ((o.s === c.a || o.s === c.b + 1) && o.c[0] * c.sx > 3.9 && o.c[2] * c.sz > 3.9) t = Math.min(t, c.t + 8); return t; };
-    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(seamed(o), o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
+    // and its own end is ragged: every strip of the front breaks off at its own height, and here and there a piece of it is missing
+    const ragged = (o) => { let t = NEVER; for (const c of plan.corners) { if (o.s < c.a || o.s > c.b || o.c[0] * c.sx < 3.9 || o.c[2] * c.sz < 3.9) continue; const u = Math.round((o.out[0] ? o.c[2] : o.c[0]) / 2.15), n = (k) => Math.abs(Math.sin(u * 12.9 + o.out[0] * 5.1 + o.out[1] * 3.3 + c.t + k) * 437.5) % 1, H1 = levels[c.b + 1] - levels[c.a]; if (o.c[1] < levels[c.a + 1] + n(0) * Math.min(4, H1 * 0.3) || o.c[1] > levels[c.b + 1] - n(4) * 2) t = Math.min(t, c.t + n(1) * 26); else if (o.glass && patch(o.c) > 0.58) t = Math.min(t, c.t + 10 + n(2) * 60); } return t; };
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.34 + c[1] * 0.13 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.21 - c[1] * 0.29 + 4);
+    const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(seamed(o), o.roof ? NEVER : ragged(o), o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
 
     // strips: two to six floors that open like a peel, just before the front comes
     const taken = new Map(), tops = [], PANE = 2.15; let strips = 0;
@@ -303,12 +310,12 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       const mine = []; let first = NEVER, late = 0;
       recs.forEach((o, i) => { const u = side[0] ? o.c[2] : o.c[0]; if (o.out[0] === side[0] && o.out[1] === side[1] && !o.roof && !taken.has(i) && o.c[1] > y0 && o.c[1] < y1 && u > u0 * PANE + 0.1 && u < (u0 + wide) * PANE + 0.1) { mine.push(i); first = Math.min(first, when[i]); late = Math.max(late, when[i]); } });
       if (mine.length < 5 || first >= NEVER || first < 150) continue;
-      const id = stripAt + strips++, peel = first - rr(46, 14), off = Math.max(peel + 34, Math.min(late + rr(16), peel + 130)), L = y1 - y0, u = (u0 + wide / 2) * PANE + 0.1, h = side[0] ? [side[0] * 12.9, y1, u] : [u, y1, side[1] * 12.9], curl = rr(0.07, 0.02), swing = rr(6.28), o = at(id, 0);
+      const id = stripAt + strips++, peel = first - rr(46, 14), off = Math.max(peel + 26, Math.min(late + rr(16), peel + 74)), L = y1 - y0, u = (u0 + wide / 2) * PANE + 0.1, h = side[0] ? [side[0] * 12.9, y1, u] : [u, y1, side[1] * 12.9], curl = rr(0.07, 0.02), swing = rr(6.28), o = at(id, 0);
       tops.push({ key, u0, y1 }); for (const i of mine) taken.set(i, id);
       const v = start(h, off); turnOf(side, 0.55);
       const age = (off - peel) / 60, open = 1 - Math.exp(-age * 1.9), a0 = open * (0.32 + 0.2 * Math.sin(age * 3.1 + swing)), k = Math.max(0.004, open * curl * (0.7 + 0.5 * Math.sin(age * 2.3 + swing * 1.7))), a = a0 + k * L / 2;
       const m = V(side[0], 0, side[1]).multiplyScalar((Math.cos(a0) - Math.cos(a)) / k).add(V(0, (Math.sin(a0) - Math.sin(a)) / k, 0)).applyQuaternion(q0), push = rr(6, 2.5);
-      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1], v[2] + side[1] * push], 9, 0.12, [side[0], 0, side[1]], 0.35, 0.05, rr);
+      flight(id, off, [P[0] + m.x, P[1] + m.y, P[2] + m.z], [v[0] + side[0] * push, v[1] - 2, v[2] + side[1] * push], 14, 0.24, [side[0], 0, side[1]], 0.35, 0.05, rr);
       table.set(h, o); table.set(side, o + 24); table.set([peel, L, curl, swing], o + 28);
     }
 
@@ -327,7 +334,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       table.set([crack, fall, strip ?? -1, o.glass ? 1 : 0, out[0], out[1]], k + 20);
       if (off < NEVER && strip === undefined) {
         const v = start(o.c, off), push = rr() ** 2 * 7 + 0.8, lean = rr(3, -3); turnOf(out, 0);
-        if (o.glass || rr() < 0.05) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
+        if (o.glass || rr() < (P[1] > 45 && plan.corners.some((c) => o.s >= c.a && o.s <= c.b + 1 && t > c.t && t < c.t + 90) ? 0.14 : 0.05)) flight(id, off, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * lean, v[1] * 0.8 + rr(2, -2), v[2] + out[1] * push + out[0] * lean], o.glass ? 5 : rr(7, 4), 0.55, [out[0], 0, out[1]], 0.12, 0.1, rr);
         else table.set([0, -90, 0, off + 1, 0, 0, 0, 1, 0, 0, 0, 1], k + 4); // most rails and posts stay in the dust of the floor that closes
       }
       table.set([o.c[0], o.c[1], o.c[2], off], k); if (off >= NEVER) table[k + 7] = t + 8;
@@ -377,6 +384,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   const api = {
     get on() { return on; },
     get plan() { return plan; },
+    house, // bodies.js does not draw the crown of this body: crown.js does
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
       const same = value && value === run;
@@ -387,7 +395,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     },
     pose(tick) {
       if (!on) return;
-      own.wTick.value = tick; plan.lattice(tick, lattice); latTex.needsUpdate = true;
+      own.wTick.value = tick; plan.lattice(tick, lattice); latTex.needsUpdate = true; crown.pose(plan, run, tick);
       const f = Math.min(plan.frames - 1.001, tick / plan.EVERY), a = Math.floor(f), k = f - a, n = plan.N * plan.N; let any = false;
       for (let i = 0; i < n; i++) { const h = plan.field[a * n + i] * (1 - k) + plan.field[(a + 1) * n + i] * k; hill.data[i] = h; if (h > 0.2) any = true; }
       hill.tex.needsUpdate = true; hill.mesh.visible = any;

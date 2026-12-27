@@ -53,17 +53,17 @@ export function planWreck(run, building) {
      pivot = cutAt.length ? levels[base + 1] : 1e9, belts = building.belts?.storeys ?? [];
   // while a charge up there still waits nothing moves: its packs are strapped to a column that stands still
   const waits = Math.max(0, ...[...shownAt(run.events)].filter(([e]) => e.y >= pivot - 0.1).map(([, tick]) => tick)), from = Math.max(first - 30, waits);
-  const falls = pivot < 1e9 && Math.hypot(end[roof * 7] - list[roof].pos[0], end[roof * 7 + 2] - list[roof].pos[2]) < 24 && list[roof].pos[1] - end[roof * 7 + 1] > 60 && base + 6 < S;
-  const LEAN = [0.98, 0.2], HEAD = [0.45, 0.89], J = falls ? [sunk(8), sunk(24), slabMid(base + 1)] : []; // the knocks: something hard at 8 m and at 24 m, and the pile
+  const falls = pivot < 1e9 && Math.hypot(end[roof * 7] - list[roof].pos[0], end[roof * 7 + 2] - list[roof].pos[2]) < 24 && list[roof].pos[1] - end[roof * 7 + 1] > 60 && end[roof * 7 + 1] < 30 && base + 6 < S;
+  const LEAN = [0.98, 0.2], HEAD = [0.45, 0.89], J = falls ? [sunk(8), sunk(24), Math.max(sunk(24) + 60, slabMid(base + 1))] : []; // the knocks: something hard at 8 m and at 24 m, and the pile
   const headAt = falls ? Math.max(base + 4, Math.min(S - 2, cutAt.at(-1).s > base + 3 ? cutAt.at(-1).s : S - 3)) : S, half = Math.round((base + 1 + headAt) / 2); // first floors of the head and of the upper half
-  const partOf = list.map((b) => (!falls || b.storey <= base ? 0 : b.storey <= half ? 1 : b.storey <= headAt ? 2 : b.kind === 'core' && b.storey === S - 1 ? 4 : 3));
+  const partOf = list.map((b) => (!falls || b.storey <= base ? 0 : b.storey <= half ? 1 : b.storey <= headAt ? 2 : 3)), house = list.findIndex((b) => b.id === `K2-${S - 1}`); // 4, the roof house with its mast, is no body of its own: it stands on the core of the last floor
   // corners: where, which floors, when they let go
-  const corners = (falls ? [[-1, 1, base + 1, half - 1, J[0] + 14], [1, -1, base + 2, half, J[1]], [1, 1, half, headAt, J[1] + 10], [-1, 1, headAt + 1, S - 1, J[1] + 34], [1, 1, headAt + 1, S - 1, J[1] + 66], [-1, -1, half + 1, headAt, J[1] + 50]] : [])
-    .map(([sx, sz, a, b, t]) => ({ sx, sz, a, b, t, all: slabs.slice(a, b + 1).flat().filter((i) => list[i].pos[0] * sx > 5 && list[i].pos[2] * sz > 5), mid: [sx * 8, (levels[a] + levels[b + 1]) / 2, sz * 8] }));
+  const corners = (falls ? [[-1, 1, base + 1, half - 1, J[0] + 14], [1, -1, base + 2, half, J[1]], [1, 1, half, headAt, J[1] + 10], [-1, 1, headAt + 1, S - 1, J[1] + 34], [1, 1, headAt + 1, S - 1, J[1] + 66], [1, -1, headAt + 1, S - 1, J[1] + 92], [-1, -1, half + 1, headAt, J[1] + 50]] : [])
+    .map(([sx, sz, a, b, t]) => ({ sx, sz, a, b, t, all: slabs.slice(a, b + 1).flat().filter((i) => list[i].pos[0] * sx > 5 && list[i].pos[2] * sz > 5), foot: near(a, sx * 8, sz * 8), mid: [sx * 8, (levels[a] + levels[b + 1]) / 2, sz * 8] }));
   const cornerOf = list.map((b) => corners.find((c) => b.kind !== 'core' && b.storey >= c.a && b.storey <= c.b && b.pos[0] * c.sx > 3 && b.pos[2] * c.sz > 3 && (b.kind === 'slab' ? b.pos[0] * c.sx > 5 && b.pos[2] * c.sz > 5 : Math.abs(b.pos[0]) + Math.abs(b.pos[2]) > 12)));
   /** how many ticks the fall of a part lags behind: it stands still for a moment at each knock, then it catches up */
-  const lag = (tick, more) => { let l = 0; for (let k = 0; k < J.length; k++) { const h = [12, 17, 10][k] + more * [2, 7, 9][k], s = tick - J[k]; if (s > 0) l += (s < h ? s : h * (1 - soft(0, 62, s - h))) * 0.94; } return l; };
-  const shove = (tick, k, long = 26) => { const s = tick - (J[k] ?? 1e9); return s > 0 ? (1 - Math.exp(-s / long * 3)) + 0.5 * Math.sin(Math.min(Math.PI * 3, s * 0.3)) * Math.exp(-s / 14) : 0; };
+  const lag = (tick, more) => { let l = 0; for (let k = 0; k < J.length; k++) { const h = [12, 17, 10][k] + more * [2, 7, 9][k], s1 = tick - J[k], s = s1 - 6 * (1 - Math.exp(-s1 / 6)); if (s1 > 0) l += (s < h ? s : h * (1 - soft(0, 62, s - h))) * 0.94; } return l; };
+  const shove = (tick, k, long = 26) => { const s = tick - (J[k] ?? 1e9); return s > 0 ? ((1 - Math.exp(-s / long * 3)) + 0.5 * Math.sin(Math.min(Math.PI * 3, s * 0.3)) * Math.exp(-s / 14)) * (1 - Math.exp(-s * s / 50)) : 0; };
   const spin = ([dx, dz], a, twist = 0) => { const x = dz * a, z = -dx * a, l = Math.hypot(x, twist, z), k = l > 1e-6 ? Math.sin(l / 2) / l : 0; return [x * k, twist * k, z * k, Math.cos(l / 2)]; };
   const mulQ = (a, b) => [a[3] * b[0] + b[3] * a[0] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] + b[3] * a[1] + a[2] * b[0] - a[0] * b[2], a[3] * b[2] + b[3] * a[2] + a[0] * b[1] - a[1] * b[0], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
   const about = (q, c, p) => { const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); p[0] = c[0] + x + q[3] * tx + q[1] * tz - q[2] * ty; p[1] = c[1] + y + q[3] * ty + q[2] * tx - q[0] * tz; p[2] = c[2] + z + q[3] * tz + q[0] * ty - q[1] * tx; };
@@ -78,8 +78,8 @@ export function planWreck(run, building) {
     f.q1 = spin(LEAN, Math.min(0.165, 13 / (levels[S] - pivot)) * Math.min(1.25, u ** 1.7) + 0.018 * shove(tick, 0) + 0.03 * shove(tick, 1), 0.05 * soft(0, 1.4, u));
     f.c1 = hinge(base + 1, 1, LEAN[0] * 7, LEAN[1] * 7); f.c1[1] -= levels[base + 2] - levels[base + 1];
     f.q2 = spin([-0.7, 0.7], 0.035 * shove(tick, 0) + 0.075 * soft(0, 95, after), -0.05 * soft(0, 95, after)); f.c2 = hinge(half, 2, -5, 5);
-    f.q3 = spin(HEAD, 0.05 * shove(tick, 0) + 0.06 * shove(tick, 1) + 0.12 * soft(6, 130, after), 0.03 * shove(tick, 0) + 0.12 * soft(0, 120, after)); f.c3 = hinge(headAt, 3, HEAD[0] * 9, HEAD[1] * 9);
-    f.q4 = spin([0.96, 0.28], 0.05 * shove(tick, 0) + 0.09 * shove(tick, 1) + 0.8 * Math.min(1, Math.max(0, after - 4) / 110) ** 1.8); f.c4 = hinge(S - 1, 4, 4, 1);
+    f.q3 = spin(HEAD, 0.05 * shove(tick, 0) + 0.06 * shove(tick, 1) + 0.12 * soft(6, 130, after), 0.03 * shove(tick, 0) + 0.12 * soft(0, 120, after)); f.q3 = mulQ(spin(LEAN, 0.42 * soft(56, 180, after)), f.q3); f.c3 = hinge(headAt, 3, HEAD[0] * 9, HEAD[1] * 9);
+    f.q4 = spin([0.96, 0.28], 0.05 * shove(tick, 0) + 0.09 * shove(tick, 1) + 0.8 * Math.min(1, Math.max(0, after - 4) / 110) ** 1.8); f.c4 = hinge(S - 1, 4, 8.6, 2.5); // over the edge of the roof
     f.corners = corners.map((c) => {
       const s = (tick - c.t) / 60; if (s <= 0) return null;
       const m = [0, 0, 0]; for (const i of c.all) { m[0] += p[i * 7]; m[1] += poseY(i, tick - f.lag[partOf[i]]); m[2] += p[i * 7 + 2]; }
@@ -90,8 +90,8 @@ export function planWreck(run, building) {
   }
   const turned = [0, 0, 0, 1];
   /** moves pos; returns the turn of the piece with it, a quaternion */
-  function flex(i, pos, tick) {
-    const b = list[i], [x, y, z] = b.pos, rest = end[i * 7 + 1], still = soft(0.2, 9, pos[1] - rest), drop = y - pos[1], part = partOf[i];
+  function flex(i, pos, tick, onTop = false) {
+    const b = list[i], [x, y, z] = b.pos, rest = end[i * 7 + 1], still = soft(0.2, 9, pos[1] - rest), drop = y - pos[1], part = onTop && partOf[i] ? 4 : partOf[i];
     turned[0] = turned[1] = turned[2] = 0; turned[3] = 1;
     if (still <= 0 || tick < from) return turned;
     const x0 = pos[0], y0 = pos[1], z0 = pos[2]; let q = null;
@@ -131,7 +131,7 @@ export function planWreck(run, building) {
         if (!s) { own[n * 3] = x; own[n * 3 + 1] = 0; own[n * 3 + 2] = z; continue; }
         // the crown stands on the core of the last floor: both ends of that floor follow it
         const i = bays[bay === 4 && s === S - 1 ? s : s - 1][bay], o = i * 7, b = list[i];
-        pos[0] = p[o]; pos[1] = p[o + 1]; pos[2] = p[o + 2]; const q = flex(i, pos, k * STEP);
+        pos[0] = p[o]; pos[1] = p[o + 1]; pos[2] = p[o + 2]; const q = flex(i, pos, k * STEP, bay === 4 && s >= S - 1);
         turn(p, o, x - b.pos[0], y - b.pos[1], z - b.pos[2], v); about(q, [0, 0, 0], v);
         for (let a = 0; a < 3; a++) own[n * 3 + a] = pos[a] + v[a];
       }
@@ -193,6 +193,34 @@ export function planWreck(run, building) {
     return (field[o] * (1 - u) + field[o + 1] * u) * (1 - w) + (field[o + N] * (1 - u) + field[o + N + 1] * u) * w;
   }
 
+  // ---------------- the roof house and its mast. It stands on the core; when it has tipped far enough over the edge of the roof it lets go and
+  // falls on its own, still turning, faster than the head under it, into the dust. There it is stopped, sinks in to its half and stays
+  const heart = [0, 9.5, -2], cp = [0, 0, 0], swing = [0, 0, 0];
+  function stands(tick) {
+    const a = Math.min(run.ticks, Math.max(0, Math.floor(tick))), b = Math.min(run.ticks, a + 1), k = Math.min(1, Math.max(0, tick - a)), p = run.pose(a), n = run.pose(b), o = house * 7;
+    for (let m = 0; m < 3; m++) cp[m] = p[o + m] + (n[o + m] - p[o + m]) * k;
+    const own = [3, 4, 5, 6].map((m) => p[o + m] + (n[o + m] - p[o + m]) * k), l = Math.hypot(...own), q = mulQ(flex(house, cp, tick, true), own.map((m) => m / l));
+    about(q, [0, 0, 0], (swing[0] = heart[0], swing[1] = heart[1], swing[2] = heart[2], swing));
+    return { p: [...cp], q, mast: q, heart: cp.map((m, i) => m + swing[i]) };
+  }
+  const axisTurn = (ax, a) => [ax[0] * Math.sin(a / 2), ax[1] * Math.sin(a / 2), ax[2] * Math.sin(a / 2), Math.cos(a / 2)];
+  let own4 = null;
+  if (falls) {
+    const t1 = J[1] + 74, A = stands(t1 - 2), B = stands(t1), v0 = B.heart.map((m, i) => (m - A.heart[i]) * 30), d = mulQ(B.q, [-A.q[0], -A.q[1], -A.q[2], A.q[3]]), l = Math.hypot(d[0], d[1], d[2]), rate = 2 * Math.atan2(l, d[3]) * 30, ax = l > 1e-6 ? [d[0] / l, d[1] / l, d[2] / l] : [0, 0, -1], TAU = 0.16;
+    const slow = [0.15, 0.75], free = (s) => [B.heart[0] + v0[0] * slow[0] * (1 - Math.exp(-s / slow[0])), B.heart[1] + v0[1] * s - 4.905 * s * s, B.heart[2] + v0[2] * slow[1] * (1 - Math.exp(-s / slow[1]))]; // it rubs along the head: it stays over the pile
+    let s1 = 0; for (; s1 < 6; s1 += 1 / 60) { const h = free(s1); if (h[1] + (v0[1] - 9.81 * s1) * TAU <= pile(h[0], h[2], 1e6) + 2.5) break; }
+    // the mast lags behind a little, breaks at its foot in the dust and comes to lie down the slope of the pile
+    const lie = [-0.3, -0.33, 0.895], up2 = [lie[2], 0, -lie[0], 1 + lie[1]], ul = Math.hypot(...up2);
+    own4 = { t1, land: t1 + s1 * 60, at: (tick) => {
+      const s = (tick - t1) / 60, u = Math.max(0, s - s1), e = TAU * (1 - Math.exp(-u / TAU)), h = free(Math.min(s, s1)); h[0] += v0[0] * Math.exp(-s1 / slow[0]) * e; h[1] += (v0[1] - 9.81 * s1) * e; h[2] += v0[2] * Math.exp(-s1 / slow[1]) * e;
+      const q = mulQ(axisTurn(ax, rate * (Math.min(s, s1) + e)), B.q); about(q, [0, 0, 0], (swing[0] = heart[0], swing[1] = heart[1], swing[2] = heart[2], swing));
+      const w = soft(0, 0.8, u), m0 = mulQ(axisTurn(ax, -0.22 * soft(0, 0.9, s)), q), sign = m0.reduce((x, y, i) => x + y * up2[i], 0) < 0 ? -1 : 1, mast = m0.map((x, i) => x * (1 - w) + sign * up2[i] / ul * w), ml = Math.hypot(...mast);
+      return { p: h.map((m, i) => m - swing[i]), q, mast: mast.map((x) => x / ml), heart: h };
+    } };
+  }
+  /** place and turn of the roof house (as if it were part of the body K2 of the last floor), the turn of its mast, its middle */
+  const crownAt = (tick) => (own4 && tick > own4.t1 ? own4.at(tick) : stands(tick));
+
   // ---------------- air and dust out of the floors that close: one entry for every real floor of every outer bay
   const r = seeded(1818), jets = [], out = new Float32Array(12);
   for (let s = 0; s < S; s++) for (const i of slabs[s]) {
@@ -217,7 +245,7 @@ export function planWreck(run, building) {
   function plan0(tick, y, c = null) {
     for (let k = 0; k < (c ? 4 : 16); k++) { const a = c ? Math.atan2(c.sz, c.sx) + (((k + tick * 0.37) % 4) / 3 - 0.5) * 1.6 : k * 0.3927, m = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), at = c ? levels[c.a] + (levels[c.b + 1] - levels[c.a]) * ((k * 0.618 + tick * 0.173) % 1) : y; place(Math.cos(a) / m * W, at, Math.sin(a) / m * D, tick, out); seams.push({ tick: tick + k % 4, x: out[0], y: out[1], z: out[2], dx: Math.cos(a), dz: Math.sin(a), corner: !!c }); }
   }
-  const plan = { corners, headTop: falls ? levels[headAt + 1] : 1e9, front, seams, knocks: J, falls, letGo: list.map((_, i) => cornerOf[i]?.t ?? Infinity), hit, speed, below, flex, lattice, place, pile, jets, field, frames, N, CELL, EVERY, near, levels, S, ticks: run.ticks };
+  const plan = { corners, partOf, cornerOf, house, crownAt, crownFree: own4 && [own4.t1, own4.land], headTop: falls ? levels[headAt + 1] : 1e9, front, seams, knocks: J, falls, letGo: list.map((_, i) => cornerOf[i]?.t ?? Infinity), hit, speed, below, flex, lattice, place, pile, jets, field, frames, N, CELL, EVERY, near, levels, S, ticks: run.ticks };
   known.set(run, plan);
   return plan;
 }
