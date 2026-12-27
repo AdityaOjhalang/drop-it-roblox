@@ -40,7 +40,7 @@ await withJobs({ size, extra: ['--force-device-scale-factor=1'] }, async (page, 
       writeFileSync(file, Buffer.from(jpg, 'base64')); console.log(file, film.seconds.toFixed(1), film.shots.map((s) => `${s.name} ${s.from.toFixed(1)}`).join(', '));
       continue;
     }
-    const n = Math.round(film.seconds * HZ), rate = w ? 3 : 11;
+    const n = Math.round(film.seconds * HZ), rate = w ? 3 : 10.4;
     const ff = spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', `${HZ}`, '-i', '-', '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', w ? '23' : '18', '-maxrate', `${rate}M`, '-bufsize', `${rate * 1.5}M`, `${name}-silent.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
     const over = new Promise((ok) => ff.on('close', ok));
     for (let i = 0; i < n; i++) if (!ff.stdin.write(Buffer.from(await grab(i / HZ, w, 'jpeg', 0.96), 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok));
