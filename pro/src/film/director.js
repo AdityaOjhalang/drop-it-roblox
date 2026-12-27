@@ -254,11 +254,10 @@ export function plan(run, building, place, opts = {}) {
   // ---------------- the scenes: when, what is in the picture, where the camera may stand
   const lastCut = seconds;
   const cuts = [0], held = f.stands;
-  // the close look at the first charge ends just after its flash when there is time, otherwise just before
+  // the close look at the first charge ends just before it goes off: from so near its fire fills the whole picture, and one
+  // could not tell which floor it was. The bang is seen from the next place, with the house round it
   const opening = !short && f.b0 !== null;
-  let c1 = t.b0 + 0.4;
-  if (t.big - c1 < KEEP + 0.1 || (f.blasts.filter((e) => e.tick < f.b0 + 6).length > f.blasts.length / 3 && !held)) c1 = t.b0 - 0.2;
-  c1 = min(c1, t.big - KEEP - 0.05);
+  const c1 = min(t.b0 - 0.08, t.big - KEEP - 0.05);
   if (opening && c1 > 0.75) cuts.push(c1);
   // the view of the result is near: a crane goes there. It is far: a last picture of its own, that comes to rest there
   const near = away(place.rest.pos, place.rest.at) < 75 && !held, end = seconds - (held ? 1.4 : whole ? 4.8 : 2.6);

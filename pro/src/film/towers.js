@@ -122,7 +122,7 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
     if (!phone) {
       const firstUp = f.blasts.length ? min(...f.blasts.filter((e) => e.tick <= f.b0 + 6).map((e) => e.y)) : 0, high = firstUp > 12;
       // 1. how large it is: from the street, low, something stands near the camera
-      const c1 = high || f.b0 === null ? t.b0 - 0.05 : t.b0 - 0.5, c2 = high ? c1 : t.b0 + 0.2;
+      const c1 = high || f.b0 === null ? t.b0 - 0.05 : t.b0 - 0.75, c2 = high ? c1 : t.b0 - 0.08; // the close look ends before the bang: from there its fire fills the picture
       const start = held && f.b1 - f.b0 < 40 ? c2 : f.tick > (f.b1 ?? 0) - 10 || held ? max(c2 + 0.7, t.big - 0.8) : max(t.big + 0.75, when(f.b1 + 14)); // the long shot begins before anything moves
       let best = null;
       for (const deg of [-52, -40, -64, -28, 40, 28, 52, 64, 14, -14]) for (const r of [30, 38, 46, 56, 68, 82]) for (const y of [1.7, 2.3]) {
@@ -136,7 +136,7 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
       }
       if (!best) { why?.push('no place for the scale'); continue; }
       film.shots.push(best.s);
-      // 2. the charge, short, from below
+      // 2. the charge before it goes off, short, from below
       if (!high && f.b0 !== null) {
         const e = [...f.blasts.filter((e) => e.tick <= f.b0 + 6)].sort((p, q) => q.z - p.z || p.x * hand - q.x * hand)[0], c = [e.x, max(1.6, e.y), e.z];
         const s = first([6, 7.5, 9, 12].flatMap((r) => [0.5, 0.8, 0.2].map((a) => () => {

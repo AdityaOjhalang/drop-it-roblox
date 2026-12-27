@@ -298,7 +298,7 @@ function camera(name, seconds = 0.9) {
         // fill the height of the free phone picture during fire/fall from a dramatic low 3/4 street angle
         const fy = TALL > 100 ? 0.64 : 0.64;
         const side = TALL > 100 ? -50 : 13.5;
-        let d = 48, eye = TALL > 100 ? 2.4 : 4.6, mid = 0;
+        let d = 48, eye = TALL > 100 ? 12 : 4.6, mid = 0;
         for (; d < 650; d += 3) {
           const flatD = Math.sqrt(Math.max(1, d * d - side * side));
           const inWay = blocks.filter((n) => {
@@ -306,7 +306,7 @@ function camera(name, seconds = 0.9) {
             const rx = side * (n.z0 - zs.at(-1)) / Math.max(1, flatD - zs.at(-1));
             return rx > n.x0 - 2 && rx < n.x1 + 2;
           });
-          eye = Math.max(TALL > 100 ? 2.4 : 4.6, ...inWay.map((n) => (n.height * (flatD - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.6));
+          eye = Math.max(TALL > 100 ? 12 : 4.6, ...inWay.map((n) => (n.height * (flatD - zs.at(-1))) / (n.z0 - zs.at(-1)) + 1.6));
           const near = d - (zs.at(-1) - zs[0]) / 2, up = Math.atan((roofTop + 0.5 - eye) / near), down = Math.atan(-eye / near);
           mid = (up + down) / 2;
           if (Math.tan((up - down) / 2) <= lens(-mid) * fy) break;
