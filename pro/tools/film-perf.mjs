@@ -1,5 +1,5 @@
 // How smooth is it? Plays every level through the page, from the siren over the plunger to the result, and measures every picture.
-//   node tools/turn.mjs --alone node tools/film-perf.mjs [--only harbour,glass] [--plans good,bad] [--size hd|pc|tall|wide] [--cpu 4] [--q low|middle|high] [--px 2] [--shots] [--page x.html]
+//   node tools/turn.mjs --alone node tools/film-perf.mjs [--only harbour,glass] [--plans good,bad] [--size hd|pc|tall|wide] [--cpu 4] [--q low|middle|high] [--px 2] [--shots] [--again] [--page x.html]
 // The table: pictures a second (middle), then ms for a picture: the middle one, the 99 % one, the longest and when that was
 // (seconds from the plunger, tick of the fall, shot of the film), and how many took longer than 33 ms.
 // "work": ms our own code took for a picture (99 % one and longest). When a picture came late but the work was short, something else had
@@ -50,8 +50,12 @@ await withJobs({ size, extra: ['--mute-audio'], init: clockwork }, async (page, 
     await page.waitForFunction(() => window.game.ui.phase === 'done', null, { timeout: 90000 });
     await page.waitForTimeout(1500);
     await shot('result');
+    if (has('again')) { // watch again: the other film, measured in place of the first one
+      await page.evaluate(() => { window.took.length = 0; const b = document.createElement('button'); b.dataset.act = 'again'; document.body.append(b); b.click(); b.remove(); });
+      await page.waitForFunction(() => { const { ui } = window.game; return !ui.playing || ui.settled; }, null, { timeout: 90000 }); await page.waitForTimeout(1500);
+    }
     const log = await page.evaluate(() => { const l = window.took; window.took = null; return l; });
-    const start = log.findIndex((o) => o[1] === 'plunger'), t0 = (log.find((o) => o[1] === 'playing') ?? log[start])[2];
+    const start = has('again') ? 0 : log.findIndex((o) => o[1] === 'plunger'), t0 = (log.find((o) => o[1] === 'playing') ?? log[start])[2];
     const run = log.slice(start + 1), ms = run.map((o) => o[0]).sort((a, b) => a - b), worst = run.reduce((a, b) => (b[0] > a[0] ? b : a));
     const own = run.map((o) => o[5]).sort((a, b) => a - b);
     const before = Math.max(...log.slice(0, start + 1).filter((o) => o[1] === 'count').map((o) => o[0]));
