@@ -2,6 +2,8 @@
 //   node tools/turn.mjs --free 5 node tools/film-record.mjs --only glass-square --cut onetake|blockbuster [--plans good,bad] [--size hd|up] --page x.html --to folder
 //     <to>/<cut>-pc.mp4 (size hd) or <cut>-phone.mp4 (up: 1080 x 1920); other plans and jobs carry their names. --w 640: a small film
 //   --sheet 24        only a sheet of so many pictures, evenly spread; with --from 3 --until 5 --fps 8 all pictures of a piece
+//   --from 5 --until 9    without --fps: a film of only this piece, <cut>-pc-clip.mp4, with its sound
+//   --cam x,y,z,x,y,z,fov a camera that stands still: its place, what it looks at, the lens in degrees (best with onetake; for all of the above)
 //   --at 1.2,5.6      only these moments, each as a png of full size
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -14,8 +16,8 @@ const to = arg('to', 'out/film16'), cut = arg('cut', 'onetake'), size = arg('siz
 mkdirSync(to, { recursive: true });
 await withJobs({ size, extra: ['--force-device-scale-factor=1'] }, async (page, [job, , , plans]) => {
   for (const kind of arg('plans', 'good').split(',')) {
-    const film = await page.evaluate(async ([p, cut]) => { const f = await window.film.start(p, { cut, tape: true }); return { seconds: f.seconds, shots: f.shots.map(({ name, from, to }) => ({ name, from, to })), t: f.t }; }, [plans[kind], cut]);
-    const name = `${to}/${cut}-${up ? 'phone' : 'pc'}${job === 'glass-square' ? '' : `-${job}`}${kind === 'good' ? '' : `-${kind}`}`;
+    const film = await page.evaluate(async ([p, cut, cam]) => { const f = await window.film.start(p, { cut, tape: true }); if (cam) for (const s of f.shots) { s.shake = 0; s.keys = s.keys.map(() => [...cam.slice(0, 6), Math.log(Math.tan(cam[6] * Math.PI / 360))]); } return { seconds: f.seconds, shots: f.shots.map(({ name, from, to }) => ({ name, from, to })), t: f.t }; }, [plans[kind], cut, arg('cam')?.split(',').map(Number)]);
+    const name = `${to}/${cut}-${up ? 'phone' : 'pc'}${job === 'glass-square' ? '' : `-${job}`}${kind === 'good' ? '' : `-${kind}`}${arg('from') || arg('until') || arg('cam') ? '-clip' : ''}`;
     const pictures = [], grab = (t, width, type, q) => page.evaluate(([t, w, type, q]) => {
       window.film.at(t);
       const c = window.game.view.renderer.domElement; let o = c;
@@ -40,13 +42,13 @@ await withJobs({ size, extra: ['--force-device-scale-factor=1'] }, async (page, 
       writeFileSync(file, Buffer.from(jpg, 'base64')); console.log(file, film.seconds.toFixed(1), film.shots.map((s) => `${s.name} ${s.from.toFixed(1)}`).join(', '));
       continue;
     }
-    const n = Math.round(film.seconds * HZ), rate = w ? 3 : 10.4;
+    const first = Math.round(Number(arg('from', 0)) * HZ), n = Math.round(Math.min(film.seconds, Number(arg('until', film.seconds))) * HZ), rate = w ? 3 : 10.4;
     const ff = spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', `${HZ}`, '-i', '-', '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-preset', 'slow', '-crf', w ? '23' : '18', '-maxrate', `${rate}M`, '-bufsize', `${rate * 1.5}M`, `${name}-silent.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
     const over = new Promise((ok) => ff.on('close', ok));
-    for (let i = 0; i < n; i++) if (!ff.stdin.write(Buffer.from(await grab(i / HZ, w, 'jpeg', 0.96), 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok));
+    for (let i = first; i < n; i++) if (!ff.stdin.write(Buffer.from(await grab(i / HZ, w, 'jpeg', 0.96), 'base64'))) await new Promise((ok) => ff.stdin.once('drain', ok));
     ff.stdin.end(); await over;
     writeFileSync(`${name}.wav`, Buffer.from(await page.evaluate((s) => window.film.sound(s), n / HZ), 'base64'));
-    await new Promise((ok) => spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-i', `${name}-silent.mp4`, '-i', `${name}.wav`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', `${name}.mp4`], { stdio: 'inherit' }).on('close', ok));
-    console.log(`${name}.mp4`, film.seconds.toFixed(2), 's');
+    await new Promise((ok) => spawn(resolve(FFMPEG), ['-y', '-loglevel', 'error', '-i', `${name}-silent.mp4`, '-ss', `${first / HZ}`, '-i', `${name}.wav`, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', `${name}.mp4`], { stdio: 'inherit' }).on('close', ok));
+    console.log(`${name}.mp4`, ((n - first) / HZ).toFixed(2), 's');
   }
 });
