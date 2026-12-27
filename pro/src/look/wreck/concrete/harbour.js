@@ -49,6 +49,7 @@ function shed(id, o, b, shows, loose, plan, bend) {
 
 export const HARBOUR = {
   rules, replan, shed,
+  inside: true, // desks, boards and paper stay in their floor until it lands: no flakes in the air
   own: true, // a piece blown out of a column starts where its column is, not where the floor over it is
   low: 1, // the front and the roof edge are not thrown up: they tip and drop
   push: 0.6, // a brick panel is heavy: it tips out and drops near its wall
