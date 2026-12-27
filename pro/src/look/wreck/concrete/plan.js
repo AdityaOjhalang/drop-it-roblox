@@ -6,7 +6,7 @@
 //   flex    what the eye sees of a body on top of its pose: the upper part tears at two floors and its floors shift
 import { seeded } from '../../geo.js';
 
-export const isConcrete = (o) => (o?.id ?? o?.style) === 'pencil-office';
+export const isConcrete = (o) => ['pencil-office', 'harbour-house'].includes(o?.id ?? o?.style);
 export const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const { abs, cos, floor, hypot, max, min, round, sign, sin } = Math, known = new WeakMap();
 

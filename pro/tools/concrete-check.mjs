@@ -2,19 +2,21 @@
 // (src/look/wreck/concrete) and follows every piece through every tick with the sums of shader.js.
 // Loose columns are whipped about by the run itself: a hard stop of one is not counted, a far step is. A strip of the front is 5 m long, so leaning on the
 // pile its middle may be 2.5 m up.
-//   node tools/concrete-check.mjs [--goal strip] [--plan good]
+//   node tools/concrete-check.mjs [--building harbour-house] [--goal strip] [--plan good]
 import { build } from 'esbuild';
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
-import { createRun, getBuilding, levelPlans, loadSim } from '../src/sim/index.js';
+import { createRun, examples, getBuilding, levelPlans, loadSim } from '../src/sim/index.js';
+import { few, fold, lay, noCore, wedge } from '../src/sim/examples.js';
 import { arg } from './film-lib.mjs';
 
-mkdirSync('out/pencil22', { recursive: true });
-await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/pencil22/check-lib.mjs', loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
-const { harbourHouse, createConcrete, THREE } = await import(pathToFileURL(resolve('out/pencil22/check-lib.mjs')).href);
+const ID = arg('building') ?? 'pencil-office', OUT = ID === 'pencil-office' ? 'out/pencil22' : 'out/harbour22';
+mkdirSync(OUT, { recursive: true });
+await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: `${OUT}/check-lib.mjs`, loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
+const { harbourHouse, createConcrete, THREE } = await import(pathToFileURL(resolve(`${OUT}/check-lib.mjs`)).href);
 await loadSim();
-const building = getBuilding('pencil-office'), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) }), scene = new THREE.Scene(), t0 = performance.now();
+const building = getBuilding(ID), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) }), scene = new THREE.Scene(), t0 = performance.now();
 const K = createConcrete({ scene, H, materials: M, building, before: new Map(), detail: 1 }), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
 console.log(`${K.recs.length} pieces in ${(performance.now() - t0).toFixed(0)} ms`);
 
@@ -33,8 +35,10 @@ function at(id, tick) {
   return [a.x + t1[0] + t2[0] * t2[3] * e + t2[0] * w, a.y + t1[1] + (t2[1] + g) * t2[3] * e - g * s, a.z + t1[2] + t2[2] * t2[3] * e + t2[2] * w];
 }
 const whole = (i, c, tick) => { K.plan.where(i, tick, P); const b = list[i].pos; a.set(c[0] - b[0], c[1] - b[1], c[2] - b[2]).applyQuaternion(q.set(P[3], P[4], P[5], P[6])); return [a.x + P[0], a.y + P[1], a.z + P[2]]; };
+// Harbour House has no table of plans: the ones the game teaches with, and a few more
+const HARBOUR = { footprint: { good: [['fold well', examples.foldWell], ['middle first', examples.middleFirst]], wrong: [['all at once', examples.allAtOnce]], few: [['too few', few()], ['core not weakened', noCore()]] }, carpark: { good: [['lay', examples.carpark], ['wedge', wedge()]], back: [['back row too', lay({ back: true })]] } };
 let bad = 0;
-for (const [goal, kinds] of Object.entries(levelPlans['pencil-office'])) for (const [kind, plans] of Object.entries(kinds)) for (const [name, plan] of plans) {
+for (const [goal, kinds] of Object.entries(levelPlans[ID] ?? HARBOUR)) for (const [kind, plans] of Object.entries(kinds)) for (const [name, plan] of plans) {
   if ((arg('goal') && goal !== arg('goal')) || (arg('plan') && kind !== arg('plan'))) continue;
   const run = createRun(plan); while (!run.done) run.advance(1000);
   const start = performance.now(); K.setRun(run); const ms = performance.now() - start, p = K.plan, last = run.ticks, away = new Set((plan.prep ?? []).filter((o) => o.action === 'remove').map((o) => o.id)), n = { swap: 0, jump: 0, lost: 0, air: 0, under: 0, late: 0 }, worst = { swap: 0, jump: 0, air: 0 }, who = {};
