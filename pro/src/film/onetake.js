@@ -40,6 +40,6 @@ export function plan(run, building, place, { short = false, cut = 'onetake' } = 
     { t: tUp + min(1.5, (T - tUp) * 0.45), pos: [77, 52, 208], at: near(eye(tUp + 1.5), cityAt, 0.45), fov: near([68], [wide], 0.5)[0] },
     { t: T - 0.7, pos: near(C, [80, 90, 210], 0.05), at: near(cityAt, [0, 40, 0], 0.1), fov: wide }, { t: T, pos: C, at: cityAt, fov: wide }, { t: T + 1, pos: C, at: cityAt, fov: wide },
   );
-  const shots = [{ name: 'one take', from: 0, to: T, keys: camera(0, T, list, 0.34), shake: 0.35, hear: { wind: 0.25 } }];
+  const shots = [{ name: 'one take', from: 0, to: T, keys: camera(0, T, list, 0.34), shake: 0.35, hear: { wind: 0.25, loud: [1, 0.16, tUp, T - 0.8] } }];
   return reel(f, place, clock, shots, { cut, short, settle: [T - 1.4, T], marks: { lead, go: tGo, low: tLow, hit: tHit, up: tUp } });
 }

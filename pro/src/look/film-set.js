@@ -29,9 +29,9 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
     const dt = before ? c.t - before.t : 0;
     if (dt > 0) fast += (Math.hypot(...c.pos.map((v, i) => v - before.pos[i])) / dt - fast) * Math.min(1, dt * 6); else if (!before) fast = 0;
     before = { shot, t: c.t, pos: c.pos };
-    const d = fx.front(), away = Math.hypot(c.pos[0] - d.x, c.pos[2] - d.z) - d.radius, roll = d.amount * Math.max(0, Math.min(1, away > 0 ? 1 - away / 110 : 1 + away / 160)), { wind = 0.15, talk = 0, still = null } = shot.hear ?? {};
+    const d = fx.front(), away = Math.hypot(c.pos[0] - d.x, c.pos[2] - d.z) - d.radius, roll = d.amount * Math.max(0, Math.min(1, away > 0 ? 1 - away / 110 : 1 + away / 160)), { wind = 0.15, talk = 0, still = null, loud = [1, 1, 0, 1] } = shot.hear ?? {}, [l0, l1, from, to] = loud, k = Math.max(0, Math.min(1, (c.t - from) / (to - from)));
     const silent = still && c.t > still[0] && c.t < still[1] ? 1 : 0, back = still && c.t >= still[1] ? Math.min(1, (c.t - still[1]) / 1.2) : 1;
-    sound.film({ silent, wind: silent ? 0 : wind * back, talk: silent ? 0 : talk * back, rush: silent ? 0 : Math.min(1, fast / 70) * (shot.hear?.rush ?? 1), roll: silent || shot.look ? 0 : roll });
+    sound.film({ silent, loud: l0 + (l1 - l0) * k, wind: silent ? 0 : wind * back, talk: silent ? 0 : talk * back, rush: silent ? 0 : Math.min(1, fast / 70) * (shot.hear?.rush ?? 1), roll: silent || shot.look ? 0 : roll * (l0 + (l1 - l0) * k) });
   }
   return {
     ready(run, seen) { charges.ready(run, seen); },

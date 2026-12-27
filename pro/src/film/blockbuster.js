@@ -62,7 +62,7 @@ export function plan(run, building, place) {
   // 7. silence. The same roof, the same people
   const from7 = held ? f.end : max(last(), f.crash.tick + 240);
   const ticks7 = runClock(from7, from7 + 186, () => 1).map((t) => min(f.end, t));
-  shot('gap', ticks7, [[0, ...far(H * (held ? 0.53 : 0.4), 0)], [1, ...far(H * (held ? 0.53 : 0.4), 0.3)]], { look: 'far', shake: 0, weight: 0.2, hear: { wind: 0.85, talk: 1, cut: { seconds: 0.02 } } });
+  shot('gap', ticks7, [[0, ...far(H * (held ? 0.53 : 0.4), 0)], [1, ...far(H * (held ? 0.53 : 0.4), 0.3)]], { look: 'far', shake: 0, weight: 0.2, hear: { wind: 0.85, talk: 1, loud: [0.1, 0.1, 0, 1], cut: { seconds: 0.02 } } });
   const [then, end] = shots.slice(-2); // a second in which nothing is heard, over the cut
   then.hear = { ...then.hear, still: [then.to - 0.4, 99] }; end.hear.still = [0, end.from + 0.6];
   clock.push(clock.at(-1));

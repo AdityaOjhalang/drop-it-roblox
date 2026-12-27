@@ -83,7 +83,9 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   const breath = ctx.createGain(); // everything holds its breath before a hit
   const weight = ctx.createGain(); // behind the compressor, which makes everything equally loud: the heaviest landings stay below the blasts
   const ends = ctx.createGain(); ends.gain.value = 1; ends.connect(limiter); // these stay beside the compressor: no bang pumps them
-  master.connect(breath).connect(comp).connect(weight).connect(shaper).connect(limiter).connect(destination);
+  // only a film moves these: how loud the fall is where the camera is now, and a clearer sound for small loudspeakers
+  const world = ctx.createGain(), clear = ctx.createBiquadFilter(), boom = ctx.createBiquadFilter(); clear.type = 'highshelf'; clear.frequency.value = 700; clear.gain.value = 0; boom.type = 'lowshelf'; boom.frequency.value = 130; boom.gain.value = 0;
+  master.connect(breath).connect(comp).connect(weight).connect(boom).connect(clear).connect(shaper).connect(world).connect(limiter).connect(destination);
 
   // What happens in the fall goes through `scene`: at a cut of the film the sounds of the last place are let go, and the next ones get a new one
   let scene = ctx.createGain(), dry = false;
@@ -171,9 +173,9 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     const loop = (buf, type, freq, q, to, gain = 1) => { const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = buf; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = gain; src.connect(f).connect(g).connect(to); src.start(0, dice(1.4)); return f; };
     const slow = (hz, depth, param) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = hz; g.gain.value = depth; o.connect(g).connect(param); o.start(0); };
     for (const name of ['wind', 'rush', 'roll', 'talk']) { const g = ctx.createGain(); g.gain.value = 0; g.connect(ends); beds[name] = g; }
-    const low = loop(pink, 'lowpass', 420, 0.4, beds.wind), air = loop(pink, 'bandpass', 900, 0.6, beds.wind, 0.35);
-    slow(0.23, 130, low.frequency); slow(0.31, 260, air.frequency); slow(0.17, 0.3, beds.wind.gain);
-    beds.wind.gain.value = 0;
+    const swell = ctx.createGain(); swell.connect(beds.wind); // it swells and drops
+    const low = loop(pink, 'lowpass', 420, 0.4, swell), air = loop(pink, 'bandpass', 900, 0.6, swell, 0.35);
+    slow(0.23, 130, low.frequency); slow(0.31, 260, air.frequency); slow(0.17, 0.3, swell.gain);
     beds.air = loop(white, 'bandpass', 700, 0.5, beds.rush, 0.5); loop(brown, 'lowpass', 240, 0.5, beds.rush, 1.2);
     beds.near = loop(brown, 'lowpass', 90, 0.5, beds.roll, 1.6); loop(pink, 'lowpass', 300, 0.4, beds.roll, 0.3);
     return beds;
@@ -222,12 +224,13 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   const api = {
     output: limiter,
 
-    /** Said again in every picture of a film; when nobody says it any more, it dies away. wind: of a roof, 0 to 1; rush: of the flight; roll: how near the dust is; talk: people far off; silent: 1 nothing at all is heard */
-    film({ wind = 0, rush = 0, roll = 0, talk: people = 0, silent = 0 }, at = ctx.currentTime) {
+    /** Said again in every picture of a film; when nobody says it any more, it dies away. wind: of a roof, 0 to 1; rush: of the flight; roll: how near the dust is; talk: people far off; loud: the fall itself; silent: 1 nothing at all is heard */
+    film({ wind = 0, rush = 0, roll = 0, talk: people = 0, silent = 0, loud = 1 }, at = ctx.currentTime) {
       const b = bed(), to = (p, v, s) => { p.cancelScheduledValues(at); p.setTargetAtTime(v, at, s); if (v) p.setTargetAtTime(0, at + 0.3, 0.15); };
-      to(b.wind.gain, wind * 0.16, silent ? 0.02 : 0.25); to(b.rush.gain, rush * 0.2, silent ? 0.02 : 0.1); to(b.roll.gain, roll * 0.62, silent ? 0.03 : 0.12); if (people) talk(at); to(b.talk.gain, people * 0.05, silent ? 0.02 : 0.3);
+      to(b.wind.gain, wind * 0.26, silent ? 0.02 : 0.25); to(b.rush.gain, rush * 0.2, silent ? 0.02 : 0.1); to(b.roll.gain, roll * 0.62, silent ? 0.03 : 0.12); if (people) talk(at); to(b.talk.gain, people * 0.09, silent ? 0.02 : 0.3);
       b.air.frequency.setTargetAtTime(420 + 900 * rush, at, 0.1); b.near.frequency.setTargetAtTime(60 + 210 * roll, at, 0.12);
-      if (silent !== b.silent || silent) { b.silent = silent; breath.gain.cancelScheduledValues(at); breath.gain.setTargetAtTime(silent ? 0 : 1, at, silent ? 0.035 : 0.05); if (silent) breath.gain.setTargetAtTime(1, at + 0.3, 0.1); }
+      world.gain.cancelScheduledValues(at); world.gain.setTargetAtTime(silent ? 0 : loud, at, silent ? 0.02 : 0.12); world.gain.setTargetAtTime(1, at + 0.3, 0.1);
+      for (const [f, v] of [[clear, 7], [boom, -4]]) { f.gain.cancelScheduledValues(at); f.gain.setTargetAtTime(v, at, 0.02); f.gain.setTargetAtTime(0, at + 0.3, 0.1); }
     },
     /** a cut: what was on its way to the last place fades within `seconds`. room: 1 inside, near and dry, without the echo of the streets */
     cut({ seconds = 0.3, room = 0 } = {}, at = ctx.currentTime) {
