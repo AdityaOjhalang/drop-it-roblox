@@ -80,6 +80,8 @@ for (const level of LEVELS.slice(1)) {
       if (extra.length || missed.length) wrong(name, 'drag', path.join(' '), 'extra', extra.join(' ') || '-', 'missed', missed.join(' ') || '-');
     }
     await wait(500); await shot('3-placed');
+    const rings = await page.locator('#tray').innerText(), seen = await page.locator('#rings i:visible').count();
+    if (!/(\d+) of \1 rings/i.test(rings) || seen) wrong(name, 'yellow rings left:', seen, rings.match(/\d+ of \d+ rings/i)?.[0]);
     const numbers = await page.evaluate(() => [...new Set(window.game.state.plan.charges.map((c) => `${c.no}:${c.base}`))].join(' '));
     if (await page.locator('[data-act="brush"]:enabled').count()) { await act('brush'); await wait(400); await shot('4-order'); await press('type cut'); await wait(300); }
     await act('firenow');

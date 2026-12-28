@@ -76,7 +76,7 @@ try {
   console.log('     buttons after', since(), 's');
   await until(() => document.querySelector('.city.seen'));
   const first = Number(since());
-  note('first picture of the city within 3 s', first <= 3, `${first} s`);
+  note('the living city within 10 s, smooth from then on (the photo is there at once: page-start.mjs)', first <= 10, `${first} s`);
   // someone who presses at once
   await press('#play');
   await until(() => window.game && !document.body.classList.contains('menu'));

@@ -28,7 +28,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   document.body.append(root);
   const tags = $('#tags', root), sheet = $('#contract', root), settings = $('#settings', root), hold = $('#cityhold', root);
 
-  let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0;
+  let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0, still = null; // still: the photo of the city, until the city itself is there
   const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
   const flat = () => matchMedia('(max-height:520px)').matches;
   const level = (id) => (id === training.id ? training : levels.find((l) => l.id === id));
@@ -59,7 +59,9 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       free();
       root.classList.remove('blind');
       canvas.classList.add('seen');
-      if (old) { await wait(reduced ? 0 : 420); drop(old); }
+      if (old || still) await wait(reduced ? 0 : 420);
+      if (old) drop(old);
+      still?.remove(); still = null;
       return true;
     }).catch((e) => { console.warn('The city cannot be drawn here:', e.message); return false; });
     return mine;
@@ -83,6 +85,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function show(next, house = null) {
     const before = scene, from = at;
     scene = next; at = house;
+    if (!city && (next === 'board' || next === 'house')) openCity(next === 'house' ? { house } : next); // sooner than planned
     root.dataset.scene = next;
     root.hidden = next === 'off';
     settings.hidden = next !== 'settings';
@@ -185,12 +188,12 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
 
   // ---------------- into a job, and back
   /** build the game behind the city. That stops the picture for a moment, so the city holds its breath until it is done */
-  async function prepare(id, now = false) {
+  async function prepare(id) {
     if (host.has(id)) return;
     const mine = city;
-    mine.hold(true, now);
-    await wait(now ? 480 : 700); // the first picture has to be on the screen, or the motion has to come to rest
-    if (!busy && (now || (scene === 'house' && at === id))) await host.load(id).ready;
+    mine.hold(true);
+    await wait(700); // the motion has to come to rest
+    if (!busy && scene === 'house' && at === id) await host.load(id).ready;
     mine.hold(false);
   }
   async function take(levelId, jobId) {
@@ -200,7 +203,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const far = scene !== 'house' || at !== levelId, game = host.load(levelId);
     root.classList.add('leaving');
     sounds.play(scene === 'house' ? 'stamp' : 'slab');
-    if (!live) { drop(city); city = null; } // Play never waits for the city
+    if (!live) { if (city) drop(city); city = null; } // Play never waits for the city
     else { scene = 'going'; city.setFree(0, 0); city.fly({ house: spot(levelId) }, far ? 1.5 : 0.7); }
     const flight = live && !reduced ? Promise.race([wait(far ? 1550 : 720), new Promise((ok) => { skip = ok; })]) : null;
     await flight;
@@ -210,14 +213,15 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     clearTimeout(note);
     $('#wait', root).hidden = true;
     host.enter(levelId, jobId, live ? city.local(spot(levelId)) : null);
-    if (live) {
-      city.pause(true); // its last picture fades over the first one of the game
+    if (live || still) {
+      city?.pause(true); // its last picture fades over the first one of the game
       hold.classList.add('fading');
       root.classList.add('through'); // the hands are already in the game
       scene = 'off';
       await wait(reduced ? 0 : 560);
-      drop(city);
+      if (city) drop(city);
       city = null;
+      still?.remove(); still = null;
     }
     live = false;
     hold.classList.remove('fading');
@@ -253,11 +257,16 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   /** the page opens here */
   function start() {
     document.body.classList.add('menu');
-    openCity('start');
+    hold.prepend((still = $('#still')));
+    $('#loading').remove();
     show('start');
     root.classList.add('opening');
-    // the job behind the Play button gets ready while the player looks at the city
-    city.gone.then((ok) => { if (ok && scene === 'start' && !busy) prepare(learns() ? training.id : state.level.id, true); else if (!ok && !busy) host.load(learns() ? training.id : state.level.id); });
+    // First the job behind the Play button, then the city: building stops the picture for moments at a time, and the photo hides that.
+    // The city begins to move only when nothing is left to build.
+    setTimeout(async () => { // the title lands first, smoothly
+      if (!busy) await host.load(learns() ? training.id : onward().l.id).ready.catch((e) => console.warn('The job could not be prepared:', e.message));
+      if (!city && !busy && scene !== 'off') openCity('start');
+    }, reduced ? 60 : 1000);
   }
 
   // ---------------- what the buttons do

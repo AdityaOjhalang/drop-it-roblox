@@ -14,7 +14,9 @@ const code = outputFiles[0].text.replaceAll('</script', '<\\/script');
 const licences = [['three', 'licences/three.txt'], ['rapier', 'licences/rapier.txt'], ['Barlow and Barlow Condensed (fonts)', 'assets/fonts/OFL.txt']].map(([name, file]) => `${name}\n\n${readFileSync(file, 'utf8')}`).join('\n\n----------\n\n');
 // The letters too: the style sheet names the files, the built page holds them.
 const faces = (html) => html.replace(/url\((assets\/fonts\/[\w-]+\.(woff2|ttf))\)/g, (_, file, kind) => `url(data:font/${kind};base64,${readFileSync(file).toString('base64')})`);
-const page = faces(readFileSync('index.html', 'utf8')).replace('<script type="module" src="src/main.js"></script>', () => `<script type="text/plain" id="licences">${licences}</script>\n<script type="module">${code}</script>`);
+// and the first picture, so that it stands there before any code runs
+const stills = (html) => html.replace(/(src|srcset)="(assets\/start_\w+\.webp)"/g, (_, at, file) => `${at}="data:image/webp;base64,${readFileSync(file).toString('base64')}"`);
+const page = stills(faces(readFileSync('index.html', 'utf8'))).replace('<script type="module" src="src/main.js"></script>', () => `<script type="text/plain" id="licences">${licences}</script>\n<script type="module">await new Promise((ok) => { requestAnimationFrame(() => setTimeout(ok)); setTimeout(ok, 300); }); // the first picture is painted before the game starts\n${code}</script>`);
 
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, page);

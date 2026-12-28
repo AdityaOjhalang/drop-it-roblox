@@ -22,6 +22,8 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   function onHouse(x, y) {
     const f = game.floor();
     if (f === null) return view.pick(x, y);
+    const ring = game.ring(x, y); // a ring takes every click inside it, also where a wall stands before its support
+    if (ring) return ring;
     const r = canvas.getBoundingClientRect(), cam = view.camera, o = cam.position;
     const d = o.clone().set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, 0.5).unproject(cam).sub(o).normalize();
     let best = null, near = Infinity;

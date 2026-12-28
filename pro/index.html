@@ -253,6 +253,10 @@ body.inspect #cams{left:470px;bottom:80px}
 #betbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:6px 12px;z-index:6;font:var(--t-button);white-space:nowrap}
 body.showing :is(#tray,#scrub,#clip,#top,#legend,#lastframe,#whichTag,#hint,#pointer,#desk){display:none!important}
 body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,body.betting #desk,body.betting #hint,body.betting #legend,body.betting #cams{display:none!important}
+#rings i{position:fixed;left:-20px;top:-20px;width:40px;height:40px;z-index:1;pointer-events:none}
+#rings i::before{content:"";position:absolute;inset:0;border:4px dashed #ffd23f;border-radius:50%;filter:drop-shadow(0 0 3px rgba(0,0,0,.8));animation:ring .55s ease-in-out infinite alternate}
+@keyframes ring{to{transform:scale(1.18)}}
+#floors .want{outline:3px dashed #e0a100;outline-offset:-4px}
 #pointer{position:fixed;width:0;height:0;z-index:6;pointer-events:none}
 #pointer::before{content:"";position:absolute;left:-15px;top:-44px;border:15px solid transparent;border-top:26px solid #ffd23f;filter:drop-shadow(0 3px 3px rgba(0,0,0,.6));animation:bob .7s ease-in-out infinite alternate}
 @keyframes bob{to{transform:translateY(-9px)}}
@@ -429,6 +433,9 @@ body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
 #cityhold.fading{opacity:0}
 .city{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .4s}
 .city.seen{opacity:1}
+/* a photo of the city: it stands there at once, and the living city fades in over it when everything is built */
+#still img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#loading span{position:relative;align-self:end;margin-bottom:9vh;padding:8px 18px;border-radius:4px;background:rgba(30,34,40,.72)}
 #title{position:absolute;left:4.2vw;top:5.5vh;width:min(42vw,860px);aspect-ratio:466/142;pointer-events:none}
 #title span{position:absolute;inset:0}
 #title svg{display:block;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 8px 10px rgba(20,24,40,.3))}
@@ -670,10 +677,11 @@ html.calm *{animation:none!important;transition:none!important}
 <div id="betbar" class="paper" hidden><span>Drag on the ground to draw your bet</span><button class="btn steel small" data-act="bet">Cancel</button></div>
 <div id="hint" class="paper" hidden></div>
 <div id="pointer" hidden></div>
+<div id="rings"></div>
 <div id="count" hidden></div>
 <div id="dark"></div>
 <div id="plunger" hidden><div id="handle"><span>PUSH DOWN</span></div><div id="rod"></div><div id="spring"></div><div id="case"><div id="box">drag, or hold Space</div></div></div>
-<div id="loading">Unrolling the drawings…</div>
+<div id="loading"><picture id="still"><source media="(max-aspect-ratio:1/1)" srcset="assets/start_tall.webp"><img src="assets/start_wide.webp" alt=""></picture><span>Unrolling the drawings…</span></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

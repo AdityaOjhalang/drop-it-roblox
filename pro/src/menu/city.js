@@ -299,7 +299,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
       return { target: [0, y, 0], position: [Math.sin(p.yaw) * cp * p.dist, y + Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * cp * p.dist] };
     },
     /** time runs out softly and comes back softly: while something else is built, nobody sees that the picture stands still */
-    hold(on, now = false) { still = on; if (now) pace = on ? 0 : 1; },
+    hold(on) { still = on; },
     /** false: this needs another city (other textures and shadows) */
     setQuality(q) {
       if (gradeOf(q) !== grade) return false;

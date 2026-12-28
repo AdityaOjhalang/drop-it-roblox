@@ -164,6 +164,9 @@ function edit(fn) { state.push(); fn(); changed(); }
 /** a click or a drag begins: what is placed until it ends gets the next number, all of it the same */
 const nextNumber = () => { ui.no = Math.max(0, ...plan().charges.map((c) => c.no)) + 1; };
 function addCharge(id) { if (SCHOOL) nextNumber(); plan().charges.push({ id, type: ui.type, no: ui.no }); } // in the training one by one
+/** The supports this job asks for get a yellow ring: where matters most, and nobody can guess it. What is left of them: */
+const rings = SCHOOL ? () => [] : () => state.job.spots.flat().filter((id) => !isRamp(building, id));
+const ringsLeft = () => rings().filter((id) => takes(id) && !full(id));
 /** how a turn of the ramp is cut: 'hand', 'charge' or null */
 const turnBy = (id) => sim.spiralView(building, plan())[member.get(id).storey].by;
 const takes = (id) => member.get(id).charges > 0 && prepOf(id) !== 'remove' && !(member.get(id).kind === 'ramp' && !countOf(id) && turnBy(id)), full = (id) => countOf(id) >= need(id);
@@ -176,6 +179,11 @@ let hand = null, rigs = null, works = null, crews = [], marks = null, fittings =
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
   tool: () => (SCHOOL && !['place', 'order'].includes(school?.id) ? null : ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode !== 'brush' ? ui.type : 'look') : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
+  ring: (x, y) => { // full ones too, so that a hand that trembles does not put a second one behind it
+    if (ui.step !== 'charges' || ui.mode !== 'place') return null;
+    const [near] = rings().filter(onFloor).map((id) => { const p = above(id); return [id, p ? Math.hypot(p[0] - x, p[1] - y) : Infinity]; }).sort((a, b) => a[1] - b[1]);
+    return near?.[1] < 22 ? near[0] : null;
+  },
   floor: () => ui.floor, free: (id) => takes(id) && inHouse(id) && (!SCHOOL || id === school.lesson.next), has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
   begin: () => { state.push(); nextNumber(); ui.preview = null; ui.selected = null; }, done: () => changed(),
 };
@@ -377,7 +385,7 @@ function camera(name, seconds = 0.9) {
     const h = Math.max(((z1 - z0) / 2) / tanV, ((x1 - x0) / 2) / (tanV * aspect)) * 1.18;
     jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
-  if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], floorScale);
+  if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], floorScale * (phone() ? 1.18 : 1)); // on a phone the outer rings need room too
   if (name === 'bakery' || name === 'neighbour') {
     const nb = activeNeighbours(building, state.job.goal)[0];
     if (nb) {
@@ -1098,7 +1106,8 @@ function inspect() {
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices, misses: state.misses(state.key) });
-  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  const empty = s.goal ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : rep.tip;
+  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (s.goal && job.secret?.met({ plan: p, houses: m.houses })) { ui.result.secret = job.secret.text; state.found(state.key); }
   shots[state.key] = (shots[state.key] ?? 0) + 1;
   state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
@@ -1410,18 +1419,21 @@ function trayPrepare() {
 /** so many charges, their numbers, and the red button */
 function trayCharges() {
   if (SCHOOL) return '';
-  const order = ui.mode === 'brush', groups = queue().length, n = placed(), want = asked(state.job, building, FLOOR), few = state.job.wishMaxCharges, press = isTouch() ? 'Tap' : 'Click';
+  const order = ui.mode === 'brush', groups = queue().length, n = placed(), want = asked(state.job, building, FLOOR), left = ringsLeft(), done = want.count - left.length, few = state.job.wishMaxCharges, press = isTouch() ? 'Tap' : 'Click';
   // the buttons are always there: a row that comes with the first charge would push the paper away under the finger
-  const fire = `<div class="row">${btn('firenow', 'Fire!', !order && n >= want.count ? 'red big' : 'big', n ? '' : 'disabled')}</div>`;
+  const fire = `<div class="row">${btn('firenow', 'Fire!', !order && !left.length ? 'red big' : 'big', n ? '' : 'disabled')}</div>`;
   const types = tool('push') ? `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, ui.type === 'push' ? 'on' : 'steel')}</div>` : '';
   const twice = building.members.some((m) => m.charges === 2 && m.kind !== 'ramp');
   const first = state.job.first && !plan().prep.length && !order ? `<div class="info">${state.job.first}<div class="row">${btn('step prepare', 'Prepare')}</div></div>` : '';
+  // the rings of this floor are full: on to the next one
+  const to = !order && left.length && !left.some(onFloor) ? member.get(left[0]) : null;
+  const next = to ? `<div class="info">${rings().some(onFloor) ? 'This one is done.' : 'Nothing to place here.'}<div class="row">${HOUSES && to.house !== ui.house ? btn(`house ${to.house}`, `Go to ${HOUSES[to.house].name}`) : btn(`floor ${to.storey}`, `Go to ${FLOOR[to.storey].includes(' to ') ? '' : 'the '}${FLOOR[to.storey]}`)}</div></div>` : '';
   const body = order
     ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other, in the house or on this plan: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${want.text}</h2><p class="note">They fire in the order you place them. <b>Drag across several</b> and they share a number. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}
+    : `<h2>${want.text}</h2><p class="note"><b>Put one on every yellow ring.</b> They fire in the order you place them. <b>Drag across several</b> and they share a number. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
-      <div class="row"><b>${n} of ${want.count} placed</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
+      <div class="row"><b>${done} of ${want.count} rings filled</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
   return `${streetTabs()}<div id="chargeBox">${paper}<div class="side">${first}${body}</div></div>`;
 }
@@ -1629,7 +1641,8 @@ function render() {
 let ladder = '';
 function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
-  const cls = (f) => (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
+  const wanted = new Set(ui.step === 'charges' ? ringsLeft().map((id) => member.get(id).storey) : []);
+  const cls = (f) => (wanted.has(f) ? 'want ' : '') + (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();
   const isLadder = count > 8 || (sideways() && !SCHOOL);
   $('#floors').classList.toggle('ladder', isLadder);
@@ -1758,12 +1771,19 @@ function hint() {
   if (ui.message && performance.now() < toast) return { text: ui.message };
   if (ui.phase === 'count' || ui.phase === 'playing') return null;
   if (ui.carryTip && ui.carryTip.jobKey === state.key && ui.phase === 'idle' && ui.step !== 'inspect' && ui.step !== 'job') {
+    if (ui.carryTip.tip?.kind === 'rings') return ringsLeft().length ? { text: ui.carryTip.text } : null;
     if ((HOUSES || FRONT || RING) && ui.carryTip.tip && ((FRONT ? theatreDone(building, ui.carryTip.tip, plan()) : RING ? drumDone(building, ui.carryTip.tip, plan()) : undefined) ?? tipDone(building, ui.carryTip.tip, plan(), protect()))) return null; // done as she said
     return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act^="bycharge"]', '[data-act="doit"]') : null };
   }
   if (!teaching()) { const text = firstTime(); return text ? { text } : null; }
   if (ui.phase === 'plunger') return { text: isTouch() ? 'Drag the plunger all the way down.' : 'Hold the plunger down.', at: null };
   return trainedHint();
+}
+/** the same rings on the house itself */
+function drawRings(ids) {
+  const box = $('#rings');
+  while (box.childElementCount < ids.length) box.append(document.createElement('i'));
+  [...box.children].forEach((el, i) => { const p = above(ids[i]); el.hidden = !p; if (p) el.style.transform = `translate(${p[0]}px,${p[1]}px)`; });
 }
 const hintEl = $('#hint'), pointerEl = $('#pointer');
 function showHint() {
@@ -1877,6 +1897,8 @@ function frame(now) {
   fitted();
   rigs.update(secs);
   works.update(dt);
+  const ringed = ui.step === 'charges' && ui.mode === 'place' && ui.phase === 'idle' ? ringsLeft().filter(onFloor) : [];
+  drawRings(ui.floor === null || away ? [] : ringed);
   if (planCanvas.isConnected) {
     const s = plan(), f = planFloor(), names = labels();
     const charges = new Map();
@@ -1886,6 +1908,7 @@ function frame(now) {
       floor: f, charges, flash, box: ui.box, selected: ui.selected,
       removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
       wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
+      hint: ringed,
       ...(RING && { goal: state.job.goal, chain: sim.spiralView(building, plan()).filter((t) => t.chain).map((t) => t.storey) }),
     });
     ink.draw(secs, { floor: f, links: ui.step === 'charges' ? rigs.links.filter((l) => inHouse(l.a.id) && inHouse(l.b.id)) : [], aim: hand.aim && inHouse(hand.aim) ? hand.aim : null, type: ui.step === 'charges' && ui.mode === 'place' ? ui.type : null, has: full, pulse: order && { at: order.at, time: (id) => order.times.get(id) }, charges: [...charges.keys()].filter(inHouse) });
@@ -1945,9 +1968,9 @@ const filmHook = {
 };
 
 addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });
-const ready = view.ready.then(() => {
-  view.pause(asleep); like.dispose();
-  if (dead) return;
+const ready = view.ready.then(async () => {
+  view.pause(asleep);
+  if (dead) { like.dispose(); return; }
   rigs = createRigs(view);
   // a street has a crew in every house: they never walk over the gap
   crews = (HOUSES ? view.building.houses.map((h) => Object.create(view, { building: { value: h } })) : [view]).map((v) => createCrew(v, rigs, { sounds, gone: (id) => prepOf(id) === 'remove' }));
@@ -1955,6 +1978,11 @@ const ready = view.ready.then(() => {
   if (FRONT) fittings = createFittings(view, building);
   works = createWorks(view, building);
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game: inHand });
+  // the crew and the charges came after the house: their shaders too are made now, not in the first picture of the game
+  view.renderer.setRenderTarget(like);
+  await view.renderer.compileAsync(view.scene, view.camera);
+  view.renderer.setRenderTarget(null); like.dispose();
+  if (!dead && asleep) view.render(0);
 });
 /** a spot over a part of the open floor */
 const above = (id) => { if (!id) return null; const [x, , z] = member.get(id).pos; return toScreen([x, LEVEL[member.get(id).storey] + 1.5, z]); };
@@ -2015,7 +2043,7 @@ const api = {
   },
   /** towards the place where the city takes over */
   leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
-  sleep() { asleep = true; view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
+  sleep() { asleep = true; drawRings([]); view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
     school?.dispose();
@@ -2049,5 +2077,5 @@ const menu = createMenu({
 });
 if (direct_) load(TRAINING.id).ready.then(() => { $('#loading').remove(); enter(TRAINING.id, 'fold'); });
 else if (params.get('level') || params.get('open') === '1') load(state.level.id).ready.then(() => { $('#loading').remove(); enter(state.level.id, state.job.id); });
-else { $('#loading').remove(); menu.start(); }
+else menu.start();
 window.menu = menu; // for the browser test
