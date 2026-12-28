@@ -26,7 +26,9 @@ import { jobDrawing } from './menu/drawing.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
-import { createResult, saidTwice } from './feel/result.js';
+import { createEnding, ENDING, endingOf } from './feel/ending.js';
+import { moment } from './game/moment.js';
+import { createResult, miss, saidTwice } from './feel/result.js';
 import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
@@ -175,7 +177,7 @@ const take = (id) => { plan().charges = plan().charges.filter((c) => c.id !== id
 function refuse(id) { if (SCHOOL) { sounds.play('dull'); school.tell('wrong'); return; } if (!inHouse(id)) { setHouse(member.get(id).house); return; } sounds.play('dull'); say(member.get(id).kind === 'ramp' ? 'This turn is cut already.' : member.get(id).charges ? 'That part is already taken out.' : `${member.get(id).name} takes no charge.`); }
 // the hand: what it holds now, and what it may do with it
 const ink = createPlanInk();
-let hand = null, rigs = null, works = null, crews = [], marks = null, fittings = null;
+let hand = null, rigs = null, works = null, ending = null, crews = [], marks = null, fittings = null;
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
   tool: () => (SCHOOL && !['place', 'order'].includes(school?.id) ? null : ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode !== 'brush' ? ui.type : 'look') : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
@@ -855,6 +857,7 @@ const actions = {
   replay: () => { ui.tick = 0; ui.playing = true; ui.cause = -1; ui.showLast = false; view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage); render(); },
   pause: () => { const cur = activeRun(); if (!cur) return; if (ui.tick >= cur.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
   loads: () => { ui.loads = !ui.loads; render(); },
+  moment: () => { ui.showLast = false; ui.cause = -1; view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage); jumpTo(ui.result.moment.tick); ui.playing = false; render(); },
   why: () => { ui.showWhy = !ui.showWhy; render(); },
   money: () => { ui.money = !moneyOpen(); render(); },
   beside: () => { ui.beside = !ui.beside; render(); },
@@ -1098,16 +1101,46 @@ function jumpTo(tick) {
   ui.tick = Math.max(0, Math.min(tick, cur.ticks));
   view.setPose(ui.tick);
 }
-function inspect() {
-  if (SCHOOL) { graded(); return; }
+let judged = null; // the last fall, judged once: its end is played before its sheet is written
+function judge() {
+  if (judged?.run === ui.run) return judged;
   const job = state.job, run = ui.run, p = ui.fired;
   const m = measure(building, run, job.goal, FLOOR);
   const first = !(shots[state.key] > 0);
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices, misses: state.misses(state.key) });
-  const empty = s.goal ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : rep.tip;
-  ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  const empty = s.goal || m.early ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : rep.tip;
+  const result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  result.moment = moment(building, run, result, { fired: p.charges, empty: empty ? ringsLeft() : [], goal: job.goal });
+  result.moment.img = sketch(run, result.moment);
+  return judged = { run, s, m, result };
+}
+/** the deciding moment as a small drawing */
+function sketch(run, o) {
+  const c = document.createElement('canvas'), names = labels();
+  createLastFrame(c, building).draw(run, o.tick, o.zone ? building.zones[state.job.goal] : null, { w: 240, h: 190, ids: o.first ? [] : o.ids, marks: o.first ? o.ids : [], label: (id) => names.get(id), body: o.hit?.body ?? -1, near: building.neighbours.find((n) => n.id === o.hit?.id) });
+  return c.toDataURL('image/jpeg', 0.9);
+}
+/** the fall is over. A failed one plays its end first; then the sheet */
+function finish(dt) {
+  if (SCHOOL || !ending) { inspect(); return; }
+  if (!ending.on) {
+    const { result: r, run } = judge(), kind = endingOf(miss(r, level.neighbour), r);
+    if (!kind) { inspect(); return; }
+    const W = innerWidth, H = innerHeight, side = sideways(), tall = phone() && !side, near = building.neighbours.find((n) => n.id === r.neighbourHits?.find((o) => o.hit > 0.1)?.id);
+    ending.start(kind, { building, pose: run.pose(run.ticks), ground: groundNow(), zone: building.zones[state.job.goal], near: kind === 'next' ? near : null, at: [0, 0], middle: [0, TALL * 0.55, 0],
+      box: tall ? { x0: 24, x1: W - 24, y0: 90, y1: H * 0.5 } : { x0: side ? Math.min(360, W * 0.44) + 20 : 520, x1: W - 40, y0: side ? 60 : 130, y1: H - (side ? 20 : 110) }, tall: phone() ? 62 : H * 0.13 });
+    ui.ended = 0; ui.endTick = Math.min(ui.tick, run.ticks - 1);
+  }
+  ui.ended += dt;
+  if (ui.ended > ENDING) inspect();
+}
+function inspect() {
+  if (SCHOOL) { graded(); return; }
+  const job = state.job, run = ui.run, p = ui.fired, { s, m, result } = judge();
+  ui.result = result;
+  if (ending?.on) stage.now?.town(1, 3);
   if (s.goal && job.secret?.met({ plan: p, houses: m.houses })) { ui.result.secret = job.secret.text; state.found(state.key); }
   shots[state.key] = (shots[state.key] ?? 0) + 1;
   state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
@@ -1156,6 +1189,7 @@ function photo(hits) {
 function leaveFall() {
   ui.phase = 'idle'; ui.playing = false; ui.showLast = false; ui.showWhy = false; ui.showing = false; film = null;
   view.setRun(null);
+  ending?.stop();
   stage.now?.town(0, 1);
   ground.loads(null);
   $('#lastframe').hidden = true;
@@ -1187,10 +1221,13 @@ function placesOf(run) {
   [ui.step, ui.result, ui.run] = was;
   return { rest, spots };
 }
-function makeFilm(run, opts) {
+function groundNow() {
   const key = `${state.job.goal} ${protect().screen}`;
   if (!grounds.has(key)) grounds.set(key, readGround(view.renderer, view.scene));
-  return (HOUSES ? directStreet : direct)(run, building, { ground: grounds.get(key), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
+  return grounds.get(key);
+}
+function makeFilm(run, opts) {
+  return (HOUSES ? directStreet : direct)(run, building, { ground: groundNow(), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
 }
 function rollFilm(next, tick = 0) {
   film = next; filmT = 0;
@@ -1458,14 +1495,16 @@ function trayFire() {
     <div class="row">${btn('clear', 'All clear — sound the siren', 'red big', list.length ? 'disabled' : '')}</div>`;
 }
 /** the money list: open where there is room, until the player says otherwise */
-const moneyOpen = () => ui.money ?? (!phone() && innerHeight >= 860);
+const moneyOpen = () => ui.money ?? (!phone() && innerHeight >= 1080);
 function trayInspect() {
   const r = ui.result;
   if (!r) return '';
   const headline = r.title || r.summary;
   const second = r.title && r.summary && r.summary.toLowerCase() !== r.title.toLowerCase() ? r.summary : '';
-  const hidden = second && saidTwice(headline, second) ? second : ''; // said twice: once large, the rest behind "Show why"
-  const subSummary = second && !hidden ? `<p class="reason">${second}</p>` : '';
+  const hidden = second && (r.moment ? r.moment.text !== second : saidTwice(headline, second)) ? second : ''; // said twice: once large, the rest behind "Show why"
+  const o = r.ball ? null : r.moment;
+  const picture = o ? `<button class="moment" data-act="moment"><img src="${o.img}" alt=""><span><b>${Math.max(0, (o.tick - ui.run.fireTick) / 60).toFixed(1)} s</b> ${o.text}</span></button>` : '';
+  const subSummary = second && !hidden && !o ? `<p class="reason">${second}</p>` : '';
   const whyList = !ui.showWhy ? '' : (hidden ? `<p class="reason">${hidden}</p>` : '') + (r.causes?.length
     ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
     : '');
@@ -1507,8 +1546,9 @@ function trayInspect() {
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, level.neighbour)}
+    ${sideways() ? '' : picture}
     ${tipBlock}
-    <div class="row keys">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${stuck}
+    <div class="row keys">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${sideways() ? picture : ''}${stuck}
     ${starNote}
     <div class="row">${r.ball ? '' : btn('money', 'Money', moneyOpen() ? 'on steel small' : 'steel small')}${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
     ${r.ball ? '' : `<table ${moneyOpen() ? '' : 'hidden'}>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
@@ -1802,14 +1842,14 @@ let rate = 1; // how fast time goes: it changes softly
 function roll(dt) {
   const cur = activeRun(), from = ui.tick, end = cur.ticks;
   rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.3 : 1)) - rate) * (1 - Math.exp(-dt * 7));
-  if (film) { filmT += dt * rate; ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
+  if (film) { filmT = Math.min(film.seconds, filmT + dt * rate); ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
   if (!ui.showLast) events(from, ui.tick);
   if (ui.phase === 'playing' || ui.showing) heard(from, dt, end);
   // in a film with cuts the time may leap: what lies between is caught up at once
   view[film?.movie && ui.tick - from > 12 ? 'cutTo' : 'setPose'](Math.min(end, ui.tick));
   if (ui.showing) { if (filmT >= film.seconds) endShow(); }
   else if (ui.step === 'inspect') { if (ui.tick >= end) { ui.tick = end; ui.playing = false; render(); } const t = $('#time'); if (t) t.value = Math.round(ui.tick); }
-  else if (film ? filmT >= film.seconds : ui.tick >= end + 60) inspect();
+  else if (film ? filmT >= film.seconds : ui.tick >= end + 60) finish(dt);
 }
 /** what one hears besides the fall itself: slow motion, held breath, the town that comes back */
 function heard(from, dt, end) {
@@ -1890,6 +1930,7 @@ function frame(now) {
   syncMarks();
   rigs.pulse(order ? order.at : filming() && ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null); // the light runs to the first charge
   const secs = now / 1000;
+  ending?.frame(dt, !!ui.run && !ui.showing && !ui.showLast && ui.tick >= ui.endTick, ui.phase === 'playing' || !phone());
   school?.frame(now);
   hand.frame(secs, dt, asleep || away);
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
@@ -1977,11 +2018,13 @@ const ready = view.ready.then(async () => {
   if (HOUSES) marks = createPushMarks(view, building);
   if (FRONT) fittings = createFittings(view, building);
   works = createWorks(view, building);
+  if (!SCHOOL) { ending = createEnding(view, rigs, { sounds, stage: () => stage.now, toScreen, bakery: level.neighbour === 'bakery' }); ending.warm(true); }
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game: inHand });
   // the crew and the charges came after the house: their shaders too are made now, not in the first picture of the game
   view.renderer.setRenderTarget(like);
   await view.renderer.compileAsync(view.scene, view.camera);
   view.renderer.setRenderTarget(null); like.dispose();
+  ending?.warm(false);
   if (!dead && asleep) view.render(0);
 });
 /** a spot over a part of the open floor */
@@ -2021,7 +2064,7 @@ function yard(seconds) {
 }
 if (SCHOOL) for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) canvas.addEventListener(type, (e) => school?.hand(e), { signal, passive: true });
 const api = {
-  level, ready, get school() { return school; }, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crews[ui.house ?? 0]; }, get tutor() { return tutor; },
+  level, ready, get ending() { return ending; }, get school() { return school; }, ui, state, view, toScreen, planView, floorsWidget, get hand() { return hand; }, get rigs() { return rigs; }, get crew() { return crews[ui.house ?? 0]; }, get tutor() { return tutor; },
   /** wake up in this job. from: the place where the camera of the city stands; it goes on from there */
   show(jobId, from) {
     asleep = away = false;

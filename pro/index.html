@@ -253,6 +253,13 @@ body.inspect #cams{left:470px;bottom:80px}
 #betbar{position:fixed;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;padding:6px 12px;z-index:6;font:var(--t-button);white-space:nowrap}
 body.showing :is(#tray,#scrub,#clip,#top,#legend,#lastframe,#whichTag,#hint,#pointer,#desk){display:none!important}
 body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,body.betting #desk,body.betting #hint,body.betting #legend,body.betting #cams{display:none!important}
+#say{position:fixed;left:0;top:0;z-index:2;pointer-events:none;transform:translate(-50%,calc(-100% - 12px));width:max-content;max-width:min(300px,80vw);padding:9px 16px 10px;background:#fff;color:#1d1a16;border:3px solid #1d1a16;border-radius:20px;font:var(--t-main);text-align:center;animation:say .22s cubic-bezier(.3,1.6,.5,1)}
+#say::after{content:"";position:absolute;left:calc(50% + clamp(-90px,var(--tail,0px),90px));bottom:-11px;width:16px;height:16px;margin-left:-8px;background:#fff;border:solid #1d1a16;border-width:0 3px 3px 0;transform:rotate(45deg)}
+@keyframes say{from{scale:.3;opacity:0}}
+.moment{display:grid;grid-template-columns:57% 1fr;align-items:center;gap:10px;width:100%;margin-top:8px;padding:5px;border:1px solid rgba(45,32,12,.45);border-radius:3px;background:#fbf4e0;text-align:left;font:var(--t-text);line-height:1.25;color:var(--ink);cursor:pointer}
+.moment img{display:block;width:100%;border-radius:2px}
+@media (max-width:760px) and (orientation:portrait){.moment{grid-template-columns:40% 1fr}}
+.moment b{display:block;margin-bottom:3px;font:var(--t-button);color:var(--marker)}
 #rings i{position:fixed;left:-20px;top:-20px;width:40px;height:40px;z-index:1;pointer-events:none}
 #rings i::before{content:"";position:absolute;inset:0;border:4px dashed #ffd23f;border-radius:50%;filter:drop-shadow(0 0 3px rgba(0,0,0,.8));animation:ring .55s ease-in-out infinite alternate}
 @keyframes ring{to{transform:scale(1.18)}}
@@ -678,6 +685,7 @@ html.calm *{animation:none!important;transition:none!important}
 <div id="hint" class="paper" hidden></div>
 <div id="pointer" hidden></div>
 <div id="rings"></div>
+<div id="say" hidden></div>
 <div id="count" hidden></div>
 <div id="dark"></div>
 <div id="plunger" hidden><div id="handle"><span>PUSH DOWN</span></div><div id="rod"></div><div id="spring"></div><div id="case"><div id="box">drag, or hold Space</div></div></div>

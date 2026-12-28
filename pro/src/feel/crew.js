@@ -22,13 +22,14 @@ function turned(rings, hex, { flat = 1, fold = 0, x = 0, z = 0 } = {}) {
 // the body, in metres for a man of 1.84: ankle 0.09, knee 0.51, hip 0.95, shoulder 1.47
 const THIGH = 0.44, SHIN = 0.42, ANKLE = 0.09, HIP = 0.95, NECK = 1.55, SHOULDER = 1.47, UPPER = 0.3;
 
-export function createCrew(view, rigs, { sounds, gone }) {
+/** town: neighbours in light aprons instead of the crew, bare-headed or, for a baker, in a tall hat */
+export function createCrew(view, rigs, { sounds, gone, town = null }) {
   const H = view.building, root = new THREE.Group();
   view.scene.add(root);
   root.visible = false;
   const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), shell = new THREE.MeshStandardMaterial({ roughness: 0.28 }), skin = new THREE.MeshStandardMaterial({ roughness: 0.62 });
   const inst = (geo, mat, n = 4) => { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.receiveShadow = true; root.add(m); return m; };
-  const vest = '#e2631b', band = '#d9dcc9', shirt = '#3d4b5c', jeans = '#2b3748', boot = '#4a3521', sole = '#1c1915', glove = '#b9a166';
+  const vest = town ? '#f1ead9' : '#e2631b', band = town ? '#efe6d2' : '#d9dcc9', shirt = town ? '#8a3b34' : '#3d4b5c', jeans = '#2b3748', boot = '#4a3521', sole = '#1c1915', glove = '#b9a166';
   const ringAt = (y, r, hex, flat) => turned([[y - 0.028, r], [y + 0.028, r]], hex, { flat });
   // vest over a shirt, two reflective bands and braces, zip, pockets, belt with a pouch
   const body = inst(join([
@@ -49,7 +50,9 @@ export function createCrew(view, rigs, { sounds, gone }) {
     box(0.038, 0.009, 0.012, -0.036, 1.714, 0.104, '#33231a'), box(0.038, 0.009, 0.012, 0.036, 1.714, 0.104, '#33231a'), box(0.042, 0.009, 0.01, 0, 1.63, 0.099, '#6d3a32'),
     ball(0.104, 0.09, 0.09, 0, 1.69, -0.028, '#2c1f15'),
   ]), cloth);
-  const helmet = inst(join([
+  const helmet = inst(town ? join(town === 'baker'
+    ? [turned([[1.74, 0.112], [1.86, 0.112]], '#fff'), turned([[1.85, 0.112], [1.9, 0.165], [1.97, 0.17], [2.02, 0.12], [2.035, 0.01]], '#fff', { fold: 0.05 })]
+    : [ball(0.112, 0.09, 0.115, 0, 1.735, -0.02, '#8a6a4a')]) : join([
     paint(new THREE.SphereGeometry(0.128, 22, 9, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.92, 1.08).translate(0, 1.737, -0.002), '#fff'),
     turned([[1.727, 0.144], [1.742, 0.138], [1.748, 0.12]], '#fff', { flat: 1.1 }), ball(0.09, 0.009, 0.06, 0, 1.732, 0.13, '#fff'),
     box(0.035, 0.014, 0.17, 0, 1.854, 0, '#fff'), box(0.014, 0.1, 0.02, -0.112, 1.69, 0.02, '#2a2a2a'), box(0.014, 0.1, 0.02, 0.112, 1.69, 0.02, '#2a2a2a'),
@@ -69,7 +72,7 @@ export function createCrew(view, rigs, { sounds, gone }) {
   const blob = document.createElement('canvas'); blob.width = blob.height = 64;
   { const g = blob.getContext('2d'), r = g.createRadialGradient(32, 32, 4, 32, 32, 31); r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }
   const shade = inst(new THREE.PlaneGeometry(0.85, 0.85).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(blob), transparent: true, depthWrite: false }));
-  LOOKS.forEach(([hat, tone], i) => { helmet.setColorAt(i, new THREE.Color(hat)); head.setColorAt(i, new THREE.Color(tone)); });
+  LOOKS.forEach(([hat, tone], i) => { helmet.setColorAt(i, new THREE.Color(town === 'baker' ? '#ffffff' : town ? ['#4a3020', '#b9b2a6', '#c99a4a', '#2a1c14'][i] : hat)); head.setColorAt(i, new THREE.Color(tone)); });
   const meshes = [body, head, face, helmet, upper, fore, thigh, shin, feet, shade];
 
   // ---------------- where one can walk: a grid of the open floor, blocked by everything that stands knee-high
@@ -138,6 +141,60 @@ export function createCrew(view, rigs, { sounds, gone }) {
     w.quick = 1 + waiting * 0.12;
   }
 
+  /** one of them as he stands or runs. run: 0 to 1; y: height above the ground `base`; squat: 0 to 1; guide: he points */
+  function draw(w, { run, y, squat, clock, dt, base, size, guide = false }) {
+    w.point += ((guide && !run && w.joy < 0 ? 1 : 0) - w.point) * (1 - Math.exp(-dt * 12));
+    const joy = w.joy >= 0 ? Math.sin(w.joy * Math.PI) : 0, load = w.job && !w.fix, breath = Math.sin(clock * 2.2 + w.i) * 0.012;
+    // the pose: walking or running, kneeling to a low part, or, left alone, each one's own habit
+    const still = run || w.leap || w.job || guide || w.joy >= 0 ? 0 : 1;
+    w.calm = (w.calm ?? 0) + (Math.min(still, w.rest > 1 ? 1 : 0) - (w.calm ?? 0)) * (1 - Math.exp(-dt * (still ? 3 : 20)));
+    const calm = w.calm, low = squat * (w.job && rigs.boxes(w.job)[0].c[1] - base < 1.2 ? 1 : 0), kneel = Math.min(1, low + (w.i === 1 ? calm * (Math.sin(clock * 0.5) > -0.3 ? 1 : 0) : 0));
+    const gait = run > 0.6 ? 1 : run > 0 ? 0.6 : 0;
+    const leg = (side) => {
+      const p = w.step * 0.9 + side * Math.PI;
+      let h = -Math.sin(p) * 0.42 * gait, k = gait ? 0.1 + Math.max(0, Math.cos(p)) * 0.9 * gait : 0.04;
+      h = h * (1 - kneel) + kneel * (side ? -1.4 : -1.15) - (w.i === 2 ? calm * (side ? 0.1 : -0.05) : 0);
+      k = k * (1 - kneel) + kneel * (side ? 2.2 : 2.1);
+      if (w.leap) { h = side ? -0.75 : -0.45; k = side ? 1.25 : 1.0; }
+      return { h, k };
+    };
+    const legs = [leg(0), leg(1)], reach = ({ h, k }) => THIGH * Math.cos(h) + SHIN * Math.cos(h + k);
+    const hip = Math.max(reach(legs[0]), reach(legs[1])) + ANKLE - 0.005;
+    y += base + 0.02 + Math.abs(Math.sin(w.step * 0.9)) * 0.05 * gait + joy * 0.3;
+    const lean = 0.2 * gait + kneel * 0.35 + squat * 0.14, twist = Math.sin(w.step * 0.9) * 0.12 * gait;
+    const look = w.i === 3 ? Math.sin(clock * 0.7) * 0.8 * calm : 0;
+    M.compose(P.set(w.x, y, w.z), Q.setFromEuler(E.set(0, w.yaw, 0)), S.setScalar(size));
+    // B: hips down and the upper body leaning about them
+    B.copy(M).multiply(T.makeTranslation(0, hip, 0)).multiply(T.makeRotationFromEuler(E.set(lean, twist, 0))).multiply(T.makeTranslation(0, -HIP, 0));
+    body.setMatrixAt(w.i, B);
+    A.copy(B).multiply(T.makeTranslation(0, NECK, 0)).multiply(T.makeRotationFromEuler(E.set((w.i === 0 ? calm * 0.3 : 0) - lean * 0.5, look - twist, 0))).multiply(T.makeTranslation(0, -NECK, 0));
+    for (const m of [head, face, helmet]) m.setMatrixAt(w.i, A);
+    const joint = (mesh, n, from, x, h, angle, out = 0) => { L.makeRotationFromEuler(E.set(angle, 0, out)); L.setPosition(x, h, 0); A.multiplyMatrices(from, L); mesh.setMatrixAt(n, A); return A; };
+    legs.forEach(({ h, k }, side) => {
+      const n = w.i * 2 + side, x = side ? 0.092 : -0.092;
+      joint(thigh, n, M, x, hip, h, side ? 0.03 : -0.03);
+      T.copy(A); joint(shin, n, T, 0, -THIGH, k);
+      T.copy(A); joint(feet, n, T, 0, -SHIN, -h - k);
+    });
+    // arms: [shoulder forward, out, elbow]
+    const sway = Math.sin(w.step * 0.9) * gait;
+    for (const side of [0, 1]) {
+      const way = side ? 1 : -1, n = w.i * 2 + side;
+      let a = way * sway * 0.85 + breath * way, out = 0.1 * way, e = -0.15 - 1.1 * (gait > 0.6 ? 1 : 0.2 * gait);
+      if (w.i === 0) { a += calm * -0.25; e += calm * -1.25; out -= calm * way * 0.1; } // reads the plan
+      if (w.i === 2) { a += calm * 0.25; out += calm * way * 0.55; e += calm * -1.35; } // hands on hips
+      if (w.i === 1) { a += calm * (side ? -0.9 : -0.3) * kneel; e += calm * -0.7 * kneel; }
+      if (load) { a = -0.55; e = -1.15; out = -0.06 * way; }
+      if (w.fix) { a = -1.15 + Math.sin(w.fix * 60 + side * 2) * 0.22 - kneel * 0.1; e = -0.45; out = -0.08 * way; }
+      a -= joy * 2.7; out += joy * 0.25 * way; e *= 1 - joy * 0.6;
+      if (side) { a -= w.point * 1.45; e *= 1 - w.point * 0.95; }
+      joint(upper, n, B, way * 0.222, SHOULDER, a, out);
+      T.copy(A); joint(fore, n, T, 0, -UPPER, e);
+    }
+    M.compose(P.set(w.x, base + 0.09, w.z), Q.identity(), S.setScalar(size * (1 - Math.min(0.5, (y - base) * 0.2)))); shade.setMatrixAt(w.i, M);
+    return y;
+  }
+
   return {
     get busy() { return crew.some((w) => w.job); },
     get crew() { return crew; },
@@ -185,59 +242,23 @@ export function createCrew(view, rigs, { sounds, gone }) {
           else if (w === guide) towards(w, at[0], at[2], 1 - Math.exp(-dt * 9));
           if (w.rest > 3.5 && Math.hypot(w.x - w.home[0], w.z - w.home[1]) > 1) w.path = way(w.x, w.z, { c: [w.home[0], 0, w.home[1]], s: [0, 0, 0] }) ?? [];
         }
-        w.point += ((w === guide && !run && w.joy < 0 ? 1 : 0) - w.point) * (1 - Math.exp(-dt * 12));
-        const joy = w.joy >= 0 ? Math.sin(w.joy * Math.PI) : 0, load = w.job && !w.fix, breath = Math.sin(clock * 2.2 + w.i) * 0.012;
-        const size = TALL * (0.4 + 0.6 * Math.min(1, born / 0.16));
-        // the pose: walking or running, kneeling to a low part, or, left alone, each one's own habit
-        const still = run || w.leap || w.job || w === guide || w.joy >= 0 ? 0 : 1;
-        w.calm = (w.calm ?? 0) + (Math.min(still, w.rest > 1 ? 1 : 0) - (w.calm ?? 0)) * (1 - Math.exp(-dt * (still ? 3 : 20)));
-        const calm = w.calm, low = squat * (w.job && rigs.boxes(w.job)[0].c[1] - H.levels[floor] < 1.2 ? 1 : 0), kneel = Math.min(1, low + (w.i === 1 ? calm * (Math.sin(clock * 0.5) > -0.3 ? 1 : 0) : 0));
-        const gait = run > 0.6 ? 1 : run > 0 ? 0.6 : 0;
-        const leg = (side) => {
-          const p = w.step * 0.9 + side * Math.PI;
-          let h = -Math.sin(p) * 0.42 * gait, k = gait ? 0.1 + Math.max(0, Math.cos(p)) * 0.9 * gait : 0.04;
-          h = h * (1 - kneel) + kneel * (side ? -1.4 : -1.15) - (w.i === 2 ? calm * (side ? 0.1 : -0.05) : 0);
-          k = k * (1 - kneel) + kneel * (side ? 2.2 : 2.1);
-          if (w.leap) { h = side ? -0.75 : -0.45; k = side ? 1.25 : 1.0; }
-          return { h, k };
-        };
-        const legs = [leg(0), leg(1)], reach = ({ h, k }) => THIGH * Math.cos(h) + SHIN * Math.cos(h + k);
-        const hip = Math.max(reach(legs[0]), reach(legs[1])) + ANKLE - 0.005;
-        y += H.levels[floor] + 0.02 + Math.abs(Math.sin(w.step * 0.9)) * 0.05 * gait + joy * 0.3;
-        const lean = 0.2 * gait + kneel * 0.35 + squat * 0.14, twist = Math.sin(w.step * 0.9) * 0.12 * gait;
-        const look = w.i === 3 ? Math.sin(clock * 0.7) * 0.8 * calm : 0;
-        M.compose(P.set(w.x, y, w.z), Q.setFromEuler(E.set(0, w.yaw, 0)), S.setScalar(size));
-        // B: hips down and the upper body leaning about them
-        B.copy(M).multiply(T.makeTranslation(0, hip, 0)).multiply(T.makeRotationFromEuler(E.set(lean, twist, 0))).multiply(T.makeTranslation(0, -HIP, 0));
-        body.setMatrixAt(w.i, B);
-        A.copy(B).multiply(T.makeTranslation(0, NECK, 0)).multiply(T.makeRotationFromEuler(E.set((w.i === 0 ? calm * 0.3 : 0) - lean * 0.5, look - twist, 0))).multiply(T.makeTranslation(0, -NECK, 0));
-        for (const m of [head, face, helmet]) m.setMatrixAt(w.i, A);
-        const joint = (mesh, n, from, x, h, angle, out = 0) => { L.makeRotationFromEuler(E.set(angle, 0, out)); L.setPosition(x, h, 0); A.multiplyMatrices(from, L); mesh.setMatrixAt(n, A); return A; };
-        legs.forEach(({ h, k }, side) => {
-          const n = w.i * 2 + side, x = side ? 0.092 : -0.092;
-          joint(thigh, n, M, x, hip, h, side ? 0.03 : -0.03);
-          T.copy(A); joint(shin, n, T, 0, -THIGH, k);
-          T.copy(A); joint(feet, n, T, 0, -SHIN, -h - k);
-        });
-        // arms: [shoulder forward, out, elbow]
-        const sway = Math.sin(w.step * 0.9) * gait;
-        for (const side of [0, 1]) {
-          const way = side ? 1 : -1, n = w.i * 2 + side;
-          let a = way * sway * 0.85 + breath * way, out = 0.1 * way, e = -0.15 - 1.1 * (gait > 0.6 ? 1 : 0.2 * gait);
-          if (w.i === 0) { a += calm * -0.25; e += calm * -1.25; out -= calm * way * 0.1; } // reads the plan
-          if (w.i === 2) { a += calm * 0.25; out += calm * way * 0.55; e += calm * -1.35; } // hands on hips
-          if (w.i === 1) { a += calm * (side ? -0.9 : -0.3) * kneel; e += calm * -0.7 * kneel; }
-          if (load) { a = -0.55; e = -1.15; out = -0.06 * way; }
-          if (w.fix) { a = -1.15 + Math.sin(w.fix * 60 + side * 2) * 0.22 - kneel * 0.1; e = -0.45; out = -0.08 * way; }
-          a -= joy * 2.7; out += joy * 0.25 * way; e *= 1 - joy * 0.6;
-          if (side) { a -= w.point * 1.45; e *= 1 - w.point * 0.95; }
-          joint(upper, n, B, way * 0.222, SHOULDER, a, out);
-          T.copy(A); joint(fore, n, T, 0, -UPPER, e);
-        }
-        M.compose(P.set(w.x, H.levels[floor] + 0.09, w.z), Q.identity(), S.setScalar(size * (1 - Math.min(0.5, (y - H.levels[floor]) * 0.2)))); shade.setMatrixAt(w.i, M);
+        y = draw(w, { run, y, squat, clock, dt, base: H.levels[floor], size: TALL * (0.4 + 0.6 * Math.min(1, born / 0.16)), guide: w === guide });
+        const load = w.job && !w.fix;
         if (load) carried.push({ x: w.x + Math.sin(w.yaw) * 0.62, y: y + 1.12, z: w.z + Math.cos(w.yaw) * 0.62, yaw: w.yaw, type: rigs.typeOf(w.job) });
       }
       rigs.carry(carried);
+      for (const m of meshes) m.instanceMatrix.needsUpdate = true;
+    },
+    /** people outside, away from the work: [{ x, y (the ground), z, yaw, run, joy (0 to 1, a hop with both arms up; -1 none), point, size }] */
+    act(dt, clock, list) {
+      root.visible = list.length > 0;
+      if (!root.visible) return;
+      crew.forEach((w, i) => {
+        const o = list[i];
+        if (!o) { M.makeScale(0, 0, 0); for (const m of meshes) for (let k = 0; k < m.count / 4; k++) m.setMatrixAt(i * (m.count / 4) + k, M); return; }
+        Object.assign(w, { x: o.x, z: o.z, yaw: o.yaw, joy: o.joy ?? -1, job: null, fix: 0, leap: null, rest: o.run ? 0 : w.rest + dt, step: w.step + dt * 15 * (o.run ?? 0) });
+        draw(w, { run: o.run ?? 0, y: 0, squat: 0, clock, dt, base: o.y, size: TALL * o.size, guide: o.point });
+      });
       for (const m of meshes) m.instanceMatrix.needsUpdate = true;
     },
     dispose() { view.scene.remove(root); },

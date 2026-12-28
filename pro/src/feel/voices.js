@@ -24,6 +24,9 @@ export const WORK = {
   coin: [{ t: [1760, 1750], gain: 0.05, len: 0.035 }, { n: [4200, 3200], q: 3, gain: 0.1, len: 0.012 }],
   till: [{ t: [1318, 1316], gain: 0.13, len: 0.3 }, { t: [1976, 1972], gain: 0.1, at: 0.07, len: 0.42 }, { n: [2400, 1300], q: 1, gain: 0.25, len: 0.03 }],
   slip: [{ t: [880, 250], w: 'triangle', gain: 0.16, len: 0.34, soft: 0.02 }, { t: [140, 80], gain: 0.4, at: 0.42, len: 0.07 }, { t: [130, 76], gain: 0.22, at: 0.54, len: 0.06 }],
+  // the end of a failed drop: a cricket in the silence, and somebody who says something
+  cricket: [0, 0.055, 0.11, 0.3, 0.355, 0.41].map((at) => ({ t: [4300, 4450], gain: 0.05, at, len: 0.04, soft: 0.008 })),
+  mutter: [[210, 260], [270, 215], [235, 300], [260, 180]].map((t, i) => ({ t, w: 'triangle', gain: 0.16, at: i * 0.1, len: 0.085, soft: 0.015 })),
   up: [{ n: [2500, 3300], q: 2, gain: 0.07, len: 0.016 }],
 };
 /** a scale that never sounds wrong, up and up: note n as a factor on the pitch */

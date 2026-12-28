@@ -15,7 +15,7 @@ export function plan(run, building, place, { short = false, cut = 'onetake' } = 
   let clock, fast = 1;
   do { clock = [...new Array(Math.round(lead * HZ) + 1).fill(0), ...runClock(0, end, (t) => (quiet(t) ? fast : slowly(t) ? 1 + max(0, fast - 1.5) * 0.17 : 1))]; fast += 0.1; } while (clock.length - 1 > MOST * HZ && fast < 7);
   clock.length = min(clock.length, MOST * HZ + 1);
-  while (clock.length - 1 < (short ? 8 : held ? 13.2 : 12.6) * HZ) clock.push(min(f.end, clock.at(-1) + 1)); // nothing falls, or it is over soon: the picture stays with what stands there
+  while (clock.length - 1 < max(short ? 8 : held ? 13.2 : 12.6, held ? lead + f.b1 / HZ + 3.6 + RISE : 0) * HZ) clock.push(min(f.end, clock.at(-1) + 1)); // nothing falls, or it is over soon: the picture stays with what stands there
   const T = (clock.length - 1) / HZ, at = (tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; }, tickOf = (t) => clock[max(0, min(clock.length - 1, Math.round(t * HZ)))];
 
   // ---------------- the way

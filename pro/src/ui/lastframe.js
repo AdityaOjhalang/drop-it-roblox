@@ -34,12 +34,12 @@ export function createLastFrame(canvas, building) {
 
   // Fit the camera cleanly to the 3D bounds of both the house and the active landing zone
   let cachedKey = '', view = null;
-  function fitCamera(zone, w, h) {
-    const key = `${Math.round(w)}x${Math.round(h)}:${zone ? `${zone.x0},${zone.x1},${zone.z0},${zone.z1}` : ''}`;
+  function fitCamera(zone, w, h, near) {
+    const key = `${near?.id ?? ''}${Math.round(w)}x${Math.round(h)}:${zone ? `${zone.x0},${zone.x1},${zone.z0},${zone.z1}` : ''}`;
     if (key === cachedKey && view) return view;
     cachedKey = key;
-    const x0 = Math.min(xs[0], zone?.x0 ?? xs[0]), x1 = Math.max(xs[xs.length - 1], zone?.x1 ?? xs[xs.length - 1]);
-    const z0 = Math.min(zs[0], zone?.z0 ?? zs[0]), z1 = Math.max(zs[zs.length - 1], zone?.z1 ?? zs[zs.length - 1]);
+    const all = [{ x0: xs[0], x1: xs[xs.length - 1], z0: zs[0], z1: zs[zs.length - 1] }, zone, near].filter(Boolean);
+    const x0 = Math.min(...all.map((o) => o.x0)), x1 = Math.max(...all.map((o) => o.x1)), z0 = Math.min(...all.map((o) => o.z0)), z1 = Math.max(...all.map((o) => o.z1));
     const longZ = (z1 - z0) > (x1 - x0) * 1.45;
     // View a long strip from a clear 3/4 side-elevated angle so the whole length fills the inset horizontally
     const yaw = longZ ? 1.12 : 0.54;
@@ -71,8 +71,9 @@ export function createLastFrame(canvas, building) {
     return view;
   }
 
-  function draw(run, tick, zone) {
-    const r = canvas.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  /** show: a still for the result instead of the frame: { w, h, ids: supports in red, seen through everything, marks: supports with a number, label: id => text, body: the piece in red, near: the neighbour it struck } */
+  function draw(run, tick, zone, show) {
+    const r = show ? { width: show.w, height: show.h } : canvas.getBoundingClientRect(), dpr = show ? 2 : Math.min(2, devicePixelRatio || 1);
     const w = Math.max(1, r.width), h = Math.max(1, r.height);
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
@@ -83,7 +84,7 @@ export function createLastFrame(canvas, building) {
     bg.addColorStop(0, '#cfd9e2'); bg.addColorStop(0.55, '#e5eaef'); bg.addColorStop(0.55, '#c8c4ba'); bg.addColorStop(1, '#b6b1a6');
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-    const { cam, fwd, right, up, scale } = fitCamera(zone, w, h);
+    const { cam, fwd, right, up, scale } = fitCamera(zone, w, h, show?.near);
     const proj = (pt) => {
       const d = sub(pt, cam), z = dot(d, fwd);
       if (z < 0.5) return null;
@@ -101,7 +102,11 @@ export function createLastFrame(canvas, building) {
     }
 
     const pose = run.pose(Math.max(0, Math.min(tick, run.ticks)));
-    const quads = [];
+    const quads = [], red = new Set(show?.ids.map((id) => building.members[building.index.get(id)]?.body)), over = [];
+    if (show?.near) { // the neighbour, as a plain box
+      const { x0, x1, z0, z1, height } = show.near, verts = CORNERS.map(([u, v, t]) => proj([(x0 + x1) / 2 + u * (x1 - x0), (v + 0.5) * height, (z0 + z1) / 2 + t * (z1 - z0)]));
+      if (verts.every(Boolean)) for (const f of FACES) if (dot(f.n, fwd) < 0.05) { const p4 = f.idx.map((i) => verts[i]); quads.push({ p4, depth: p4.reduce((a, p) => a + p[2], 0) / 4, shade: f.n[1] ? '#d9a27c' : f.n[2] ? '#c98a62' : '#a96f4d' }); }
+    }
     for (const o of parts) {
       const a = o.i * 7, py = pose[a + 1];
       if (py < -20) continue;
@@ -121,10 +126,12 @@ export function createLastFrame(canvas, building) {
         const depth = (p4[0][2] + p4[1][2] + p4[2][2] + p4[3][2]) / 4;
         const lit = dot(wn, light);
         const shade = lit > 0.65 ? SHADES[0] : lit > 0.25 ? SHADES[1] : lit > -0.15 ? SHADES[2] : SHADES[3];
-        quads.push({ p4, depth, shade });
+        const mine = show && (red.has(o.i) || o.i === show.body);
+        (mine ? over : quads).push({ p4, depth, shade: mine ? (lit > 0.25 ? '#e8432a' : '#b92c17') : shade });
       }
     }
     quads.sort((a, b) => b.depth - a.depth);
+    quads.push(...over.sort((a, b) => b.depth - a.depth));
     g.lineWidth = 0.7;
     g.strokeStyle = '#33414e';
     g.lineJoin = 'round';
@@ -135,6 +142,20 @@ export function createLastFrame(canvas, building) {
       g.fillStyle = q.shade;
       g.fill();
       g.stroke();
+    }
+    if (!show) return;
+    g.strokeStyle = '#c9260f'; g.lineWidth = 2.6;
+    for (const { p4 } of over) { g.beginPath(); p4.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.stroke(); } // thin columns are seen too
+    // red pencil: a ring round the piece that struck, a number at every support that fired first
+    g.strokeStyle = '#c9260f'; g.lineWidth = 3.5;
+    if (show.body >= 0) { const p = proj([pose[show.body * 7], Math.max(0.5, pose[show.body * 7 + 1]), pose[show.body * 7 + 2]]); if (p) { g.beginPath(); g.ellipse(p[0], p[1], 30, 24, -0.2, 0, 7); g.stroke(); } }
+    const put = [];
+    for (const id of show.marks) {
+      const text = show.label(id), m = building.members[building.index.get(id)], p = text && proj([m.pos[0], m.pos[1], m.pos[2]]);
+      if (!p || put.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 17)) continue;
+      put.push(p);
+      g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fillStyle = '#c9260f'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
+      g.fillStyle = '#fff'; g.font = '700 13px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, p[0], p[1] + 0.5);
     }
   }
   return { draw };

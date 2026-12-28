@@ -15,10 +15,11 @@ const MISS = {
   front: ['The front was meant to stay.', `<path d="M10 54V20h30v34z"/><path d="M16 27h6v7h-6zM28 27h6v7h-6zM16 41h6v7h-6zM28 41h6v7h-6z"/><path ${RED} d="M46 16q14 4 18 24M59 35l5 6 4-7M5 12l40 46"/>`],
   wish: ['So close. The client sighs.', `<circle cx="34" cy="32" r="21"/><path d="M22 27q4-4 8 0M38 27q4-4 8 0M27 43h14"/><path ${RED} d="M58 22q7-3 5-9M60 32q9-1 9-9"/>`],
 };
-function miss(r, neighbour) {
+export function miss(r, neighbour) {
   if (r.early) return 'early';
   if (r.ball) return 'ball';
   if (!r.down) return 'up';
+  if (['hangs', 'stands'].includes(r.front?.why)) return 'up'; // the front wall is fine, the house is the one that stayed
   if (!r.goal && r.front && r.front.why !== 'neighbour') return 'front';
   if (!r.goal && !r.front) return r.pileOk === false ? 'hill' : 'walk';
   if (!r.clean) { MISS.next[0] = `The ${neighbour} would like a word.`; return 'next'; }
