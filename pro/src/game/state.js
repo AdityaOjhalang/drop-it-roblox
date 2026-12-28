@@ -42,7 +42,6 @@ export function createState(storage, opts = {}) {
     },
     start() {
       const { job, level } = api;
-      if (job.taught && data.trained !== 'done') return job.taught.plan(); // the training has shown what this plan shows
       if (job.start) return job.start();
       return emptyPlan(job.goal, level.building().grid.storeys);
     },

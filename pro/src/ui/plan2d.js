@@ -55,8 +55,8 @@ export function createPlan(canvas, building, front) {
   }
 
   /**
-   * @param s {floor, removed:Set, weakened:Set, wrapped:Set, charges: Map id -> {delay,type,n}, use (id->0..1) | null,
-   *           selected, stroke, box, heat (the boxes show the order as a colour), flash:Set, tight:string[], hint:string[]}
+   * @param s {floor, removed:Set, weakened:Set, wrapped:Set, charges: Map id -> {delay,type,n, no (its number, instead of the seconds)}, use (id->0..1) | null,
+   *           selected, stroke, box, flash:Set, tight:string[], hint:string[]}
    */
   function draw(s) {
     fit();
@@ -170,13 +170,12 @@ export function createPlan(canvas, building, front) {
       const [mx, mz] = spot(m), cx = px(mx), cy = pz(mz), flash = s.flash?.has(id);
       // a core wall that wants two charges shows one box with a small 2
       const k = flash ? 1.35 : 1;
-      const late = s.heat ? Math.min(1, c.delay / Math.max(0.1, ...[...s.charges.values()].map((o) => o.delay))) : -1; // yellow fires first, dark red last
-      g.fillStyle = flash ? '#fff3b0' : late >= 0 ? `hsl(${48 - 46 * Math.min(1, late * 1.4)} 88% ${56 - 28 * late}%)` : c.type === 'push' ? '#2f6fd6' : '#d8392b';
+      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : '#d8392b';
       g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
       g.beginPath(); g.roundRect(cx - (size * k) / 2, cy - (size * k) / 2.6, size * k, (size * k) / 1.3, 3); g.fill(); g.stroke();
-      g.fillStyle = flash || (late >= 0 && late < 0.45) ? '#1b130f' : '#fff';
-      g.fillText(c.delay.toFixed(1), cx, cy + 0.5);
-      if (c.n > 1) { g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(cx + size / 2, cy - size / 3, size * 0.27, 0, 7); g.fill(); g.fillStyle = '#1b130f'; g.fillText(String(c.n), cx + size / 2, cy - size / 3 + 0.5); }
+      g.fillStyle = flash ? '#1b130f' : '#fff';
+      g.fillText(c.no ?? c.delay.toFixed(1), cx, cy + 0.5);
+      if (c.n > 1 && c.no === undefined) { g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(cx + size / 2, cy - size / 3, size * 0.27, 0, 7); g.fill(); g.fillStyle = '#1b130f'; g.fillText(String(c.n), cx + size / 2, cy - size / 3 + 0.5); }
     }
 
     // the numbers of the rows last, on top: on a narrow plan the outer boxes reach them

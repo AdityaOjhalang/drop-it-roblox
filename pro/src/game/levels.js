@@ -37,7 +37,8 @@ export const LEVELS = [
         brief: 'Bring it down inside its own outline. The bakery next door stays open.',
         wish: 'Spend no more than 24,000.', wishMaxSpent: 24000, wishMet: (m) => m.spent <= 24000,
         budget: 40000, fee: 9000, need: need(harbour(), 'footprint'),
-        // the taught job: it starts with a finished bad plan; the player only changes the order
+        spots: ['C2-0', 'C3-0', 'K1-0', 'K2-0'], // so many charges are asked for, and where Marta would put them, in her order
+        // the taught job
         taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys), ownCharges: 16 },
         hints: {
           try: 'My nephew made this: all charges at once. Fire it and see what happens.',
@@ -58,6 +59,8 @@ export const LEVELS = [
         brief: 'Lay it over towards the front, into the empty car park.',
         wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
         budget: 32000, fee: 14000, need: need(harbour(), 'carpark'),
+        spots: ['A4-0', 'B4-0', 'C4-0', 'D4-0', 'E4-0', 'F4-0', 'A3-0', 'F3-0', 'K2-0', 'K1-0'],
+        intro: 'It falls to the side that loses its columns. So clear the whole front row, then the stairs.',
       },
     ],
   },

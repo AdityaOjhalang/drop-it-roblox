@@ -102,16 +102,17 @@ export function createRigs(view) {
   };
   const seen = (f) => cut === null || f <= cut, tagged = (f) => cut === null || f === cut;
 
-  function make(id, { type, delay }, from) {
-    const m = H.members.get(id), b = boxesOf(H, id)[0], tag = new THREE.Sprite(tagOf(`${delay.toFixed(1)} s`, type));
+  const words = (c) => (c.no === undefined ? `${c.delay.toFixed(1)} s` : `${c.no}`); // on its tag
+  function make(id, { type, delay, no }, from) {
+    const m = H.members.get(id), b = boxesOf(H, id)[0], tag = new THREE.Sprite(tagOf(words({ delay, no }), type));
     tag.renderOrder = 20;
     root.add(tag);
-    const rig = { id, floor: m.floor, type, delay, b, at: spots(b), from, since: from === LATER ? now : from, tag, pos: b.c, y0: H.levels[m.floor] };
+    const rig = { id, floor: m.floor, type, delay, no, b, at: spots(b), from, since: from === LATER ? now : from, tag, pos: b.c, y0: H.levels[m.floor] };
     tag.position.set(b.c[0], rig.at[0].y + 1.02, b.c[2]);
     return rig;
   }
 
-  /** every charge hangs on the nearest one that goes off before it or together with it: a tidy net, and the light runs outwards */
+  /** every charge hangs on the nearest one that goes off before it or together with it: a tidy net, and the light runs outwards. With numbers: a chain from 1 to 2 to 3 */
   function lay(order) {
     const list = [...rigs.values()], before = links;
     const time = (r) => order?.get(r.id) ?? r.delay;
@@ -119,6 +120,10 @@ export function createRigs(view) {
     const floors = new Map();
     for (const r of list) (floors.get(r.floor) ?? floors.set(r.floor, []).get(r.floor)).push(r);
     for (const group of floors.values()) {
+      if (group[0].no !== undefined) {
+        group.filter((r) => r.no > 0).sort((a, b) => a.no - b.no).forEach((b, i, row) => { if (i) links.push({ a: row[i - 1], b, key: `${row[i - 1].id}>${b.id}` }); });
+        continue;
+      }
       const rest = [...group].sort((a, b) => time(a) - time(b)), done = [rest.shift()];
       while (rest.length) {
         const t = time(rest[0]);
@@ -216,16 +221,16 @@ export function createRigs(view) {
     settle() { for (const r of rigs.values()) if (r.from === LATER) { r.from = now - 1; slack = true; } },
     carry(list) { loads = list; },
     boxes: (id) => boxesOf(H, id),
-    /** what hangs where: Map id -> {type, delay}; null: nothing. crew: somebody brings the new ones, `land` puts them on. New ones snap on and old ones come off when the last picture had charges too */
+    /** what hangs where: Map id -> {type, delay, no: its number, '?' or undefined}; null: nothing. crew: somebody brings the new ones, `land` puts them on. New ones snap on and old ones come off when the last picture had charges too */
     sync(want, floor, alive, crew) {
       if (cut !== floor) { cut = floor; for (const r of rigs.values()) r.tag.visible = tagged(r.floor); key = ''; }
-      const next = want ? [...want].map(([id, c]) => `${id}${c.type[0]}${c.delay}`).join() : '-';
+      const next = want ? [...want].map(([id, c]) => `${id}${c.type[0]}${c.delay}${c.no ?? ''}`).join() : '-';
       if (next === key) return;
       const fresh = laid && alive;
       key = next;
       for (const [id, r] of rigs) {
         const c = want?.get(id);
-        if (c && c.type === r.type) { if (c.delay !== r.delay) { r.delay = c.delay; r.tag.material = tagOf(`${c.delay.toFixed(1)} s`, r.type); } continue; }
+        if (c && c.type === r.type) { if (c.delay !== r.delay || c.no !== r.no) { r.delay = c.delay; r.no = c.no; r.tag.material = tagOf(words(c), r.type); } continue; }
         rigs.delete(id);
         root.remove(r.tag);
         if (fresh && want && !c && seen(r.floor) && r.from !== LATER) gone.push({ ...r, off: now });
@@ -285,9 +290,10 @@ export function createRigs(view) {
         }
         drawRig(r, clock);
         Move.identity();
-        const big = H.style === 'old-theatre' ? Math.max(1, Math.min(2.6, view.camera.position.distanceTo(r.tag.position) * 0.044)) : 1; // seen from far away: the sign grows with the distance
+        const big = H.style === 'old-theatre' || r.no !== undefined ? Math.max(1, Math.min(2.6, view.camera.position.distanceTo(r.tag.position) * 0.044)) : 1; // seen from far away: the sign grows with the distance
         const k = (smooth((clock - r.since - 0.02) / 0.12) || 0.001) * big;
         r.tag.scale.set(1.1 * k, 0.55 * k, 1);
+        if (r.no !== undefined) r.tag.center.y = 0.5 / big; // it grows upwards, not over the charge
       }
       // the cable lies loose on the floors: it is there until the first one has gone
       cable.visible = !!cable.geometry.index?.count && since < first + 0.5;
