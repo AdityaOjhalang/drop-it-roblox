@@ -21,8 +21,8 @@ export function theatreTip({ building, job, plan, fired, res, s, prices, protect
   const lacks = (letters) => letters.filter((l) => !done.has(`P-${l}`)).map((l) => `P-${l}`), names = (ids) => `strip${ids.length > 1 ? 's' : ''} ${and(ids.map((id) => id[2]))}`;
   const props = (letters, why) => { const ids = lacks(letters); return ids.length ? tip('prepare', 'props', why, `Put a prop on ${names(ids)}.`, { ids }) : null; };
   const order = (why) => {
-    const steps = [...new Set(job.order)].sort((a, b) => a - b).map((t) => `${and(job.order.flatMap((v, i) => (v === t ? [grid.rowNames[i]] : [])))} at ${t.toFixed(1)} s`);
-    return tip('order', 'order', why, `Set these times: ${steps.join(', ')}.`, { order: job.order });
+    const steps = [...new Set(job.order)].sort((a, b) => a - b).map((t) => `${and(job.order.flatMap((v, i) => (v === t ? [grid.rowNames[i]] : [])))}`);
+    return tip('order', 'order', why, `Change the order: ${steps.join(', then ')}.`, { order: job.order });
   };
   const row5 = () => (rows[4].start === null ? null : tip('charges', 'row5', 'What stands close behind the front falls against it. Which row needs no charge?', 'Take the charges off the row behind the front: it comes down with the rest.', { ids: rows[4].ids }));
   const { why } = res.front ?? {};
@@ -36,7 +36,7 @@ export function theatreTip({ building, job, plan, fired, res, s, prices, protect
   }
   if (why === 'rubble' || why === 'struck') {
     const t = row5() ?? (follows(rows, job.order) ? null : order('The house fell towards the front. Which rows have to go first, so that it falls away?')) ?? props([...grid.letters], 'Rubble leaned on the front. Which strip had no prop?');
-    return t ?? order('Too much fell near the front. Which row could wait longer?');
+    return t ?? order('Too much fell near the front. Which row could go later?');
   }
   if (why === 'stands' || why === 'hangs') {
     const bare = rows.slice(0, 4).flatMap((r) => r.bare), left = rows.slice(0, 4).flatMap((r, i) => (r.bare.length ? [grid.rowNames[i]] : []));

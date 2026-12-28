@@ -42,7 +42,6 @@ export function createState(storage, opts = {}) {
     },
     start() {
       const { job, level } = api;
-      if (job.start) return job.start();
       return emptyPlan(job.goal, level.building().grid.storeys);
     },
     get key() { return `${api.level.id}:${api.job.id}`; },

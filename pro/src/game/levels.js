@@ -18,6 +18,12 @@ export const fromSim = (p, storeys) => ({ goal: p.goal, prep: p.prep.map((o) => 
 
 export const emptyPlan = (goal, storeys) => ({ goal, prep: [], charges: [], floorExtra: Array(storeys).fill(0) });
 
+/** 'A4 B4' on this storey */
+const on = (storey, ids) => ids.split(' ').map((id) => `${id}-${storey}`);
+
+// spots: one way that reaches the goal, one entry for each number; what goes off together stands together. The desk asks for so many charges.
+// first: the charges alone are not enough; the desk says what to prepare
+// start: a plan that fails, for the tests
 export const LEVELS = [
   {
     id: 'harbour',
@@ -38,21 +44,8 @@ export const LEVELS = [
         wish: 'Spend no more than 24,000.', wishMaxSpent: 24000, wishMet: (m) => m.spent <= 24000,
         budget: 40000, fee: 9000, need: need(harbour(), 'footprint'),
         spots: ['C2-0', 'C3-0', 'K1-0', 'K2-0'], // so many charges are asked for, and where Marta would put them, in her order
-        // the taught job
-        taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys), ownCharges: 16 },
-        hints: {
-          try: 'My nephew made this: all charges at once. Fire it and see what happens.',
-          street: 'Down, yes. But look at the street.',
-          floors: 'Now you. What holds it up? Take the top floors off.',
-          loads: 'Which columns work hardest? Switch on the load view.',
-          column: 'Click the hottest column.',
-          order: 'My nephew’s charges are still there, all at 0.0. Only change the order.',
-          stroke: 'Click the middle: the blast starts there and runs outwards.',
-          learned: 'Same charges, other order, other fall. Now it is your turn.',
-          clean: 'Three stars. Now try your own plan, with fewer charges.',
-          own: 'Try about 16 charges on the ground floor.',
-          weaken: 'Weaken the core (the thick walls around the stairs) first to make it cheaper.',
-        },
+        // the first job: Marta says where to press. plan: a bad one, for the tests
+        taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys) },
       },
       {
         id: 'carpark', goal: 'carpark', title: 'Lay it in the car park', client: 'Harbour Estate Office', place: 'The same building, a second yard behind it',
@@ -82,9 +75,9 @@ export const LEVELS = [
         place: 'Brick House, twelve floors of flats',
         brief: 'Bring it down on its own ground. Lessons go on in the school on the left, and the corner shop stays whole.',
         wish: 'Spend no more than 23,500.', wishMaxSpent: 23500, wishMet: (m) => m.spent <= 23500,
-        budget: 52000, fee: 15000, need: need(brick(), 'footprint'), maxHeightPct: brick().goals.footprint.pile * 100,
+        budget: 52000, fee: 15000, need: need(brick(), 'footprint'), maxHeightPct: 36,
+        spots: [on(0, 'WC2 WD2 K1 K2'), on(0, 'WB1 WB2 WE1 WE2')],
         start: () => fromSim(levelExamples['brick-house'].footprint.bad, brick().grid.storeys),
-        startNote: 'On the desk lies the plan of the firm before you. They fired it: six charges, and the house did not even notice. Find out why, and do it better.',
         intro: 'No columns in here. So who does the work?',
         hintNotes: [
           'Not every wall carries. Switch on the load view and look which walls glow.',
@@ -100,10 +93,11 @@ export const LEVELS = [
         brief: 'The corner shop has moved out. Lay the house to the right, onto its empty lot. Nothing may fall towards the school.',
         wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
         budget: 30000, fee: 18000, need: need(brick(), 'away'),
+        spots: [on(0, 'WF1 WF2'), on(0, 'WE1 WE2'), on(0, 'K1 K2'), on(0, 'WD2'), on(0, 'WC2'), on(0, 'WB1 WB2')],
         intro: 'Last time the middle went first. Is that still what you want?',
         hintNotes: [
           'A house leans to the side that loses its walls first.',
-          'Start at the right end. Then wall by wall to the left, half a second apart.',
+          'Start at the right end. Then wall by wall to the left, each with its own number.',
           'Leave the left end wall alone: it is the hinge. And an untouched core wall needs two charges, a weakened one only one.',
         ],
         waveMode: 'along',
@@ -128,10 +122,10 @@ export const LEVELS = [
         place: 'Pencil Office, two streets and a long empty strip',
         brief: 'Lay the tower down along the strip, between the two streets.',
         wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
-        // the plan that lies on the desk costs 53,600: it has to be fireable
         budget: 60000, fee: 12000, need: need(pencil(), 'strip'), maxHeightPct: pile(pencil(), 'strip'),
+        first: 'The core is too strong. Weaken it and cut the stairs on the ground floor first.',
+        spots: [on(0, 'A4 B4 C4 D4'), on(0, 'A3 D3 K2'), on(0, 'A2 D2 K1')],
         start: () => fromSim(levelExamples['pencil-office'].strip.bad, pencil().grid.storeys),
-        startNote: 'On the desk lies the good plan of the Brick House, copied to the tower: middle first, two floors. Fire it, or do better.',
         intro: 'Straight down? The rubble would sit on its own feet. They want it on the strip.',
         hintNotes: [
           'A tree falls to the side where you cut the notch.',
@@ -147,14 +141,15 @@ export const LEVELS = [
         brief: 'Same tower, shorter strip. Do not touch the depot.',
         wish: 'Use at most 22 charges.', wishMaxCharges: 22, wishMet: (m) => m.charges <= 22,
         budget: 40000, fee: 26000, need: need(pencil(), 'sections'), maxHeightPct: pile(pencil(), 'sections'),
+        spots: [5, 0].flatMap((s) => [on(s, 'A4 B4 C4 D4'), on(s, 'A3 D3 K2'), on(s, 'A2 D2 K1')]),
         start: () => fromSim(levelExamples['pencil-office'].sections.bad, pencil().grid.storeys),
         intro: 'It is 77 metres long. The strip is not. So make it shorter while it falls.',
         hintNotes: [
           'One hinge on the ground floor: the whole length lands on the depot. You need two hinges.',
-          'Cut the 5th, 6th or 7th floor first. Wait two seconds. Then cut the ground floor.',
+          'Cut the 5th, 6th or 7th floor first. Then cut the ground floor.',
           'Weaken the core only on the ground floor. On the upper cut an untouched core wall takes two charges.',
         ],
-        waveMode: 'along', rowStep: 0.6, cuts: [6, 0], wait: 2,
+        waveMode: 'along', rowStep: 0.6, cuts: [6, 0], wait: 1,
       },
     ],
   },
@@ -177,13 +172,13 @@ export const LEVELS = [
         brief: 'Bring it down on its own square. On Monday people work in the office blocks next to it: they stay whole.',
         wish: 'Use at most 30 charges.', wishMaxCharges: 30, wishMet: (m) => m.charges <= 30,
         budget: 60000, fee: 30000, need: need(glass(), 'sections-down'), maxHeightPct: pile(glass(), 'sections-down'),
+        spots: [16, 10, 0].flatMap((s) => [on(s, 'K1 K2'), on(s, 'A2 A3 B1 B4 C1 C4 D2 D3')]),
         start: () => fromSim(levelExamples['glass-tower']['sections-down'].bad, glass().grid.storeys),
-        startNote: 'On the desk lies the good plan of the Pencil Office: one notch on the ground floor. Fire it, or do better.',
         intro: 'One hundred and fifty metres. Where does it break? Only where you tell it to.',
         hintNotes: [
           'Switch on the load view. Some floors stay pale: there a belt helps. A cut there does little.',
           'A belt stops the collapse. Cut one floor in each part: above the upper belt, between the belts, and the ground floor.',
-          'The top part first, then one second to the next. On each floor the middle first. The corner columns break without your help.',
+          'The top part first, then the next. On each floor the middle first. The corner columns break without your help.',
         ],
         waveMode: 'start', cuts: [16, 10, 0], wait: 1,
       },
@@ -194,14 +189,15 @@ export const LEVELS = [
         brief: 'Lay the tower into the park. The park is only half as long as the tower. Do not touch the boat house.',
         wish: 'Use at most 18 charges.', wishMaxCharges: 18, wishMet: (m) => m.charges <= 18,
         budget: 40000, fee: 34000, need: need(glass(), 'gap'), maxHeightPct: pile(glass(), 'gap'),
+        spots: [on(16, 'A4 B4 C4 D4'), on(16, 'A3 D3'), on(16, 'A2 D2 K1'), on(16, 'K2'), on(0, 'A4 B4 C4 D4'), on(0, 'A3 D3'), on(0, 'K1'), on(0, 'K2')],
         start: () => fromSim(levelExamples['glass-tower'].gap.bad, glass().grid.storeys),
         intro: 'The park is 75 metres long. The tower is not. Fold it.',
         hintNotes: [
           'One notch on the ground floor: the top lands on the boat house.',
-          'Make a notch above the upper belt first. Three seconds later one on the ground floor. Both to the front, the back row stays.',
+          'Make a notch above the upper belt first. Then one on the ground floor. Both to the front, the back row stays.',
           'More cuts make shorter pieces, and those often fall at the foot of the tower. Two cuts are enough.',
         ],
-        waveMode: 'along', rowStep: 0.5, cuts: [16, 0], wait: 3,
+        waveMode: 'along', rowStep: 0.5, cuts: [16, 0], wait: 1,
       },
     ],
   },
@@ -224,8 +220,9 @@ export const LEVELS = [
         brief: 'Bring down all four houses. There is money for charges in two of them. The bakery stays open.',
         wish: 'Spend at most 16,000.', wishMaxSpent: 16000, wishMet: (m) => m.spent <= 16000,
         budget: 20000, fee: 36000, need: need(street(), 'row'), maxHeightPct: pile(street(), 'row'),
+        first: 'One house is too firm: the push ends there. Weaken its walls first.',
+        spots: ['N1 N2', 'P1 P2', 'Q1 Q2', 'D1 D2', 'C1 C2', 'B1 B2'].map((l) => on(0, l)),
         start: () => fromSim(levelExamples['old-street'].row.bad, street().grid.storeys),
-        startNote: 'A quick plan is on the desk: six charges in the Hat Shop, nothing else. Fire it, or do better.',
         intro: 'They stand close together. Let one house push the next.',
         hintNotes: [
           'A house falls to the side that loses its supports first. Leave the last row whole: it is the hinge.',
@@ -245,6 +242,8 @@ export const LEVELS = [
         brief: 'Bring down all four houses. There is money for charges in one of them only. Nothing may fall on the bakery.',
         wish: 'Spend at most 9,000.', wishMaxSpent: 9000, wishMet: (m) => m.spent <= 9000,
         budget: 10000, fee: 40000, need: need(street(), 'one'), maxHeightPct: pile(street(), 'one'),
+        first: 'One house is too firm: the push ends there. Weaken its walls first.',
+        spots: ['D1 D2', 'C1 C2', 'B1 B2'].map((l) => on(0, l)),
         intro: 'One push for the whole street. Where do you start, so that the last house hits nobody?',
         hintNotes: [
           'The last house falls the same way as the first one. There must be room on that side.',
@@ -274,8 +273,9 @@ export const LEVELS = [
         brief: 'Bring down the whole house behind the front wall. The front wall must stand at the end, whole.',
         wish: 'Spend at most 23,000.', wishMaxSpent: 23000, wishMet: (m) => m.spent <= 23000,
         budget: 28000, fee: 46000, need: 0,
+        first: 'The front wall cannot stand alone yet. Cut its ties and set props first.',
+        spots: ['A1 B1 C1 D1', 'A2 B2 C2 D2', 'A3 D3', 'A4 B4 C4 D4'].map((l) => on(0, l)),
         start: () => fromSim(levelExamples['old-theatre'].yard.bad, theatre().grid.storeys),
-        startNote: 'A quick plan is on the desk: the back wall goes first, and two props hold the front. Fire it, or do better.',
         intro: 'The front wall has to stay. Everything behind it goes.',
         hintNotes: [
           'Steel ties join the front wall to the house. Today they hold it up. When the house falls, they pull it down.',
@@ -291,8 +291,9 @@ export const LEVELS = [
         brief: 'The front wall must stand at the end, whole. This time a workshop stands close behind the stage. Nothing may fall into it.',
         wish: 'Spend at most 27,000.', wishMaxSpent: 27000, wishMet: (m) => m.spent <= 27000,
         budget: 30000, fee: 52000, need: 0,
+        first: 'The front wall cannot stand alone yet. Cut its ties and set props first.',
+        spots: ['A3 D3', 'A2 B2 C2 D2', 'A1 B1 C1 D1 A4 B4 C4 D4'].map((l) => on(0, l)),
         start: () => fromSim(levelExamples['old-theatre'].workshop.bad, theatre().grid.storeys),
-        startNote: 'The plan on the desk is made for a long yard: back wall first, then row by row to the front.',
         intro: 'There is no yard now. The front wall stays, and so does the workshop. So where can it all fall?',
         hintNotes: [
           'The hall is one big empty room. What falls into it hits nobody.',

@@ -44,7 +44,7 @@ export function strip(building, { goal, house, use, plan }) {
     const weak = ground.filter((m) => plan.prep.some((p) => p.id === m.id)).length, p = push[k];
     return `<button data-act="house ${k}" class="${k === house ? 'now' : ''}" aria-label="${h.name}, works at ${u} %">
       <em>${p ? (p.to < 0 ? '◀' : p.to > 0 ? '▶' : '▼') : ''}</em><i style="height:${Math.round((h.grid.levels.at(-1) / low) * 44)}px;--u:${Math.min(100, u)}%;--c:${BAND.find(([t]) => u <= t)[1]}"><b>${u} %</b></i>
-      <span>${h.name}</span><small>${p ? `${p.n}${p.end > p.start ? `, ${p.start.toFixed(1)} to ${p.end.toFixed(1)} s` : ` at ${p.start.toFixed(1)} s`}` : weak ? 'weakened' : '&nbsp;'}</small></button>`;
+      <span>${h.name}</span><small>${p ? `${p.n} charge${p.n > 1 ? 's' : ''}` : weak ? 'weakened' : '&nbsp;'}</small></button>`;
   };
   const bakery = `<div class="stays"><em></em><i></i><span>${next.name}</span><small>stays</small></div>`;
   return `<p>How hard each ground floor works:</p><div class="street">${next.x0 < 0 ? bakery : ''}${building.houses.map(tab).join('')}${next.x0 > 0 ? bakery : ''}</div>`;

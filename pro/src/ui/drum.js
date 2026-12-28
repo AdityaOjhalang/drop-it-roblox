@@ -1,6 +1,5 @@
 // A round house with a spiral, on the desk: the ramp unrolled (ten turns, each a button; whole turns in a row are one chain) and the ring
 // from above (createRingPlan: the same functions as createPlan of plan2d.js, for a house that is a circle).
-import { readStroke } from '../game/drum.js';
 import { runs, spiralView } from '../sim/index.js';
 import { turnList } from '../sim/explain-drum.js';
 import { BAND } from './bands.js';
@@ -27,7 +26,7 @@ export function turns(building, plan, by) {
   const bar = (s, a, b, cls) => `<path class="${cls}" d="M${(s + a) * W} ${up(s + a)}L${(s + b) * W} ${up(s + b)}"/>`;
   const road = view.map(({ storey: s, by: cut, use, chain }) => `<path class="legs" style="stroke:${tone(use)}" d="M${(s + 0.5) * W} ${up(s + 0.5)}V100"/>${cut ? bar(s, 0.04, 0.96, `gone ${cut}`) : `${bar(s, chain && s > chain[0] ? 0 : 0.06, chain && s < chain[1] ? 1 : 0.94, chain ? 'edge chain' : 'edge')}${bar(s, chain && s > chain[0] ? 0 : 0.09, chain && s < chain[1] ? 1 : 0.91, chain ? 'road chain' : 'road')}`}`);
   const say = { hand: 'cut by hand', charge: 'cut by charge' };
-  const button = ({ storey: s, by: cut, use, chain }) => `<button data-act="turn ${s}" aria-pressed="${!!cut}" aria-label="Turn ${s}: ${cut ? say[cut] : chain ? `whole, together with turns ${chain[0]} to ${chain[1]}` : 'whole'}. Columns ${pct(use)} %. ${cut === by ? 'Make it whole' : `Cut it by ${by}`}">${cut ? `<em class="${cut}" style="top:${(up(s + 0.5) * 1.04).toFixed(1)}px">${cut === 'hand' ? 'hand' : '0.0'}</em>` : ''}<i class="${use > 1 ? 'over' : ''}">${pct(use)}</i><b>${s}</b></button>`;
+  const button = ({ storey: s, by: cut, use, chain }) => `<button data-act="turn ${s}" aria-pressed="${!!cut}" aria-label="Turn ${s}: ${cut ? say[cut] : chain ? `whole, together with turns ${chain[0]} to ${chain[1]}` : 'whole'}. Columns ${pct(use)} %. ${cut === by ? 'Make it whole' : `Cut it by ${by}`}">${cut ? `<em class="${cut}" style="top:${(up(s + 0.5) * 1.04).toFixed(1)}px">${cut === 'hand' ? 'hand' : '1'}</em>` : ''}<i class="${use > 1 ? 'over' : ''}">${pct(use)}</i><b>${s}</b></button>`;
   return `<div class="turns"><div><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${road.join('')}</svg>${view.map(button).join('')}</div><p><span>ground</span><span>load of the columns under each turn</span><span>roof</span></p></div>`;
 }
 
@@ -136,24 +135,14 @@ export function createRingPlan(canvas, building) {
     }
     g.fillStyle = '#dcecff';
     for (let a = 0; a < ring.axes; a++) word(grid.letters[a], ...pol(R + (a % 2 ? 3.4 : 2.9), a * TAU / ring.axes));
-    // the brush stroke
-    if (s.stroke?.length) {
-      const pts = s.stroke.map((p) => paper(...p));
-      g.strokeStyle = 'rgba(255,196,64,0.6)'; g.lineWidth = max(12, scale * 1.6); g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))); g.stroke();
-      if (pts.length > 1) { // an arrow says which way
-        const e = pts.at(-1), b = pts[max(0, pts.length - 4)], a = atan2(e[1] - b[1], e[0] - b[0]), l = max(15, scale * 2.2);
-        g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(e[0] + cos(a) * l, e[1] + sin(a) * l); g.lineTo(e[0] + cos(a + 2.3) * l, e[1] + sin(a + 2.3) * l); g.lineTo(e[0] + cos(a - 2.3) * l, e[1] + sin(a - 2.3) * l); g.fill();
-      }
-      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(...pts[0], max(11, scale * 1.4), 0, TAU); g.fill(); g.fillStyle = '#1c2a3a'; g.fillText('1', pts[0][0], pts[0][1] + 0.5);
-    }
     // charges: painted boxes with their second
     g.font = lettering('button', max(15, round(size * 0.56)));
     for (const [id, c] of s.charges) {
       const m = byId.get(id); if (m?.storey !== s.floor) continue;
       const [x, y] = spot(m), flash = s.flash?.has(id), k = flash ? 1.3 : 1;
-      g.fillStyle = flash ? '#fff3b0' : c.type === 'push' ? '#2f6fd6' : '#d8392b'; g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
+      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : '#d8392b'; g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
       g.beginPath(); g.roundRect(x - size * k / 2, y - size * k / 2.6, size * k, size * k / 1.3, 3); g.fill(); g.stroke();
-      g.fillStyle = flash ? '#1b130f' : '#fff'; g.fillText(c.delay.toFixed(1), x, y + 0.5);
+      g.fillStyle = flash ? '#1b130f' : '#fff'; g.fillText(c.no ?? c.delay.toFixed(1), x, y + 0.5);
     }
     // rings round what is chosen or hinted at
     const mark = (id, color, dash, grow = 0) => { const m = byId.get(id); if (m?.storey !== s.floor) return; g.strokeStyle = color; g.lineWidth = 3; g.setLineDash(dash); g.beginPath(); g.arc(...spot(m), max(17, scale * 2) + grow, 0, TAU); g.stroke(); g.setLineDash([]); };
@@ -163,9 +152,6 @@ export function createRingPlan(canvas, building) {
     // words last, on top
     g.font = lettering('label', small); g.fillStyle = '#dcecff'; g.textAlign = 'left'; word(`Floor ${s.floor}`, 10, small);
     if (cellar) { const x = paper(cellar.x1, 0)[0]; g.fillStyle = '#ffd9b0'; word('old vault', 10, small * 2.4); g.textAlign = 'center'; g.fillStyle = '#d4f0c8'; word('park', w - 34, h / 2 + small * 1.8); }
-    if (s.stroke?.length > 2) { // what the stroke means
-      g.fillStyle = 'rgba(16,38,62,0.9)'; g.fillRect(0, h - small * 1.35, w, small * 1.35); g.fillStyle = '#ffe9a8'; g.textAlign = 'center'; g.fillText(readStroke(building, s.stroke).text, w / 2, h - small * 0.64);
-    }
     if (s.box) { const [a, b] = s.box.map((p) => paper(...p)); g.strokeStyle = '#ffd23f'; g.fillStyle = 'rgba(255,210,63,0.15)'; g.lineWidth = 2; g.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); g.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
   }
   return { draw, toPlan, toPage, memberAt };

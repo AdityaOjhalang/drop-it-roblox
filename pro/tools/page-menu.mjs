@@ -84,7 +84,9 @@ try {
   await press('#skipschool');
   await until(() => !document.body.classList.contains('school') && window.game?.ui.step === 'job' && !window.menu.busy);
   console.log('     training skipped, in the first job after', since(), 's');
-  await press('[data-act="try"]');
+  await press('[data-act="step charges"]');
+  await page.evaluate(() => { for (const id of ['C2-0']) { window.game.hand.start(id); window.game.hand.end(); } });
+  await press('[data-act="firenow"]');
   await until(() => window.game.ui.phase === 'plunger');
   await wait(400); // the plunger rises into its place
   if (touch) {
@@ -95,7 +97,7 @@ try {
   } else { await page.keyboard.down('Space'); await wait(800); await page.keyboard.up('Space'); }
   await until(() => window.game.ui.phase === 'playing' && window.game.ui.tick >= (window.game.ui.runDamage?.blastTick ?? 0));
   const boom = Number(since());
-  note('first boom without the training: at most 3 clicks and 26 s', clicks <= 3 && boom <= 26, `${clicks} clicks and the plunger, ${boom} s`);
+  note('first boom without the training: at most 4 clicks, the charges and 26 s', clicks <= 4 && boom <= 26, `${clicks} clicks and the plunger, ${boom} s`);
   await until(() => window.game.ui.phase === 'done');
   await until(() => window.menu.scene === 'off');
   let m = await memory();
@@ -224,7 +226,7 @@ try {
     note('keys: from the start into a job', await page.evaluate(() => window.game.ui.step) === 'job');
     await wait(1600);
     await key('ArrowDown'); await shot('keys-game');
-    note('keys: the first arrow finds the red button', await page.evaluate(() => document.activeElement?.dataset.act) === 'try');
+    note('keys: the first arrow finds the red button', await page.evaluate(() => document.activeElement?.dataset.act) === 'step charges');
     await key('Escape');
     await scene('board');
     note('keys: Esc leads back to the city', true);

@@ -113,23 +113,33 @@ export function createRigs(view) {
   }
 
   /** every charge hangs on the nearest one that goes off before it or together with it: a tidy net, and the light runs outwards. With numbers: a chain from 1 to 2 to 3 */
-  function lay(order) {
+  function lay() {
     const list = [...rigs.values()], before = links;
-    const time = (r) => order?.get(r.id) ?? r.delay;
     links = [];
     const floors = new Map();
     for (const r of list) (floors.get(r.floor) ?? floors.set(r.floor, []).get(r.floor)).push(r);
     for (const group of floors.values()) {
       if (group[0].no !== undefined) {
-        group.filter((r) => r.no > 0).sort((a, b) => a.no - b.no).forEach((b, i, row) => { if (i) links.push({ a: row[i - 1], b, key: `${row[i - 1].id}>${b.id}` }); });
+        // each number hangs on the one before it, and what shares a number on its neighbour
+        let last = [];
+        for (const no of [...new Set(group.map((r) => r.no))].filter((n) => n > 0).sort((a, b) => a - b)) {
+          const rest = group.filter((r) => r.no === no), done = last.length ? [] : [rest.shift()];
+          while (rest.length) {
+            let a = null, b = null, d = Infinity;
+            for (const r of rest) for (const o of done.length ? done : last) { const k = Math.hypot(o.pos[0] - r.pos[0], o.pos[2] - r.pos[2]); if (k < d - 0.01) { d = k; a = o; b = r; } }
+            links.push({ a, b, key: `${a.id}>${b.id}` });
+            done.push(b); rest.splice(rest.indexOf(b), 1);
+          }
+          last = done;
+        }
         continue;
       }
-      const rest = [...group].sort((a, b) => time(a) - time(b)), done = [rest.shift()];
+      const rest = [...group].sort((a, b) => a.delay - b.delay), done = [rest.shift()];
       while (rest.length) {
-        const t = time(rest[0]);
+        const t = rest[0].delay;
         let a = null, b = null, d = Infinity;
         for (const r of rest) {
-          if (time(r) > t) break;
+          if (r.delay > t) break;
           for (const o of done) { const k = Math.hypot(o.pos[0] - r.pos[0], o.pos[2] - r.pos[2]); if (k < d - 0.01) { d = k; a = o; b = r; } }
         }
         links.push({ a, b, key: `${a.id}>${b.id}` });
@@ -139,10 +149,10 @@ export function createRigs(view) {
     const had = new Set(before.map((l) => l.key));
     for (const k of born.keys()) if (!links.some((l) => l.key === k)) born.delete(k);
     for (const l of links) if (!had.has(l.key) || !born.has(l.key)) born.set(l.key, laid ? Math.max(now, l.a.from + 0.16, l.b.from + 0.16) : -9);
-    draw(time);
+    draw();
   }
   const P = new THREE.Vector3();
-  function draw(time) {
+  function draw() {
     const pos = [], nor = [], s = [], bo = [], t0 = [], t1 = [], idx = [];
     for (const l of links) {
       if (!seen(l.a.floor)) continue;
@@ -153,7 +163,7 @@ export function createRigs(view) {
         new THREE.Vector3(p.x, p.y - 0.3, p.z), u.clone().setY(p.y - 0.5), up(p, 0.3).setY(y + 0.02),
         u.clone().lerp(w, 0.33).setY(y).add(P.set((w.z - u.z) * bend, 0, (u.x - w.x) * bend)), u.clone().lerp(w, 0.68).setY(y).add(P.set((w.z - u.z) * -bend * 0.6, 0, (u.x - w.x) * -bend * 0.6)),
         up(q, 0.3).setY(y + 0.02), w.clone().setY(q.y - 0.5), new THREE.Vector3(q.x, q.y - 0.3, q.z)], false, 'catmullrom', 0.35);
-      const g = new THREE.TubeGeometry(line, 30, 0.05, 5), first = pos.length / 3, a = g.attributes, n = a.position.count, start = born.get(l.key), ta = time(l.a), tb = time(l.b);
+      const g = new THREE.TubeGeometry(line, 30, 0.05, 5), first = pos.length / 3, a = g.attributes, n = a.position.count, start = born.get(l.key), ta = l.a.delay, tb = l.b.delay;
       for (let i = 0; i < n; i++) { s.push(a.uv.getX(i)); bo.push(start); t0.push(ta); t1.push(tb); }
       for (const v of a.position.array) pos.push(v);
       for (const v of a.normal.array) nor.push(v);
@@ -180,7 +190,7 @@ export function createRigs(view) {
     const age = clock - r.from;
     if (r.from === LATER) { Q.identity(); const k = 0.94 + 0.06 * Math.sin((clock - r.since) * 7); for (const o of r.at) put(soft, o.x, o.y, o.z, k, k, k, tint[r.type]); return; }
     if (age < 0) return;
-    const p = pulse ? pulse.at - (pulse.times.get(r.id) ?? r.delay) : -1, glow = p >= 0 ? Math.exp(-p * 4.5) : 0;
+    const p = pulse ? pulse.at - r.delay : -1, glow = p >= 0 ? Math.exp(-p * 4.5) : 0;
     r.at.forEach((o, i) => {
       const a = age - i * 0.022, k = Math.max(0, Math.min(1, a / SNAP)), far = (1 - k * k) * 0.8; // it flies in, faster and faster
       const hit = a > SNAP && a < 0.6 ? Math.exp(-(a - SNAP) * 13) * Math.cos((a - SNAP) * 38) * 0.3 : 0; // and gives a little
@@ -243,13 +253,8 @@ export function createRigs(view) {
     },
     /** a fall (a run of src/sim) at this tick: what has fired is gone, what has not rides on its column. null: all in their places */
     fall(next, at = 0) { run = next; tick = at; },
-    /** the light runs: at = seconds since the first one, times = Map id -> seconds. null: off */
-    pulse(at, times) {
-      if (at === null) { if (pulse?.own) { pulse = null; lay(); } pulse = null; return; }
-      const own = times && pulse?.times !== times; // another order while the brush is drawing: the cable follows it
-      if (own) lay(times);
-      pulse = { at, times: times ?? new Map(), own: !!times };
-    },
+    /** the light runs: at = seconds since the first one. null: off */
+    pulse(at) { pulse = at === null ? null : { at }; },
     /** the part under the pointer. type: a see-through charge sits there too; color of the light */
     aim(id, { type = null, color = '#ffd23f' } = {}) {
       const k = id ? `${id}|${type}|${color}|${cut}` : '';
@@ -277,7 +282,7 @@ export function createRigs(view) {
       for (const m of all) m.count = 0;
       wireMat.uniforms.now.value = clock;
       wireMat.uniforms.pulse.value = pulse ? pulse.at : -1;
-      if (slack) { slack = false; for (const l of links) if (born.get(l.key) > now + 1000) born.set(l.key, Math.max(l.a.from, l.b.from) === LATER ? LATER : now + 0.1); draw((r) => (pulse?.own ? pulse.times.get(r.id) : null) ?? r.delay); }
+      if (slack) { slack = false; for (const l of links) if (born.get(l.key) > now + 1000) born.set(l.key, Math.max(l.a.from, l.b.from) === LATER ? LATER : now + 0.1); draw(); }
       for (const o of loads) { Q.setFromAxisAngle(UP, 0); can(o.type, o.x, o.y, o.z, o.yaw, 1, 1, tint[o.type]); }
       const since = run ? (tick - run.fireTick) / 60 : -Infinity, pose = run?.pose(tick);
       let first = Infinity;

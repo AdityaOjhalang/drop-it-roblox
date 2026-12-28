@@ -56,7 +56,7 @@ export function createPlan(canvas, building, front) {
 
   /**
    * @param s {floor, removed:Set, weakened:Set, wrapped:Set, charges: Map id -> {delay,type,n, no (its number, instead of the seconds)}, use (id->0..1) | null,
-   *           selected, stroke, box, flash:Set, tight:string[], hint:string[]}
+   *           selected, box, flash:Set, tight:string[], hint:string[]}
    */
   function draw(s) {
     fit();
@@ -151,15 +151,6 @@ export function createPlan(canvas, building, front) {
       if (s.wrapped.has(m.id)) { g.strokeStyle = '#d9c393'; g.lineWidth = 3; g.beginPath(); g.arc(px(mx), pz(mz), Math.max(10, 0.85 * scale), 0, 7); g.stroke(); }
       if (s.selected === m.id) { g.strokeStyle = '#4fe3ff'; g.lineWidth = 3; g.beginPath(); g.arc(px(mx), pz(mz), Math.max(13, 1.15 * scale), 0, 7); g.stroke(); }
       if (s.hint?.includes(m.id)) { g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.setLineDash([5, 4]); g.beginPath(); g.arc(px(mx), pz(mz), Math.max(13, 1.1 * scale) + Math.sin(performance.now() / 160) * 3, 0, 7); g.stroke(); g.setLineDash([]); }
-    }
-
-    // the brush stroke
-    if (s.stroke?.length) {
-      g.strokeStyle = 'rgba(255,196,64,0.55)'; g.lineWidth = Math.max(10, scale * 0.9);
-      g.beginPath(); s.stroke.forEach(([x, z], i) => (i ? g.lineTo(px(x), pz(z)) : g.moveTo(px(x), pz(z)))); g.stroke();
-      const [sx, sz] = s.stroke[0];
-      g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(px(sx), pz(sz), Math.max(8, scale * 0.6), 0, 7); g.fill();
-      g.fillStyle = '#1c2a3a'; g.fillText('1', px(sx), pz(sz));
     }
 
     // charges: painted boxes with their second

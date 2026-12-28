@@ -77,11 +77,11 @@ export function summarizeFall(building, res = {}, m = {}) {
   } else if (how === 'folded') {
     summary = res.first === 'middle' ? 'The middle went first and pulled the sides in.' : res.stub ? 'It sank into its own ground, but part of the stair core still stands.' : 'It sank into its own ground.';
     fallback = (m.neighbours ?? 0) > 0
-      ? 'Paint a slower order, so the middle has time to pull the walls in.'
+      ? 'Fire the middle first and give the sides later numbers, so it has time to pull the walls in.'
       : (m.top ?? 0) > 10 ? 'Add charges on an upper floor to break up the top.' : '';
   } else if (how === 'dropped') {
     summary = res.first === 'all' ? 'Everything let go at once, so nothing pulled it together.' : 'It came down in one lump, because nothing pulled it together.';
-    fallback = 'Paint an order from the middle outwards.';
+    fallback = 'Change the order: fire the middle first, the sides last.';
   } else if (how === 'tall') {
     summary = 'All supports went, but the block above stayed in one piece.';
     fallback = 'Add charges on an upper floor to break up the top.';
@@ -407,7 +407,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     // Building is down, but inZonePct < job.need
     if (!laySide) {
       if (allAtOnce || !middleWentFirst) {
-        return { text: 'Paint an order from the middle outwards so it folds into its own footprint.', step: 'order', kind: 'order_middle' };
+        return { text: 'Change the order: fire the middle first, so it folds into its own footprint.', step: 'order', kind: 'order_middle' };
       }
       if (pushCount > 0) {
         return { text: 'Swap the Push charges for Cut charges so rubble stays inside the zone.', step: 'charges', kind: 'swap_push_to_cut' };
@@ -418,12 +418,12 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         return { text: `Charge the outer ${noun} too, last, so the walls pull inwards into the zone.`, step: 'charges', kind: 'charge_outer', meta: { missing: outerMissing.map((o) => o.id) } };
       }
       if (spread < 1.5) {
-        return { text: 'Paint a slower order from the middle outwards, so the middle has time to pull the sides in.', step: 'order', kind: 'order_slower' };
+        return { text: 'Give the sides later numbers than the middle, so it has time to pull them in.', step: 'order', kind: 'order_slower' };
       }
       if (upperCharges.length === 0) {
         return { text: 'Add charges on an upper floor so the top breaks up inside the zone.', step: 'charges', kind: 'charge_upper' };
       }
-      return { text: 'Paint a slower order from the middle outwards, so the sides pull in tighter.', step: 'order', kind: 'order_slower' };
+      return { text: 'Use more numbers: the middle first, then step by step to the sides.', step: 'order', kind: 'order_slower' };
     }
 
     // Directional lay goal (derived from zone, e.g. carpark z+ or Brick House away x+)
@@ -443,8 +443,8 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     if (allAtOnce || !leadWentFirst) {
       return {
         text: laySide === 'z+'
-          ? `Paint an order along a stroke from the front (${dest.replace(/^into the /, '')}) towards the back.`
-          : `Paint an order along a stroke from the ${SIDE_END[laySide]} towards the ${SIDE_END[hingeSide]}.`,
+          ? 'Change the order: fire the front row first, then row by row to the back.'
+          : `Change the order: fire the ${SIDE_END[laySide]} first, then step by step to the ${SIDE_END[hingeSide]}.`,
         step: 'order',
         kind: 'order_front',
         meta: { side: laySide },
@@ -468,8 +468,8 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     if (spread < 1.2) {
       return {
         text: laySide === 'z+'
-          ? 'Paint a slower order from front to back so the front drops well before the rest.'
-          : `Paint a slower order from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]} so that side drops well before the rest.`,
+          ? 'Give each row its own number, from the front to the back, so the front drops well before the rest.'
+          : `Use more numbers, from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]}, so that side drops well before the rest.`,
         step: 'order',
         kind: 'order_slower',
         meta: { side: laySide },
@@ -483,7 +483,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         meta: { side: laySide },
       };
     }
-    return { text: `Paint a slower order from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]} so the building leans further ${dest}.`, step: 'order', kind: 'order_slower', meta: { side: laySide } };
+    return { text: `Use more numbers, from the ${SIDE_END[laySide]} to the ${SIDE_END[hingeSide]}, so the building leans further ${dest}.`, step: 'order', kind: 'order_slower', meta: { side: laySide } };
   }
 
   // ---------------- Star 2: clean street
@@ -497,7 +497,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
       const uncharged = line.filter((o) => !isChargedEnough(o.id));
       if (allAtOnce) {
         return {
-          text: `Everything fired at once and threw rubble at the ${nh.name.toLowerCase()}. Paint an order from the middle outwards.`,
+          text: `Everything fired at once and threw rubble at the ${nh.name.toLowerCase()}. Change the order: fire the middle first.`,
           step: 'order',
           kind: 'order_middle',
         };
@@ -520,7 +520,7 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         };
       }
       return {
-        text: 'Paint a slower order, so the middle has time to pull the walls in.',
+        text: 'Fire the middle first and give the sides later numbers, so it has time to pull the walls in.',
         step: 'order',
         kind: 'neighbour_slower',
         meta: { neighbour: nh.id },
@@ -582,6 +582,9 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
           meta: { remove: dropIds, extra },
         };
       }
+      const all = building.members.filter((o) => o.charges && charges.some((c) => c.id === o.id)), far = (k) => Math.max(...all.map((o) => Math.abs(o.pos[k])));
+      const edges = laySide ? [] : all.filter((o) => Math.abs(o.pos[0]) >= far(0) && Math.abs(o.pos[2]) >= far(2)).map((o) => o.id);
+      if (edges.length && edges.length >= extra) return { text: `You used ${have} charges, the client wants ${want}. Leave out the corners: they break without your help.`, step: 'charges', kind: 'wish_drop_corners', meta: { remove: edges, extra } };
       return {
         text: `You used ${have} charges, the client wants ${want}. Leave out ${extra} that fire last.`,
         step: 'charges',
@@ -738,11 +741,11 @@ function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
     const musts = want.charges.filter((c) => !corner(member.get(c.id))); // corners between free sides break on their own
     const count = (list, id) => list.filter((c) => c.id === id).length;
     const out = [];
-    if (musts.some((c) => count(have, c.id) < count(want.charges, c.id))) out.push('charge every support (“Charge this floor”)');
+    if (musts.some((c) => count(have, c.id) < count(want.charges, c.id))) out.push('charge every support');
     if (side && (out.length || want.hinge.some((id) => count(have, id)))) out.push('take the charges off the back row, the hinge the tower turns on');
     const last = Math.max(...musts.map((c) => c.base)), first = Math.min(...musts.map((c) => c.base));
     const at = (base) => have.filter((c) => musts.some((w) => w.id === c.id && w.base === base)).map((c) => c.delay);
-    if (out[0]?.startsWith('charge') || Math.max(...at(first)) >= Math.min(...at(last)) - 0.3) out.push(side ? 'brush the order from the front row to the back' : 'brush the order from the middle outwards');
+    if (out[0]?.startsWith('charge') || Math.max(...at(first)) >= Math.min(...at(last)) - 0.3) out.push(side ? 'fire the front row first and the back last' : 'fire the middle first');
     return out;
   };
   const steps = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')}, then ${list.at(-1)}` : list[0]);
@@ -753,16 +756,11 @@ function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
   const waitTip = (by) => {
     const waits = needed.map((f, k) => [f, Math.round(Math.max(0, Math.min(6, (plan.floorExtra?.[f] ?? 0) + by[k])) * 10) / 10]).filter(([f], k) => k && Math.abs(by[k]) > 0.05);
     if (!waits.length) return null;
-    const text = waits.length > 1
-      ? `The cuts go one after the other, from the top down. Take “Paint order” and set “This floor waits”: ${and(waits.map(([f, to]) => `${names[f]} ${to.toFixed(1)} s`))}.`
-      : `The upper cut has to go first. On the ${names[waits[0][0]]}, take “Paint order” and set “This floor waits” to ${waits[0][1].toFixed(1)} s.`;
+    const text = `The cuts go one after the other, from the top down. Change the order: first ${needed.map((f) => `the ${names[f]}`).join(', then ')}.`;
     return { text, step: 'order', kind: 'tower_wait', meta: { waits } };
   };
 
-  if (s.goal) { // the goal is met, the street is not clean
-    if (needed.length < 2 || !(m.neighbourHits ?? []).some((h) => h.hit > 0.1)) return null; // windows: as for every house
-    return early(job.wait + 1)[1] > 0 ? waitTip(needed.map((_, k) => 0.5 * k)) : null;
-  }
+  if (s.goal) return null; // the goal is met, the street is not clean: as for every house
   if (res.early) return null;
   // floors that lack the same are said together
   const lack = needed.map((f) => [f, lacks(f)]).filter(([, l]) => l.length);
@@ -786,7 +784,6 @@ function towerTip({ building, job, plan, fired, res, m, s, misses = 9 }) {
   if (off.some((d) => d > room)) return waitTip(off);
   const soft = building.members.filter((o) => (belts ? needed.includes(o.storey) && o.kind === 'core' : o.storey === 0 && (o.kind === 'core' || o.kind === 'stair')) && !prep.some((p) => p.id === o.id));
   if (soft.length) return { text: belts ? `Weaken both core walls on ${the([...new Set(soft.map((o) => o.storey))].reverse())}.` : 'Weaken both core walls on the ground floor and cut the stairs there.', step: 'prepare', kind: 'tower_weaken', meta: { ids: soft.map((o) => [o.id, o.kind === 'stair' ? 'remove' : 'weaken']) } };
-  if (off.some((d) => d < -room)) return waitTip(off);
   return { text: (belts && res.advice) || 'The cuts are where they belong. Read “Show why”: it says what let go too early or too late.', step: 'charges', kind: 'tower_why' };
 }
 

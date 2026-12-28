@@ -118,10 +118,10 @@ test('the first miss says why and gives a direction, only the second one says wh
   }
 });
 
-test('the card of a house shows from when to when it fires', () => {
+test('the card of a house shows how many charges are in it', () => {
   const card = (charges) => strip(B, { goal: 'row', house: 0, use: {}, plan: fromSim({ goal: 'row', prep: [], charges }, 9) });
-  assert.match(card(lay('shop', 'right')), /<small>6, 0\.0 to 1\.0 s<\/small>/);
-  assert.match(card(lay('shop', 'right').map((c) => ({ ...c, delay: 0 }))), /<small>6 at 0\.0 s<\/small>/);
+  assert.match(card(lay('shop', 'right')), /<small>6 charges<\/small>/);
+  assert.match(card(lay('shop', 'right').slice(0, 1)), /<small>1 charge<\/small>/);
 });
 
 test('the remark belongs to the long row only, and the save keeps it', () => {

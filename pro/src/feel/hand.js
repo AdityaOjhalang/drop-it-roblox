@@ -65,8 +65,11 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     visit(id);
     return row;
   }
+  const thin = (id) => building.members.find((o) => o.id === id).kind === 'partition';
   function visit(id) {
     if (!id || row.seen.has(id) || !game.free(id)) return;
+    row.light ??= thin(id);
+    if (thin(id) && !row.light) return; // a row along the strong walls leaves out the dividing ones it crosses
     row.seen.add(id);
     if (game.has(id) === row.add) return;
     if (row.add) game.put(id); else game.take(id);
@@ -187,6 +190,7 @@ export function createPlanInk() {
   return {
     canvas,
     on(view, over) { planView = view; planCanvas = over; },
+    clear() { pops.length = 0; },
     pop(id, on, wait = 0) { pops.push({ id, on, t: performance.now() / 1000 + wait }); },
     /** links: of the cable, on this floor; pulse: null or { at, time(id) } */
     draw(now, { floor, links, aim, type, has, pulse, charges }) {
