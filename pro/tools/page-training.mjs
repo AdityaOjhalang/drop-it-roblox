@@ -24,8 +24,8 @@ await until('all');await p.waitForTimeout(800);await shot('all');await press('[d
 const fire=async(k)=>{await p.waitForFunction(()=>!document.querySelector('#plunger').hidden,null,{timeout:30000});await p.waitForTimeout(900);await shot(k+'-plunger');const r=await p.locator('#handle').boundingBox(),x=r.x+r.width/2,y=r.y+20;if(k==='a'){await drag([x,y],[x,y+45]);await p.waitForTimeout(500);await shot('early')}await drag([x,y],[x,y+170]);await p.waitForTimeout(700);await shot(k+'-bang');await p.waitForTimeout(2000);await shot(k+'-fall')};
 await fire('a');await until('see');await p.waitForTimeout(600);await shot('see');await press('[data-school="stand"]');await until('order');await p.waitForTimeout(1500);await shot('order');
 const r=await p.evaluate(()=>{const c=document.querySelector('#plan').getBoundingClientRect(),v=window.game.planView,q=v.toPage('B2-0'),w=v.toPage('C2-0'),d=v.toPage('D2-0');return{m:[(q[0]+w[0])/2,q[1]],e:d}});
-await drag(r.e,r.m);await p.waitForTimeout(400);await shot('order-wrong');log(await id());
-await drag(r.m,r.e);await until('again');await p.waitForTimeout(700);await shot('again');
+await tap(...r.e);await p.waitForTimeout(400);await shot('order-wrong');log(await id());
+await tap(...r.m);await until('again');await p.waitForTimeout(700);await shot('again');
 await fire('b');await until('done');await p.waitForTimeout(700);await shot('done');log(await p.evaluate(()=>document.querySelector('#lesson').innerText));
 await press('[data-school="end"]');await p.waitForFunction(()=>window.menu.scene==='off'&&window.game?.level.id==='harbour',null,{timeout:60000});await p.waitForTimeout(3000);log('harbour, charges',await p.evaluate(()=>[window.game.state.plan.charges.length,window.game.tutor]));await shot('harbour');
 // ---------------- the first job, as Marta says
@@ -33,7 +33,7 @@ const at=async t=>log('marta:',await p.evaluate(()=>document.querySelector('#hin
 await at();await press('[data-act="step charges"]');await p.waitForTimeout(900);await at();await shot('h-charges');
 await p.locator('[data-act="chargefloor"]').scrollIntoViewIfNeeded();await press('[data-act="chargefloor"]');await p.waitForTimeout(700);await at();
 await p.evaluate(()=>{document.querySelector('#tray').scrollTop=0});await p.waitForTimeout(900);await shot('h-paint');
-const q=await p.evaluate(()=>{const v=window.game.planView,a=v.toPage('A1-0'),b=v.toPage('F4-0'),c=v.toPage('F2-0');return{m:[(a[0]+b[0])/2,(a[1]+b[1])/2],e:c}});await drag(q.m,q.e);await p.waitForTimeout(700);await at();await shot('h-order');
+const q=await p.evaluate(()=>{const v=window.game.planView,a=v.toPage('A1-0'),b=v.toPage('F4-0'),c=v.toPage('F2-0');return{m:[(a[0]+b[0])/2,(a[1]+b[1])/2],e:c}});if(!touch){await p.mouse.move(q.e[0]-20,q.e[1]);await p.mouse.move(...q.e);await p.waitForTimeout(400);await shot('h-hover')}await tap(...q.m);await p.waitForTimeout(700);await at();await shot('h-order');
 log('on the clipboard:',await p.evaluate(()=>[...document.querySelectorAll('#steps button')].map(b=>b.textContent).join(', ')));
 await p.locator('[data-act="firenow"]').scrollIntoViewIfNeeded();await press('[data-act="firenow"]');
 await fire('h');await p.waitForFunction(()=>window.game.ui.step==='inspect',null,{timeout:90000});await p.waitForTimeout(3500);await shot('h-result');

@@ -130,6 +130,9 @@ const tool = (name) => (LEVELS.indexOf(level) >= (FROM[name] ?? 1) || saved.told
   || (name === 'prepare' && plan().prep.length > 0) || (name === 'push' && plan().charges.some((c) => c.type === 'push')));
 /** the first house: place, order, fire, nothing else */
 const simple = () => !SCHOOL && !tool('waves');
+/** there and in the training the order is one point: the blast starts where one clicks and runs outwards */
+const pin = () => SCHOOL || simple();
+const pinAt = ([x, z]) => [[x, z], [x + 0.01, z]];
 const hints = () => state.job.hints;
 
 const plan = () => state.plan;
@@ -213,8 +216,8 @@ function work(ids, action) {
   setTimeout(() => sound.groan(Math.max(...Object.values(liveUse().use))), 250);
 }
 function paintStroke(points) {
-  if (SCHOOL) { if (school.id !== 'order' || !school.tell('stroke', points[0])) { sounds.play('dull'); render(); return; } points = [[0, 0], points.at(-1)]; } // near enough to the middle is the middle
-  const s = { pts: points, mode: ui.waveMode, per: ui.per, ...(HOUSES && { house: ui.house }) };
+  if (SCHOOL) { if (school.id !== 'order' || !school.tell('stroke', points[0])) { sounds.play('dull'); render(); return; } points = pinAt([0, 0]); } // near enough to the middle is the middle
+  const s = { pts: points, mode: pin() ? 'start' : ui.waveMode, per: ui.per, ...(HOUSES && { house: ui.house }) };
   edit(() => {
     if (RING) { plan().charges = paintRing(plan().charges, building, points, s.per); plan().stroke = s; ui.play = { t0: performance.now(), done: new Set(), quiet: true }; return; }
     const f = wave(points, s.mode, s.per);
@@ -222,7 +225,7 @@ function paintStroke(points) {
     plan().charges = [...plan().charges.filter((c) => !inHouse(c.id)), ...paint(mine, (id) => member.get(id).pos, points, s.mode, s.per)];
     s.first = mine.length ? Math.min(...mine.map((c) => f(member.get(c.id).pos[0], member.get(c.id).pos[2]))) : 0;
     plan().stroke = s;
-    ui.play = { t0: performance.now(), done: new Set(), quiet: true }; // once through, to see it
+    ui.play = { t0: performance.now(), done: new Set(), quiet: true, rate: pin() ? 0.45 : 1 }; // once through, to see it
     // in the taught job the upper floor follows a moment behind
     const follow = teaching() && state.job.taught.follow;
     if (follow && plan().charges.some((c) => member.get(c.id).storey === follow.storey)) plan().floorExtra[follow.storey] = follow.extra;
@@ -649,8 +652,16 @@ planCanvas.addEventListener('pointerdown', (e) => {
   const part = placing && hand.onPlan(e.clientX, e.clientY, true), row = part && hand.start(part, 'plan');
   if (row) { row.x = e.clientX; row.y = e.clientY; }
   drag = { start: [e.clientX, e.clientY], pts: [p], moved: false, row: !!part, caught: null };
+  if (pinning()) ui.stroke = pinAt(p);
 });
+const pinning = () => pin() && ui.phase === 'idle' && ui.step === 'charges' && ui.mode === 'brush' && plan().charges.length > 0 && (!SCHOOL || school.id === 'order');
+planCanvas.addEventListener('pointerleave', () => { if (!drag && pin()) ui.stroke = null; });
 planCanvas.addEventListener('pointermove', (e) => {
+  if (pinning() && (drag || (e.pointerType === 'mouse' && !plan().stroke))) { // the order as it would be from here
+    const p = planView.toPlan(e.clientX, e.clientY), was = ui.stroke?.[0];
+    if (!was || Math.hypot(p[0] - was[0], p[1] - was[1]) > 0.5) ui.stroke = pinAt(p);
+    return;
+  }
   if (!drag) return;
   if (drag.row) { if (hand.row) hand.along(e.clientX, e.clientY); return; }
   const p = planView.toPlan(e.clientX, e.clientY), last = drag.pts[drag.pts.length - 1];
@@ -679,6 +690,7 @@ planCanvas.addEventListener('pointerup', (e) => {
   ui.stroke = null;
   hand.end();
   if (d.row) return;
+  if (pinning()) { paintStroke(pinAt(planView.toPlan(e.clientX, e.clientY))); return; }
   if (d.moved && ui.step === 'charges') {
     if (ui.mode === 'brush') {
       if (!plan().charges.length) say('Place charges first, then paint their order.');
@@ -831,7 +843,7 @@ const actions = {
   },
   /** blast when you want: straight to the siren and the plunger. Only an empty or impossible plan says why not */
   firenow: () => { const free = !['count', 'playing', 'rewind'].includes(ui.phase); go('fire'); if (free) allClear(); },
-  playorder: () => { ui.play = { t0: performance.now(), done: new Set() }; render(); },
+  playorder: () => { ui.play = { t0: performance.now(), done: new Set(), rate: pin() ? 0.45 : 1 }; render(); },
   toggle: (v) => {
     edit(() => { protect()[v] = !protect()[v]; });
     const on = protect()[v];
@@ -1159,6 +1171,10 @@ function inspect() {
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices, misses: state.misses(state.key) });
   const demo = teaching() && tutor === 0 && s.down && !m.early && s.windows > 0; // anything else is the player's own try
   if (teaching() && tutor === 0 && s.goal && !demo) tutor = 1;
+  if (simple()) { // there is no brush and no speed yet: her advice about the order is a place
+    const side = laySideOf(building, state.job.goal), place = (t) => t?.replace(/Paint an? [^.]*order[^.]*\./, side ? 'Start the blast at the side where it should fall.' : 'Start the blast in the middle.');
+    rep.tryThis = place(rep.tryThis); if (rep.tip) rep.tip = { ...rep.tip, text: place(rep.tip.text) };
+  }
   ui.result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: rep.tryThis, tip: rep.tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, demo, rubble: rubbleBox(building, run.pose(run.ticks)) };
   if (s.goal && job.secret?.met({ plan: p, houses: m.houses })) { ui.result.secret = job.secret.text; state.found(state.key); }
   if (!demo) {
@@ -1488,14 +1504,14 @@ function traySimple() {
   const n = plan().charges.length, drawn = !!plan().stroke, few = state.job.wishMaxCharges, body = ui.mode !== 'brush'
     ? `<h2>1. Charge the columns</h2><p class="note">${few ? `${isTouch() ? 'Tap' : 'Click'} a column to charge it, once more to take it off. At most ${few} charges earn the wish star.` : 'Without its columns the house falls.'}</p>
       <div class="row">${btn('chargefloor', 'Charge this floor', n ? '' : 'red big')}${n ? btn('clearfloor', 'Clear', 'steel') : ''}<b>${n} charges</b></div>
-      ${n ? `<div class="row">${btn('brush', 'Next: the order', 'red big')}${btn('firenow', 'Fire!', 'big')}</div>` : ''}`
-    : `<h2>2. Paint the order</h2><p class="note">Drag on the plan. Where you start fires first, where you stop fires last.</p>
+      ${n ? `<div class="row">${btn('brush', 'Next: where it starts', 'red big')}${btn('firenow', 'Fire!', 'big')}</div>` : ''}`
+    : `<h2>2. Where does the blast start?</h2><p class="note">${isTouch() ? 'Tap' : 'Click'} on the plan. It starts there and runs outwards: yellow fires first, dark red last.</p>
       <div class="row">${btn('type cut', 'Back to the charges', 'steel')}${drawn ? btn('playorder', 'Show the order', 'steel') : ''}</div>
       ${n ? `<div class="row">${btn('firenow', 'Fire!', drawn ? 'red big' : 'big')}</div>` : ''}`;
   return `<div id="chargeBox"><div id="planslot"></div><div class="side">${body}</div></div>`;
 }
 function trayCharges() {
-  if (SCHOOL) return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>${ui.mode === 'brush' ? 'Paint order' : 'Charges · ground floor'}</h2>${ui.mode === 'brush' ? '' : `<div class="row">${btn('chargefloor', 'Charge this floor', 'big')}</div>`}</div></div>`;
+  if (SCHOOL) return `<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>${ui.mode === 'brush' ? 'Where does it start?' : 'Charges · ground floor'}</h2>${ui.mode === 'brush' ? '' : `<div class="row">${btn('chargefloor', 'Charge this floor', 'big')}</div>`}</div></div>`;
   if (simple()) return traySimple();
   const brush = ui.mode === 'brush', f = planFloor(), sel = ui.selected && countOf(ui.selected) ? plan().charges.find((c) => c.id === ui.selected) : null;
   const tools = `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, !brush && ui.type === 'cut' ? 'on' : 'steel')}${!tool('push') ? '' : btn('type push', `Push · ${money(building.prices.push)}`, !brush && ui.type === 'push' ? 'on' : 'steel')}${btn('brush', 'Paint order', brush ? 'on' : '')}</div>`;
@@ -1791,7 +1807,7 @@ function brushed() {
   const mine = plan().charges.filter((c) => inHouse(c.id));
   if (!(ui.stroke?.length > 1) || !mine.length) return (live = null);
   if (live?.n !== ui.stroke.length || live.pts !== ui.stroke) {
-    const times = new Map([...plan().charges, ...RING ? paintRing(mine, building, ui.stroke, ui.per) : paint(mine, (id) => member.get(id).pos, ui.stroke, ui.waveMode, ui.per)].map((c) => [c.id, delayAt(c)]));
+    const times = new Map([...plan().charges, ...RING ? paintRing(mine, building, ui.stroke, ui.per) : paint(mine, (id) => member.get(id).pos, ui.stroke, pin() ? 'start' : ui.waveMode, ui.per)].map((c) => [c.id, delayAt(c)]));
     live = { ...(live?.pts === ui.stroke ? live : { t0: performance.now(), done: new Set(), was: 0 }), pts: ui.stroke, n: ui.stroke.length, times };
     timeline(times);
   }
@@ -1802,7 +1818,7 @@ function runOrder(now) {
   const show = brushed() ?? ui.play;
   if (!show) return null;
   const times = live?.times ?? new Map(plan().charges.map((c) => [c.id, delayAt(c)])), last = Math.max(0, ...times.values());
-  let t = (now - show.t0) / 1000 - 0.05;
+  let t = ((now - show.t0) / 1000 - 0.05) * (show.rate ?? 1);
   if (live) { t = Math.max(0, t) % (last + 0.5); if (t < show.was) show.done.clear(); show.was = t; }
   const head = $('#timeline em'), max = Number($('#timeline')?.dataset.max), over = !live && (t > last + 0.6 || ui.step !== 'charges' || ui.phase !== 'idle');
   if (head) { head.hidden = over; head.style.left = `${Math.max(0, Math.min(1, t / max)) * 100}%`; }
@@ -1902,9 +1918,9 @@ function trainedHint() {
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
   if (!plan().charges.length) return step === 'charges' ? { text: 'Press “Charge this floor”.', at: at('[data-act="chargefloor"]') } : { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
   if (!plan().stroke) {
-    if (step === 'charges' && ui.mode === 'brush') return { text: 'Drag from the middle to the right, as in the training.' };
+    if (step === 'charges' && ui.mode === 'brush') return { text: `${isTouch() ? 'Tap' : 'Click'} the middle: the blast starts there and runs outwards.` };
     if (step === 'charges' && plan().charges.length < state.job.taught.ownCharges) return { text: 'That is few. Press “Charge this floor”.', at: at('[data-act="chargefloor"]') };
-    return { text: text ?? 'Now the order: middle first.', at: at('[data-act="brush"]', '[data-act="step charges"]') };
+    return { text: text ?? 'Next: where the blast starts.', at: at('[data-act="brush"]', '[data-act="step charges"]') };
   }
   return { text: text ?? 'Ready. Fire it.', at: at('[data-act="clear"]', '[data-act="firenow"]', '[data-act="step fire"]') };
 }
@@ -1944,7 +1960,7 @@ function hint() {
       return { text: txt, at: step === 'look' && col ? () => { const p = toScreen(member.get(col).pos); return p ? [p[0], Math.max(100, p[1] - 8)] : null; } : at('[data-act="step look"]') };
     }
     if (step !== 'charges') return { text: say_.order, at: at('[data-act="step charges"]') };
-    if (ui.mode !== 'brush') return { text: 'Take the brush.', at: at('[data-act="brush"]') };
+    if (ui.mode !== 'brush') return { text: 'Next: where the blast starts.', at: at('[data-act="brush"]') };
     return { text: say_.stroke, at: () => { const r = planCanvas.getBoundingClientRect(), tr = $('#tray').getBoundingClientRect(); if (!r.width || r.bottom < tr.top + 10 || r.top > tr.bottom - 10) return null; return [r.left + r.width / 2, r.top + r.height / 2]; } };
   }
   if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
@@ -1952,7 +1968,7 @@ function hint() {
     return { text: say_.weaken, at: at('[data-act="doit"]', '[data-act^="preview K1"]', '[data-act^="preview K2"]', '[data-act="step prepare"]') };
   }
   if (plan().charges.length < state.job.taught.ownCharges) return { text: `${say_.own.replace(/\.$/, '')} (${plan().charges.length} placed).`, at: step === 'charges' ? null : at('[data-act="step charges"]') };
-  if (!plan().stroke) return { text: 'Paint the order: middle first.', at: at('[data-act="brush"]', '[data-act="step charges"]') };
+  if (!plan().stroke) return { text: 'Next: where the blast starts. The middle is best.', at: at('[data-act="brush"]', '[data-act="step charges"]') };
   if (!protect().street) return { text: 'Close the street.', at: at('[data-act="toggle street"]', '[data-act="step protect"]') };
   return { text: 'Ready. Fire it.', at: at('[data-act="clear"]', '[data-act="step fire"]') };
 }
@@ -2077,7 +2093,7 @@ function frame(now) {
   rigs.pulse(order ? order.at : filming() && ui.tick < ui.run.fireTick + 30 ? (ui.tick - ui.run.fireTick) / 60 : null, order?.live ? order.times : undefined); // the light runs to the first charge
   const secs = now / 1000;
   school?.frame(now);
-  if (!SCHOOL) stroker.path(simple() && teaching() && ui.phase === 'idle' && ui.step === 'charges' && ui.mode === 'brush' && !plan().stroke && !ui.stroke ? middlePath('C1-0', 'D4-0', 'F2-0', 'F3-0') : null, now);
+  if (!SCHOOL) stroker.path(simple() && teaching() && ui.phase === 'idle' && ui.step === 'charges' && ui.mode === 'brush' && !plan().stroke && !drag ? middlePath('C1-0', 'D4-0', 'C1-0', 'D4-0') : null, now);
   hand.frame(secs, dt, asleep || away);
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
   marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
@@ -2090,7 +2106,7 @@ function frame(now) {
     for (const c of s.charges) charges.set(c.id, { delay: (order?.live ? order.times.get(c.id) : null) ?? delayAt(c), type: c.type, n: (charges.get(c.id)?.n ?? 0) + 1 });
     const live = ui.preview ? preview() : liveUse();
     planView.draw({
-      floor: f, charges, flash, stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? strokeHere()?.pts : null), box: ui.box, selected: ui.selected,
+      floor: f, charges, flash, heat: pin() && ui.mode === 'brush', stroke: ui.stroke ?? (ui.step === 'charges' && ui.mode === 'brush' ? strokeHere()?.pts : null), box: ui.box, selected: ui.selected,
       removed: new Set(s.prep.filter((p) => p.action === 'remove').map((p) => p.id)), weakened: new Set(s.prep.filter((p) => p.action === 'weaken').map((p) => p.id)),
       wrapped: new Set(), use: structure() || ui.step === 'prepare' ? live.use : null,
       ...(RING && { goal: state.job.goal, chain: sim.spiralView(building, plan()).filter((t) => t.chain).map((t) => t.storey) }),
@@ -2165,7 +2181,7 @@ const ready = view.ready.then(() => {
 });
 /** the training has shown what the nephew's plan shows: the first job starts with an empty plan */
 const job1Trained = () => !!state.job.taught && saved.trained === 'done' && tutor === 0;
-/** the way of the hand that shows the stroke: from between a and b to between c and d, on the page. Null: the plan is not in sight */
+/** where the hand shows what to do: from between a and b to between c and d, on the page. Null: the plan is not in sight */
 function middlePath(a, b, c, d) {
   if (!planCanvas.isConnected || !planCanvas.getBoundingClientRect().width) return null;
   const mid = (a, b) => { const p = planView.toPage(a), q = planView.toPage(b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; };
@@ -2175,8 +2191,8 @@ const stroker = SCHOOL ? null : createStroker(document.body);
 // ---------------- the training: what each step puts on the desk
 const lessonDesk = {
   columns: building.members.filter((m) => m.storey === 0 && m.charges).length, touch: isTouch, at,
-  painting: () => !!ui.stroke, ready: () => ui.phase === 'plunger',
-  middle: () => middlePath('B2-0', 'C2-0', 'D2-0', 'D2-0'),
+  painting: () => !!drag, ready: () => ui.phase === 'plunger',
+  middle: () => middlePath('B2-0', 'C2-0', 'B2-0', 'C2-0'),
   after: () => (saved.fresh ? 'Start the first job' : 'Back to the start'),
   leave(how) { saved.train(how); if (['count', 'plunger', 'playing'].includes(ui.phase)) { leaveFall(); $('#count').hidden = true; } menu.trained(); },
   enter(id) {
@@ -2185,7 +2201,7 @@ const lessonDesk = {
     if (id === 'all') { ui.mode = 'place'; ui.type = 'cut'; setFloor(0); go('charges'); }
     if (id === 'fire') setTimeout(lessonFire, 900);
     if (id === 'order') { leaveFall(); ui.mode = 'brush'; go('charges'); }
-    if (id === 'again') setTimeout(lessonFire, 2600); // the order runs once over the plan before
+    if (id === 'again') setTimeout(lessonFire, 3600); // the order runs once over the plan before
     render();
   },
 };

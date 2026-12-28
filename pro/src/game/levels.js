@@ -46,7 +46,7 @@ export const LEVELS = [
           loads: 'Which columns work hardest? Switch on the load view.',
           column: 'Click the hottest column.',
           order: 'My nephew’s charges are still there, all at 0.0. Only change the order.',
-          stroke: 'One stroke: start in the middle, drag outwards.',
+          stroke: 'Click the middle: the blast starts there and runs outwards.',
           learned: 'Same charges, other order, other fall. Now it is your turn.',
           clean: 'Three stars. Now try your own plan, with fewer charges.',
           own: 'Try about 16 charges on the ground floor.',
