@@ -17,7 +17,7 @@ const tell = (p, list) => p.evaluate((l) => l.map(([w, v]) => window.game.school
 
 let p = await open();
 await p.click('#play'); await lesson(p);
-await tell(p, [['drag'], ['zoom'], ['floor', 0], ['charges', 3]]);
+await tell(p, [['drag'], ['zoom'], ['floor', 0], ['charges', 12]]);
 await p.reload(); await menu(p);
 ok('after a reload it still says Play', (await p.textContent('#play')).trim() === 'Play');
 await p.click('#play'); await lesson(p); ok('and starts from step 1', await p.evaluate(() => window.game.school.id) === 'look');
@@ -40,7 +40,6 @@ await p.click('#skipschool'); await menu(p); ok('and leads back to the start scr
 await p.click('[data-go=train]'); await lesson(p); ok('a second time', await p.evaluate(() => window.game.school.id === 'look' && document.querySelectorAll('#school').length === 1));
 // left with the plunger up, and during the fall; the plunger with the Space bar
 await tell(p, [['drag'], ['zoom'], ['floor', 0]]); await p.waitForTimeout(1200);
-await p.click('[data-act=chargefloor]', { timeout: 500 }).catch(() => {}); // not there yet: nothing happens
 await p.evaluate(() => { for (const m of ['A1', 'A2', 'A3', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3', 'D1', 'D2', 'D3']) { window.game.hand.start(`${m}-0`); window.game.hand.end(); } });
 ok('all by hand: straight to the plunger', await p.evaluate(() => window.game.school.id) === 'fire');
 await p.waitForFunction(() => !document.querySelector('#plunger').hidden, null, { timeout: 30000 });

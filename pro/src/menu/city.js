@@ -14,8 +14,8 @@ import { calm as reduced } from '../film/motion.js';
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
-  high: { ratio: 1.25, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
-  middle: { ratio: 1, shadow: 2048, ao: 10, bloom: true, mirror: true, detail: 1 },
+  high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
+  middle: { ratio: 1.6, shadow: 2048, ao: 10, bloom: true, mirror: true, detail: 1 },
   light: { ratio: 1, shadow: 2048, ao: 0, bloom: false, mirror: false, detail: 0.5 },
 };
 /** The weathering of src/look compiles one program for every surface. Here one program does all of them, with its numbers

@@ -1,15 +1,32 @@
 // The training on the screen: one card with one sentence, the thing to press is lit, and "Skip training". The steps are in src/game/training.js.
-import { COUNT, createLesson, LIT } from '../game/training.js';
+import { COUNT, createLesson } from '../game/training.js';
 
 const $ = (s) => document.querySelector(s);
 
-/** game: { columns, touch(), ready() → the plunger is there, at(...selectors) → () => spot, spot(memberId) → [x, y] or null, middle() → { from, to } on the plan, has(id), enter(stepId), painting(), after() → the last button, leave(how) } */
+/** the moving hand that shows a stroke. path: { from, to } on the page, or null: away */
+export function createStroker(parent) {
+  const ghost = document.createElement('div');
+  ghost.id = 'ghost'; ghost.hidden = true;
+  parent.append(ghost);
+  return {
+    path(path, now) {
+      ghost.hidden = !path;
+      if (!path) return;
+      const t = (now % 2200) / 2200, k = Math.max(0, Math.min(1, (t - 0.2) / 0.5)), e = k * k * (3 - 2 * k);
+      ghost.style.transform = `translate(${path.from[0] + (path.to[0] - path.from[0]) * e}px,${path.from[1] + (path.to[1] - path.from[1]) * e}px)`;
+      ghost.style.opacity = t > 0.8 ? (1 - t) * 5 : Math.min(1, t * 10);
+      ghost.classList.toggle('down', t > 0.14 && t < 0.78);
+    },
+    dispose() { ghost.remove(); },
+  };
+}
+/** game: { columns, touch(), ready() → the plunger is there, at(...selectors) → () => spot, middle() → { from, to } on the plan, enter(stepId), painting(), after() → the last button, leave(how) } */
 export function createSchool(game) {
   const lesson = createLesson(game.columns), root = document.createElement('div');
   root.id = 'school';
-  root.innerHTML = '<div id="lesson" class="paper" aria-live="polite"></div><button id="skipschool" class="btn steel" data-school="skip">Skip training</button><div id="ghost" hidden><i></i></div>';
+  root.innerHTML = '<div id="lesson" class="paper" aria-live="polite"></div><button id="skipschool" class="btn steel" data-school="skip">Skip training</button>';
   document.body.append(root);
-  const card = $('#lesson'), ghost = $('#ghost'), pictures = [];
+  const card = $('#lesson'), stroker = createStroker(root), pictures = [];
   let last = '', since = 0, dragged = 0, wrong = 0, result = null, snap = null;
 
   function tell(what, value) {
@@ -62,7 +79,6 @@ export function createSchool(game) {
     pointer() {
       const id = lesson.id;
       if (id === 'floor') return game.at('#floors [data-act="floor 0"]')();
-      if (id === 'charge') { const next = LIT.find((m) => !game.has(m)); return next && game.spot(next); }
       if (id === 'all') return game.at('[data-act="chargefloor"]')();
       return null;
     },
@@ -70,12 +86,7 @@ export function createSchool(game) {
       if (lesson.id === 'again') draw(); // the plunger has come
       if (lesson.id === 'look' && dragged < 0 && now - since > 6000) tell('wait');
       const path = lesson.id === 'look' && dragged >= 0 ? { from: [innerWidth * 0.42, innerHeight * 0.62], to: [innerWidth * 0.6, innerHeight * 0.62] } : lesson.id === 'order' && !game.painting() ? game.middle() : null;
-      ghost.hidden = !path;
-      if (!path) return;
-      const t = (now % 2200) / 2200, k = Math.max(0, Math.min(1, (t - 0.2) / 0.5)), e = k * k * (3 - 2 * k);
-      ghost.style.transform = `translate(${path.from[0] + (path.to[0] - path.from[0]) * e}px,${path.from[1] + (path.to[1] - path.from[1]) * e}px)`;
-      ghost.style.opacity = t > 0.8 ? (1 - t) * 5 : Math.min(1, t * 10);
-      ghost.classList.toggle('down', t > 0.14 && t < 0.78);
+      stroker.path(path, now);
     },
     show() { root.hidden = false; draw(); game.enter(lesson.id); },
     dispose() { root.remove(); },

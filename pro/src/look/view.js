@@ -46,7 +46,7 @@ export function createView(canvas, building, options = {}) {
   const card = renderer.getContext().getExtension('WEBGL_debug_renderer_info');
   const chooser = auto ? createAuto(options.storage ?? null, {
     card: card ? renderer.getContext().getParameter(card.UNMASKED_RENDERER_WEBGL) : '', phone: isPhone(),
-    pixels: screen.width * screen.height * Math.min(devicePixelRatio || 1, 1.25) ** 2,
+    pixels: screen.width * screen.height * Math.min(devicePixelRatio || 1, 2) ** 2,
   }) : null;
   let level = chooser ? chooser.step : stepName(options.quality);
   if (!QUALITY[level]) level = 'high';

@@ -10,8 +10,8 @@
 //   glass         share of the glass pieces
 //   bloom, lens   light glow, and the soft lens of the photo moments
 export const QUALITY = {
-  high: { ratio: 1.25, most: 6e6, shadow: 4096, ao: 16, contact: 8, bloom: true, lens: true, dust: 1, detail: 1, rubble: 1, trees: 1, glass: 1 },
-  middle: { ratio: 1, most: 1.7e6, shadow: 2048, ao: 10, contact: 5, bloom: true, lens: true, dust: 0.6, detail: 1, rubble: 0.6, trees: 1, glass: 0.6 },
+  high: { ratio: 2, most: 6e6, shadow: 4096, ao: 16, contact: 8, bloom: true, lens: true, dust: 1, detail: 1, rubble: 1, trees: 1, glass: 1 },
+  middle: { ratio: 1.6, most: 3e6, shadow: 2048, ao: 10, contact: 5, bloom: true, lens: true, dust: 0.6, detail: 1, rubble: 0.6, trees: 1, glass: 0.6 },
   low: { ratio: 1.25, most: 0.9e6, shadow: 1536, ao: 0, contact: 0, bloom: false, lens: false, dust: 0.35, detail: 0, rubble: 0.35, trees: 0.35, glass: 0.35 },
 };
 export const STEPS = ['low', 'middle', 'high'];

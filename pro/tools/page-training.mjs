@@ -19,8 +19,7 @@ await drag([W*.45,H*.6],[W*.65,H*.62]);
 if(touch){for(let i=0;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x:W*.5-15-i*9,y:H*.6,id:1},{x:W*.5+15+i*9,y:H*.6,id:2}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})}else await p.mouse.wheel(0,-200);
 await until('floor');await p.waitForTimeout(700);await shot('floor');
 await press('#floors [data-act="floor 1"]');await p.waitForTimeout(900);await shot('floor-wrong');
-await press('#floors [data-act="floor 0"]');await until('charge');await p.waitForTimeout(1500);await shot('charge');
-for(const m of ['B2-0','C2-0','B3-0']){const q=await p.evaluate(m=>window.game.toScreen([({A:-9,B:-3,C:3,D:9})[m[0]],1.2,({1:-5,2:0,3:5})[m[1]]]),m);await tap(q[0],q[1]);await p.waitForTimeout(500);log('charges',await p.evaluate(()=>window.game.state.plan.charges.length))}
+await press('#floors [data-act="floor 0"]');
 await until('all');await p.waitForTimeout(800);await shot('all');await press('[data-act="chargefloor"]');await until('fire');await p.waitForTimeout(500);await shot('charged');
 const fire=async(k)=>{await p.waitForFunction(()=>!document.querySelector('#plunger').hidden,null,{timeout:30000});await p.waitForTimeout(900);await shot(k+'-plunger');const r=await p.locator('#handle').boundingBox(),x=r.x+r.width/2,y=r.y+20;if(k==='a'){await drag([x,y],[x,y+45]);await p.waitForTimeout(500);await shot('early')}await drag([x,y],[x,y+170]);await p.waitForTimeout(700);await shot(k+'-bang');await p.waitForTimeout(2000);await shot(k+'-fall')};
 await fire('a');await until('see');await p.waitForTimeout(600);await shot('see');await press('[data-school="stand"]');await until('order');await p.waitForTimeout(1500);await shot('order');
@@ -33,11 +32,18 @@ await press('[data-school="end"]');await p.waitForFunction(()=>window.menu.scene
 const at=async t=>log('marta:',await p.evaluate(()=>document.querySelector('#hint').hidden?'-':document.querySelector('#hint').textContent),t??'');
 await at();await press('[data-act="step charges"]');await p.waitForTimeout(900);await at();await shot('h-charges');
 await p.locator('[data-act="chargefloor"]').scrollIntoViewIfNeeded();await press('[data-act="chargefloor"]');await p.waitForTimeout(700);await at();
-await p.locator('[data-act="brush"]').scrollIntoViewIfNeeded();await press('[data-act="brush"]');await p.waitForTimeout(700);await at();await p.evaluate(()=>{document.querySelector('#tray').scrollTop=0});await p.waitForTimeout(300);
+await p.evaluate(()=>{document.querySelector('#tray').scrollTop=0});await p.waitForTimeout(900);await shot('h-paint');
 const q=await p.evaluate(()=>{const v=window.game.planView,a=v.toPage('A1-0'),b=v.toPage('F4-0'),c=v.toPage('F2-0');return{m:[(a[0]+b[0])/2,(a[1]+b[1])/2],e:c}});await drag(q.m,q.e);await p.waitForTimeout(700);await at();await shot('h-order');
-await p.locator('[data-act="step protect"]').scrollIntoViewIfNeeded();await press('[data-act="step protect"]');await p.waitForTimeout(700);await at();await shot('h-protect');
-await p.locator('[data-act="toggle street"]').scrollIntoViewIfNeeded();await press('[data-act="toggle street"]');await p.waitForTimeout(500);await at();
-await p.locator('[data-act="step fire"]').scrollIntoViewIfNeeded();await press('[data-act="step fire"]');await p.waitForTimeout(600);await at();await press('[data-act="clear"]');
+log('on the clipboard:',await p.evaluate(()=>[...document.querySelectorAll('#steps button')].map(b=>b.textContent).join(', ')));
+await p.locator('[data-act="firenow"]').scrollIntoViewIfNeeded();await press('[data-act="firenow"]');
 await fire('h');await p.waitForFunction(()=>window.game.ui.step==='inspect',null,{timeout:90000});await p.waitForTimeout(3500);await shot('h-result');
 log('job 1 stars',await p.evaluate(()=>window.game.ui.result.stars));
+// what the win opens, the second job, and Restart
+log('then:',await p.evaluate(()=>[...document.querySelectorAll('#steps button')].map(b=>b.textContent).join(', ')));
+await p.evaluate(()=>document.querySelector('[data-act="change"]').click());await p.waitForTimeout(1500);await at();await shot('h-change');
+await p.evaluate(()=>document.querySelector('[data-act="reset"]').click());await p.waitForTimeout(1200);await shot('h-restart');
+await p.evaluate(()=>document.querySelector('[data-act="job harbour carpark"]').click());await p.waitForTimeout(1800);await shot('job2');await p.evaluate(()=>document.querySelector('[data-act="step charges"]').click());await p.waitForTimeout(1200);await shot('job2-charges');log('job 2, picture',await p.evaluate(()=>[document.querySelector('canvas').width,window.game.view.stats.level]));
+// every floor charged, far over budget, no order: it still fires
+await p.evaluate(()=>{const q=a=>document.querySelector(`[data-act="${a}"]`).click();for(const f of [0,1,2,3,4,5]){q('floor '+f);q('chargefloor')}});await p.waitForTimeout(500);log('money',await p.evaluate(()=>document.querySelector('#money').innerText.replace(/\n/g,' ')));await press('#steps [data-act="step fire"]');
+await fire('over');await p.waitForFunction(()=>window.game.ui.step==='inspect',null,{timeout:90000});await p.waitForTimeout(3500);await shot('over-result');log('over budget: stars',await p.evaluate(()=>window.game.ui.result.stars));
 await b.close();
