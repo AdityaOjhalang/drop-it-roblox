@@ -331,6 +331,7 @@ export function createView(canvas, building, options = {}) {
       }
       const activeHits = (siteDamage.hits ?? []).filter((h) => next >= h.tick);
       const newHits = dmg.setWallHits(activeHits);
+      dmg.pose?.(next);
       if (!jumped && newHits.length) {
         for (const h of newHits) {
           fx.burst(h.pos[0], h.pos[1], h.pos[2], 14, 5, '#b89684', 1.1, 1.0);

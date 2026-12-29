@@ -17,7 +17,8 @@ import { buildClosures } from './world/closure.js';
 import { drumSite } from './drum-site.js';
 import { rippling, swaying } from './shake.js';
 import { LIGHT } from './sky.js';
-import { centreOf, makeHurt, prepareHurt, warmers } from './hurt.js';
+import { centreOf, hurtMeshes, makeHurt, prepareHurt, wallAt, warmers } from './hurt.js';
+import { createBites } from './bite.js';
 import harbourHouse from '../sim/buildings/harbour-house.js';
 
 export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
@@ -1515,11 +1516,14 @@ function buildSiteDamage(M, panes, building) {
   root.add(warm);
   // the triangles round each neighbour, collected once just after the site is built (the page is still loading), not at the hit
   let prepared = false;
-  const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); root.userData.prepMs = performance.now() - t0; };
+  const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); const meshes = hurtMeshes(root.parent); for (const p of paneEntries) for (const g of [p.intact, p.broken]) g.traverse((o) => { if (o.isMesh) meshes.add(o); }); bites.ready(meshes); root.userData.prepMs = performance.now() - t0; };
   if (building?.neighbours?.length) setTimeout(prepare, 0);
+  const bites = createBites();
+  /** a light touch leaves cracks; what counts as damage tears the house open */
   function makeScar(hit) {
-    const n = building?.neighbours?.find((x) => x.id === hit.id);
-    return n ? makeHurt(n, hit, centre, root.parent, root) : new THREE.Group();
+    const n = building?.neighbours?.find((x) => x.id === hit.id), torn = n && hit.hit > 0.1 && bites.open(n, wallAt(n, hit, centre, root.parent), hit.hit, hit.tick + n.id.length);
+    if (torn) torn.userData.tick = hit.tick;
+    return torn ? torn : n ? makeHurt(n, hit, centre, root.parent, root) : new THREE.Group();
   }
 
   let brokenCount = 0;
@@ -1544,6 +1548,7 @@ function buildSiteDamage(M, panes, building) {
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {
           scarGroup.remove(mesh);
+          mesh.userData.close?.();
           mesh.traverse((o) => o.geometry?.dispose()); // the materials are shared and stay
           activeScars.delete(id);
         }
@@ -1559,6 +1564,8 @@ function buildSiteDamage(M, panes, building) {
       }
       return added;
     },
+    /** the torn-open houses at this tick of the run */
+    pose(tick) { for (const g of activeScars.values()) g.userData.pose?.(Math.max(0, (tick - g.userData.tick) / 60)); },
     reset() {
       this.setWindows(0);
       this.setWallHits([]);

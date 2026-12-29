@@ -186,6 +186,14 @@ export function prepareHurt(site, skip, neighbours) {
   for (const n of neighbours ?? []) map.set(n.id, trianglesOn(site, skip, n));
   near.set(site, map);
 }
+/** the meshes that show the neighbours of this site */
+export const hurtMeshes = (site) => new Set([...(near.get(site)?.values() ?? [])].flatMap((t) => t.runs.map((r) => r.o)));
+/** where the hit wall stands as it is drawn (it can stand up to 5 m inside its box): breachAt with x and z on that wall */
+export function wallAt(n, hit, centre, site) {
+  const at = breachAt(n, hit, centre), tris = near.get(site)?.get(n.id), nrm = new THREE.Vector3(at.normal[0], 0, at.normal[1]);
+  const y = Math.min(Math.max(2.4, at.y), n.height - 1), h = tris?.runs.length ? cast(tris, new THREE.Vector3(at.x, y, at.z).addScaledVector(nrm, 1.2), nrm.clone().negate(), 6.2) : null;
+  return h ? { ...at, x: nrm.x ? h.point.x : at.x, z: nrm.z ? h.point.z : at.z } : at;
+}
 /** the nearest triangle of the meshes shown now along a ray (Moller-Trumbore, both sides): { point, normal } or null */
 function cast(near, from, dir, far) {
   let best = far, bi = -1, bt = null;
