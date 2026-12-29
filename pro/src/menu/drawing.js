@@ -40,7 +40,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
 
   // the house: floors, and windows as far as they can be seen at this size
   const x0 = X(a), x1 = X(c), top = Y(tall), floors = b.grid.floors;
-  const elevation = (x0, x1, top, wide) => {
+  const elevation = (x0, x1, top, wide, ground = Y(0), floors = b.grid.floors) => {
   const step = (ground - top) / floors, bays = Math.max(3, Math.round(wide / (tall > 100 ? 2.4 : 4.2)));
   let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#f4efe0"/>`;
   const bay = (x1 - x0) / bays;
@@ -62,9 +62,11 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
     for (let f = 0; f < floors; f++) { const y = ground - step * f; house += line(mid - r, y - step * 0.05, mid + r, y - step * 0.55, 'stroke="#e0a21c" stroke-width="3.4"') + line(mid + r, y - step * 0.55, mid - r, y - step * 1.05, 'stroke="#e0a21c" stroke-width="1.4" stroke-dasharray="3 2"'); }
     return house + frame(x0, top, x1, ground, 3) + (b.vault?.goals.includes(job.goal) ? (() => { const a0 = X(b.vault.x0), a1 = X(b.vault.x1), y = ground + 12; return `<path d="M${a0} ${ground + 28}V${y + 8}Q${n((a0 + a1) / 2)} ${ground - 4} ${a1} ${y + 8}V${ground + 28}" stroke="#a5552f" stroke-width="2.4" fill="#e9cdb4"/><text x="${n(a0 - 5)}" y="${ground + 26}" text-anchor="end" fill="#a5552f" stroke="none">VAULT</text>`; })() : '');
   };
+  // a house whose storeys differ in width: one box for each width
+  const boxes = b.shape?.map(({ from, [axis]: [i, j] }, k) => { const to = b.shape[k + 1]?.from ?? floors; return elevation(X(u[i]), X(u[j]), Y(b.grid.levels[to]), u[j] - u[i], Y(b.grid.levels[from]), to - from); });
   const spans = (b.houses ?? [b]).map(({ grid }) => [X(grid.x[0]), X(grid.x.at(-1)), Y(grid.levels.at(-1)), grid.x.at(-1) - grid.x[0]]);
   // a wall that must stay is seen from the side: the hall is lower than the stage tower, and the wall stands on its own before them
-  const house = b.ring ? round() : !front ? spans.map((o) => elevation(...o)).join('')
+  const house = b.ring ? round() : boxes ? boxes.join('') : !front ? spans.map((o) => elevation(...o)).join('')
     : elevation(X(a), X(u[1]), top, u[1] - a) + elevation(X(u[1]), x1, Y(front.storeys * front.height), c - u[1])
       + `<rect x="${X(front.z - 0.6)}" y="${Y(front.storeys * front.height + 2)}" width="${n(Math.max(6, 1.5 * s))}" height="${n(ground - Y(front.storeys * front.height + 2))}" fill="${INK}" stroke-width="2"/>${line(X(front.z), top - 18, X(front.z), Y(front.storeys * front.height + 3), 'stroke-width="1.2"')}<text x="${W - 6}" y="${n(top - 23)}" text-anchor="end" fill="${INK}" stroke="none">THIS WALL STAYS</text>`;
 

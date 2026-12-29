@@ -4,15 +4,26 @@ import { lettering } from './type.js';
 
 export function createPlan(canvas, building, front) {
   const g = canvas.getContext('2d');
-  const { x: xs, z: zs } = building.grid;
-  const left = xs[0], right = xs[xs.length - 1], back = zs[0], fore = zs[zs.length - 1];
+  let { x: xs, z: zs, letters, numbers } = building.grid;
+  let left = xs[0], right = xs[xs.length - 1], back = zs[0], fore = zs[zs.length - 1];
   const bal = building.bodies.find((b) => b.balcony)?.balcony ?? null;
   const padX0 = bal?.side === 'x-' ? bal.depth + 0.8 : 1.6;
   const padX1 = bal?.side === 'x+' ? bal.depth + 0.8 : 1.6;
   const padZ0 = bal?.side === 'z-' ? bal.depth + 1.0 : 1.7;
   const wall = building.front; // a wall that must stay, before the first row
   const padZ1 = wall ? wall.z - fore + 3 : bal?.side === 'z+' ? bal.depth + 1.6 : 2.3;
-  const X0 = left - padX0, X1 = right + padX1, Z0 = back - padZ0, Z1 = fore + padZ1; // metres shown
+  let X0, X1, Z0, Z1; // metres shown
+  /** a house whose storeys differ in width: the paper shows this one only, as big as it fits */
+  function storey(s) {
+    if (building.shape && s !== undefined) {
+      const o = building.shape.findLast((p) => p.from <= s), grid = building.grid;
+      xs = grid.x.slice(o.x[0], o.x[1] + 1); letters = grid.letters.slice(o.x[0], o.x[1] + 1);
+      zs = grid.z.slice(o.z[0], o.z[1] + 1); numbers = grid.numbers.slice(o.z[0], o.z[1] + 1);
+      [left, right, back, fore] = [xs[0], xs.at(-1), zs[0], zs.at(-1)];
+    }
+    X0 = left - padX0; X1 = right + padX1; Z0 = back - padZ0; Z1 = fore + padZ1;
+  }
+  storey();
   // the stair lies between the core walls
   const cores = building.members.filter((m) => m.kind === 'core' && m.storey === 0);
   const stairAt = (m) => (cores.length ? [cores[0].pos[0], cores.reduce((s, c) => s + c.pos[2], 0) / cores.length] : [m.pos[0], m.pos[2]]);
@@ -59,6 +70,7 @@ export function createPlan(canvas, building, front) {
    *           selected, box, flash:Set, tight:string[], hint:string[]}
    */
   function draw(s) {
+    storey(s.floor);
     fit();
     g.clearRect(0, 0, w, h);
     g.lineCap = 'round'; g.lineJoin = 'round';
@@ -66,7 +78,6 @@ export function createPlan(canvas, building, front) {
     g.strokeStyle = 'rgba(190,220,255,0.11)'; g.lineWidth = 1;
     for (let x = Math.ceil(X0 / 2) * 2; x <= X1; x += 2) line(px(x), pz(Z0), px(x), pz(Z1));
     for (let z = Math.ceil(Z0 / 2) * 2; z <= Z1; z += 2) line(px(X0), pz(z), px(X1), pz(z));
-    const { letters, numbers } = building.grid;
     const small = Math.max(14, Math.round(scale * 0.75)), size = Math.max(24, Math.min(34, scale * 2.1)); // size: of a charge box
     g.fillStyle = '#dcecff'; g.font = lettering('label', small);
     g.textAlign = 'center'; g.textBaseline = 'middle';

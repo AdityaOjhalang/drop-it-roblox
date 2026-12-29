@@ -2,6 +2,7 @@
 // src/sim) is a new entry here; the interface code knows nothing about any of them.
 import { examples, getBuilding, levelExamples } from '../sim/index.js';
 import { DRUM } from './drum.js';
+import { ODD } from './odd.js';
 
 const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
@@ -305,6 +306,7 @@ export const LEVELS = [
     ],
   },
   DRUM,
+  ...ODD,
 ];
 /** The training house stands in no city and gives no stars that count. Its steps: training.js */
 export const TRAINING = {

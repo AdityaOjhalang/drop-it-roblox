@@ -6,6 +6,9 @@ import glassTower from './buildings/glass-tower.js';
 import oldStreet from './buildings/old-street.js';
 import oldTheatre from './buildings/old-theatre.js';
 import theDrum from './buildings/the-drum.js';
+import theMushroom from './buildings/the-mushroom.js';
+import thePyramid from './buildings/the-pyramid.js';
+import theT from './buildings/the-t.js';
 import trainingHouse from './buildings/training-house.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
@@ -37,17 +40,23 @@ export function expand(table) {
   const addBody = (b) => bodies.push({ parts: [{ pos: [0, 0, 0], size: b.size }], rebar: b.material === 'concrete', facade: [], beams: [], member: null, ...b }) - 1;
   const add = (m, b) => { m.body = addBody({ ...b, id: m.id, member: m.id, kind: m.kind, storey: m.storey, pos: m.pos, nodes: m.nodes }); members.push(m); };
   const inside = (i, j) => i >= 0 && i < nx - 1 && j >= 0 && j < nz - 1;
+  // shape: from a storey on, only these bays are built (x and z: first bay, and the one after the last). A house may so get wider upwards
+  const has = (i, j, s) => { if (!inside(i, j) || s >= S) return false; const o = table.shape?.findLast((p) => p.from <= s); return !o || i >= o.x[0] && i < o.x[1] && j >= o.z[0] && j < o.z[1]; };
+  const bare = table.shape && new Uint8Array(S * nx * nz); // crossings where no column was ever planned
 
   for (let s = 0; s < S; s++) {
     const n = group[s].n, H = n * one, tall = H - PLATE, y0 = levels[s], mid = y0 + tall / 2, down = (table.taper + (1 - table.taper) * (floors - group[s].first) / floors) * strong(s);
     for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
+      if (!has(i, j, s)) continue;
       const name = coreAt(i, j) ? 'Stairs and lift' : s === 0 && j === nz - 2 ? table.hall : table.rooms[(i + 2 * j + s) % table.rooms.length];
       rooms.push({ id: roomId(i, j, s), name, storey: s, x0: X[i], x1: X[i + 1], z0: Z[j], z1: Z[j + 1], y0, y1: y0 + tall });
     }
-    const roomsAt = (bays) => bays.filter(([a, b]) => inside(a, b)).map(([a, b]) => roomId(a, b, s));
+    const roomsAt = (bays) => bays.filter(([a, b]) => has(a, b, s)).map(([a, b]) => roomId(a, b, s));
     if (table.columns) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       if (inCore.has(node(i, j))) continue;
-      const sides = (i === 0 || i === nx - 1 ? 1 : 0) + (j === 0 || j === nz - 1 ? 1 : 0), c = table.columns[['inner', 'edge', 'corner'][sides]];
+      const around = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].filter(([a, b]) => has(a, b, s)).length;
+      if (!around) { bare[s * nx * nz + node(i, j)] = 1; continue; }
+      const sides = { 4: 0, 2: 1, 1: 2 }[around], c = table.columns[['inner', 'edge', 'corner'][sides]];
       add({ id: `${LX[i]}${LZ[j]}-${s}`, kind: 'column', name: `${LX[i]}${LZ[j]}, ${names[s]}`, storey: s, nodes: [node(i, j)], strength: c.strength * down, prep: ['weaken'], charges: 1, pos: [X[i], mid, Z[j]] },
         { size: [c.size, tall, c.size], mass: table.columns.mass * n, material: 'concrete', rooms: roomsAt([[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) });
     }
@@ -74,19 +83,20 @@ export function expand(table) {
     for (const w of walls) wall(w, w, 'wall', ['remove', 'weaken'], 1, w.strength * down);
     for (const p of partitions) wall(p, p.spots[s % p.spots.length], 'partition', ['remove'], p.charges ?? 0, p.strength);
     for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
-      if (coreAt(i, j)) continue;
+      const room = has(i, j, s), over = has(i, j, s + 1);
+      if (coreAt(i, j) || !room && !over) continue; // a floor is also the underside of a wider storey over it
       const w = X[i + 1] - X[i], d = Z[j + 1] - Z[j], skin = table.facade.upper, facade = [];
-      if (i === 0) facade.push({ side: 'x-', material: skin });
-      if (i === nx - 2) facade.push({ side: 'x+', material: skin });
-      if (j === 0) facade.push({ side: 'z-', material: skin });
-      if (j === nz - 2) facade.push({ side: 'z+', material: s === 0 ? table.facade.ground : skin });
+      if (room && !has(i - 1, j, s)) facade.push({ side: 'x-', material: skin });
+      if (room && !has(i + 1, j, s)) facade.push({ side: 'x+', material: skin });
+      if (room && !has(i, j - 1, s)) facade.push({ side: 'z-', material: skin });
+      if (room && !has(i, j + 1, s)) facade.push({ side: 'z+', material: s === 0 ? table.facade.ground : skin });
       // extra weight on single floors (tanks, archives), and a balcony along one side: a thin plate that belongs to the floor
       let extra = 0;
       for (const h of table.heavy ?? []) if (h.bays.some(([a, b]) => a === i && b === j)) extra += h.mass * h.floors.filter((f) => f >= group[s].first && f < group[s].first + n).length;
       const bal = table.balconies, parts = [{ pos: [0, 0, 0], size: [w - 0.06, PLATE, d - 0.06] }], balcony = !!bal && facade.some((f) => f.side === bal.side);
       if (balcony) { const sign = bal.side[1] === '+' ? 1 : -1, alongX = bal.side[0] === 'z'; parts.push({ pos: alongX ? [0, 0, sign * (d + bal.depth) / 2] : [sign * (w + bal.depth) / 2, 0, 0], size: alongX ? [w - 0.4, 0.2, bal.depth] : [bal.depth, 0.2, d - 0.4] }); }
       addBody({ id: `F${s + 1}-${LX[i]}${LZ[j]}`, kind: 'slab', storey: s, pos: [(X[i] + X[i + 1]) / 2, y0 + H - PLATE / 2, (Z[j] + Z[j + 1]) / 2], size: [w - 0.06, PLATE, d - 0.06], parts, ...(balcony && { balcony: bal }), ...(extra && { heavy: extra }),
-        mass: Math.round((w - 0.06) * (d - 0.06) * table.floorMass * n) + extra, floors: n, material: 'concrete', rooms: [roomId(i, j, s)], facade, beams: ['x-', 'x+', 'z-', 'z+'].map((side) => ({ side })), nodes: [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)] });
+        mass: Math.round((w - 0.06) * (d - 0.06) * table.floorMass * n) + extra, floors: n, material: 'concrete', rooms: [roomId(i, j, s)], facade, ...(table.shape && { room, open: !over, edges: [['x-', i - 1, j], ['x+', i + 1, j], ['z-', i, j - 1], ['z+', i, j + 1]].filter(([, a, b]) => !has(a, b, s) && !has(a, b, s + 1)).map(([side]) => side) }), beams: ['x-', 'x+', 'z-', 'z+'].map((side) => ({ side })), nodes: [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)] });
     }
   }
   // a wall holds the floors at its ends if no column or core does (brick houses)
@@ -95,7 +105,11 @@ export function expand(table) {
   const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
   for (const m of members) m.short = m.name.split(',')[0]; // to say or show without the floor
   const { id, name, neighbours, zones, goals, prices } = table;
-  return { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, index: new Map(members.map((m, i) => [m.id, i])) };
+  const building = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, ...(bare && { bare, shape: table.shape }), index: new Map(members.map((m, i) => [m.id, i])) };
+  if (!table.shape) return building;
+  const load = createLoad(building).flow(); // every column is as strong as its load at rest asks for
+  members.forEach((m, i) => { m.strength = Math.max(table.columns.least, load.carries[i] / table.columns.use); });
+  return building;
 }
 
 /**
@@ -175,3 +189,6 @@ addBuilding(glassTower);
 addBuilding(oldStreet);
 addBuilding(oldTheatre);
 addBuilding(theDrum);
+addBuilding(theMushroom);
+addBuilding(thePyramid);
+addBuilding(theT);

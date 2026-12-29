@@ -76,6 +76,11 @@ export const STYLES = {
 Object.assign(STYLES, OLD);
 STYLES['pencil-office'] = STYLES['office-tower'];
 STYLES.default = STYLES['harbour-house'];
+// the odd ones: white bands and long windows. tints: the colour of the bands from a storey on
+const ODD = { ...STYLES['office-tower'], bandHeight: 1.1, roof: { ...STYLES['office-tower'].roof, parapetH: 1.1, plantRoom: null, vents: 0, antenna: false } };
+STYLES['the-mushroom'] = { ...ODD, tints: [[0, 0xf3ead8], [5, 0xd9402c]] };
+STYLES['the-pyramid'] = { ...ODD, tints: [[0, 0xe9c07a]] };
+STYLES['the-t'] = { ...ODD, tints: [[0, 0xf2f5f7], [9, 0x2f7fb8]] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {
@@ -87,7 +92,10 @@ export function harbourHouse(building) {
   const PLATE = building.grid.plate ?? 0.42;
   const r = seeded(1964);
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = levels[F];
-  const style = STYLES[building.style] ?? STYLES[building.id] ?? (building.belts || top >= 110 ? STYLES.skyscraper : STYLES.default);
+  const shaped = !!building.shape; // its storeys differ in width: every floor knows its own edges
+  const look = STYLES[building.style] ?? STYLES[building.id] ?? (building.belts || top >= 110 ? STYLES.skyscraper : STYLES.default);
+  const style = look.tints ? { ...look } : look;
+  const paint = (s) => { if (style.tints) style.wallTint = style.tints.findLast(([from]) => from <= s)[1]; };
   const beltSet = new Set(building.belts?.storeys ?? []);
   const hasColumns = building.members.some((m) => m.kind === 'column');
   const parts = [], windows = [], labels = [], members = new Map();
@@ -130,7 +138,8 @@ export function harbourHouse(building) {
   const coreX = hasCore ? [xs[coreI], xs[coreI + 1]] : [0, 0];
   const coreZ = hasCore ? [zs[coreJ], zs[coreJ + 1]] : [0, 0];
   const coreAt = coreX[0], coreW = coreX[1] - coreX[0], mid = coreZ[1] - 1.1;
-  const inCore = (i, j) => !bodyOf.has(slabId(i, j, 0));
+  const inCore = (i, j) => !shaped && !bodyOf.has(slabId(i, j, 0));
+  const rooms = new Set(building.rooms.map((o) => o.id)), noRoom = (i, j, s) => shaped && !rooms.has(`R${s}-${letters[i]}${numbers[j]}`);
 
   // detect outer wall members dynamically so facade never double-draws over a structural outer wall
   const outerWallEdges = new Set();
@@ -149,6 +158,13 @@ export function harbourHouse(building) {
     : 0;
   const fOut = style.windowStyle === 'curtain' ? Math.max(OUT, maxEdgeCol + 0.08) : OUT;
   const SIDES = { 'z+': { axis: 'x', at: z1 + fOut, s: -1 }, 'z-': { axis: 'x', at: z0 - fOut, s: 1 }, 'x+': { axis: 'z', at: x1 + fOut, s: -1 }, 'x-': { axis: 'z', at: x0 - fOut, s: 1 } };
+  /** the faces of a building with different storeys stand where this floor ends */
+  const faces = (o, ax, bx, az, bz) => {
+    if (!shaped) return [];
+    SIDES['x-'].at = ax - fOut; SIDES['x+'].at = bx + fOut; SIDES['z-'].at = az - fOut; SIDES['z+'].at = bz + fOut;
+    paint(o.room ? o.storey : o.storey + 1);
+    return ['x-', 'x+', 'z-', 'z+'].map((side) => o.edges.includes(side));
+  };
   const fbox = (side, u0, u1, y0, y1, d0, d1, m, extra) => {
     const S = SIDES[side], a = S.at + S.s * d0, c = S.at + S.s * d1;
     return add(S.axis === 'x' ? box(u0, y0, a, u1, y1, c, m, extra) : box(a, y0, u0, c, y1, u1, m, extra));
@@ -226,7 +242,7 @@ export function harbourHouse(building) {
     const [cx, , cz] = o.pos;
     const i = findIdx(xs, cx), j = findIdx(zs, cz);
     const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
-    const eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1;
+    const [eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1] = faces(o, ax, bx, az, bz);
     const y0 = levels[f], y1 = levels[f + 1], nSub = Math.max(1, o.floors ?? Math.round((y1 - y0) / H));
     const subH = (y1 - y0) / nSub;
 
@@ -369,7 +385,7 @@ export function harbourHouse(building) {
   function facade(o, sk, ax, bx, az, bz, y, subH, bi, bj, isGround, subIdx = 0, nSub = 1) {
     const side = sk.side, along = SIDES[side].axis === 'x', bayNo = along ? bi : bj;
     if (outerWallEdges.has(`${side}|${bayNo}`)) return;
-    const nBays = along ? NX : NZ;
+    const nBays = along ? NX : NZ, ends = o.facade.map((q) => q.side), start = ends.includes(along ? 'x-' : 'z-'), stop = ends.includes(along ? 'x+' : 'z+'); // does the front turn a corner here?
     if (oldFace) {
       const A = along ? ax : az, C = along ? bx : bz;
       if (along) oldFace.front(side, A - (bayNo ? 0 : 0.31), C + (bayNo === nBays - 1 ? 0.31 : 0), A, C, y, subH, f, F, bayNo, nBays);
@@ -381,8 +397,8 @@ export function harbourHouse(building) {
       : y + subH - Math.max(PLATE, style.bandHeight - 0.02);
     const inset = style.windowStyle === 'band' ? 0.02 : hasColumns ? 0.24 : 0;
     const cornerWrap = !hasColumns && style.windowStyle !== 'band' ? 0.24 : 0;
-    const a = (along ? ax : az) + inset - (bayNo === 0 ? cornerWrap : 0);
-    const c = (along ? bx : bz) - inset + (bayNo === nBays - 1 ? cornerWrap : 0);
+    const a = (along ? ax : az) + inset - (start ? cornerWrap : 0);
+    const c = (along ? bx : bz) - inset + (stop ? cornerWrap : 0);
     const midU = (a + c) / 2;
     const wm = style.wallMat, wt = style.wallTint, wf = style.interior.wallFinish;
 
@@ -454,8 +470,8 @@ export function harbourHouse(building) {
 
     // style 1: sleek continuous curtain-wall glass bands (office tower / skyscraper)
     if (style.windowStyle === 'band') {
-      const aFull = (along ? ax : az) - (bayNo === 0 ? OUT - 0.04 : 0);
-      const cFull = (along ? bx : bz) + (bayNo === (along ? NX : NZ) - 1 ? OUT - 0.04 : 0);
+      const aFull = (along ? ax : az) - (start ? OUT - 0.04 : 0);
+      const cFull = (along ? bx : bz) + (stop ? OUT - 0.04 : 0);
       const cols = Math.max(3, Math.round((cFull - aFull) / 1.45));
       if (isGround && side === 'z+') {
         // tall glazed lobby entrance
@@ -757,7 +773,7 @@ export function harbourHouse(building) {
       const y = levels[f], y1 = levels[f + 1], yt = y1 - PLATE, fy = f ? 0.04 : 0.06;
       for (let i = 0; i < NX; i++) {
         for (let j = 0; j < NZ; j++) {
-          if (inCore(i, j)) continue;
+          if (inCore(i, j) || noRoom(i, j, f)) continue;
           id = f ? slabId(i, j, f - 1) : null; b = f ? bodyOf.get(id) : -1;
           const cx = (xs[i] + xs[i + 1]) / 2, cz = (zs[j] + zs[j + 1]) / 2;
           const isTiled = style.interior.tileMat && ((i + j) % 2 === 1);
@@ -913,16 +929,16 @@ export function harbourHouse(building) {
     const R = style.roof;
     onRoof = true;
     skin = 0.35;
-    for (const o of slabs.filter((s) => s.storey === f)) {
-      use(o.id);
-      const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz);
-      const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
-      add(box(ax - (i === 0 ? 0.25 : 0), top, az - (j === 0 ? 0.25 : 0), bx + (i === NX - 1 ? 0.25 : 0), top + 0.05, bz + (j === NZ - 1 ? 0.25 : 0), 'roof', { skip: [3], skin: 0 }));
+    for (const o of slabs.filter((s) => (shaped ? s.open : s.storey === F - 1))) {
+      use(o.id); f = o.storey;
+      const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz), top = levels[f + 1];
+      const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1], [eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1] = faces(o, ax, bx, az, bz);
+      add(box(ax - (eX0 ? 0.25 : 0), top, az - (eZ0 ? 0.25 : 0), bx + (eX1 ? 0.25 : 0), top + 0.05, bz + (eZ1 ? 0.25 : 0), 'roof', { skip: [3], skin: 0 }));
       if (oldFace) { oldFace.roof(i, NX, ax, bx, z1, top); continue; }
       for (const { side } of o.facade) {
         const along = SIDES[side].axis === 'x';
-        const a = along ? ax - (i === 0 ? OUT : 0) : az - (j === 0 ? OUT : 0);
-        const c = along ? bx + (i === NX - 1 ? OUT : 0) : bz + (j === NZ - 1 ? OUT : 0);
+        const a = along ? ax - (eX0 ? OUT : 0) : az - (eZ0 ? OUT : 0);
+        const c = along ? bx + (eX1 ? OUT : 0) : bz + (eZ1 ? OUT : 0);
         fbox(side, a, c, top, top + R.parapetH, 0.02, 0.3, R.parapetMat, { t: mulTint(style.wallTint, 0.1) });
         fbox(side, a, c, top + R.parapetH, top + R.parapetH + 0.14, -0.06, 0.38, R.copingMat);
       }

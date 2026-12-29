@@ -249,7 +249,8 @@ function camera(name, seconds = 0.9) {
   const portrait = innerWidth / innerHeight < 1;
   const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
-  const floorScale = Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
+  const own = building.shape?.findLast((p) => p.from <= (ui.floor ?? 0)); // storeys that differ in width: near enough to this one
+  const floorScale = own ? 0.2 + Math.max((xs[own.x[1]] - xs[own.x[0]]) / 30, (zs[own.z[1]] - zs[own.z[0]]) / 20) : Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
   if (HOUSES && streetCamera(name, seconds, portrait)) return;
   if (FRONT && theatreCamera(name, seconds, portrait)) return;
@@ -1449,7 +1450,7 @@ function trayRamp() {
 function trayPrepare() {
   if (FRONT) return trayFront();
   if (RING) return trayRamp();
-  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : HOUSES ? 'wall' : 'wall or core'} to preview. ${HOUSES ? 'A weak house lets the push through, a firm one stops it.' : 'The core (the thick walls around the stairs) is the strongest part.'}</p>`;
+  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : HOUSES ? 'wall' : 'wall or core'} to preview. ${HOUSES ? 'A weak house lets the push through, a firm one stops it.' : !building.members.some((m) => m.kind === 'core') ? 'A weakened column carries only half as much.' : 'The core (the thick walls around the stairs) is the strongest part.'}</p>`;
   if (ui.preview) {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -1810,7 +1811,7 @@ const FIRST = {
 let telling = null;
 function firstTime() {
   if (SCHOOL || !saved.trained || ui.phase !== 'idle') return null;
-  const key = ui.step === 'charges' ? (ui.mode === 'place' && ui.type === 'push' ? 'push' : null) : ui.step === 'prepare' && (FRONT || RING) ? null : ui.step;
+  const key = ui.step === 'charges' ? (ui.mode === 'place' && ui.type === 'push' ? 'push' : null) : ui.step === 'prepare' && (FRONT || RING || building.shape) ? null : ui.step;
   if (telling !== key) { telling = FIRST[key] && !saved.told(key) ? key : null; if (telling) saved.tell(key); }
   return telling && FIRST[telling];
 }
