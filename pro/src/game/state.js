@@ -2,7 +2,7 @@
 import { emptyPlan, findLevel } from './levels.js';
 
 export const KEY = 'dropit-pro-1';
-export const newSettings = () => ({ volume: 1, muted: false, graphics: 'auto', slow: true });
+export const newSettings = () => ({ volume: 1, muted: false, graphics: 'auto', slow: true, help: 'easy' }); // help: how much the desk tells about the charges, 'easy' | 'normal' | 'hard'
 export const newProtect = () => ({ wrap: false, screen: false, water: false, street: false, bet: null });
 const blank = () => ({ level: null, job: null, plans: {}, protect: {}, stars: {}, surcharge: {} });
 const clone = (v) => JSON.parse(JSON.stringify(v));

@@ -34,6 +34,17 @@ export function numbered(building, charges, pace, groups = groupsOf(charges.filt
 }
 export const isRamp = (building, id) => !!building.ring && id[0] === 'R';
 
+/**
+ * What each floor asks for and has: Map storey -> { want, have }, from the spots of the job. A support counts when it has all its charges.
+ * full: id -> boolean; counts: which members belong here (a street: the open house). A floor nobody asks for is in the map once it has charges.
+ */
+export function floorsAsked({ spots }, building, charges, full, counts = () => true) {
+  const out = new Map(), at = (id) => { const f = Number(id.split('-')[1]); if (!out.has(f)) out.set(f, { want: 0, have: 0 }); return out.get(f); };
+  for (const id of spots.flat()) if (!isRamp(building, id) && counts(id)) at(id).want++;
+  for (const id of new Set(charges.map((c) => c.id))) if (!isRamp(building, id) && counts(id) && full(id)) at(id).have++;
+  return out;
+}
+
 /** job.spots, one way that works, tells how many charges are asked for: { count, text: 'Place 10 charges on the ground floor' } */
 export function asked({ spots }, building, names) {
   const floors = new Map();

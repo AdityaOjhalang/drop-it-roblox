@@ -213,7 +213,7 @@ try {
   await hpage.locator('[data-act="step prepare"]').click();
   await hpage.waitForTimeout(200);
   const legendTxt = await hpage.locator('#legend').textContent();
-  note('load view shows 4-colour word legend', /rests/.test(legendTxt ?? '') && /works hard/.test(legendTxt ?? '') && /danger/.test(legendTxt ?? ''), legendTxt);
+  note('load view shows 4-colour word legend', /light/.test(legendTxt ?? '') && /heavy/.test(legendTxt ?? '') && /close to breaking/.test(legendTxt ?? ''), legendTxt);
   for (const id of ['K1-0', 'K2-0']) {
     await hpage.locator(`[data-act="preview ${id}:weaken"]`).click();
     await hpage.waitForTimeout(120);
