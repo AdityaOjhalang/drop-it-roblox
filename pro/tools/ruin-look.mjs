@@ -22,6 +22,7 @@ window.look = (name, t, view) => {
   const shell = new THREE.MeshStandardMaterial({ color: o.style === 'brick' ? '#a8563f' : '#b9b7b0', roughness: 0.9, side: THREE.FrontSide });
   shell.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\\nvarying vec3 vCutP;').replace('#include <begin_vertex>', '#include <begin_vertex>\\nvCutP = (modelMatrix * vec4(position, 1.0)).xyz;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\\nvarying vec3 vCutP;\\n' + CUT_GLSL).replace('#include <clipping_planes_fragment>', 'if (-vCutP.z < cutDepth(vCutP.xy, vec4(' + [cut.at, cut.half, cut.deep, cut.ph].map((v) => v.toFixed(5)).join() + '), ' + o.H.toFixed(3) + ') - 0.001) discard;'); };
+  shell.customProgramCacheKey = () => name;
   const house = new THREE.Mesh(new THREE.BoxGeometry(o.L, o.H, o.D), shell); house.position.set(o.L / 2, o.H / 2, -o.D / 2); house.castShadow = true; scene.add(house);
   const ruin = makeRuin(cut, { style: o.style, seed: o.seed }); scene.add(ruin.group); ruin.pose(t);
   const cam = new THREE.PerspectiveCamera(42, 1.6, 0.1, 400), s = Math.max(o.L * 0.8, o.H * 1.7), [a, h] = view; cam.position.set(o.at + Math.sin(a) * s * 1.5, o.H * h, -o.D * 0.3 + Math.cos(a) * s * 1.5); cam.lookAt(o.at, o.H * 0.42, -o.D * 0.3);

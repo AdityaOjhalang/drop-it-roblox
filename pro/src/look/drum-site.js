@@ -172,7 +172,7 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   dust.cover(group);
   group.setDust = group.userData.setDust = dust.set;
   group.shock = group.userData.shock = (x = 0, z = 0, power = 1, time = null) => { for (const t of growing) t.shock(x, z, power, time); };
-  group.userData.damage = { setWindows: (n) => damage.setWindows(n), setWallHits: (hits) => damage.setWallHits(hits), reset() { damage.reset(); dust.set(0, 0, 1, 0); for (const t of growing) t.reset(); } };
+  group.userData.damage = { setWindows: (n) => damage.setWindows(n), setWallHits: (hits) => damage.setWallHits(hits), pose: (tick) => damage.pose(tick), reset() { damage.reset(); dust.set(0, 0, 1, 0); for (const t of growing) t.reset(); } };
   /** the fall that is shown, and how far: what stands in the way of a piece goes down */
   group.userData.building = building;
   group.userData.setRun = knocks.setRun;

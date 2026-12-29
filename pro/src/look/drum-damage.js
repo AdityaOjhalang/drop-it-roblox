@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { canvasTexture } from './materials.js';
 import { bar, box, merge, raw, seeded } from './geo.js';
 import { rock } from './pieces.js';
+import { createBites } from './bite.js';
+import { hurtMeshes, prepareHurt, wallAt } from './hurt.js';
 
 const { abs, ceil, cos, hypot, max, min, round, sin, PI } = Math;
 
@@ -112,7 +114,11 @@ export function drumDamage(M, houses) {
     return g;
   }
 
-  const seen = new Map();
+  // a real hit tears the house open (bite.js); its meshes are made ready once, while the page still loads
+  const seen = new Map(), bites = createBites(), warm = bites.warmer();
+  root.add(warm);
+  setTimeout(() => { if (!root.parent) return; prepareHurt(root.parent, root, houses); bites.ready([...hurtMeshes(root.parent), ...houses.map((h) => h.glass)]); }, 0);
+  const torn = (h, hit) => { const g = (hit.body ?? 0) >= 0 && hit.hit > 0.1 && bites.open(h, wallAt(h, hit, [0, 0], root.parent), hit.hit, hit.tick + h.id.length); if (g) g.userData.tick = hit.tick; return g; };
   for (const h of houses) show(h);
   return {
     group: root,
@@ -129,10 +135,11 @@ export function drumDamage(M, houses) {
     },
     setWallHits(hits) {
       const want = new Set((hits ?? []).map((o) => o.id)), fresh = [];
-      for (const [id, g] of seen) if (!want.has(id)) { scars.remove(g); g.traverse((o) => o.geometry?.dispose()); seen.delete(id); const h = houses.find((o) => o.id === id); h.near = null; show(h); }
-      for (const hit of hits ?? []) { const h = houses.find((o) => o.id === hit.id); if (!h || seen.has(hit.id)) continue; const g = scar(h, hit); scars.add(g); seen.set(hit.id, g); show(h); fresh.push(hit); }
+      for (const [id, g] of seen) if (!want.has(id)) { scars.remove(g); g.userData.close?.(); g.traverse((o) => o.geometry?.dispose()); seen.delete(id); const h = houses.find((o) => o.id === id); h.near = null; show(h); }
+      for (const hit of hits ?? []) { const h = houses.find((o) => o.id === hit.id); if (!h || seen.has(hit.id)) continue; const g = torn(h, hit) || scar(h, hit); warm.visible = false; scars.add(g); seen.set(hit.id, g); show(h); fresh.push(hit); }
       return fresh;
     },
+    pose(tick) { for (const g of seen.values()) g.userData.pose?.(Math.max(0, (tick - g.userData.tick) / 60)); },
     reset() { this.setWindows(0); this.setWallHits([]); },
     setGoal(goal) { for (const h of houses) { h.on = h.goals.includes(goal); h.glass.visible = h.on && h.lost().length > 0; } },
   };

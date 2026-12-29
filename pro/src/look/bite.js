@@ -9,7 +9,7 @@ const MOST = 3; // neighbours torn open at the same time
 export function createBites() {
   // for each: frame = where u = 0 stands (x, z) and the way u runs (x, z); cut = at, half, deep, ph; size = length, height, on (0 or 1)
   const uniforms = { uBiteFrame: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uBiteCut: { value: Array.from({ length: MOST }, () => new THREE.Vector4()) }, uBiteSize: { value: Array.from({ length: MOST }, () => new THREE.Vector3()) } };
-  const twins = new Map(), open = [], taken = Array(MOST).fill(false);
+  const twins = new Map(), taken = Array(MOST).fill(false);
   const patch = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBiteP;').replace('#include <project_vertex>', `#include <project_vertex>
@@ -37,6 +37,8 @@ export function createBites() {
   }
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); depth.onBeforeCompile = patch; depth.customProgramCacheKey = () => 'bite-depth';
   return {
+    /** a tiny one far below, so that the page compiles its shaders while it loads */
+    warmer() { const { group } = makeRuin(makeCut({ L: 4, H: 3, D: 4, at: 2, power: 0.1 })); group.position.y = -90; group.scale.setScalar(0.01); return group; },
     /** the meshes of the neighbours can be cut from now on (once, while the page loads) */
     ready(meshes) { for (const o of meshes) { if (o.customDepthMaterial) continue; o.material = Array.isArray(o.material) ? o.material.map(twin) : twin(o.material); o.customDepthMaterial = depth; } },
     /** n: its box; at: { face, x, z, normal } on the wall as it is drawn; hit: 0..1 */
@@ -53,7 +55,7 @@ export function createBites() {
       uniforms.uBiteFrame.value[k].set(x0, z0, ux, uz); uniforms.uBiteCut.value[k].set(cut.at, cut.half, cut.deep, cut.ph); uniforms.uBiteSize.value[k].set(L, n.height, 1);
       taken[k] = true;
       const group = new THREE.Group(); group.name = 'bite'; group.add(ruin.group);
-      group.userData = { cut, pose: ruin.pose, close() { taken[k] = false; uniforms.uBiteSize.value[k].z = 0; } };
+      group.userData = { cut, pose: ruin.pose, close() { ruin.group.traverse((o) => o.dispose?.()); taken[k] = false; uniforms.uBiteSize.value[k].z = 0; } };
       return group;
     },
   };

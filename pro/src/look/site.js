@@ -1513,12 +1513,13 @@ function buildSiteDamage(M, panes, building) {
   root.add(scarGroup);
   const activeScars = new Map(), centre = centreOf(building);
   let warm = warmers(); // gone at the first look at the hits, after the page has compiled its shaders
+  const bites = createBites();
+  warm.add(bites.warmer());
   root.add(warm);
   // the triangles round each neighbour, collected once just after the site is built (the page is still loading), not at the hit
   let prepared = false;
   const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); const meshes = hurtMeshes(root.parent); for (const p of paneEntries) for (const g of [p.intact, p.broken]) g.traverse((o) => { if (o.isMesh) meshes.add(o); }); bites.ready(meshes); root.userData.prepMs = performance.now() - t0; };
   if (building?.neighbours?.length) setTimeout(prepare, 0);
-  const bites = createBites();
   /** a light touch leaves cracks; what counts as damage tears the house open */
   function makeScar(hit) {
     const n = building?.neighbours?.find((x) => x.id === hit.id), torn = n && hit.hit > 0.1 && bites.open(n, wallAt(n, hit, centre, root.parent), hit.hit, hit.tick + n.id.length);
@@ -1543,7 +1544,7 @@ function buildSiteDamage(M, panes, building) {
       return newlyBroken;
     },
     setWallHits(hits) {
-      if (warm) { root.remove(warm); for (const m of warm.children) m.geometry.dispose(); warm = null; prepare(); }
+      if (warm) { root.remove(warm); warm.traverse((o) => o.geometry?.dispose()); warm = null; prepare(); }
       const wantIds = new Set((hits ?? []).map((h) => h.id));
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {

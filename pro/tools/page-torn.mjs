@@ -16,6 +16,7 @@ const CASES = [
   ['glass', 'gap', named('glass-tower', 'gap', 'obvious', 'The good plan of Pencil Office: one notch on the ground floor')],
   ['pencil', 'sections', named('pencil-office', 'sections', 'obvious', 'The good plan of the first job: one hinge on the ground floor')],
   ['theatre', 'yard', named('old-theatre', 'yard', 'older', 'The Pencil Office way: one side first, the other side is the hinge')],
+  ['drum', 'down', named('the-drum', 'down', 'few', 'Every second turn cut, only the columns in the east')],
 ].filter((c) => !only || c[0] === only);
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let bad = 0;
