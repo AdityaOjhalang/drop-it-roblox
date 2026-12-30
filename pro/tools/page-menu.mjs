@@ -208,7 +208,7 @@ try {
     await until(() => document.querySelector('.city.seen'));
     await wait(3200);
     const key = async (k, ms = 250) => { await page.keyboard.press(k); await wait(ms); };
-    await key('ArrowDown'); await key('ArrowDown'); await key('ArrowDown'); // past How to play
+    for (let i = 0; i < 6 && !await page.evaluate(() => document.activeElement?.dataset.go === 'board'); i++) await key('ArrowDown'); // past How to play and Chaos mode
     await shot('keys-start');
     note('keys: the focus can be seen', await page.evaluate(() => document.activeElement?.dataset.go === 'board' && document.activeElement.matches(':focus-visible')), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
     await key('Enter', 1800);
