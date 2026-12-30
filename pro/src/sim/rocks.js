@@ -16,6 +16,12 @@ export function lane({ grid, members }) {
   return feet.map((m) => m.pos[0]).sort((a, b) => inWay(b) - inWay(a) || Math.abs(a - cx) - Math.abs(b - cx))[0];
 }
 
+/** where the meteor hits: the middle of the floor, or the nearest support where the middle is a hole (the donut, the twins) */
+function aim({ members }, storey, cx, cz) {
+  const far = (m) => Math.hypot(m.pos[0] - cx, m.pos[2] - cz), near = members.filter((m) => m.storey === storey && m.kind !== 'partition').sort((a, b) => far(a) - far(b))[0];
+  return near && far(near) > 5 ? [near.pos[0], near.pos[2]] : [cx, cz];
+}
+
 /** plans: [{ kind, storey }], storey: where the meteor aims */
 export function createRocks(plans, { RAPIER, world, bang, drive, events, BUILDING, ticks, lead }) {
   if (!plans?.length) return null;
@@ -24,7 +30,7 @@ export function createRocks(plans, { RAPIER, world, bang, drive, events, BUILDIN
 
   const list = plans.filter((o) => ROCKS[o.kind]).sort((a, b) => (a.kind < b.kind ? 1 : -1)).map(({ kind, storey = grid.storeys >> 1 }) => {
     const big = kind === 'meteor' ? Math.max(1, Math.min(2.2, grid.levels.at(-1) / 45)) : 1, radius = ROCKS[kind].radius * big, y = kind === 'ball' ? radius : (grid.levels[storey] + grid.levels[storey + 1]) / 2;
-    const x = kind === 'ball' ? lane(BUILDING) : cx, goal = [x, y, cz], from = kind === 'ball' ? [x, y, grid.z.at(-1) + 62] : [cx - 70, y + 52, cz - 120];
+    const [x, z] = kind === 'ball' ? [lane(BUILDING), cz] : aim(BUILDING, storey, cx, cz), goal = [x, y, z], from = kind === 'ball' ? [x, y, grid.z.at(-1) + 62] : [cx - 70, y + 52, cz - 120];
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...from)), collider = world.createCollider(RAPIER.ColliderDesc.ball(radius).setFriction(0.6), body);
     return { kind, radius, big, goal, from, body, collider, track: new Float32Array((ticks + 1) * 3), hit: 0, gone: 0, last: -99 };
   });
