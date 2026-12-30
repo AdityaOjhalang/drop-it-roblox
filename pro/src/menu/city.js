@@ -14,7 +14,7 @@ import { calm as reduced } from '../film/motion.js';
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
   // the odd quarter, further along the quay: a board of its own
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
-  chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1] };
+  chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], random: [9, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -92,8 +92,27 @@ function shell(building, M, H = harbourHouse(building)) {
 
 let kit = null; // the finished model stays in memory (not on the graphics card), so coming back to the city is quick
 
+function stand(k, lv) {
+  const { group, size } = shell(lv.building(), k.M), [x, z] = blockAt(...PLOTS[lv.id]), place = new THREE.Group();
+  place.position.set(x, 0.16, z);
+  place.add(group);
+  k.scene.add(place);
+  const hit = new THREE.Box3(new THREE.Vector3(x - size.w / 2 - 2.4, 0, z - size.d / 2 - 2.4), new THREE.Vector3(x + size.w / 2 + 2.4, size.roofTop, z + size.d / 2 + 2.4));
+  k.houses[lv.id] = { id: lv.id, level: lv, place, size, x, z, hit, lift: 0, scaffold: null, closed: false };
+}
+/** the surprise building: a new one takes the place of the old one */
+function receive(k, lv) {
+  const old = k.houses.random;
+  if ((old?.level ?? null) === lv) return;
+  delete k.houses.random;
+  if (lv) stand(k, lv);
+  if (!old) return;
+  const shared = new Set(Object.values(k.M));
+  k.scene.remove(old.place);
+  old.place.traverse((o) => { o.geometry?.dispose(); if (o.material && !shared.has(o.material)) o.material.dispose(); });
+}
 /** builds in parts, with a pause between them, and stops when `alive` says no: Play never waits for the city */
-async function build(levels, locked, grade, renderer, alive) {
+async function build(levels, locked, guest, grade, renderer, alive) {
   const q = GRADES[grade];
   if (kit?.grade !== grade) kit = null;
   if (!kit) {
@@ -109,14 +128,7 @@ async function build(levels, locked, grade, renderer, alive) {
     await breath();
     for (const lv of levels) {
       if (!alive()) return null;
-      const spot = PLOTS[lv.id];
-      if (!spot) continue;
-      const { group, size } = shell(lv.building(), M), [x, z] = blockAt(...spot), place = new THREE.Group();
-      place.position.set(x, 0.16, z);
-      place.add(group);
-      scene.add(place);
-      const hit = new THREE.Box3(new THREE.Vector3(x - size.w / 2 - 2.4, 0, z - size.d / 2 - 2.4), new THREE.Vector3(x + size.w / 2 + 2.4, size.roofTop, z + size.d / 2 + 2.4));
-      k.houses[lv.id] = { id: lv.id, level: lv, place, size, x, z, hit, lift: 0, scaffold: null, closed: false };
+      if (PLOTS[lv.id]) stand(k, lv);
       await breath();
     }
     if (!alive()) return null;
@@ -136,6 +148,7 @@ async function build(levels, locked, grade, renderer, alive) {
     kit = Object.assign(k, { sun, key, water });
   }
   kit.far = null;
+  receive(kit, guest());
   scaffolds(kit, locked);
   return kit;
 }
@@ -148,8 +161,8 @@ function scaffolds(k, locked) {
   }
 }
 
-/** options: { levels, locked(level), quality: 'auto'|'high'|'middle'|'low', step: what Auto chose in a house } */
-export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
+/** options: { levels, locked(level), guest(): the surprise building or null, quality: 'auto'|'high'|'middle'|'low', step: what Auto chose in a house } */
+export function createCity(canvas, { levels, locked, guest, quality = 'auto', step }) {
   const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
   const gradeOf = (q) => { const s = q === 'auto' ? step ?? (coarse ? 'low' : 'high') : q; return s === 'low' ? 'light' : s; }, grade = gradeOf(quality);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
@@ -232,7 +245,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
     const lit = k.houses[lastLit];
     if (lit) {
       const a = lit.size.h * 0.8 + 40, b = lit.size.h * 1.3 + 60;
-      k.key.intensity = lit.lift * 2.6;
+      k.key.intensity = Math.min(1, lit.lift) * 2.6;
       k.key.position.set(lit.x - a, lit.size.h * 0.75 + 12, lit.z + b);
       k.key.target.position.set(lit.x, lit.size.h * 0.5, lit.z);
       k.key.angle = Math.atan((lit.size.h * 0.62 + 8) / Math.hypot(a, b));
@@ -254,7 +267,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
   }
 
   const ready = (async () => {
-    k = await build(levels, locked, grade, renderer, () => !over);
+    k = await build(levels, locked, guest, grade, renderer, () => !over);
     if (!k || over) return false;
     const q = GRADES[grade];
     env = skyLight(renderer, k.sky);
@@ -288,6 +301,8 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
     hover(id) { hover = id; },
     /** what is closed has changed */
     relock() { if (k) { scaffolds(k, locked); shadow = true; } },
+    /** the new surprise building comes down on its plot */
+    receive() { if (!k) return; receive(k, guest()); const h = k.houses.random; if (h && !reduced) h.lift = 14; shadow = true; },
     pick(x, y) {
       if (!k) return null;
       const r = canvas.getBoundingClientRect();

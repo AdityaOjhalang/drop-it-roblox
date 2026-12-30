@@ -1,7 +1,7 @@
 // The odd buildings: a mushroom, a chair, a pyramid on its tip, an arch, a robot, a zigzag, a T, an hourglass, stairs, a dinosaur, a donut, twins. Their contracts with all texts.
 import { getBuilding, levelExamples } from '../sim/index.js';
 
-const prices = { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 };
+export const prices = { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 };
 const on = (ids, storey = 0) => ids.split(' ').map((id) => `${id}-${storey}`), first = (l) => on(l);
 /** a plan of the simulation as the game keeps it (as fromSim of levels.js, which imports this file) */
 const desk = ({ goal, prep, charges }, storeys) => ({ goal, prep: prep.map((o) => ({ ...o })), charges: charges.map((c) => ({ id: c.id, type: c.type, base: c.delay })), floorExtra: Array(storeys).fill(0) });

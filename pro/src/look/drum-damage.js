@@ -146,7 +146,7 @@ export function drumDamage(M, houses) {
 }
 
 // ---------------- light things in the way
-const HULL = new Map();
+const HULL = new WeakMap();
 /** points on a piece, in its own space: corners and the middles between them */
 function pointsOf(b, i, list) {
   if (HULL.get(list)?.[i]) return HULL.get(list)[i];

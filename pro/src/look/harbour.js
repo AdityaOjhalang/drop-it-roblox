@@ -125,7 +125,7 @@ export function harbourHouse(building) {
   const r = seeded(1964);
   const NX = xs.length - 1, NZ = zs.length - 1, x0 = xs[0], x1 = xs[NX], z0 = zs[0], z1 = zs[NZ], top = levels[F];
   const shaped = !!building.shape; // its storeys differ in width: every floor knows its own edges
-  const look = STYLES[building.style] ?? STYLES[building.id] ?? (building.belts || top >= 110 ? STYLES.skyscraper : STYLES.default);
+  const look = building.look ? { ...ODD, ...building.look } : STYLES[building.style] ?? STYLES[building.id] ?? (building.belts || top >= 110 ? STYLES.skyscraper : STYLES.default);
   const style = look.tints ? { ...look } : look;
   const paint = (s) => { if (style.tints) style.wallTint = style.tints.findLast(([from]) => from <= s)[1]; };
   const beltSet = new Set(building.belts?.storeys ?? []);

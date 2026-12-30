@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { seeded } from '../geo.js';
 import { SUN_DIR } from '../sky.js';
 import { SHAKE, SHAKE_GLSL } from '../shake.js';
+import { keep } from '../shared.js';
 
 /**
  * Town trees. trunk: radius, fork: height of the first fork; crown: radius, half height and centre height (metres);
@@ -90,7 +91,7 @@ function sprayTexture() {
       data = shown;
     }
   }
-  sprays = new THREE.DataTexture(mipmaps[0].data, S, S);
+  sprays = keep(new THREE.DataTexture(mipmaps[0].data, S, S));
   sprays.mipmaps = mipmaps;
   sprays.colorSpace = THREE.SRGBColorSpace;
   sprays.minFilter = THREE.LinearMipmapLinearFilter; sprays.magFilter = THREE.LinearFilter;

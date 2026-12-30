@@ -2,10 +2,11 @@
 // It is no sheet in front of the wall but part of the colour of the house itself, worked out from where each point was before the fall: so it bends
 // with the wall, breaks with it and lies in the pile with it. One small picture of all four sides (of a round house: unrolled) says where and when.
 import * as THREE from 'three';
+import { keep } from '../shared.js';
 
 const W = 128, SIDES = 4, REACH = 2.6; // cells a side; how far (m) soot reaches from the edge of a hole at most
 const u = { uBurnMap: { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uBurnBox: { value: new THREE.Vector4(1, 1, 1, 0) }, uBurnT: { value: new THREE.Vector3(-1, 1, 1.5) } }; // box: half width, height, half depth, radius of a round house; T: now, seconds; the last charge; how far (m) into the house it is burnt that 255 stands for
-u.uBurnMap.value.needsUpdate = true;
+u.uBurnMap.value.needsUpdate = true; keep({ dispose: () => u.uBurnMap.value.dispose() });
 
 const PARS = /* glsl */`
 varying vec3 vBurnP; uniform sampler2D uBurnMap; uniform vec4 uBurnBox; uniform vec3 uBurnT;

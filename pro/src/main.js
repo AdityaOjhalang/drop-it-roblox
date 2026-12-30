@@ -23,7 +23,7 @@ import { theatreDone } from './game/theatre.js';
 import { cutTurn, drumDone } from './game/drum.js';
 import { TOYS, damage, everywhere, medal, medalsOf, surprise } from './game/chaos.js';
 import { plot } from './sim/toys.js';
-import { createMenu } from './menu/menu.js';
+import { DICE, createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
 import { jobDrawing } from './menu/drawing.js';
 import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
@@ -60,6 +60,7 @@ tapAudio();
 const sound = createSound(), sounds = createSounds(), panels = createPanels({ sounds });
 const direct_ = params.get('level') === TRAINING.id; // ?level=training: for the tests
 const state = createState(storage, { level: (!direct_ && params.get('level')) || undefined, openAll: params.get('open') === '1', muted: sound.muted });
+if (Number(params.get('no')) >= 1) { state.roll(Math.min(99999, Math.floor(Number(params.get('no'))))); state.setJob('random', 'chaos'); } // ?no=48213: the surprise building of a friend
 const setSound = () => { const { volume, muted } = state.settings; sound.setMuted(muted); setLevel(volume, muted); };
 setSound();
 setCalm(state.settings.calm);
@@ -787,6 +788,7 @@ const actions = {
   },
   undo: () => { if (state.undo()) { ui.mode = 'place'; ui.preview = null; sound.click(); render(); } },
   mute: () => { state.set('muted', !state.settings.muted); setSound(); render(); },
+  another: () => { if (!['count', 'plunger', 'playing'].includes(ui.phase)) menu.back(null, 'another'); },
   city: () => { if (!['count', 'plunger', 'playing'].includes(ui.phase)) menu.back(); },
   preview: (v) => { const [id, action] = v.split(':'); ui.preview = { id, action }; ui.selected = id; sound.click(); render(); },
   doit: () => setPrep(ui.preview.id, ui.preview.action),
@@ -1247,9 +1249,10 @@ function savePicture() {
 /** chaos: what it cost, counted up */
 function wrecked() {
   if (ui.phase !== 'playing') return;
-  const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), before = state.best(state.key)?.damage ?? 0;
+  const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), top = state.best(state.key)?.damage ?? 0, before = level.no ? state.here : top;
   shots[state.key] = (shots[state.key] ?? 0) + 1;
-  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && before > 0, best: Math.max(before, d.total) };
+  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total) };
+  if (level.no) state.hurt(d.total);
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
   ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.beside = false; ui.speed = 1; ui.drawer = 'mid';
   camera('home', ui.replay ? 0.01 : 1.2); ui.replay = false;
@@ -1578,7 +1581,7 @@ function trayCharges() {
   return `${streetTabs()}<div id="chargeBox">${paper}<div class="side">${first}${body}</div></div>`;
 }
 function trayChaos() {
-  const w = wild(), n = new Set(plan().charges.map((c) => c.id)).size, meteor = w.rocks.find((r) => r.kind === 'meteor'), { got, next } = medal(building, state.best(state.key)?.damage), touch = isTouch() ? 'Tap' : 'Click';
+  const w = wild(), n = new Set(plan().charges.map((c) => c.id)).size, meteor = w.rocks.find((r) => r.kind === 'meteor'), { got, next } = medal(building, level.no ? state.here : state.best(state.key)?.damage), touch = isTouch() ? 'Tap' : 'Click';
   const aim = aiming(), kind = (t, name, text) => `<button class="btn toy ${ui.type === t && !aim ? 'on' : 'steel'}" data-act="type ${t}" aria-pressed="${ui.type === t && !aim}"><b>${name}</b><small>${text}</small></button>`;
   const toy = (act, icon, name, on) => `<button class="btn toy ${on ? 'on' : 'steel'}" data-act="${act}" ${on === null ? '' : `aria-pressed="${on}"`}>${toyIcon(icon)}<b>${name}</b></button>`;
   const fire = btn('firenow', n ? `Fire! · ${n} bomb${n > 1 ? 's' : ''}` : 'Fire!', 'red big', n || w.rocks.length ? '' : 'disabled');
@@ -1604,8 +1607,8 @@ function trayMess(r) {
   return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${r.counted ? money(r.total) : 0}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
     <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${high ? 'Try lower down.' : next ? `${next.name}: ${money(next.at - r.total)} more.` : 'There is no higher medal.'}</p>
-    <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
-    <div class="row">${btn('picture', 'Save picture', 'steel small')}</div>
+    <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${level.no ? btn('another', `${DICE}Another one`) : btn('city', 'Another building')}</div>
+    <div class="row">${btn('picture', 'Save picture', 'steel small')}${level.no ? `<span class="note">${level.name}, No. ${level.no}</span>` : ''}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
 }
 function trayProtect() {
@@ -1740,7 +1743,7 @@ function render() {
     if (!slider) {
       tray.innerHTML = html;
       const sheet = `${state.key} ${step} ${step === 'fire' ? ui.phase : ''}`;
-      if (sheet !== lastSheet && !reduced) { tray.classList.add('fresh'); tray.addEventListener('animationend', () => tray.classList.remove('fresh'), { once: true }); } // a new sheet on the desk
+      if (sheet !== lastSheet && !reduced) { tray.classList.add('fresh'); tray.addEventListener('animationend', () => tray.classList.remove('fresh'), { once: true, signal }); } // a new sheet on the desk
       lastSheet = sheet;
       const asks = RING && step === 'prepare' && ui.preview ? ui.preview.id : ''; // the question, and what the answer changed: with the ramp in sight
       tray.scrollTop = asks === lastAsk ? scroll : 0;
@@ -2252,15 +2255,16 @@ return api;
 // ---------------- one game at a time, and the city it is reached from
 let game = null;
 const forget = () => { game?.dispose(); game = null; };
-const load = (id) => { if (game?.level.id !== id) { forget(); game = createGame(id); } return game; };
+const load = (id) => { if (game?.level !== findLevel(id)) { forget(); game = createGame(id); } return game; };
 const enter = (id, job, from) => { document.body.classList.remove('menu'); load(id).show(job, from); };
 const menu = createMenu({
   levels: LEVELS, training: TRAINING, state, sounds, setSound,
   host: {
     load, enter,
-    has: (id) => game?.level.id === id,
+    has: (id) => game?.level === findLevel(id),
     leave: (to, seconds) => game.leave(to, seconds),
     sleep: () => { game.sleep(); if (game.level === TRAINING) forget(); }, // the next training is a new one
+    drop: forget, // another surprise building
     graphics: forget, // the next job is built with the new choice
     wiped() { forget(); story = null; try { storage.removeItem('dropit-pro-story'); } catch { /* no storage */ } },
     step: () => savedStep(storage),

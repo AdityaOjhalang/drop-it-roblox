@@ -115,7 +115,7 @@ export function expand(table) {
   const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
   for (const m of members) m.short = m.name.split(',')[0]; // to say or show without the floor
   const { id, name, neighbours, zones, goals, prices } = table;
-  const building = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, ...(bare && { bare, shape: table.shape }), index: new Map(members.map((m, i) => [m.id, i])) };
+  const building = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, ...(table.look && { look: table.look }), ...(bare && { bare, shape: table.shape }), index: new Map(members.map((m, i) => [m.id, i])) };
   if (!table.shape) return building;
   const load = createLoad(building).flow(); // every column is as strong as its load at rest asks for
   members.forEach((m, i) => { m.strength = Math.max(table.columns.least, load.carries[i] / table.columns.use); });

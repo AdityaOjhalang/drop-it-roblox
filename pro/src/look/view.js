@@ -19,6 +19,7 @@ import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
 import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
+import { release } from './shared.js';
 
 export { QUALITY };
 
@@ -708,7 +709,7 @@ export function createView(canvas, building, options = {}) {
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
-    dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); renderer.dispose(); },
+    dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
   };
 
   if (options.controls !== false) {

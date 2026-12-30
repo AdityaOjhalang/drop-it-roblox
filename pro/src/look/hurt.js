@@ -3,6 +3,7 @@
 // its fragment shader looks through the wall into the room behind (interior mapping), so no flat black shape.
 import * as THREE from 'three';
 import { seeded } from './geo.js';
+import { keep } from './shared.js';
 
 /** where the fallen building stands: the middle of its plan */
 export function centreOf(building) {
@@ -137,6 +138,7 @@ function materials() {
     chunks: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0 }),
     marks: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
   };
+  Object.values(shared).forEach(keep);
   return shared;
 }
 

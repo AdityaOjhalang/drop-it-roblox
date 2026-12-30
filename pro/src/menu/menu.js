@@ -13,7 +13,9 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const starText = (n) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
 const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="1.5" y="8" width="13" height="9" rx="1.2" fill="currentColor"/></svg>';
 
-/** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics() } */
+export const DICE = '<svg class="dice" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 3h14a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6zM7.3 10a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM19.3 10a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM13.3 16a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM7.3 22a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM19.3 22a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0z"/></svg>';
+
+/** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics(), drop() } */
 export function createMenu({ levels, training, state, sounds, host, setSound }) {
   const root = document.createElement('div');
   root.id = 'menu';
@@ -34,7 +36,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0, still = null; // still: the photo of the city, until the city itself is there
   const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
   const flat = () => matchMedia('(max-height:520px)').matches;
-  const level = (id) => (id === training.id ? training : levels.find((l) => l.id === id));
+  const level = (id) => (id === training.id ? training : id === 'random' ? state.guest : levels.find((l) => l.id === id));
   let wild = false; // the chaos mode: the same board, every house open, no jobs
   let quarter = false; // which board: the harbour, or the odd quarter
   const spot = (id) => (id === training.id ? levels[0].id : id); // the training yard has no place of its own in the city
@@ -56,7 +58,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const old = city, canvas = document.createElement('canvas');
     canvas.className = 'city';
     hold.append(canvas);
-    const mine = city = createCity(canvas, { levels, locked: (l) => !open(l), quality: state.settings.graphics, step: host.step?.() });
+    const mine = city = createCity(canvas, { levels, locked: (l) => !open(l), guest: () => state.guest, quality: state.settings.graphics, step: host.step?.() });
     mine.fly(first);
     live = false;
     root.classList.add('blind'); // until the city can be seen the name tags stand in a list
@@ -122,15 +124,16 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function drawBar() {
     const all = levels.reduce((sum, l) => sum + starsOf(l), 0), most = levels.reduce((sum, l) => sum + l.jobs.length * 3, 0);
     $('#bar', root).innerHTML = scene === 'board'
-      ? `${btn('start', '‹ Start', 'steel')}<div class="paper boardname">${wild ? '<b>Chaos: pick a building</b>' : `<b>Contract board</b><span><i class="star">★</i> ${all} of ${most}</span>`}</div><span class="pair quarters">${btn('quarter', 'Harbour', quarter ? 'steel' : 'on', `aria-pressed="${!quarter}"`)}${btn('quarter odd', 'Odd Quarter', quarter ? 'on' : 'steel', `aria-pressed="${quarter}"`)}</span>${came ? btn('play', `Back to ${wild ? state.level.name : state.job.title}`, '') : ''}`
-      : scene === 'house' ? `${btn('board', '‹ City', 'steel')}<span class="pair">${btn('prev', '‹', 'steel', 'aria-label="the building before"')}${btn('next', '›', 'steel', 'aria-label="the next building"')}</span>` : '';
+      ? `${btn('start', '‹ Start', 'steel')}<div class="paper boardname">${wild ? '<b>Chaos: pick a building</b>' : `<b>Contract board</b><span><i class="star">★</i> ${all} of ${most}</span>`}</div><span class="pair quarters">${btn('quarter', 'Harbour', quarter ? 'steel' : 'on', `aria-pressed="${!quarter}"`)}${btn('quarter odd', 'Odd Quarter', quarter ? 'on' : 'steel', `aria-pressed="${quarter}"`)}</span>${wild ? btn('another', `${DICE}Surprise building`, 'red') : ''}${came ? btn('play', `Back to ${wild ? state.level.name : state.job.title}`, '') : ''}`
+      : scene === 'house' ? `${btn('board', '‹ City', 'steel')}<span class="pair" ${at === 'random' ? 'hidden' : ''}>${btn('prev', '‹', 'steel', 'aria-label="the building before"')}${btn('next', '›', 'steel', 'aria-label="the next building"')}</span>` : '';
   }
   function drawTags() {
     if (scene !== 'board') { tags.innerHTML = ''; return; }
     const slim = quarter && small(); // twelve names on a phone: one short line each
     tags.classList.toggle('slim', slim);
-    tags.innerHTML = levels.filter((l) => !!l.odd === quarter).map((l) => {
-      if (wild) { const most = state.best(`${l.id}:chaos`)?.damage, got = most && medal(l.building(), most).got; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
+    const guest = wild && quarter ? state.guest : null;
+    tags.innerHTML = [...levels.filter((l) => !!l.odd === quarter), ...(guest ? [guest] : [])].map((l) => {
+      if (wild) { const most = l === guest ? state.here : state.best(`${l.id}:chaos`)?.damage, got = most && medal(l.building(), most).got; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
       const open = state.isUnlocked(l);
       return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)}${slim ? '' : ` of ${l.jobs.length * 3}`}` : slim ? LOCK : `${LOCK} closed`}</span></button>`;
     }).join('');
@@ -139,7 +142,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function placeTags() {
     if (!live) return;
     tags.classList.toggle('early', city.flying);
-    const low = small() && !flat() ? Math.max(126, $('#bar', root).offsetHeight + 16) : 74; // under the bar
+    const bar = $('#bar', root), low = bar.offsetTop + bar.offsetHeight + 10; // under the bar, which has up to four rows on a phone
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
       return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + low, p[1]) };
@@ -162,8 +165,8 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const head = `<header><div><h2>${l.name}</h2><p>${b.grid.floors} floors · ${Math.round(b.grid.levels.at(-1))} m high</p></div>${open && !wild ? `<span class="count"><i class="star">★</i> ${starsOf(l)} of ${l.jobs.length * 3}</span>` : ''}</header>`;
     let body;
     if (wild) {
-      const most = state.best(key(l, job))?.damage, { got, next } = medal(b, most);
-      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">No budget, no rules, no stars. Only damage.</p><dl><div><dt>Your record</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}</dl><footer>${btn('take', 'Wreck it', 'red big')}</footer></div>`;
+      const top = state.best(key(l, job))?.damage, most = l.no ? state.here : top, { got, next } = medal(b, most);
+      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">${l.no ? `No. ${l.no}. ` : ''}No budget, no rules, no stars. Only damage.</p><dl><div><dt>${l.no ? 'This one' : 'Your record'}</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}${l.no && top ? `<div><dt>Best surprise</dt><dd>${money(top)}</dd></div>` : ''}</dl><footer>${l.no ? btn('another', `${DICE}Another one`, 'big') : ''}${btn('take', 'Wreck it', 'red big')}</footer></div>`;
     } else if (!open) {
       const [need] = l.unlock.key.split(':');
       body = `<div class="page paper shut">${head}<div class="closed">${LOCK}<b>Closed</b></div><p class="why">${l.unlock.text}</p><p class="blurb">${l.blurb}</p>
@@ -276,6 +279,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     host.sleep();
     busy = false;
     if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); await wait(reduced ? 0 : 900); await take(next.level, next.job); return; }
+    if (to === 'another') { came = false; does.another(); return; }
     if (to === 'start') came = false;
     show(to);
     focusFirst();
@@ -296,7 +300,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   }
 
   // ---------------- what the buttons do
-  const step = (by) => { const i = levels.findIndex((l) => l.id === at); show('house', levels[(i + by + levels.length) % levels.length].id); };
+  const step = (by) => { if (at === 'random') { does.another(); return; } const i = levels.findIndex((l) => l.id === at); show('house', levels[(i + by + levels.length) % levels.length].id); };
   const does = {
     play: () => { if (learns()) { does.train(); return; } const { l, j } = onward(); take(l.id, j.id); },
     train: () => take(training.id, training.jobs[0].id),
@@ -307,6 +311,8 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     quarter: (odd) => { quarter = !!odd; show('board'); focusFirst(); refocus(`quarter${odd && ' odd'}`); },
     settings: () => { show('settings'); focusFirst(); },
     house: (id) => { show('house', id); focusFirst(); },
+    /** a building nobody has seen, in the place of the last one */
+    another: () => { host.drop(); state.roll(); city?.receive(); at = null; show('house', 'random'); focusFirst(); },
     prev: () => { step(-1); refocus('prev'); },
     next: () => { step(1); refocus('next'); },
     job: (id) => { job = level(at).jobs.find((j) => j.id === id); drawSheet(false); $('.page', sheet).classList.add('turned'); refocus(`job ${id}`); },
@@ -326,7 +332,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, another: 'stamp', job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;
@@ -357,11 +363,12 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     hold.classList.toggle('hand', !!id);
     for (const t of tags.children) t.classList.toggle('hot', t.dataset.house === id);
   };
+  const pick = (e) => { const id = city.pick(e.clientX, e.clientY); return id === 'random' && !wild ? null : id; }; // it belongs to the chaos mode
   const reachable = () => scene === 'start' || scene === 'board' || scene === 'house';
   hold.addEventListener('pointermove', (e) => {
     if (!live) return;
     city.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
-    if (down) { if (Math.abs(e.clientX - down.x) > 8) city.turn((down.last - e.clientX) * 0.0012); down.last = e.clientX; } else if (reachable() && e.pointerType !== 'touch') { const id = city.pick(e.clientX, e.clientY); light(scene === 'house' && id === at ? null : id); }
+    if (down) { if (Math.abs(e.clientX - down.x) > 8) city.turn((down.last - e.clientX) * 0.0012); down.last = e.clientX; } else if (reachable() && e.pointerType !== 'touch') { const id = pick(e); light(scene === 'house' && id === at ? null : id); }
   });
   hold.addEventListener('pointerleave', () => light(null));
   hold.addEventListener('pointerdown', (e) => { if (skip) { skip(); return; } down = { x: e.clientX, y: e.clientY, last: e.clientX }; });
@@ -376,7 +383,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       return;
     }
     if (Math.hypot(dx, dy) > 12) return;
-    const id = city.pick(e.clientX, e.clientY);
+    const id = pick(e);
     if (id && !(scene === 'house' && id === at)) does.house(id);
   });
   tags.addEventListener('pointerover', (e) => light(e.target.closest('.tag')?.dataset.house ?? null));

@@ -1,6 +1,7 @@
 // What is remembered: the plans, undo and the save. Works without any storage.
 import { chaosJob } from './chaos.js';
 import { emptyPlan, findLevel } from './levels.js';
+import { anyNumber, guest, invite } from './surprise.js';
 
 export const KEY = 'dropit-pro-1';
 export const newSettings = () => ({ volume: 1, muted: false, graphics: 'auto', slow: true, help: 'easy' }); // help: how much the desk tells about the charges, 'easy' | 'normal' | 'hard'
@@ -19,6 +20,10 @@ export function createState(storage, opts = {}) {
   if (!data.secrets) data.secrets = {};
   data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
   if (data.settings.graphics === 'light') data.settings.graphics = 'low';
+  if (data.no) { // the surprise building of last time
+    const { index } = invite(data.no).building();
+    if (data.plans['random:chaos']?.charges.some((c) => !index.has(c.id))) delete data.plans['random:chaos']; // this number was another house in an older version
+  }
   const openAll = !!opts.openAll;
   const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
   if (opts.level && unlocked(findLevel(opts.level))) {
@@ -62,6 +67,11 @@ export function createState(storage, opts = {}) {
     best: (key) => data.best[key] ?? null,
     /** chaos: the most damage so far. Returns true for a new record */
     record(key, total) { const more = total > (data.best[key]?.damage ?? 0); if (more) { data.best[key] = { damage: total }; api.save(); } return more; },
+    /** the surprise building, what this one cost at most so far, and a new one (or the one of this number) in its place */
+    get guest() { return guest(); },
+    get here() { return data.here ?? 0; },
+    hurt(total) { data.here = Math.max(api.here, total); api.save(); },
+    roll(no) { const lv = invite(no || anyNumber()); data.no = lv.no; data.here = 0; delete data.plans['random:chaos']; undo.length = 0; api.save(); return lv; },
     /** falls of this job without the goal star since the last time it was met */
     misses: (key) => data.misses[key] ?? 0,
     fell(key, goal) { data.misses[key] = goal ? 0 : api.misses(key) + 1; api.save(); },
@@ -78,7 +88,7 @@ export function createState(storage, opts = {}) {
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */
-    wipe() { undo.length = 0; const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, settings }; api.save(); },
+    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, settings }; api.save(); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));

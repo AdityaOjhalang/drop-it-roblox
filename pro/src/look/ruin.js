@@ -2,6 +2,7 @@
 // Frame: x along the hit wall, y up, the house behind z = 0 (depth d is z = -d), the street before it. A state is a function of the time alone.
 import * as THREE from 'three';
 import { seeded } from './geo.js';
+import { keep } from './shared.js';
 
 const G = 9.81, col = (h) => new THREE.Color(h).lerp(new THREE.Color('#9c8f80'), 0.14); // a little dust on everything
 const STYLE = {
@@ -10,14 +11,14 @@ const STYLE = {
 };
 const PAPER = ['#c2a565', '#93a38c', '#c09a94', '#9fb2bd', '#cfc3a4', '#8d8fa3', '#b98f6d'], WOOD = ['#6d4a2f', '#8a6a48', '#54402f'], CLOTH = ['#7d3b3b', '#3f5b6b', '#66704a', '#b9b1a0'];
 
-const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), loose = new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true });
+const plain = keep(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })), loose = keep(new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }));
 /** a unit box with its corners knocked about */
 function chunk(seed, by) {
   const g = new THREE.BoxGeometry(1, 1, 1), p = g.attributes.position, r = seeded(seed), off = new Map();
   for (let i = 0; i < p.count; i++) { const k = `${p.getX(i)},${p.getY(i)},${p.getZ(i)}`; if (!off.has(k)) off.set(k, [r(by, -by), r(by, -by), r(by, -by)]); const o = off.get(k); p.setXYZ(i, p.getX(i) + o[0], p.getY(i) + o[1], p.getZ(i) + o[2]); }
   return g;
 }
-const SHAPES = [chunk(3, 0.2), chunk(8, 0.13), new THREE.BoxGeometry(1, 1, 1)];
+const SHAPES = [chunk(3, 0.2), chunk(8, 0.13), new THREE.BoxGeometry(1, 1, 1)].map(keep);
 const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), rot = new THREE.Quaternion(), turn = new THREE.Quaternion(), size = new THREE.Vector3();
 const UNIT = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), UP = UNIT.attributes.position, UN = UNIT.attributes.normal, v = new THREE.Vector3();
 

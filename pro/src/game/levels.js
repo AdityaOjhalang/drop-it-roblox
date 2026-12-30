@@ -3,6 +3,7 @@
 import { examples, getBuilding, levelExamples } from '../sim/index.js';
 import { DRUM } from './drum.js';
 import { ODD } from './odd.js';
+import { guest } from './surprise.js';
 
 const harbour = () => getBuilding('harbour-house');
 const brick = () => getBuilding('brick-house');
@@ -314,4 +315,4 @@ export const TRAINING = {
   prices: { wrap: 0, screen: 0, water: 0, window: 0, dust: 0, damage: 5000, bet: 0, extraRound: 0, ball: 0 },
   jobs: [{ id: 'fold', goal: 'footprint', title: 'Training', client: 'Marta', place: 'Training yard', brief: '', wish: '', wishMaxSpent: 15000, wishMet: (m) => m.spent <= 15000, budget: 20000, fee: 0, need: need(getBuilding('training-house'), 'footprint') }],
 };
-export const findLevel = (id) => (id === TRAINING.id ? TRAINING : LEVELS.find((l) => l.id === id) ?? LEVELS[0]);
+export const findLevel = (id) => (id === TRAINING.id ? TRAINING : id === 'random' && guest() ? guest() : LEVELS.find((l) => l.id === id) ?? LEVELS[0]);

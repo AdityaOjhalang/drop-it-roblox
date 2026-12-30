@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
 import { PANE_GLSL, SHAKE } from '../shake.js';
+import { keep } from '../shared.js';
 
 let DETAIL = 1;
 /** 1 = desktop, below 1 = phone: nearer houses only, no railings */
@@ -172,7 +173,7 @@ function signTexture() {
     g.font = `600 ${i % 3 ? 52 : 48}px ${i % 3 === 1 ? 'Georgia, serif' : 'Trebuchet MS, Arial, sans-serif'}`;
     g.fillText(name, x + 256, y + 68, 450);
   });
-  signTex = new THREE.CanvasTexture(c);
+  signTex = keep(new THREE.CanvasTexture(c));
   signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 8;
   return signTex;
 }
