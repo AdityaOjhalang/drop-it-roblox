@@ -18,6 +18,7 @@ export function createState(storage, opts = {}) {
   if (!data.best) data.best = {};
   if (!data.misses) data.misses = {};
   if (!data.secrets) data.secrets = {};
+  if (!data.dares) data.dares = {};
   data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
   if (data.settings.graphics === 'light') data.settings.graphics = 'low';
   if (data.no) { // the surprise building of last time
@@ -78,6 +79,9 @@ export function createState(storage, opts = {}) {
     /** something nobody asked for and the player found: job key -> true */
     secret: (key) => !!data.secrets[key],
     found(key) { data.secrets[key] = true; api.save(); },
+    /** the dares of the chaos mode: level id -> true */
+    dared: (id) => !!data.dares[id],
+    dare(id) { data.dares[id] = true; api.save(); },
     get settings() { return data.settings; },
     set(name, value) { data.settings[name] = value; api.save(); },
     /** the training: 'done', 'skipped' or null; and which first-time lines were already said */
@@ -88,7 +92,7 @@ export function createState(storage, opts = {}) {
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */
-    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, settings }; api.save(); },
+    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, dares: {}, settings }; api.save(); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));

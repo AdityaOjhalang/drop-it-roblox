@@ -5,6 +5,7 @@ import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createAims } from './ui/aims.js';
 import { createLastFrame } from './ui/lastframe.js';
+import { createTally } from './ui/tally.js';
 import { createPlan } from './ui/plan2d.js';
 import { letteringReady } from './ui/type.js';
 import { createPushMarks, pushes, strip, tipDone } from './ui/street.js';
@@ -22,7 +23,8 @@ import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, 
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 import { theatreDone } from './game/theatre.js';
 import { cutTurn, drumDone } from './game/drum.js';
-import { TOYS, damage, everywhere, medal, medalsOf, surprise } from './game/chaos.js';
+import { TOYS, counter, damage, everywhere, medal, medalsOf, surprise } from './game/chaos.js';
+import { DARED, DARES, dareOf } from './game/dares.js';
 import { plot } from './sim/toys.js';
 import { DICE, createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
@@ -109,6 +111,7 @@ view.renderer.setRenderTarget(like);
 const ground = createGround(view, building);
 const aims = createAims(view, building, () => reduced);
 const lastFrame = createLastFrame($('#lastcanvas'), building);
+const tally = createTally(medalsOf(building), () => sounds.play('stamp'));
 const loaded = sim.loadSim();
 
 // ---------------- what the screen is doing (not saved)
@@ -1120,6 +1123,7 @@ function prepare() {
     hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
   if (SCHOOL) { ui.picture = null; ui.telling = tellingTick(building, ui.run, ui.runDamage.hits.filter((h) => h.hit > 0.1)); }
+  if (chaos()) { const m = measure(building, ui.run, state.job.goal, FLOOR); ui.damage = counter(building, ui.run, m, damage(building, ui.run, m, ui.runDamage.windows)); }
   // the cords and charges as the film's close look shows them: there when everything is drawn once (view.setRun), gone again
   rigs.sync(new Map(ui.fired.charges.map((c) => [c.id, { type: c.type, delay: c.delay }])), 99);
   stage.now?.moon(!!ui.fired.chaos?.moon);
@@ -1248,24 +1252,19 @@ function savePicture() {
   view.setRun(activeRun()); view.setSiteDamage?.(ui.showLast ? ui.lastDamage : ui.runDamage); view.cutTo(was);
   save(framed(shot, { name: level.name, note: r.chaos ? `Damage ${money(r.total)}` : '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars), mark: r.chaos && o.word }), `drop-it-${level.id}`);
 }
-/** chaos: what it cost, counted up */
+/** chaos: what it cost. The number was counted up during the fall (ui/tally.js) */
 function wrecked() {
   if (ui.phase !== 'playing') return;
   const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), top = state.best(state.key)?.damage ?? 0, before = level.no ? state.here : top;
   shots[state.key] = (shots[state.key] ?? 0) + 1;
   ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total) };
   if (level.no) state.hurt(d.total);
+  if (DARES[level.id]) { ui.result.dare = dareOf(level.id, building, ui.fired, ui.run, m, d); if (!ui.result.dare) state.dare(level.id); }
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
   ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.beside = false; ui.speed = 1; ui.drawer = 'mid';
   camera('home', ui.replay ? 0.01 : 1.2); ui.replay = false;
   render();
-  const t0 = performance.now(), seconds = reduced ? 0 : 1.6; let heard = 0;
-  (function count() {
-    const el = $('#cost'), k = seconds ? Math.min(1, (performance.now() - t0) / 1000 / seconds) : 1;
-    if (!el || ui.step !== 'inspect') return;
-    el.textContent = money(d.total * (1 - (1 - k) ** 3));
-    if (k < 1) { if (performance.now() - heard > 70) { heard = performance.now(); sounds.work('tick', { pitch: 0.8 + k, gain: 0.7 }); } requestAnimationFrame(count); } else { ui.result.counted = true; sounds.play('stamp'); if (d.share > 0.95) sound.crowd(3, 0.05); }
-  }());
+  sounds.play('stamp'); if (d.share > 0.95) sound.crowd(3, 0.05);
 }
 /** a fall of the training: three short lines, no sheet */
 function graded() {
@@ -1596,13 +1595,14 @@ function trayChaos() {
   const toy = (act, icon, name, on) => `<button class="btn toy ${on ? 'on' : 'steel'}" data-act="${act}" ${on === null ? '' : `aria-pressed="${on}"`}>${toyIcon(icon)}<b>${name}</b></button>`;
   const fire = btn('firenow', n ? `Fire! · ${n} bomb${n > 1 ? 's' : ''}` : 'Fire!', 'red big', n || w.rocks.length ? '' : 'disabled');
   const slot = ui.floor === null ? '' : RING ? '<div class="drumdesk"><div id="planslot"></div></div>' : '<div id="planslot"></div>';
-  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.</p>
+  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p><p id="dare">${dareLine()}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.</p>
     <div class="toys">${kind('mega', 'MEGA', 'big bang')}${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}</div>
     <div class="toys four">${TOYS.map(([kind, name]) => toy(`rock ${kind}`, kind, name, w.rocks.some((r) => r.kind === kind))).join('')}${toy('moon', 'moon', 'Moon gravity', !!w.moon)}${ui.floor === null ? toy('fillall', 'bombs', 'Bombs everywhere', null) : toy('fillfloor', 'bombs', 'Fill this floor', null)}</div>
     ${meteor ? `<div class="row aim"><span>Meteor hits: <b>${FLOOR[meteor.storey]}</b></span>${btn('aimrock 1', '▲', 'steel small', 'aria-label="higher"')}${btn('aimrock -1', '▼', 'steel small', 'aria-label="lower"')}</div>` : ''}
     <div class="row">${btn('surprise', 'Surprise me', 'steel')}${btn('clearall', 'Clear', 'steel', n || w.rocks.length || w.moon ? '' : 'disabled')}</div>
     ${phone() ? '' : `<div class="row">${fire}</div>`}</div></div>`;
 }
+const dareLine = () => (DARES[level.id] ? `<b>Dare:</b> ${DARES[level.id].text}${state.dared(level.id) ? ` ${DARED}` : ''}` : '');
 const medalDot = (o, off) => `<i class="medal ${off ? 'off' : o.id}"></i>`;
 /** the toys as small drawings, on a field of 32 x 32 */
 const ICONS = {
@@ -1614,9 +1614,10 @@ const ICONS = {
 const toyIcon = (id) => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;
 function trayMess(r) {
   const { got, next } = medal(building, r.best), fresh = r.medal.got && (!r.had || r.medal.got.at > r.had.at), high = r.share < 0.3 && plan().charges.some((c) => c.type === 'mega' && member.get(c.id).storey > 0);
-  return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${r.counted ? money(r.total) : 0}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
+  return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${money(r.total)}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
     <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${high ? 'Try lower down.' : next ? `${next.name}: ${money(next.at - r.total)} more.` : 'There is no higher medal.'}</p>
+    ${DARES[level.id] ? `<p class="goal" id="dare">${r.dare ? `${dareLine()}${state.dared(level.id) ? '' : ` <span style="color:var(--soft)">${r.dare}</span>`}` : `<b style="color:var(--good)">✓ Dare done!</b>`}</p>` : ''}
     <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${level.no ? btn('another', `${DICE}Another one`) : btn('city', 'Another building')}</div>
     <div class="row">${btn('picture', 'Save picture', 'steel small')}${level.no ? `<span class="note">${level.name}, No. ${level.no}</span>` : ''}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
@@ -2098,6 +2099,7 @@ function frame(now) {
   hand.frame(secs, dt, asleep || away);
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
   marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
+  tally.frame(chaos() && ui.phase === 'playing' && !ui.replay ? ui.damage(ui.tick) : null, dt);
   aims.frame(chaos() && ui.phase === 'idle' && ui.step === 'charges' && ui.floor === null && !away ? wild().rocks : null, secs);
   fitted();
   rigs.update(secs);
@@ -2252,7 +2254,7 @@ const api = {
   sleep() { asleep = true; drawRings([]); view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
-    school?.dispose(); ending?.stop();
+    school?.dispose(); ending?.stop(); tally.dispose();
     document.body.classList.remove('school', 'nodesk');
     off.abort();
     for (const r of new Set([ui.run, ui.last, ...[...runsByJob.values()].flatMap((o) => [o.run, o.last])])) disposeRun(r);

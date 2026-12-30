@@ -21,20 +21,54 @@ export const medalsOf = (building) => MEDALS.map(([id, name, part]) => ({ id, na
 /** { got: the best medal of this damage or null, next: the one after it or null } */
 export function medal(building, total = 0) { const all = medalsOf(building), n = all.filter((o) => total >= o.at).length; return { got: all[n - 1] ?? null, next: all[n] ?? null }; }
 
-/** what it cost: { total, title, lines: [[text, amount]] }. m: measure() of the report */
+/** what it cost: { total, title, lines: [[text, amount, what]] }. m: measure() of the report */
 export function damage(building, run, m, windows) {
-  const lines = [], worth = worthOf(building), add = (text, n) => { if (n >= 1000) lines.push([text, Math.round(n / 1000) * 1000]); };
-  add(`${Math.round(m.fallenPct)} % of the building`, worth * m.fallenPct / 100);
-  for (const n of m.neighbourHits) if (n.hit > 0.02) add(`Hit: ${(n.name ?? n.id).replace(/^the /i, 'the ')}`, worth * 0.5 * Math.min(1, n.hit * 1.2));
-  if (windows) add(`${windows} window${windows > 1 ? 's' : ''} next door`, windows * 6000);
+  const lines = [], worth = worthOf(building), add = (text, n, what) => { if (n >= 1000) lines.push([text, Math.round(n / 1000) * 1000, what]); };
+  add(`${Math.round(m.fallenPct)} % of the building`, worth * m.fallenPct / 100, 'fall');
+  for (const n of m.neighbourHits) if (n.hit > 0.02) add(`Hit: ${(n.name ?? n.id).replace(/^the /i, 'the ')}`, worth * 0.5 * Math.min(1, n.hit * 1.2), n.id);
+  if (windows) add(`${windows} window${windows > 1 ? 's' : ''} next door`, windows * 6000, 'windows');
   const r = rubbleBox(building, run.pose(run.ticks)), x = building.grid.x, z = building.grid.z, own = (x.at(-1) - x[0]) * (z.at(-1) - z[0]), wide = Math.min(6, Math.max(0, (r.x1 - r.x0) * (r.z1 - r.z0) / own - 1.3));
-  add('Rubble all over town', worth * 0.16 * wide * Math.min(1, m.fallenPct / 10));
+  add('Rubble all over town', worth * 0.16 * wide * Math.min(1, m.fallenPct / 10), 'rubble');
   const fast = m.fallenPct > 90 && run.ticks / 60 < 9 ? 0.1 : 0;
-  add('Quick work', worth * fast);
+  add('Quick work', worth * fast, 'quick');
   const toys = run.rocks.filter((o) => o.hit).length + (run.moon ? 1 : 0);
-  if (toys > 1) add(`${toys} toys at once`, worth * 0.12 * (toys - 1) * Math.min(1, m.fallenPct / 10));
+  if (toys > 1) add(`${toys} toys at once`, worth * 0.12 * (toys - 1) * Math.min(1, m.fallenPct / 10), 'toys');
   const total = lines.reduce((s, l) => s + l[1], 0), share = total / worth;
   return { total, share, lines, title: TITLES.findLast(([least]) => share >= least)[1] };
+}
+
+const EVERY = 6; // ticks
+/** The damage while it happens: tick -> money. It only grows, and from the last tick on it is d.total. d: damage(), m: measure() */
+export function counter(building, run, m, d) {
+  const { bodies } = building, end = run.ticks, count = Math.ceil(end / EVERY), lines = Object.fromEntries(d.lines.map(([, n, what]) => [what, n])), x = building.grid.x, z = building.grid.z, own = (x.at(-1) - x[0]) * (z.at(-1) - z[0]);
+  const near = m.neighbourHits.filter((n) => lines[n.id]).map((n) => ({ ...building.neighbours.find((o) => o.id === n.id), tick: n.tick, seen: new Set() })), half = bodies.map((b) => Math.max(...b.size) / 2);
+  const firstBlast = run.events.find((e) => e.type === 'blast')?.tick ?? 0, hits = run.rocks.filter((o) => o.hit).map((o) => o.hit).sort((a, b) => a - b);
+  if (run.moon) hits.unshift(0);
+  const rows = [], sum = Object.fromEntries(near.map((n) => [n.id, 0])); // what is broken at each step, in any unit: the last step is all of it
+  let before = run.pose(0);
+  for (let k = 0; k <= count; k++) {
+    const tick = Math.min(end, k * EVERY), pose = run.pose(tick), row = { windows: tick >= firstBlast ? 1 : 0, quick: 0, toys: Math.max(0, hits.filter((t) => t <= tick).length - 1), fall: 0, rubble: rows.at(-1)?.rubble ?? 0 };
+    bodies.forEach((b, i) => {
+      const p = i * 7, y = pose[p + 1];
+      if (y < -20) return;
+      if (b.kind === 'slab' && b.pos[1] - y > 2.2) row.fall += b.mass;
+      for (const n of near) {
+        const r = half[i];
+        if (tick < n.tick || n.seen.has(i) || y > n.height + r || pose[p] < n.x0 - r || pose[p] > n.x1 + r || pose[p + 2] < n.z0 - r || pose[p + 2] > n.z1 + r) continue;
+        n.seen.add(i); sum[n.id] += b.mass * (0.01 + Math.hypot(pose[p] - before[p], y - before[p + 1], pose[p + 2] - before[p + 2]));
+      }
+    });
+    if (row.fall && lines.rubble && (k % 4 === 0 || k === count)) { const r = rubbleBox(building, pose); row.rubble = Math.min(6, Math.max(0, (r.x1 - r.x0) * (r.z1 - r.z0) / own - 1.3)); }
+    for (const n of near) row[n.id] = sum[n.id] + (tick >= n.tick ? 1e-6 : 0);
+    rows.push(row); before = pose;
+  }
+  const last = { ...rows.at(-1) }, most = {}, out = [];
+  for (const row of rows) {
+    let total = 0;
+    for (const what in lines) { most[what] = Math.max(most[what] ?? 0, last[what] ? Math.min(1, row[what] / last[what]) : 0); total += lines[what] * most[what]; }
+    out.push(Math.round(total / 1000) * 1000);
+  }
+  return (tick) => (tick >= end ? d.total : Math.min(d.total, out[Math.max(0, Math.floor(tick / EVERY))]));
 }
 
 const supports = (building) => building.members.filter((m) => m.charges && !['partition', 'stair', 'ramp'].includes(m.kind));
