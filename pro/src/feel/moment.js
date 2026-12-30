@@ -84,7 +84,7 @@ export const STAMPS = [
   { word: 'STRIKE!', hint: 'Ball alone, over 90% down' },
   { word: 'NOT A STRIKE', hint: 'Ball alone, 90% or less down' },
   { word: 'BYE', hint: 'Moon gravity, no toys' },
-  { word: 'TIMBER!', hint: 'Over 90% down, laid, no MEGA' },
+  { word: 'TIMBER!', hint: 'Tip it over whole, no MEGA' },
   { word: 'FLATTENED', hint: 'Over 90% down, under 35% high' },
   { word: 'DOWN!', hint: 'Over 90% down, no toys' },
   { word: 'NEARLY!', hint: '60 to 90% down, no toys' },

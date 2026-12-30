@@ -218,7 +218,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function drawBook() {
     const all = state.stampCount >= STAMPS.length;
     book.innerHTML = `<h2>Stamp book</h2>${all ? '<p class="all">All of them. The city is proud. And insured.</p>' : ''}<div class="grid">${STAMPS.map((s, i) => state.stamped(s.word)
-      ? `<div class="cell found" style="rotate:${-8 + (i % 5) * 4}deg"><span>${s.word}</span></div>`
+      ? `<div class="cell found" style="rotate:${-3 + (i * 2 % 5) * 1.5}deg"><span>${s.word}</span></div>`
       : `<div class="cell miss"><small>${s.hint}</small></div>`).join('')}</div><footer>${btn('board', 'Close', 'big')}</footer>`;
   }
   const TEXT = { auto: 'Auto tries your screen, chooses a step and lowers it when it gets slow.', high: 'High: sharp picture, soft shadows, light glow, full dust.', middle: 'Middle: a little less sharp, lighter shadows and dust.', low: 'Low: fewer pixels, simple shadows, less dust. For phones and older computers.' };
