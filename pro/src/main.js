@@ -3,6 +3,7 @@ import { HalfFloatType, WebGLRenderTarget } from 'three';
 import * as sim from './sim/index.js';
 import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
+import { createAims } from './ui/aims.js';
 import { createLastFrame } from './ui/lastframe.js';
 import { createPlan } from './ui/plan2d.js';
 import { letteringReady } from './ui/type.js';
@@ -20,7 +21,8 @@ import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, 
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 import { theatreDone } from './game/theatre.js';
 import { cutTurn, drumDone } from './game/drum.js';
-import { damage, everywhere, surprise } from './game/chaos.js';
+import { TOYS, damage, everywhere, medal, medalsOf, surprise } from './game/chaos.js';
+import { plot } from './sim/toys.js';
 import { createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
 import { jobDrawing } from './menu/drawing.js';
@@ -101,6 +103,7 @@ const view = createView(canvas, building, { onPick: (id, e) => pick(ui.floor ===
 const like = new WebGLRenderTarget(4, 4, { type: HalfFloatType });
 view.renderer.setRenderTarget(like);
 const ground = createGround(view, building);
+const aims = createAims(view, building, () => reduced);
 const lastFrame = createLastFrame($('#lastcanvas'), building);
 const loaded = sim.loadSim();
 
@@ -146,6 +149,7 @@ function labels() {
 
 /** no budget, no rules: any house, all charges, a meteor (game/chaos.js) */
 const chaos = () => !!state.job.chaos, wild = () => (plan().chaos ??= { rocks: [], moon: false });
+const rockOf = (kind) => wild().rocks.find((r) => r.kind === kind), aiming = () => ui.aiming && chaos() && !!rockOf('meteor'); // the next click moves the meteor, not a bomb
 const plan = () => state.plan;
 const protect = () => state.protect;
 const budget = () => state.job.budget;
@@ -190,13 +194,13 @@ const ink = createPlanInk();
 let hand = null, rigs = null, works = null, ending = null, crews = [], marks = null, fittings = null;
 const fresh = new Map(); // parts that are being worked on just now: id -> seconds to wait
 const inHand = {
-  tool: () => (SCHOOL && !['place', 'order'].includes(school?.id) ? null : ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (ui.mode !== 'brush' ? ui.type : 'look') : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
+  tool: () => (SCHOOL && !['place', 'order'].includes(school?.id) ? null : ui.phase !== 'idle' || ui.betting ? null : ui.step === 'charges' ? (aiming() ? 'aim' : ui.mode !== 'brush' ? ui.type : 'look') : ui.step === 'prepare' ? 'saw' : ui.step === 'look' ? 'look' : null),
   ring: (x, y) => { // full ones too, so that a hand that trembles does not put a second one behind it
     if (ui.step !== 'charges' || ui.mode !== 'place') return null;
     const [near] = rings().filter(onFloor).map((id) => { const p = above(id); return [id, p ? Math.hypot(p[0] - x, p[1] - y) : Infinity]; }).sort((a, b) => a[1] - b[1]);
     return near?.[1] < 22 ? near[0] : null;
   },
-  wild: () => chaos(), floor: () => ui.floor, free: (id) => takes(id) && inHouse(id) && (!SCHOOL || id === school.lesson.next), has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
+  wild: () => chaos(), target: (id) => { edit(() => { rockOf('meteor').storey = member.get(id).storey; }); sounds.play('steel'); }, floor: () => ui.floor, free: (id) => takes(id) && inHouse(id) && (!SCHOOL || id === school.lesson.next), has: full, name: (id) => shortName(id), put, take, refuse, crew: () => !!onSite(),
   begin: () => { state.push(); nextNumber(); ui.preview = null; ui.selected = null; }, done: () => changed(),
 };
 function setPrep(id, action) {
@@ -255,6 +259,18 @@ function camera(name, seconds = 0.9) {
   const own = building.shape?.findLast((p) => p.from <= (ui.floor ?? 0)); // storeys that differ in width: near enough to this one
   const floorScale = own ? 0.2 + Math.max((xs[own.x[1]] - xs[own.x[0]]) / 30, (zs[own.z[1]] - zs[own.z[0]]) / 20) : Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
+  if (name === 'toys') { // chaos: the house with all that comes at it
+    const kinds = (wild().rocks ?? []).map((r) => r.kind), of = (kind) => kinds.includes(kind) && plot(kind, building), rock = kinds.includes('meteor'), ship = of('ufo'), crane = of('wrecker'), wind = of('tornado');
+    const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 24), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
+    const yaw = TALL > 100 ? -0.5 : 0.62, pitch = TALL > 60 ? 0.09 : 0.2, tan = Math.tan(lensOf(pitch, innerWidth / innerHeight, TALL) * Math.PI / 360), dist = Math.max(top * 0.54 / (tan * (portrait ? 0.62 : 0.9)), half / (tan * innerWidth / innerHeight * 0.9)) + 8, y = top * 0.47;
+    jump({ position: [Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist], target: [0, y, 0] }, seconds);
+    return;
+  }
+  if (name === 'home' && chaos() && ui.step !== 'inspect' && !portrait && TALL <= TOWER) { // the whole house, the roof too: bombs go there as well
+    const top = Math.min(TALL + 9, view.building?.size?.roofTop ?? TALL) + 2, points = [xs[0], xs.at(-1)].flatMap((x) => [zs[0], zs.at(-1)].flatMap((z) => [0, top].map((y) => [x, y, z])));
+    fitPoints(points, 0.66, 0.27, freeArea(name), [0, TALL * 0.45, 0], seconds);
+    return;
+  }
   if (HOUSES && streetCamera(name, seconds, portrait)) return;
   if (FRONT && theatreCamera(name, seconds, portrait)) return;
   if (RING && ringCamera(name, seconds, portrait)) return;
@@ -561,7 +577,7 @@ function go(step) {
   if (step === 'prepare' && (FRONT || RING)) { ui.floor = null; view.setCut(null); camera(FRONT ? 'front' : 'home'); }
   else if (step === 'prepare' || step === 'charges') { if (ui.floor === null && !chaos()) { ui.floor = 0; view.setCut(0); } camera(ui.floor === null ? 'home' : 'floor'); }
   if (step === 'protect') camera('home');
-  if (step === 'fire') { setFloor(null); camera(chaos() && !(TALL <= TOWER && plan().chaos?.rocks.some((r) => r.kind === 'meteor')) ? 'home' : 'street'); } // a meteor is seen from below
+  if (step === 'fire') { setFloor(null); const comes = chaos() ? wild().rocks.map((r) => r.kind).filter((k) => k !== 'ball') : [], upright = phone() && !sideways(); camera(!chaos() || (comes.join() === 'meteor' && upright && TALL <= TOWER) ? 'street' : comes.length && !(upright && comes.join() === 'meteor') ? 'toys' : 'home'); } // upright a meteor is seen from below, else from far back
   if (phone()) ui.drawer = FRONT && step === 'prepare' ? 'full' : 'mid'; // the bars and all the ties at one look
   if (FRONT || RING) $('#tray').scrollTop = 0;
   render();
@@ -727,7 +743,7 @@ const actions = {
     const prevKey = ui.key ?? state.key; // whose fall is on the screen: show() has set the new job already
     if (lv !== level.id) { menu.back({ level: lv, job: id }); return; } // another house: the way leads through the city
     if (!state.setJob(lv, id)) return;
-    ui.key = state.key; ui.type = 'cut';
+    ui.key = state.key; ui.type = chaos() ? 'mega' : 'cut'; ui.aiming = false;
     if (plan().charges.some((c) => !c.no)) state.reset(); // a plan from before the numbers
     if (!chaos()) for (const c of plan().charges) if (c.type === 'mega') c.type = 'cut'; // an older save may hold some
     view.setGoal(state.job.goal);
@@ -808,7 +824,7 @@ const actions = {
   bycharge: (v) => { edit(() => cutTurn(plan(), building, Number(v), 'charge')); ui.preview = null; hand.clack(0, true); render(); },
   fit: (id) => setFittings([building.fittings.get(id)]),
   fitrow: (s) => setFittings([...building.fittings.values()].filter((f) => f.kind === 'tie' && f.storey === Number(s))),
-  type: (v) => { ui.type = v; ui.mode = 'place'; render(); },
+  type: (v) => { ui.type = v; ui.mode = 'place'; ui.aiming = false; render(); },
   brush: () => { ui.mode = 'brush'; ui.order = []; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
   clearfloor: () => {
     const ids = [...new Set(plan().charges.map((c) => c.id))].filter(onFloor);
@@ -818,14 +834,16 @@ const actions = {
   /** blast when you want: straight to the siren and the plunger. Only an empty or impossible plan says why not */
   firenow: () => { const free = !['count', 'playing'].includes(ui.phase); go('fire'); if (free) allClear(); },
   // ---- chaos
-  rock: (kind) => { edit(() => { const w = wild(), on = w.rocks.some((r) => r.kind === kind); w.rocks = w.rocks.filter((r) => r.kind !== kind); if (!on) w.rocks.push({ kind, storey: ui.floor ?? FLOORS >> 1 }); }); sounds.play('steel'); },
-  aimrock: (by) => edit(() => { const r = wild().rocks.find((o) => o.kind === 'meteor'); r.storey = Math.max(0, Math.min(FLOORS - 1, r.storey + Number(by))); }),
+  rock: (kind) => { edit(() => { const w = wild(), on = w.rocks.some((r) => r.kind === kind); w.rocks = w.rocks.filter((r) => r.kind !== kind); if (!on) w.rocks.push({ kind, storey: ui.floor ?? FLOORS >> 1 }); if (kind === 'meteor') ui.aiming = !on; }); sounds.play('steel'); },
+  aimrock: (by) => edit(() => { const r = rockOf('meteor'); r.storey = Math.max(0, Math.min(FLOORS - 1, r.storey + Number(by))); }),
   moon: () => { edit(() => { wild().moon = !wild().moon; }); sounds.play('steel'); },
   fillfloor: () => { edit(() => { nextNumber(); for (const m of building.members) if (onFloor(m.id) && takes(m.id) && !full(m.id) && !['partition', 'ramp', 'stair'].includes(m.kind)) put(m.id); }); hand.clack(0, true); },
   fillall: () => { edit(() => { plan().charges = everywhere(building).flatMap((c) => Array.from({ length: need(c.id) }, () => ({ ...c, type: ui.type }))); }); hand.clack(0, true); },
   surprise: () => { const s = surprise(building); edit(() => { plan().charges = s.charges.flatMap((c) => Array.from({ length: need(c.id) }, () => ({ ...c }))); plan().chaos = s.chaos; }); hand.clack(0, true); sounds.play('stamp'); },
   clearall: () => edit(() => { plan().charges = []; plan().chaos = { rocks: [], moon: false }; }),
   back: () => { go('charges'); setFloor(null); },
+  /** the same bombs, only huge */
+  bigger: () => { for (const c of plan().charges) c.type = 'mega'; ui.type = 'mega'; ui.aiming = false; state.save(); actions.back(); },
   playorder: () => { ui.play = { t0: performance.now(), done: new Set(), rate: 0.45 }; render(); },
   toggle: (v) => {
     edit(() => { protect()[v] = !protect()[v]; });
@@ -1196,7 +1214,7 @@ function wrecked() {
   if (ui.phase !== 'playing') return;
   const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), before = state.best(state.key)?.damage ?? 0;
   shots[state.key] = (shots[state.key] ?? 0) + 1;
-  ui.result = { ...m, ...d, chaos: true, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && before > 0, best: Math.max(before, d.total) };
+  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && before > 0, best: Math.max(before, d.total) };
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
   ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.beside = false; ui.speed = 1; ui.drawer = 'mid';
   camera('home', 1.2);
@@ -1525,21 +1543,33 @@ function trayCharges() {
   return `${streetTabs()}<div id="chargeBox">${paper}<div class="side">${first}${body}</div></div>`;
 }
 function trayChaos() {
-  const w = wild(), n = new Set(plan().charges.map((c) => c.id)).size, meteor = w.rocks.find((r) => r.kind === 'meteor'), ball = w.rocks.some((r) => r.kind === 'ball'), best = state.best(state.key)?.damage, touch = isTouch() ? 'Tap' : 'Click';
-  const kind = (t, name, text) => `<button class="btn toy ${ui.type === t ? 'on' : 'steel'}" data-act="type ${t}" aria-pressed="${ui.type === t}"><b>${name}</b><small>${text}</small></button>`;
-  const toy = (act, name, text, on) => `<button class="btn toy ${on ? 'on' : 'steel'}" data-act="${act}" aria-pressed="${on}"><b>${name}</b><small>${text}</small></button>`;
+  const w = wild(), n = new Set(plan().charges.map((c) => c.id)).size, meteor = w.rocks.find((r) => r.kind === 'meteor'), { got, next } = medal(building, state.best(state.key)?.damage), touch = isTouch() ? 'Tap' : 'Click';
+  const aim = aiming(), kind = (t, name, text) => `<button class="btn toy ${ui.type === t && !aim ? 'on' : 'steel'}" data-act="type ${t}" aria-pressed="${ui.type === t && !aim}"><b>${name}</b><small>${text}</small></button>`;
+  const toy = (act, icon, name, on) => `<button class="btn toy ${on ? 'on' : 'steel'}" data-act="${act}" ${on === null ? '' : `aria-pressed="${on}"`}>${toyIcon(icon)}<b>${name}</b></button>`;
   const fire = btn('firenow', n ? `Fire! · ${n} bomb${n > 1 ? 's' : ''}` : 'Fire!', 'red big', n || w.rocks.length ? '' : 'disabled');
   const slot = ui.floor === null ? '' : RING ? '<div class="drumdesk"><div id="planslot"></div></div>' : '<div id="planslot"></div>';
-  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><h2>Chaos</h2>${phone() ? fire : ''}</div><p class="note">No budget. No rules. ${touch} the building to place bombs${ui.floor === null ? ', or open a floor' : ''}.${best ? ` Your record: <b>${money(best)}</b>` : ''}</p>
-    <div class="toys">${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}${kind('mega', 'MEGA', 'breaks it all')}</div>
-    <div class="toys">${toy('rock meteor', 'Meteor', 'from the sky', !!meteor)}${toy('rock ball', 'Bowling ball', 'right through', ball)}${toy('moon', 'Moon gravity', 'slow and high', w.moon)}</div>
+  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.</p>
+    <div class="toys">${kind('mega', 'MEGA', 'breaks it all')}${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}</div>
+    <div class="toys four">${TOYS.map(([kind, name]) => toy(`rock ${kind}`, kind, name, w.rocks.some((r) => r.kind === kind))).join('')}${toy('moon', 'moon', 'Moon gravity', !!w.moon)}${ui.floor === null ? toy('fillall', 'bombs', 'Bombs everywhere', null) : toy('fillfloor', 'bombs', 'Fill this floor', null)}</div>
     ${meteor ? `<div class="row aim"><span>Meteor hits: <b>${FLOOR[meteor.storey]}</b></span>${btn('aimrock 1', '▲', 'steel small', 'aria-label="higher"')}${btn('aimrock -1', '▼', 'steel small', 'aria-label="lower"')}</div>` : ''}
-    <div class="row">${ui.floor === null ? btn('fillall', 'Bombs everywhere', 'steel') : btn('fillfloor', 'Fill this floor', 'steel')}${btn('surprise', 'Surprise me', 'steel')}${btn('clearall', 'Clear', 'steel', n || w.rocks.length || w.moon ? '' : 'disabled')}</div>
+    <div class="row">${btn('surprise', 'Surprise me', 'steel')}${btn('clearall', 'Clear', 'steel', n || w.rocks.length || w.moon ? '' : 'disabled')}</div>
     ${phone() ? '' : `<div class="row">${fire}</div>`}</div></div>`;
 }
+const medalDot = (o, off) => `<i class="medal ${off ? 'off' : o.id}"></i>`;
+/** the toys as small drawings, on a field of 32 x 32 */
+const ICONS = {
+  meteor: '<path d="M30 2 15 11M30 9 19 16M23 1 11 9"/><circle cx="11" cy="20" r="8" class="f"/>', ball: '<circle cx="16" cy="16" r="12" class="f"/><g class="h"><circle cx="13" cy="10" r="1.8"/><circle cx="19" cy="10" r="1.8"/><circle cx="16" cy="15" r="1.8"/></g>',
+  wrecker: '<path d="M3 30 21 3M9 30 21 3M21 3v14M5 27h5M9 21h4M13 15h3"/><circle cx="21" cy="22" r="6.5" class="f"/>', ufo: '<path d="M9 11a7 7 0 0 1 14 0M10 19 5 30M22 19l5 11M16 21v8"/><ellipse cx="16" cy="14.5" rx="13.5" ry="4.5" class="f"/>',
+  tornado: '<path d="M4 5h24M7 11h19M11 17h12M13 23h7M15 29h3" class="t"/>', foot: '<path d="M8 1v13c0 4-3 6-3 10 0 4 3 5 7 5h13c4 0 5-5 1-7-6-2-10-5-10-10V1z" class="f"/>',
+  moon: '<path d="M21 3a13 13 0 1 0 8 19A11 11 0 0 1 21 3z" class="f"/>', bombs: '<path d="M10 7q0-4 4-5M24 7q0-4 4-5M17 20q0-4 4-5"/><g class="f"><circle cx="9" cy="11" r="5"/><circle cx="23" cy="11" r="5"/><circle cx="16" cy="25" r="5.5"/></g>',
+};
+const toyIcon = (id) => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;
 function trayMess(r) {
+  const { got, next } = r.medal, fresh = got && (!r.had || got.at > r.had.at);
   return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${r.counted ? money(r.total) : 0}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
-    <div class="row keys">${btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
+    <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
+    <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${next ? `${money(next.at - r.total)} more for ${next.name}.` : 'There is no higher medal.'}</p>
+    <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
 }
 function trayProtect() {
@@ -1750,7 +1780,7 @@ let ladder = '';
 const floorsKey = (guide, needs) => (guide ? [...needs].map(([f, n]) => `${f}:${n.have}/${n.want}`).join() : '');
 function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
-  const guide = ui.step === 'charges' && !SCHOOL, tells = guide && help() !== 'hard', needs = guide ? perFloor() : new Map(), wanted = tells ? floorsLeft() : new Set();
+  const guide = ui.step === 'charges' && !SCHOOL && !chaos(), tells = guide && help() !== 'hard', needs = guide ? perFloor() : new Map(), wanted = tells ? floorsLeft() : new Set();
   // beside each floor: how many charges it has of those it needs; a floor that needs none says so
   const tag = (f) => { const n = needs.get(f) ?? { want: 0, have: 0 }; return !guide ? '' : tells && n.want ? `<small>${n.have} / ${n.want}</small>` : n.have ? `<small>${n.have}</small>` : tells ? '<small>none</small>' : ''; };
   const said = floorsKey(guide, needs) + help();
@@ -1952,10 +1982,11 @@ function aside(dt, deskH) {
   if (filming()) { const k = making(); if (phone() && !sideways()) dy = (drawerHeight('mid') / 2 - 40) * k; else dx = (sideways() ? -Math.min(360, W * 0.44) / 2 : 215) * k; }
   else if (ui.betting || away) { dx = 0; dy = 0; }
   else if (SCHOOL && document.body.classList.contains('nodesk')) { dx = 0; dy = phone() && !sideways() ? -20 : 0; }
-  else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' ? 0 : -Math.min(360, W * 0.44) / 2;
+  else if (sideways()) dx = ui.phase === 'plunger' || ui.phase === 'count' || (chaos() && ui.phase === 'playing') ? 0 : -Math.min(360, W * 0.44) / 2;
   else if (phone()) dy = deskH / 2 - (ui.step === 'inspect' ? 40 : 12);
   else if (ui.step === 'inspect') dx = 215;
   else if (ui.phase === 'idle' && $('#tray').classList.contains('job')) dx = 130;
+  else if (ui.phase === 'idle' && chaos() && ui.floor === null) dx = 130;
   else if (ui.phase === 'idle') { dx = 40; dy = ui.step === 'fire' ? Math.min(70, ($('#tray').offsetHeight || 0) / 2) : Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
   view.offset ??= { x: 0, y: 0 };
   if (ui.betting) { view.offset.x = 0; view.offset.y = 0; }
@@ -2014,6 +2045,7 @@ function frame(now) {
   hand.frame(secs, dt, asleep || away);
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
   marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
+  aims.frame(chaos() && ui.phase === 'idle' && ui.step === 'charges' && ui.floor === null && !away ? wild().rocks : null, secs);
   fitted();
   rigs.update(secs);
   works.update(dt);

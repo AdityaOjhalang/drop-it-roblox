@@ -70,6 +70,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   // ---------------- a row: the first part says whether charges go on or come off
   function start(id, on) {
     if (!id) return null;
+    if (tool === 'aim') { game.target(id); kick = 1; return null; } // chaos: the meteor's floor
     if (!game.free(id)) { game.refuse(id); shake(); return null; }
     row = { add: !game.has(id), on, n: 0, seen: new Set() };
     game.begin();
@@ -103,7 +104,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   // ---------------- the pointer over the building. Pressed on a part it works, pressed beside it the camera turns
   const listen = (type, fn) => window.addEventListener(type, fn, { capture: true, signal });
   listen('pointerdown', (e) => {
-    if (e.target !== canvas || !holds() || e.passed) return;
+    if (e.target !== canvas || !(holds() || tool === 'aim') || e.passed) return;
     if (e.pointerType === 'touch') {
       second.add(e.pointerId);
       if (press && second.size > 1) { give(); return; } // two fingers: that is the camera
@@ -177,7 +178,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
       kick *= Math.exp(-dt * 16);
       el.style.transform = `translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;
       toy.style.transform = `rotate(${at.tilt.toFixed(1)}deg) scale(${(p.down ? 0.9 : 1) - kick * 0.28})`;
-      const text = aim ? `${game.name(aim)}${off ? ' · take off' : ''}` : '';
+      const text = aim ? tool === 'aim' ? 'Meteor: here' : `${game.name(aim)}${off ? ' · take off' : ''}` : '';
       if (shown !== `${tool} ${text}`) { shown = `${tool} ${text}`; tag.textContent = text; tag.hidden = !text; }
       if (p.touch && p.on === 'plan') loupe();
     },

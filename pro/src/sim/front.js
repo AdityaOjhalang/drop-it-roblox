@@ -129,11 +129,26 @@ export function createFront(building, { plan, world, owner, poses, stride, event
     for (let k = at(0); k < at(B); k++) hash = imul(hash ^ bits[k], 16777619);
     calm = energy < FRONT.calm && !use.some((u, i) => u > 1 && !loose[i]) ? calm + 1 : 0;
   }
+  /** Chaos mode, as in the house (run.js): a strip that a toy touches lets go. where (place, size, body): 0 is touched */
+  const placeOf = (b) => { const o = at(b); return [poses[o], poses[o + 1], poses[o + 2]]; };
+  function strike(where) {
+    let any = false;
+    for (let b = 0; b < B; b++) {
+      const i = floor(b / K);
+      if (where(placeOf(b), bodies[b].size, bodies[b]) !== 0) continue;
+      any = true;
+      if (!loose[i]) go(i, 0, 0, 0, null);
+      for (const j of joints) if (j.a === b || j.b === b) crack(j);
+      for (const t of [...ties, ...props]) if (t.i === i) t.alive = false;
+    }
+    return any;
+  }
+  function drive(fn) { for (let b = 0; b < B; b++) if (loose[floor(b / K)]) { const v = fn(placeOf(b), rigid[b].linvel(), bodies[b], first + b); if (v) rigid[b].setLinvel({ x: v[0], y: v[1], z: v[2] }, true); } }
   bodies.forEach((b, i) => poses.set([...b.pos, 0, 0, 0, 1], at(i, 0)));
   /** How far the top of each strip stands out of line, in metres (plus: street), and whether it still stands. */
   const state = (t = tick) => f.strips.map((_, i) => { const o = at(i * K + K - 1, t), off = poses[o + 2] - f.z; return { id: L[i], off, stands: abs(off) < FRONT.off && poses[o + 1] > bodies[i * K + K - 1].pos[1] - 0.4 }; });
   return {
-    log, early, before, after, feel, state, most, loose, ties, props, held, trace,
+    log, early, before, after, feel, strike, drive, state, most, loose, ties, props, held, trace,
     get rubble() { return rubble; }, get calm() { return calm; }, get hash() { return hash >>> 0; },
   };
 }

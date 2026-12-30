@@ -6,7 +6,8 @@ import { explainDrum } from './explain-drum.js';
 import { explainStreet } from './explain-street.js';
 import { explainTheatre } from './explain-theatre.js';
 import { createFront } from './front.js';
-import { createRocks } from './rocks.js';
+import { createRocks, waitOf } from './rocks.js';
+import { tame } from './toys.js';
 import { G } from './load.js';
 import { checkPlan, prepared } from './plan.js';
 import { KNOCK, LOAD, PHYS } from './tune.js';
@@ -227,15 +228,18 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   }
 
   const hurt = new Float64Array(M);
-  /** Chaos mode: everything within `reach` metres breaks or flies. Returns false when nothing of this house is there */
-  function burstAt([x, y, z], reach, speed, how = 'blast') {
-    const d = bodies.map((b, i) => { const p = P(i), [sx, sy, sz] = b.size, away = (v, half) => max(0, abs(v) - half); return absent[i] ? Infinity : sqrt(away(poses[p] - x, sx / 2) ** 2 + away(poses[p + 1] - y, sy / 2) ** 2 + away(poses[p + 2] - z, sz / 2) ** 2); });
+  /** Chaos mode: everything within `reach` metres breaks or flies. Returns false when nothing of this house is there.
+   *  where: a point, or a function (place, size, body) that says how far away a piece is; then nothing flies */
+  function burstAt(where, reach, speed, how = 'blast') {
+    const zone = typeof where === 'function', [x, y, z] = zone ? [0, 0, 0] : where;
+    const d = zone ? bodies.map((b, i) => (absent[i] ? Infinity : where(placeOf(i), b.size, b))) : bodies.map((b, i) => { const p = P(i), [sx, sy, sz] = b.size, away = (v, half) => max(0, abs(v) - half); return absent[i] ? Infinity : sqrt(away(poses[p] - x, sx / 2) ** 2 + away(poses[p + 1] - y, sy / 2) ** 2 + away(poses[p + 2] - z, sz / 2) ** 2); });
     const near = members.map((m, i) => i).filter((i) => !smashed[members[i].body] && d[members[i].body] < reach * 0.45);
     for (const m of near) smash(m, how);
     let low = S;
     bodies.forEach((b, i) => { if (b.kind === 'slab' && d[i] < reach * 0.3 && !moving[i]) low = min(low, b.storey); });
     if (low < S) release(low);
     let any = near.length > 0 || low < S;
+    if (zone) return any;
     bodies.forEach((b, i) => {
       if (!moving[i] || d[i] >= reach) return;
       any = true;
@@ -245,6 +249,17 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
       if (all > 30) rigid[i].setLinvel({ x: l.x / all * 30, y: l.y / all * 30, z: l.z / all * 30 }, true); // many bangs at once: it still lands in this town
     });
     return any;
+  }
+
+  const placeOf = (i) => { const p = P(i); return [poses[p], poses[p + 1], poses[p + 2]]; };
+  /** Chaos mode: fn (place, speed, body, number) gives a loose piece a new speed [x, y, z], or null */
+  function drive(fn) {
+    for (let i = 0; i < B; i++) {
+      if (!moving[i] || absent[i]) continue;
+      const v = fn(placeOf(i), rigid[i].linvel(), bodies[i], bodies0 + i);
+      if (!v) continue;
+      rigid[i].setLinvel({ x: v[0], y: v[1], z: v[2] }, true);
+    }
   }
 
   function fire(c) {
@@ -574,7 +589,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
     if ((calm === 15 || tick > lastCharge + 600 && tick % 60 === 0) && dangle()) calm = 0;
   }
   return {
-    before, after, feel, burstAt, log, knocks, swing, knock, load, absent, smashed, joints, early, rest, moving, rigid, nodeBodies,
+    before, after, feel, burstAt, drive, log, knocks, swing, knock, load, absent, smashed, joints, early, rest, moving, rigid, nodeBodies,
     get calm() { return calm; },
     get hash() { return hash; },
     mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0),
@@ -589,7 +604,7 @@ export function createRun(plan, { ghost = false } = {}) {
   const BUILDING = getBuilding(plan.building), chain = !!BUILDING.houses, wall = BUILDING.front ?? null, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
   const lastCharge = LEAD + max(0, ...(plan.charges ?? []).map((c) => Math.round(c.delay * 10) * 6));
   const chaos = plan.chaos ?? null, gravity = chaos?.moon ? G * 0.22 : G;
-  const MAX_TICKS = chaos ? lastCharge + (chaos.moon ? 34 : 24) * TICK_HZ : chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
+  const MAX_TICKS = chaos ? lastCharge + Math.round(((chaos.moon ? 34 : 24) + waitOf(chaos.rocks)) * TICK_HZ) : chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
   const poses = new Float32Array((MAX_TICKS + 1) * stride), uses = new Float32Array((MAX_TICKS + 1) * M), events = [], changes = [];
   const hits = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0])).map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
 
@@ -603,8 +618,8 @@ export function createRun(plan, { ghost = false } = {}) {
   // the rule for neighbours also counts what rubble does to the wall that must stay. It has its own bodies
   if (wall) { const wide = wall.width * wall.strips.length / 2; hits.push({ id: 'front', name: wall.name, x0: -wide, x1: wide, z0: wall.z - wall.thick / 2, z1: wall.z + wall.thick / 2, height: wall.storeys * wall.height, blow: wall.blow, hit: 0, tick: 0, by: new Set(), list: [] }); }
   const houses = (BUILDING.houses ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost, bang }));
-  function bang(...a) { return houses.map((h) => h.burstAt(...a)).some(Boolean); }
-  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, events, BUILDING, ticks: MAX_TICKS, lead: LEAD });
+  function bang(...a) { return [...houses.map((h) => h.burstAt(...a)), front && typeof a[0] === 'function' && front.strike(a[0])].some(Boolean); }
+  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); }, events, BUILDING, ticks: MAX_TICKS, lead: LEAD });
   const front = wall && createFront(BUILDING, { plan, world, owner, poses, stride, events, changes });
   let tick = 0, done = false, result = null;
 
@@ -627,6 +642,7 @@ export function createRun(plan, { ghost = false } = {}) {
     for (const h of houses) h.after();
     front?.after();
     rocks?.after(tick);
+    if (chaos) tame(world);
     if ((!rocks || rocks.done) && houses.every((h) => h.calm > 50) && (!front || front.calm > 50) || tick === MAX_TICKS) finish();
   }
 
@@ -648,7 +664,7 @@ export function createRun(plan, { ghost = false } = {}) {
     fireTick: LEAD, goal: plan.goal ?? Object.keys(BUILDING.goals)[0],
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, houses, front, rocks: rocks?.list ?? [],
+    events, changes, houses, front, rocks: rocks?.list ?? [], moon: !!chaos?.moon,
     get log() { return houses[0].log; }, // in a street every house has its own: houses[k].log
     knocks: houses[0].knocks, swing: houses[0].swing,
     get result() { return result; },

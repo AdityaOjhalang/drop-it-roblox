@@ -2,7 +2,7 @@
 // It knows nothing about the game except: load(level), enter(...) and leave().
 import { createMusic } from './music.js';
 import { money } from '../game/rules.js';
-import { chaosJob } from '../game/chaos.js';
+import { chaosJob, medal } from '../game/chaos.js';
 import { createCity } from './city.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
@@ -130,7 +130,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const slim = quarter && small(); // twelve names on a phone: one short line each
     tags.classList.toggle('slim', slim);
     tags.innerHTML = levels.filter((l) => !!l.odd === quarter).map((l) => {
-      if (wild) { const most = state.best(`${l.id}:chaos`)?.damage; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
+      if (wild) { const most = state.best(`${l.id}:chaos`)?.damage, got = most && medal(l.building(), most).got; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
       const open = state.isUnlocked(l);
       return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)}${slim ? '' : ` of ${l.jobs.length * 3}`}` : slim ? LOCK : `${LOCK} closed`}</span></button>`;
     }).join('');
@@ -162,8 +162,8 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const head = `<header><div><h2>${l.name}</h2><p>${b.grid.floors} floors · ${Math.round(b.grid.levels.at(-1))} m high</p></div>${open && !wild ? `<span class="count"><i class="star">★</i> ${starsOf(l)} of ${l.jobs.length * 3}</span>` : ''}</header>`;
     let body;
     if (wild) {
-      const most = state.best(key(l, job))?.damage;
-      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">No budget, no rules, no stars. Only damage.</p><dl><div><dt>Your record</dt><dd>${most ? money(most) : 'still whole'}</dd></div></dl><footer>${btn('take', 'Wreck it', 'red big')}</footer></div>`;
+      const most = state.best(key(l, job))?.damage, { got, next } = medal(b, most);
+      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">No budget, no rules, no stars. Only damage.</p><dl><div><dt>Your record</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}</dl><footer>${btn('take', 'Wreck it', 'red big')}</footer></div>`;
     } else if (!open) {
       const [need] = l.unlock.key.split(':');
       body = `<div class="page paper shut">${head}<div class="closed">${LOCK}<b>Closed</b></div><p class="why">${l.unlock.text}</p><p class="blurb">${l.blurb}</p>

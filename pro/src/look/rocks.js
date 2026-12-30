@@ -1,5 +1,6 @@
 // The meteor and the bowling ball of the chaos mode (src/sim/rocks.js says where they are at each tick).
 import * as THREE from 'three';
+import { MAKERS } from './toys.js';
 
 const N = 90; // puffs of the tail
 /** fire and smoke behind the meteor: soft round spots, the young ones white hot, the old ones dark */
@@ -20,8 +21,14 @@ function tail(scene) {
 }
 
 export function createRocks(scene, renderer) {
-  let shown = [], trail = null;
-  function clear() { for (const o of shown) { o.mesh.removeFromParent(); o.mesh.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); } shown = []; if (trail) trail.points.visible = false; }
+  let shown = [], toys = [], trail = null;
+  function clear() {
+    for (const { group } of toys) { group.removeFromParent(); group.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); m.dispose?.(); }); }
+    toys = [];
+    for (const o of shown) { o.mesh.removeFromParent(); o.mesh.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); }); }
+    shown = [];
+    if (trail) trail.points.visible = false;
+  }
   function meteor(radius) {
     const geo = new THREE.IcosahedronGeometry(radius, 5), p = geo.attributes.position, v = new THREE.Vector3(), glow = new Float32Array(p.count * 3), hot = new THREE.Color();
     for (let i = 0; i < p.count; i++) {
@@ -45,9 +52,10 @@ export function createRocks(scene, renderer) {
     return g;
   }
   return {
-    setRun(run) {
+    setRun(run, high) {
       clear();
       for (const r of run?.rocks ?? []) {
+        if (MAKERS[r.kind]) { const o = MAKERS[r.kind](r, high, renderer); scene.add(o.group); toys.push({ r, ...o }); continue; }
         const mesh = r.kind === 'ball' ? ball(r.radius) : meteor(r.radius);
         scene.add(mesh); shown.push({ r, mesh });
         if (r.kind === 'meteor') trail ??= tail(scene);
@@ -56,6 +64,7 @@ export function createRocks(scene, renderer) {
     },
     get any() { return shown.length > 0; },
     pose(tick) {
+      for (const { r, pose } of toys) pose((tick - r.start) / 60);
       for (const { r, mesh } of shown) {
         const at = (t) => { const k = Math.max(0, Math.floor(t)), u = Math.max(0, t) - k, end = r.gone && k + 1 >= r.gone ? k : k + 1; return [0, 1, 2].map((i) => r.track[k * 3 + i] * (1 - u) + (r.track[end * 3 + i] ?? 0) * u); }, p = at(tick);
         const there = r.kind === 'ball' ? true : tick > 1 && !(r.gone && tick >= r.gone);

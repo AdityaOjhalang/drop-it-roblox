@@ -615,7 +615,7 @@ export function createView(canvas, building, options = {}) {
       shot = 0;
       if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
-      rocks.setRun(next);
+      rocks.setRun(next, building.grid.levels.at(-1));
       fx.reset();
       fx.setRun(next, next?.plan);
       site?.userData?.damage?.reset();

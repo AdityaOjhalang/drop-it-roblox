@@ -1,20 +1,30 @@
 // Chaos mode: what comes from outside. A meteor that hits and blows up, a giant bowling ball that rolls through.
-// Nothing stops them (kinematic bodies on a set path): the house gives way, not the rock.
+// Nothing stops them (kinematic bodies on a set path): the house gives way, not the rock. The big toys (toys.js) come along here too.
+import { createToys, starts } from './toys.js';
+
 export const ROCKS = {
   meteor: { radius: 3.2, reach: 24, speed: 24 },
   ball: { radius: 3.4, reach: 7, speed: 7 },
 };
 
+/** how long the last toy waits for the ones before it, in seconds */
+export const waitOf = (plans) => Math.max(0, ...Object.values(starts(plans ?? [])));
+
+/** the ball rolls where the most supports of the ground floor stand in its way */
+export function lane({ grid, members }) {
+  const cx = (grid.x[0] + grid.x.at(-1)) / 2, feet = members.filter((m) => m.storey === 0 && m.charges), inWay = (x) => feet.filter((m) => Math.abs(m.pos[0] - x) < 5).length;
+  return feet.map((m) => m.pos[0]).sort((a, b) => inWay(b) - inWay(a) || Math.abs(a - cx) - Math.abs(b - cx))[0];
+}
+
 /** plans: [{ kind, storey }], storey: where the meteor aims */
-export function createRocks(plans, { RAPIER, world, bang, events, BUILDING, ticks, lead }) {
+export function createRocks(plans, { RAPIER, world, bang, drive, events, BUILDING, ticks, lead }) {
   if (!plans?.length) return null;
+  const toys = createToys(plans, { RAPIER, world, act: { bang, drive }, events, BUILDING, ticks, lead });
   const { grid } = BUILDING, cx = (grid.x[0] + grid.x.at(-1)) / 2, cz = (grid.z[0] + grid.z.at(-1)) / 2, way = grid.z.at(-1) - grid.z[0] + 92; // m the ball rolls: from the street through the house and out at the back
-  // it rolls where the most supports of the ground floor stand in its way
-  const feet = BUILDING.members.filter((m) => m.storey === 0 && m.charges), inWay = (x) => feet.filter((m) => Math.abs(m.pos[0] - x) < 5).length;
-  const lane = feet.map((m) => m.pos[0]).sort((a, b) => inWay(b) - inWay(a) || Math.abs(a - cx) - Math.abs(b - cx))[0];
-  const list = plans.map(({ kind, storey = grid.storeys >> 1 }) => {
+
+  const list = plans.filter((o) => ROCKS[o.kind]).sort((a, b) => (a.kind < b.kind ? 1 : -1)).map(({ kind, storey = grid.storeys >> 1 }) => {
     const big = kind === 'meteor' ? Math.max(1, Math.min(2.2, grid.levels.at(-1) / 45)) : 1, radius = ROCKS[kind].radius * big, y = kind === 'ball' ? radius : (grid.levels[storey] + grid.levels[storey + 1]) / 2;
-    const x = kind === 'ball' ? lane : cx, goal = [x, y, cz], from = kind === 'ball' ? [x, y, grid.z.at(-1) + 62] : [cx - 70, y + 52, cz - 120];
+    const x = kind === 'ball' ? lane(BUILDING) : cx, goal = [x, y, cz], from = kind === 'ball' ? [x, y, grid.z.at(-1) + 62] : [cx - 70, y + 52, cz - 120];
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...from)), collider = world.createCollider(RAPIER.ColliderDesc.ball(radius).setFriction(0.6), body);
     return { kind, radius, big, goal, from, body, collider, track: new Float32Array((ticks + 1) * 3), hit: 0, gone: 0, last: -99 };
   });
@@ -35,11 +45,12 @@ export function createRocks(plans, { RAPIER, world, bang, events, BUILDING, tick
   let now = 0;
   for (const r of list) r.track.set(r.from);
   return {
-    list,
-    get done() { return list.every((r) => (r.gone ? now > r.gone + 60 : r.over)); },
-    before(tick) { for (const r of list) if (!r.gone) { const p = at(r, tick + 1); r.body.setNextKinematicTranslation({ x: p[0], y: p[1], z: p[2] }); } },
+    list: [...list, ...toys],
+    get done() { return toys.every((r) => r.over) && list.every((r) => (r.gone ? now > r.gone + 60 : r.over)); },
+    before(tick) { for (const r of toys) r.before(tick); for (const r of list) if (!r.gone) { const p = at(r, tick + 1); r.body.setNextKinematicTranslation({ x: p[0], y: p[1], z: p[2] }); } },
     after(tick) {
       now = tick;
+      for (const r of toys) r.after(tick);
       for (const r of list) {
         const p = r.gone ? [0, -60, 0] : at(r, tick), { reach, speed } = ROCKS[r.kind];
         r.track.set(p, tick * 3);
