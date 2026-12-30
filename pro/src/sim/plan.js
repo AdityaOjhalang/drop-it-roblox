@@ -13,7 +13,7 @@ export function prepared(plan = {}, building = getBuilding(plan.building)) {
   }
   return load.flow();
 }
-const loads = (plan, building) => (building.houses ?? [building]).map((h) => [h, prepared(plan, h)]);
+const loads = (plan, building) => (building.houses ?? building.towers ?? [building]).map((h) => [h, prepared(plan, h)]);
 const table = (list) => Object.fromEntries(list.flatMap(([h, load]) => h.members.map((m, i) => [m.id, load.use[i]])));
 const change = (now, then) => Object.fromEntries(Object.keys(now).map((id) => [id, then[id] < 0 ? 0 : then[id] - now[id]]));
 

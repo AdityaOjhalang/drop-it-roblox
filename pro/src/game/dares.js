@@ -39,6 +39,8 @@ export const DARES = {
   dino: { text: 'Drop only its head on the flower shop.', asks: [hit('flower-shop'), atMost(25, 'More than the head came down.')] },
   donut: { text: 'Eat half of it. Bombs only.', asks: [most(Infinity, 0), (f) => (f.fallen < 40 ? `Only ${Math.floor(f.fallen)} % eaten.` : f.fallen > 60 ? `${Math.floor(f.fallen)} % eaten. Greedy.` : '')] },
   twins: { text: 'Both down together, in 8 seconds.', asks: [down, within(8)] },
+  dominoes: { text: 'Four down, one keeps standing. No toys.', asks: [most(Infinity, 0), (f) => (f.fallen > 90 ? 'All five came down.' : f.fallen > 70 ? '' : f.fallen < 3 ? 'All five still stand.' : 'Not enough of them came down.')] },
+  pins: { text: 'Strike with one MEGA. No toys.', asks: [mega, down] },
 };
 
 /** the dares of the surprise buildings: no names, they fit any house. Picked by the number (not by no % 7: that chooses the kind of house). */

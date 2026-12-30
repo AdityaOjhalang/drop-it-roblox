@@ -790,7 +790,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     const isBrick = building.id === 'brick-house';
     const frontRoadZ = isBrick ? 36.9 : Math.max(36.9, ...Object.values(building.zones ?? {}).map((z) => z.z1 + 8));
 
-    const [L, R] = building.houses ? [-42, 33] : [-20, 20]; // the yard: a whole street needs a longer one
+    const [L, R] = building.houses ? [-42, 33] : building.towers ? [-29, 29] : [-20, 20]; // the yard: a whole street needs a longer one
     // ground, staging lot, streets
     slab(-400, -400, 400, 400, -0.06, 'earth');
     slab(L, -14, R, 12, 0, 'gravel');

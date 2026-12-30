@@ -7,9 +7,26 @@ import { HARBOUR, tinted } from './harbour.js';
 
 const EDGE = { edge: new THREE.Color(0.96, 0.94, 0.9) };
 
+/** a curved plate out of the wall of a round tower, seen from both sides */
+function shell(p, a, wide, seg) {
+  const h = p.b[1] - p.a[1], g = new THREE.BufferGeometry(), faces = [0, 0.14].map((d) => new THREE.CylinderGeometry(p.r1 - d, p.r - d, h, seg, 1, true, a, wide).translate(p.a[0], p.a[1] + h / 2, p.a[2]).toNonIndexed());
+  for (const n of ['position', 'normal', 'uv']) {
+    const size = n === 'uv' ? 2 : 3, [o, i] = faces.map((f) => f.attributes[n].array), back = new Float32Array(i.length);
+    for (let v = 0; v < i.length / size; v++) for (let q = 0; q < size; q++) back[v * size + q] = i[(v - v % 3 + 2 - v % 3) * size + q] * (n === 'normal' ? -1 : 1);
+    g.setAttribute(n, new THREE.Float32BufferAttribute([...o, ...back], size));
+  }
+  return g;
+}
+
 /** p: a part of the house, o: its body, k: what cutHouse lends. true: it is cut here */
 function rules(p, o, k) {
   const { c, s, thin, long } = k;
+  if (p.shell && !p.roof) { // a ring of a round tower: curved plates
+    const n = k.few ? 3 : 4, wide = Math.PI * 2 / n, turn = k.r(wide), R = (p.r + p.r1) / 2;
+    for (let i = 0; i < n; i++) { const a = turn + i * wide, m = a + wide / 2; k.loose('thing', [c[0] + Math.sin(m) * R, c[1], c[2] + Math.cos(m) * R], {}, { k: 'raw', geo: shell(p, a, wide, k.few ? 5 : 7) }); }
+    return true;
+  }
+  if (p.k === 'cyl' && p.st === 'slab') { k.plates({ ...p, k: 'box', c, s: [p.r * 1.5, p.b[1] - p.a[1], p.r * 1.5] }, 1, 2, 2, 'slab'); return true; } // its round floor
   if (p.k !== 'box') return false;
   if (o.kind === 'column') { k.lengths(p, 1, [k.r(-0.25, -0.6), k.r(0.6, 0.25)], 'column', 1.1, k.few ? 2 : 5); return true; } // three lengths, broken slantwise: no cubes
   if (o.kind !== 'slab') return false;

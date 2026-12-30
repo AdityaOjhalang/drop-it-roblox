@@ -18,6 +18,8 @@ import theDonut from './buildings/the-donut.js';
 import theStairs from './buildings/the-stairs.js';
 import theDino from './buildings/the-dino.js';
 import theTwins from './buildings/the-twins.js';
+import theDominoes from './buildings/the-dominoes.js';
+import thePins from './buildings/the-pins.js';
 import trainingHouse from './buildings/training-house.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
@@ -95,7 +97,7 @@ export function expand(table) {
     for (let i = 0; i < nx - 1; i++) for (let j = 0; j < nz - 1; j++) {
       const room = has(i, j, s), over = has(i, j, s + 1);
       if (coreAt(i, j) || !room && !over) continue; // a floor is also the underside of a wider storey over it
-      const w = X[i + 1] - X[i], d = Z[j + 1] - Z[j], skin = table.facade.upper, facade = [];
+      const wide = 2 * (table.swell?.[s] ?? 0), w = X[i + 1] - X[i] + wide, d = Z[j + 1] - Z[j] + wide, skin = table.facade.upper, facade = []; // swell: the floor reaches this far out over its columns, all around (towers of one bay)
       if (room && !has(i - 1, j, s)) facade.push({ side: 'x-', material: skin });
       if (room && !has(i + 1, j, s)) facade.push({ side: 'x+', material: skin });
       if (room && !has(i, j - 1, s)) facade.push({ side: 'z-', material: skin });
@@ -105,7 +107,7 @@ export function expand(table) {
       for (const h of table.heavy ?? []) if (h.bays.some(([a, b]) => a === i && b === j)) extra += h.mass * h.floors.filter((f) => f >= group[s].first && f < group[s].first + n).length;
       const bal = table.balconies, parts = [{ pos: [0, 0, 0], size: [w - 0.06, PLATE, d - 0.06] }], balcony = !!bal && facade.some((f) => f.side === bal.side);
       if (balcony) { const sign = bal.side[1] === '+' ? 1 : -1, alongX = bal.side[0] === 'z'; parts.push({ pos: alongX ? [0, 0, sign * (d + bal.depth) / 2] : [sign * (w + bal.depth) / 2, 0, 0], size: alongX ? [w - 0.4, 0.2, bal.depth] : [bal.depth, 0.2, d - 0.4] }); }
-      addBody({ id: `F${s + 1}-${LX[i]}${LZ[j]}`, kind: 'slab', storey: s, pos: [(X[i] + X[i + 1]) / 2, y0 + H - PLATE / 2, (Z[j] + Z[j + 1]) / 2], size: [w - 0.06, PLATE, d - 0.06], parts, ...(balcony && { balcony: bal }), ...(extra && { heavy: extra }),
+      addBody({ id: `F${s + 1}-${LX[i]}${LZ[j]}`, kind: 'slab', storey: s, pos: [(X[i] + X[i + 1]) / 2, y0 + H - PLATE / 2, (Z[j] + Z[j + 1]) / 2], size: [w - 0.06, PLATE, d - 0.06], parts, ...(balcony && { balcony: bal }), ...(extra && { heavy: extra }), ...(wide && { swell: wide / 2 }),
         mass: Math.round((w - 0.06) * (d - 0.06) * table.floorMass * n) + extra, floors: n, material: 'concrete', rooms: [roomId(i, j, s)], facade, ...(table.shape && { room, open: !over, edges: [['x-', i - 1, j], ['x+', i + 1, j], ['z-', i, j - 1], ['z+', i, j + 1]].filter(([, a, b]) => !has(a, b, s) && !has(a, b, s + 1)).map(([side]) => side) }), beams: ['x-', 'x+', 'z-', 'z+'].map((side) => ({ side })), nodes: [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)] });
     }
   }
@@ -139,6 +141,23 @@ function expandStreet(table) {
   const grid = { ...most((g) => g.levels.at(-1)), x: grids.flatMap((g) => g.x), z: most((g) => g.z.at(-1)).z, letters: grids.flatMap((g) => g.letters) };
   const { id, name, neighbours, zones, goals, prices } = table;
   return { id, name, grid, houses, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: {}, index: new Map(members.map((m, i) => [m.id, i])) };
+}
+
+/**
+ * A row of towers: a table with `towers`, the bays of each one. To the rest of the game it is one building with legs, but in the simulation every
+ * tower carries, falls and is hit on its own, like the houses of a street. Members and bodies stand in the list tower by tower.
+ */
+function expandTowers({ towers, ...table }) {
+  const { x: X, z: Z, letters, numbers } = table.grid, whole = expand({ ...table, shape: [{ from: 0, x: [0, X.length - 1], z: [0, Z.length - 1], parts: towers }] });
+  const members = [], bodies = [], of = (list) => new Map(list.map((o) => [o.id, o])), allM = of(whole.members), allB = of(whole.bodies);
+  const list = towers.map(({ x: [i, i1], z: [j, j1], use = table.columns.use, push = 1 }, k) => { // use: a tower may work harder or less hard than the others. push: how much a push on it counts
+    const grid = { ...table.grid, x: X.slice(i, i1 + 1), z: Z.slice(j, j1 + 1), letters: letters.slice(i, i1 + 1), numbers: numbers.slice(j, j1 + 1) };
+    const t = { ...expand({ ...table, columns: { ...table.columns, use }, grid, shape: [{ from: 0, x: [0, i1 - i], z: [0, j1 - j] }] }), number: k, push, corner: [i, j], members0: members.length, bodies0: bodies.length };
+    for (const m of t.members) members.push({ ...allM.get(m.id), strength: m.strength, body: m.body + t.bodies0, tower: k });
+    for (const b of t.bodies) bodies.push({ ...allB.get(b.id), tower: k });
+    return t;
+  });
+  return { ...whole, piece: table.piece, strike: table.strike, members, bodies, towers: list, index: new Map(members.map((m, i) => [m.id, i])) };
 }
 
 /**
@@ -188,7 +207,7 @@ export function getBuilding(id = harbourHouse.id) {
   if (!made.has(id)) {
     if (!tables.has(id)) throw new Error(`There is no building called ${id}.`);
     const table = tables.get(id);
-    made.set(id, table.houses ? expandStreet(table) : table.rows ? expandHall(table) : table.ring ? expandRing(table) : expand(table));
+    made.set(id, table.houses ? expandStreet(table) : table.towers ? expandTowers(table) : table.rows ? expandHall(table) : table.ring ? expandRing(table) : expand(table));
   }
   return made.get(id);
 }
@@ -211,3 +230,5 @@ addBuilding(theDonut);
 addBuilding(theStairs);
 addBuilding(theDino);
 addBuilding(theTwins);
+addBuilding(theDominoes);
+addBuilding(thePins);

@@ -4,6 +4,7 @@ import { getBuilding } from './building.js';
 import { explain } from './explain.js';
 import { explainDrum } from './explain-drum.js';
 import { explainStreet } from './explain-street.js';
+import { explainTowers, towerLog } from './explain-towers.js';
 import { explainTheatre } from './explain-theatre.js';
 import { createFront } from './front.js';
 import { createRocks, waitOf } from './rocks.js';
@@ -44,6 +45,7 @@ function turn(q, k, x, y, z, out) { // rotate a vector by the quaternion stored 
 function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, events, changes, owner, lastCharge, chain, wall, ghost, bang }) {
   const { members, bodies, grid, ring, spiral, number = 0, members0 = 0, bodies0 = 0 } = BUILDING, memberIndex = (id) => BUILDING.index.get(id);
   const ties = { bend: PHYS.bend, bendColumn: PHYS.bendColumn, bendCore: PHYS.bendCore, barTime: PHYS.barTime, rubble: 1, thud: 0, calm: 90, drag: 0, most: Infinity, shakeHigh: chain ? Infinity : LOAD.shakeHigh, ...BUILDING.ties }; // the light houses of a street do not shake the ground
+  if (chain && plan.chaos) ties.most = Infinity; // in chaos mode the pieces of a row fly as far as those of any house
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, first = bodies0 * POSE_STRIDE;
   const NZ = grid.z.length, NODES = ring ? ring.nodes : grid.x.length * NZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = ring?.bay ?? [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
@@ -504,6 +506,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   // A standing house is hit by pieces of another one. The contact forces of the physics go into the load rules:
   // a push at some height tips the house. The supports on the far side press harder, the near ones less, and all bend a little.
   const now = new Float64Array(S * 4), mean = new Float64Array(S * 4), took = new Float64Array(S * 4); // per storey: force x, force z, both times height
+  const push = BUILDING.push ?? 1; // a tower of a row may give in to a push more easily (building.js, expandTowers)
   const knock = { tick: 0, by: -1, y: 0, most: 0, impulse: 0 }; // the first one, and how hard it got
   function feel(i, x, z, by) {
     const y = max(0, poses[P(i) + 1]), s = bodies[i].storey * 4;
@@ -515,7 +518,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   let opened = -1;
   function lever() {
     let all = 0;
-    for (let k = 0; k < S * 4; k++) { mean[k] += (now[k] - mean[k]) * KNOCK.mean; took[k] = took[k] * (1 - DT / KNOCK.keep) + now[k] * DT; if (k % 4 < 2) all += abs(mean[k]); knock.impulse += k % 4 === 0 ? now[k] * DT : 0; now[k] = 0; }
+    for (let k = 0; k < S * 4; k++) { mean[k] += (now[k] * push - mean[k]) * KNOCK.mean; took[k] = took[k] * (1 - DT / KNOCK.keep) + now[k] * DT; if (k % 4 < 2) all += abs(mean[k]); knock.impulse += k % 4 === 0 ? now[k] * DT : 0; now[k] = 0; }
     knock.most = max(knock.most, all);
     if (all < 1) return;
     // rule "one storey opens": the lowest one that the push overloads. From then on everything above turns there as one block.
@@ -601,7 +604,7 @@ export function createRun(plan, { ghost = false } = {}) {
   if (!ready) throw new Error('call loadSim() first');
   const check = checkPlan(plan);
   if (!check.ok) throw new Error(check.errors.join(' '));
-  const BUILDING = getBuilding(plan.building), chain = !!BUILDING.houses, wall = BUILDING.front ?? null, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
+  const BUILDING = getBuilding(plan.building), parts = BUILDING.houses ?? BUILDING.towers, chain = !!parts, wall = BUILDING.front ?? null, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
   const lastCharge = LEAD + max(0, ...(plan.charges ?? []).map((c) => Math.round(c.delay * 10) * 6));
   const chaos = plan.chaos ?? null, gravity = chaos?.moon ? G * 0.22 : G;
   const MAX_TICKS = chaos ? lastCharge + Math.round(((chaos.moon ? 34 : 24) + waitOf(chaos.rocks)) * TICK_HZ) : chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
@@ -617,7 +620,7 @@ export function createRun(plan, { ghost = false } = {}) {
   const owner = new Map(), queue = chain || wall ? new RAPIER.EventQueue(true) : null; // owner: collider -> [house, body], or ['front', piece]
   // the rule for neighbours also counts what rubble does to the wall that must stay. It has its own bodies
   if (wall) { const wide = wall.width * wall.strips.length / 2; hits.push({ id: 'front', name: wall.name, x0: -wide, x1: wide, z0: wall.z - wall.thick / 2, z1: wall.z + wall.thick / 2, height: wall.storeys * wall.height, blow: wall.blow, hit: 0, tick: 0, by: new Set(), list: [] }); }
-  const houses = (BUILDING.houses ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost, bang }));
+  const houses = (parts ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost, bang }));
   function bang(...a) { return [...houses.map((h) => h.burstAt(...a)), front && typeof a[0] === 'function' && front.strike(a[0])].some(Boolean); }
   const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); }, events, BUILDING, ticks: MAX_TICKS, lead: LEAD });
   const front = wall && createFront(BUILDING, { plan, world, owner, poses, stride, events, changes });
@@ -649,7 +652,7 @@ export function createRun(plan, { ghost = false } = {}) {
   function finish() {
     events.push({ tick, type: 'settled', x: 0, y: 0, z: 0, strength: 0, body: -1, member: null, storey: 0 });
     const facts = { plan, check, BUILDING, poses, tick, stride, hits, LEAD };
-    result = chain ? explainStreet({ ...facts, houses }) : front ? explainTheatre({ ...facts, front, house: houses[0], events }) : BUILDING.spiral ? explainDrum({ ...facts, ...houses[0] }) : explain({ ...facts, ...houses[0] });
+    result = BUILDING.towers ? explainTowers({ ...facts, houses, log: towerLog(BUILDING, houses) }) : chain ? explainStreet({ ...facts, houses }) : front ? explainTheatre({ ...facts, front, house: houses[0], events }) : BUILDING.spiral ? explainDrum({ ...facts, ...houses[0] }) : explain({ ...facts, ...houses[0] });
     done = true;
     dispose();
   }
@@ -665,7 +668,7 @@ export function createRun(plan, { ghost = false } = {}) {
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
     events, changes, houses, front, rocks: rocks?.list ?? [], moon: !!chaos?.moon,
-    get log() { return houses[0].log; }, // in a street every house has its own: houses[k].log
+    get log() { return BUILDING.towers ? towerLog(BUILDING, houses) : houses[0].log; }, // in a street every house has its own: houses[k].log
     knocks: houses[0].knocks, swing: houses[0].swing,
     get result() { return result; },
     get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } if (front) x = imul(imul(0x811c9dc5 ^ houses[0].hash, 16777619) ^ front.hash, 16777619); return (x >>> 0).toString(16).padStart(8, '0'); },

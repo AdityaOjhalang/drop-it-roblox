@@ -113,6 +113,17 @@ STYLES['the-twins'] = { ...ODD, bandHeight: 1.5, tints: [[0, 0x35527a], [5, GOLD
   return [...[-2.1, 2.1].flatMap((x) => [p(12, x - 1.1, 39.6, 5.2, x + 1.1, 42.2, 5.6, 0xf4f1e6), p(12, x - 0.15, 39.9, 5.5, x + 0.85, 41.2, 5.75, INK)]), p(11, -2, 36.4, 5.2, 0, 37.1, 5.6, CARPET), p(11, 0, 36.4, 5.2, 2, 37.1, 5.6, CARPET), p(11, -2.7, 37.1, 5.2, -2, 37.9, 5.6, CARPET), p(11, 2, 37.1, 5.2, 2.7, 37.9, 5.6, CARPET),
     p(13, -3.6, 44.9, -0.6, -0.7, 48.9, 0.6, c), p(13, 0.7, 44.9, -0.6, 3.6, 48.9, 0.6, c), p(13, 0, 45.6, -0.9, 0.8, 47.6, 0.9, c), p(13, -0.8, 45.6, -0.9, 0, 47.6, 0.9, c)];
 }) };
+// dominoes: ivory with black pips on both faces, the line across the middle goes all around. Seven numbers in an extra: a round one, x y z to x y z and its radius
+const IVORY = 0xf6f1e4, PIPS = { 1: [[0, 0]], 2: [[-1, 1], [1, -1]], 3: [[-1, 1], [0, 0], [1, -1]], 4: [[-1, 1], [1, 1], [-1, -1], [1, -1]], 5: [[-1, 1], [1, 1], [0, 0], [-1, -1], [1, -1]], 6: [[-1, 1], [1, 1], [-1, 0], [1, 0], [-1, -1], [1, -1]] };
+STYLES['the-dominoes'] = { ...ODD, bandHeight: 2.3, tints: [[0, IVORY]], extras: [[6, 1], [1, 4], [4, 3], [3, 5], [5, 2]].flatMap((tile, k) => {
+  const x0 = -23.25 + k * 10.5, x1 = x0 + 4.5, i = k * 2;
+  return [...[[x0 - 0.52, x0 - 0.3], [x1 + 0.3, x1 + 0.52]].flatMap(([a, b]) => [
+    ...tile.flatMap((n, half) => PIPS[n].map(([u, v]) => { const y = (half ? 6.7 : 19.2) + v * 3.7, z = u * 3.5; return [Math.floor(y / 3.2), [i, z < 0 ? 0 : 1], [a, y, z, b, y, z, 1.15], 'paintflat', INK]; })),
+    ...[0, 1].map((j) => [3, [i, j], [a, 12.5, j ? 0 : -6.52, b, 13.1, j ? 6.52 : 0], 'paintflat', INK])]),
+  ...[[1, 6.3, 6.52], [0, -6.52, -6.3]].map(([j, a, b]) => [3, [i, j], [x0 - 0.52, 12.5, a, x1 + 0.52, 13.1, b], 'paintflat', INK])];
+}) };
+// bowling pins are round. round: how wide at the foot of each storey, and at the top
+STYLES['the-pins'] = { ...ODD, round: [2.85, 3.2, 3.95, 4.55, 4.75, 4.5, 3.8, 3.15, 2.8, 2.85, 3.2, 3.3, 2.85], tints: [[0, IVORY], [7, CARPET], [8, IVORY], [9, CARPET], [10, IVORY]] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {
@@ -273,10 +284,11 @@ export function harbourHouse(building) {
     use(o.id); f = o.storey;
     const [cx, , cz] = o.pos;
     const i = findIdx(xs, cx), j = findIdx(zs, cz);
-    const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1];
+    const out = o.swell ?? 0, ax = xs[i] - out, bx = xs[i + 1] + out, az = zs[j] - out, bz = zs[j + 1] + out;
     const [eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1] = faces(o, ax, bx, az, bz);
     const y0 = levels[f], y1 = levels[f + 1], nSub = Math.max(1, o.floors ?? Math.round((y1 - y0) / H));
     const subH = (y1 - y0) / nSub;
+    if (style.round) { roundFloor(cx, cz, y0, y1); continue; }
 
     for (let k = 0; k < nSub; k++) {
       const fy0 = y0 + k * subH, yt = fy0 + subH, under = yt - SLAB, low = yt - PLATE;
@@ -336,7 +348,7 @@ export function harbourHouse(building) {
     }
   }
 
-  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; add(box(x0, y0, z0, x1, y1, z1, m, { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) })); }
+  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1, round], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; const more = { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) }; add(round ? bar([x0, y0, z0], [x1, y1, z1], round, m, { ...more, seg: 20 }) : box(x0, y0, z0, x1, y1, z1, m, more)); }
 
   // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
   if (beltSet.size) {
@@ -417,6 +429,17 @@ export function harbourHouse(building) {
     }
   }
 
+  /** a storey of a round tower: the floor is a disc, the wall three rings (wall, window, wall) that come off one by one */
+  function roundFloor(x, z, y0, y1) {
+    const at = (t) => style.round[f] + (style.round[f + 1] - style.round[f]) * t, h = y1 - y0, t = style.wallTint;
+    const ring = (a, c, inset, m, more) => { skin = [0.3, 0.55, 0.8][ringNo++ % 3]; add(bar([x, y0 + a * h, z], [x, y0 + c * h, z], at(a) - inset, m, { r1: at(c) - inset, open: 1, shell: 1, seg: 28, ...more })); };
+    let ringNo = f;
+    add(bar([x, y1 - PLATE, z], [x, y1, z], at(1) - 0.1, 'ceiling', { t: shade(0.1), st: 'slab', seg: 28 }));
+    face = true;
+    if (t === CARPET) ring(0, 1, 0, 'paintflat', { t });
+    else { ring(0, 0.42, 0, 'paintflat', { t }); ring(0.42, 0.58, 0.05, 'paintflat', { t: 0x93a5ad }); ring(0.58, 1, 0, 'paintflat', { t }); }
+    skin = 0; face = false;
+  }
   function facade(o, sk, ax, bx, az, bz, y, subH, bi, bj, isGround, subIdx = 0, nSub = 1) {
     const side = sk.side, along = SIDES[side].axis === 'x', bayNo = along ? bi : bj;
     if (outerWallEdges.has(`${side}|${bayNo}`)) return;
@@ -966,8 +989,9 @@ export function harbourHouse(building) {
     skin = 0.35;
     for (const o of slabs.filter((s) => (shaped ? s.open : s.storey === F - 1))) {
       use(o.id); f = o.storey;
-      const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz), top = levels[f + 1];
-      const ax = xs[i], bx = xs[i + 1], az = zs[j], bz = zs[j + 1], [eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1] = faces(o, ax, bx, az, bz);
+      const [cx, , cz] = o.pos, i = findIdx(xs, cx), j = findIdx(zs, cz), top = levels[f + 1], out = o.swell ?? 0;
+      const ax = xs[i] - out, bx = xs[i + 1] + out, az = zs[j] - out, bz = zs[j + 1] + out, [eX0 = i === 0, eX1 = i === NX - 1, eZ0 = j === 0, eZ1 = j === NZ - 1] = faces(o, ax, bx, az, bz);
+      if (style.round) { const cap = (r, r1, y, h) => add(bar([cx, top + y, cz], [cx, top + y + h, cz], r, 'paintflat', { r1, t: IVORY, shell: 1, seg: 28 })); cap(style.round.at(-1), 2.2, 0, 0.8); cap(2.2, 1.1, 0.8, 0.5); cap(1.1, 0.02, 1.3, 0.2); continue; }
       add(box(ax - (eX0 ? 0.25 : 0), top, az - (eZ0 ? 0.25 : 0), bx + (eX1 ? 0.25 : 0), top + 0.05, bz + (eZ1 ? 0.25 : 0), 'roof', { skip: [3], skin: 0 }));
       if (oldFace) { oldFace.roof(i, NX, ax, bx, z1, top); continue; }
       for (const { side } of o.facade) {
@@ -1178,6 +1202,10 @@ function fallsOf(parts) {
   const falls = new Map();
   for (const p of parts) {
     if (!p.skin || p.bd < 0 || p.glass || p.k === 'raw') continue;
+    if (p.shell) { // a ring breaks into eight plates
+      for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, [x, y, z] = p.a, R = (p.r + p.r1) / 2; (falls.get(p.bd) ?? falls.set(p.bd, []).get(p.bd)).push({ u: p.skin, c: [x + Math.cos(a) * R, (y + p.b[1]) / 2, z + Math.sin(a) * R], size: [0.12, p.b[1] - y, R * 0.7], quat: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a), m: p.m, roof: !!p.roof }); }
+      continue;
+    }
     let c, size, quat;
     if (p.k === 'box') {
       c = p.c; size = p.s;

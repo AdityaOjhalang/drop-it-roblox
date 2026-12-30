@@ -5,6 +5,7 @@ import { money } from '../game/rules.js';
 import { chaosJob, medal } from '../game/chaos.js';
 import { DARED, dareFor } from '../game/dares.js';
 import { dayOf, dayText } from '../game/today.js';
+import { STAMPS } from '../feel/moment.js';
 import { createCity } from './city.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
@@ -29,11 +30,12 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     <div id="tags"></div>
     <section id="contract" aria-live="polite" hidden></section>
     <section id="settings" class="paper" aria-label="Settings" hidden></section>
+    <section id="book" class="paper" aria-label="Stamp book" hidden></section>
     <p id="wait" class="paper" hidden>Unrolling the drawings…</p>
     <p id="keyhelp" class="paper"></p>`;
   document.body.append(root);
   const music = createMusic(() => state.settings.music !== false); // the start screen and the board
-  const tags = $('#tags', root), sheet = $('#contract', root), settings = $('#settings', root), hold = $('#cityhold', root);
+  const tags = $('#tags', root), sheet = $('#contract', root), settings = $('#settings', root), book = $('#book', root), hold = $('#cityhold', root);
 
   let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0, still = null; // still: the photo of the city, until the city itself is there
   const small = () => matchMedia('(max-width:820px),(max-height:520px)').matches;
@@ -102,6 +104,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     root.dataset.scene = next;
     root.hidden = next === 'off';
     settings.hidden = next !== 'settings';
+    book.hidden = next !== 'stamps';
     sheet.hidden = next !== 'house';
     if (next === 'start' || next === 'settings') { if (before !== 'start' && before !== 'settings') city?.fly('start', 1.7); }
     if (next === 'board') city?.fly(quarter ? 'odd' : 'board', before === 'off' ? 1.9 : 1.4);
@@ -114,8 +117,9 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     city?.hover(null);
     for (const t of tags.children) t.classList.remove('hot');
     if (next === 'settings') { ask = false; drawSettings(); }
+    if (next === 'stamps') drawBook();
     drawKeys(); drawBar(); drawTags(); free();
-    $('#keyhelp', root).textContent = { start: '↑ ↓ choose · Enter', board: '← → choose a building · Enter · Esc back', house: '← → next building · ↑ ↓ choose · Enter · Esc back', settings: '↑ ↓ choose · ← → change · Esc back' }[next] ?? '';
+    $('#keyhelp', root).textContent = { start: '↑ ↓ choose · Enter', board: '← → choose a building · Enter · Esc back', house: '← → next building · ↑ ↓ choose · Enter · Esc back', settings: '↑ ↓ choose · ← → change · Esc back', stamps: 'Esc back' }[next] ?? '';
     clearTimeout(loadSoon);
   }
   function drawKeys() {
@@ -126,7 +130,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function drawBar() {
     const all = levels.reduce((sum, l) => sum + starsOf(l), 0), most = levels.reduce((sum, l) => sum + l.jobs.length * 3, 0);
     $('#bar', root).innerHTML = scene === 'board'
-      ? `${btn('start', '‹ Start', 'steel')}<div class="paper boardname">${wild ? '<b>Chaos: pick a building</b>' : `<b>Contract board</b><span><i class="star">★</i> ${all} of ${most}</span>`}</div><span class="pair quarters">${btn('quarter', 'Harbour', quarter ? 'steel' : 'on', `aria-pressed="${!quarter}"`)}${btn('quarter odd', 'Odd Quarter', quarter ? 'on' : 'steel', `aria-pressed="${quarter}"`)}</span>${wild ? btn('another', `${DICE}Surprise building`, 'red') : ''}${came ? btn('play', `Back to ${wild ? state.level.name : state.job.title}`, '') : ''}`
+      ? `${btn('start', '‹ Start', 'steel')}<div class="paper boardname">${wild ? '<b>Chaos: pick a building</b>' : `<b>Contract board</b><span><i class="star">★</i> ${all} of ${most}</span>`}</div>${wild ? btn('stamps', `Stamps ${state.stampCount}/${STAMPS.length}`, 'steel') : ''}<span class="pair quarters">${btn('quarter', 'Harbour', quarter ? 'steel' : 'on', `aria-pressed="${!quarter}"`)}${btn('quarter odd', 'Odd Quarter', quarter ? 'on' : 'steel', `aria-pressed="${quarter}"`)}</span>${wild ? btn('another', `${DICE}Surprise building`, 'red') : ''}${came ? btn('play', `Back to ${wild ? state.level.name : state.job.title}`, '') : ''}`
       : scene === 'house' ? `${btn('board', '‹ City', 'steel')}<span class="pair" ${at === 'random' ? 'hidden' : ''}>${btn('prev', '‹', 'steel', 'aria-label="the building before"')}${btn('next', '›', 'steel', 'aria-label="the next building"')}</span>` : '';
   }
   function drawTags() {
@@ -135,7 +139,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     tags.classList.toggle('slim', slim);
     const guest = wild && quarter ? state.guest : null;
     tags.innerHTML = [...levels.filter((l) => !!l.odd === quarter), ...(guest ? [guest] : [])].map((l) => {
-      if (wild) { const most = l === guest ? state.here : state.best(`${l.id}:chaos`)?.damage, got = most && medal(l.building(), most).got; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? `Damage ${short(most)}` : 'still whole'}${state.dared(l.id) ? ` ${DARED}` : ''}</span></button>`; }
+      if (wild) { const most = l === guest ? state.here : state.best(`${l.id}:chaos`)?.damage, got = most && medal(l.building(), most).got; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? `${slim ? '' : 'Damage '}${short(most)}` : slim ? '' : 'still whole'}${state.dared(l.id) ? ` ${DARED}` : ''}</span></button>`; }
       const open = state.isUnlocked(l);
       return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)}${slim ? '' : ` of ${l.jobs.length * 3}`}` : slim ? LOCK : `${LOCK} closed`}</span></button>`;
     }).join('');
@@ -145,6 +149,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     if (!live) return;
     tags.classList.toggle('early', city.flying);
     const bar = $('#bar', root), low = bar.offsetTop + bar.offsetHeight + 10; // under the bar, which has up to four rows on a phone
+    city.setTop(low - 10);
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
       return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + low, p[1]) };
@@ -208,6 +213,13 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       <footer>${btn('start', 'Close', 'big')}</footer>`;
     measured();
     if (on) $(`[data-go="${on}"]`, settings)?.focus();
+  }
+  // ---------------- the stamp book: the words of the replays, kept
+  function drawBook() {
+    const all = state.stampCount >= STAMPS.length;
+    book.innerHTML = `<h2>Stamp book</h2>${all ? '<p class="all">All of them. The city is proud. And insured.</p>' : ''}<div class="grid">${STAMPS.map((s, i) => state.stamped(s.word)
+      ? `<div class="cell found" style="rotate:${-8 + (i % 5) * 4}deg"><span>${s.word}</span></div>`
+      : `<div class="cell miss"><small>${s.hint}</small></div>`).join('')}</div><footer>${btn('board', 'Close', 'big')}</footer>`;
   }
   const TEXT = { auto: 'Auto tries your screen, chooses a step and lowers it when it gets slow.', high: 'High: sharp picture, soft shadows, light glow, full dust.', middle: 'Middle: a little less sharp, lighter shadows and dust.', low: 'Low: fewer pixels, simple shadows, less dust. For phones and older computers.' };
   function measured() {
@@ -310,9 +322,10 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     take: () => take(at, job.id),
     start: () => { came = false; wild = false; city?.relock(); show('start'); focusFirst(); },
     chaos: () => { wild = true; city?.relock(); quarter = !!state.level.odd; show('board'); focusFirst(); },
-    board: () => { if (scene === 'start') { quarter = !!state.level.odd; wild = false; city?.relock(); } show('board'); focusFirst(); },
+    board: () => { if (scene === 'stamps') { show('board'); refocus('stamps'); return; } if (scene === 'start') { quarter = !!state.level.odd; wild = false; city?.relock(); } show('board'); focusFirst(); },
     quarter: (odd) => { quarter = !!odd; show('board'); focusFirst(); refocus(`quarter${odd && ' odd'}`); },
     settings: () => { show('settings'); focusFirst(); },
+    stamps: () => { show('stamps'); focusFirst(); },
     house: (id) => { show('house', id); focusFirst(); },
     /** a building nobody has seen, in the place of the last one; the very first one is today's */
     another: () => { host.drop(); if (state.guest) state.roll(); else state.today(); city?.receive(); at = null; show('house', 'random'); focusFirst(); },
@@ -337,7 +350,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, another: 'stamp', today: 'stamp', job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, another: 'stamp', today: 'stamp', job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', stamps: 'paper', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;
@@ -397,7 +410,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   root.addEventListener('pointerover', (e) => { const b = e.target.closest('.btn,.tab'); if (b && !b.contains(e.relatedTarget) && e.pointerType === 'mouse') sounds.play('hover'); });
 
   // ---------------- keys
-  const inScene = () => [...({ start: $('#mainkeys', root), board: tags, house: sheet, settings }[scene] ?? root).querySelectorAll('button,input')].filter((b) => b.getClientRects().length);
+  const inScene = () => [...({ start: $('#mainkeys', root), board: tags, house: sheet, settings, stamps: book }[scene] ?? root).querySelectorAll('button,input')].filter((b) => b.getClientRects().length);
   const refocus = (go) => $(`[data-go="${go}"]`, root)?.focus({ focusVisible: root.classList.contains('keys') });
   function focusFirst() {
     const list = inScene(), want = scene === 'house' ? list.at(-1) : scene === 'board' ? list.find((t) => t.dataset.house === state.level.id) : list[0];
@@ -413,7 +426,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const slider = document.activeElement?.type === 'range';
     if (e.code === 'Escape') {
       e.preventDefault();
-      const to = { board: 'start', house: 'board', settings: ask ? 'keep' : 'start' }[scene];
+      const to = { board: 'start', house: 'board', settings: ask ? 'keep' : 'start', stamps: 'board' }[scene];
       if (to) { sounds.play('paper'); does[to](); }
     } else if (e.code === 'ArrowDown') move(1);
     else if (e.code === 'ArrowUp') move(-1);

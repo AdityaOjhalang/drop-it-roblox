@@ -14,7 +14,7 @@ import { calm as reduced } from '../film/motion.js';
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
   // the odd quarter, further along the quay: a board of its own
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
-  chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], random: [9, 1] }; // random: the surprise building of the chaos mode, when there is one
+  dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -172,14 +172,15 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   renderer.info.autoReset = false;
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
   let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
-  let free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
+  let under = 0, free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
 
   // ---------------- where the camera stands: a point it looks at, two angles, a distance
   const shape = () => (width || innerWidth) / Math.max(1, height || innerHeight);
   const fit = (w, h, fx, fy) => Math.max(h / (TAN * fy), w / (TAN * shape() * fx));
   function pose(to) {
     const tall = shape() < 1;
-    if (to === 'odd') { const low = innerHeight <= 520; return low ? { target: [390, 34, -34], yaw: -0.18, pitch: 0.55, dist: fit(190, 66, 0.9, 0.9) } : tall ? { target: [404, 0, -36], yaw: -1.35, pitch: 0.95, dist: fit(97, 40, 0.92, 0.9) } : { target: [392, 20, -34], yaw: -0.2, pitch: 0.42, dist: fit(184, 74, 0.9, 0.84) }; }
+    if (to === 'odd') { const low = innerHeight <= 520, more = k?.houses.random ? 1 : 0, rows = Math.max(0, (under - 112) / 56); // room for the surprise building at the far end, and on a phone for more rows of buttons
+      return low ? { target: [360, 20, -90], yaw: -0.2, pitch: 0.6 + 0.2 * more, dist: fit(251, 66, 0.9, 0.9) } : tall ? { target: [380 + 20 * more + 40 * rows, 20, -60], yaw: -1.5, pitch: Math.min(1.25, 0.9 + 0.1 * more + 0.25 * rows), dist: fit(108.5 + 14.5 * more + 20.5 * rows, 40, 0.92, 0.9) } : { target: [326 + 6 * more, 20, 0], yaw: -0.3, pitch: 0.42 + 0.08 * more, dist: fit(198, 74, 0.9, 0.84) }; }
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };
@@ -326,6 +327,8 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     turn(by) { turnTo = Math.max(-0.5, Math.min(0.5, turnTo + by)); },
     /** the picture's middle moves by this much, away from the paper that covers a part of it */
     setFree(x, y) { free = { x, y }; },
+    /** the buttons cover the picture down to here */
+    setTop(y) { under = y; },
     /** where the camera stands in front of a building, as the building sees it: the game takes over at exactly this place */
     local(id) {
       const p = pose({ house: id }), cp = Math.cos(p.pitch), y = p.target[1];

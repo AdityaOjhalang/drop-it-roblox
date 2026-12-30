@@ -2,6 +2,7 @@
 // It only reads what the simulation and the report say; the picture to keep is made in picture.js.
 import { calm } from '../film/motion.js';
 import { stamp } from './picture.js';
+import { TOYS } from '../game/chaos.js';
 
 const { abs, atan, cos, exp, hypot, max, min, PI, sin } = Math;
 const BEFORE = 80, ROLL = 2.5, HOLD = 1.1; // ticks before the moment; seconds of slow motion; seconds the last picture stands
@@ -70,6 +71,26 @@ const TWO = { // for collectors: the kinds in the order of the alphabet
 };
 /** the word for these toys, or nothing */
 export const named = (kinds) => (kinds.length > 5 ? 'WHOLE TOY BOX' : kinds.length > 3 ? 'OVERKILL' : kinds.length > 2 ? "THREE'S A CROWD" : TWO[[...kinds].sort().join(' ')] ?? ONE[kinds[0]]);
+const toyName = (k) => TOYS.find(([id]) => id === k)?.[1] ?? k;
+/** all 34 words, in order, with how to get each. From ONE and TWO, plus the fixed ones of word() */
+export const STAMPS = [
+  ...Object.entries(ONE).map(([k, word]) => ({ word, hint: `${toyName(k)} alone` })),
+  ...Object.entries(TWO).map(([k, word]) => ({ word, hint: k.split(' ').map(toyName).join(' + ') })),
+  { word: 'OVERKILL', hint: 'Four or five toys' },
+  { word: 'WHOLE TOY BOX', hint: 'All the toys' },
+  { word: "THREE'S A CROWD", hint: 'Three toys' },
+  { word: 'OOPS', hint: 'Break the house next door' },
+  { word: 'STILL STANDING?', hint: 'Bring down less than 3%' },
+  { word: 'STRIKE!', hint: 'Ball alone, over 90% down' },
+  { word: 'NOT A STRIKE', hint: 'Ball alone, 90% or less down' },
+  { word: 'BYE', hint: 'Moon gravity, no toys' },
+  { word: 'TIMBER!', hint: 'Over 90% down, laid, no MEGA' },
+  { word: 'FLATTENED', hint: 'Over 90% down, under 35% high' },
+  { word: 'DOWN!', hint: 'Over 90% down, no toys' },
+  { word: 'NEARLY!', hint: '60 to 90% down, no toys' },
+  { word: 'HALF DONE', hint: 'Over 25% down, under 60%' },
+  { word: 'A BIT OFF', hint: '3 to 25% down, no toys' },
+];
 
 /** one word, and it must be true. m: measure() of the report; o: what best() found */
 export function word(m, run, o) {

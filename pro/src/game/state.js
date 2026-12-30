@@ -20,6 +20,7 @@ export function createState(storage, opts = {}) {
   if (!data.misses) data.misses = {};
   if (!data.secrets) data.secrets = {};
   if (!data.dares) data.dares = {};
+  if (!data.stamps) data.stamps = {};
   data.settings = { ...newSettings(), ...(data.settings ?? { muted: !!opts.muted }) }; // a save from before the settings knew only the mute
   if (data.settings.graphics === 'light') data.settings.graphics = 'low';
   if (data.no) { // the surprise building of last time
@@ -89,6 +90,10 @@ export function createState(storage, opts = {}) {
     /** the dares of the chaos mode: level id -> true; a surprise building: `random:<number>` -> true, so the tick belongs to that number only */
     dared: (id) => !!data.dares[dareKey(id)],
     dare(id) { data.dares[dareKey(id)] = true; api.save(); },
+    /** the stamp book: word -> true. stamp() saves it and returns true only the first time */
+    stamped: (word) => !!data.stamps[word],
+    stamp(word) { if (data.stamps[word]) return false; data.stamps[word] = true; api.save(); return true; },
+    get stampCount() { return Object.keys(data.stamps).length; },
     get settings() { return data.settings; },
     set(name, value) { data.settings[name] = value; api.save(); },
     /** the training: 'done', 'skipped' or null; and which first-time lines were already said */
@@ -99,7 +104,7 @@ export function createState(storage, opts = {}) {
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */
-    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, dares: {}, settings }; api.save(); },
+    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, dares: {}, stamps: {}, settings }; api.save(); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));

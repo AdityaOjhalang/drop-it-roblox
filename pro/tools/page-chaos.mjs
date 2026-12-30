@@ -11,7 +11,7 @@ mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let bad = 0;
 const right = (ok, ...a) => { if (!ok) bad++; console.log(ok ? '  ok' : '  WRONG', ...a); };
-const TRIES = { harbour: ['type mega', 'rock ufo'], robot: ['rock wrecker', 'rock foot'], glass: ['fillall', 'rock meteor'], drum: ['surprise'], street: ['type mega', 'fillfloor', 'rock tornado'], theatre: ['moon', 'fillall'] };
+const TRIES = { pins: ['rock ball'], dominoes: ['rock ball'], harbour: ['type mega', 'rock ufo'], robot: ['rock wrecker', 'rock foot'], glass: ['fillall', 'rock meteor'], drum: ['surprise'], street: ['type mega', 'fillfloor', 'rock tornado'], theatre: ['moon', 'fillall'] };
 const TOYS = ['meteor', 'ball', 'wrecker', 'ufo', 'tornado', 'foot'].map((k) => `rock ${k}`);
 /** is the middle of this button on the screen and under the finger? */
 const free = (page, act) => page.evaluate((a) => { const el = document.querySelector(`#tray [data-act="${a}"]`), r = el?.getBoundingClientRect(); return !!r && r.left >= 0 && r.right <= innerWidth && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }, act);

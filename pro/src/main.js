@@ -33,7 +33,7 @@ import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
 import { createEnding, ENDING, endingOf } from './feel/ending.js';
-import { best, createReplay, shotOf, word } from './feel/moment.js';
+import { STAMPS, best, createReplay, shotOf, word } from './feel/moment.js';
 import { framed, save } from './feel/picture.js';
 import { moment } from './game/moment.js';
 import { createResult, miss, saidTwice } from './feel/result.js';
@@ -1237,10 +1237,12 @@ function inspect() {
   render();
   award.begin(ui.result);
 }
+let stampCache = null; // the word of this fall, so wrecked() does not work it out twice
 /** the best moment of this fall (feel/moment.js), seen from a low camera in a picture of this shape */
 function bestShot(aspect = innerWidth / innerHeight) {
-  const run = ui.run, m = measure(building, run, state.job.goal, FLOOR), o = best(building, run, m.neighbourHits);
-  return { ...o, run, siteDamage: ui.runDamage, word: word(m, run, o), shot: shotOf(building, run, o, groundNow(), aspect) };
+  const run = ui.run, m = measure(building, run, state.job.goal, FLOOR), o = best(building, run, m.neighbourHits), w = word(m, run, o);
+  stampCache = { run, word: w };
+  return { ...o, run, siteDamage: ui.runDamage, word: w, shot: shotOf(building, run, o, groundNow(), aspect) };
 }
 const replay = createReplay({ view, sounds, stage: () => stage.now, alive: () => !dead && !asleep && ui.phase === 'playing' });
 /** the best moment as a PNG: drawn once more, large, and then everything is back where it was */
@@ -1257,7 +1259,8 @@ function wrecked() {
   if (ui.phase !== 'playing') return;
   const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), top = state.best(state.key)?.damage ?? 0, before = level.no ? state.here : top;
   shots[state.key] = (shots[state.key] ?? 0) + 1;
-  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total) };
+  const w = stampCache?.run === ui.run ? stampCache.word : word(m, ui.run, best(building, ui.run, m.neighbourHits));
+  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total), stamp: { word: w, fresh: state.stamp(w) } };
   if (level.no) state.hurt(d.total);
   if (dareFor(level)) { ui.result.dare = dareOf(level, building, ui.fired, ui.run, m, d); if (!ui.result.dare) state.dare(level.id); }
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
@@ -1619,6 +1622,7 @@ function trayMess(r) {
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
     <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${high ? 'Try lower down.' : next ? `${next.name}: ${money(next.at - r.total)} more.` : 'There is no higher medal.'}</p>
     ${dareFor(level) ? `<p class="goal" id="dare">${r.dare ? `${dareLine()}${state.dared(level.id) ? '' : ` <span style="color:var(--soft)">${r.dare}</span>`}` : `<b style="color:var(--good)">✓ Dare done!</b>`}</p>` : ''}
+    ${r.stamp?.fresh ? `<p class="goal">New stamp: ${r.stamp.word} (${state.stampCount} of ${STAMPS.length})</p>` : ''}
     <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${level.no ? btn('another', `${DICE}Another one`) : btn('city', 'Another building')}</div>
     <div class="row">${btn('picture', 'Save picture', 'steel small')}${level.no ? `<span class="note">${level.name}, No. ${level.no}</span>` : ''}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;

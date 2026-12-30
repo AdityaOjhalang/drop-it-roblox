@@ -258,6 +258,11 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
     if (tip) return tip;
   }
 
+  if (res.towers && !res.early) {
+    const tip = towersTip({ building, job, plan, res, m, s, misses });
+    if (tip) return tip;
+  }
+
   if (res.front) {
     const tip = theatreTip({ building, job, plan, fired, protect, res, s, prices, misses });
     if (tip) return tip;
@@ -655,6 +660,17 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
   }
 
   return { text: '', step: null, kind: 'none' };
+}
+
+/** Dominoes and pins: only the first tower needs charges. The first miss says why, the next one names the legs. */
+function towersTip({ building, job, plan, res, m, s, misses = 9 }) {
+  const { why } = res.towers, [one] = building.piece, [a, b] = job.spots.map((ids) => ids.map((id) => id.split('-')[0]).join(', ')), legs = ` ${a} first, then ${b}.`;
+  const step = ['once', 'wrong', 'weak', 'straight'].includes(why) ? 'order' : 'charges';
+  if (why) return { text: `${res.advice}${misses < 1 ? '' : legs}`, step, kind: `towers_${why}` };
+  const hit = (m.neighbourHits ?? []).find((n) => n.hit > 0.1);
+  if (hit && !s.clean) return { text: `The ${hit.name.toLowerCase()} was hit. Let the first ${one} fall away from it:${legs}`, step: 'order', kind: 'towers_neighbour' };
+  if (!s.goal || !s.clean || s.wish) return null;
+  return { text: `You used ${plan.charges.length} charges, the client wants ${job.wishMaxCharges}. Only the first ${one} needs any.`, step: 'charges', kind: 'towers_wish' };
 }
 
 /** A row of houses: which one needs what, so that the push goes on. meta.house: the house the advice is about. */

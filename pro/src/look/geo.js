@@ -111,7 +111,7 @@ function addCyl(buf, part, yMax, low) {
   }
   dir.subVectors(b, a);
   const len = dir.length();
-  const seg = low ? (part.r > 0.12 ? 8 : 5) : part.seg ?? (part.r > 0.12 ? 14 : 8);
+  const seg = low ? (part.shell ? 14 : part.r > 0.12 ? 8 : 5) : part.seg ?? (part.r > 0.12 ? 14 : 8);
   const geo = new THREE.CylinderGeometry(part.r1 ?? part.r, part.r, len, seg, 1, !!part.open);
   const uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * Math.PI * 2 * part.r, uv.getY(i) * len);

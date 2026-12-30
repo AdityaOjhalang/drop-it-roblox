@@ -41,7 +41,7 @@ for (const mode of modes.split(',')) {
     await page.locator(k ? '#contract [data-go="another"]' : '#bar [data-go="another"]').click(); await page.waitForTimeout(2300);
     seen.push(await what()); cost.push(await memory()); await shot(`2-house-${k + 1}`);
     const text = await page.locator('#contract').innerText();
-    right(text.includes(`No. ${seen[k].no}`) && text.includes(seen[k].name), mode, `${seen[k].name}, No. ${seen[k].no}, ${seen[k].floors} floors, ${seen[k].pieces} pieces`, JSON.stringify(cost[k]));
+    right((text.includes(`No. ${seen[k].no}`) || text.includes("Building of the day")) && text.includes(seen[k].name), mode, `${seen[k].name}, No. ${seen[k].no}, ${seen[k].floors} floors, ${seen[k].pieces} pieces`, JSON.stringify(cost[k]));
     right(await fits('#contract footer button'), mode, 'the buttons of the sheet can be pressed');
   }
   right(new Set(seen.map((s) => s.shape)).size === 3 && new Set(seen.map((s) => s.name)).size === 3, mode, 'three presses, three houses');

@@ -14,7 +14,7 @@ export const TOYS = [['meteor', 'Meteor'], ['ball', 'Bowling ball'], ['wrecker',
 const worthOf = (building) => Math.round(building.bodies.reduce((s, b) => s + b.mass, 0) * 1.2) * 1000;
 // How many times its own worth a building can cost when all toys come (measured: tools/chaos-best.mjs). A slim tower throws its rubble further than
 // a row of houses, so each has its own medals, equally hard to get.
-const MOST = { 'harbour-house': 3.7, 'brick-house': 3.35, 'pencil-office': 3.05, 'glass-tower': 3.2, 'old-street': 2.75, 'old-theatre': 3.2, 'the-drum': 4.1, 'the-mushroom': 3.5, 'the-chair': 3.6, 'the-pyramid': 3.1, 'the-arch': 3.55, 'the-robot': 3.55, 'the-zigzag': 3.7, 'the-t': 3.7, 'the-hourglass': 3.55, 'the-stairs': 3.25, 'the-dino': 3.45, 'the-donut': 3.55, 'the-twins': 3.1 };
+const MOST = { 'harbour-house': 3.7, 'brick-house': 3.35, 'pencil-office': 3.05, 'glass-tower': 3.2, 'old-street': 2.75, 'old-theatre': 3.2, 'the-drum': 4.1, 'the-mushroom': 3.5, 'the-chair': 3.6, 'the-pyramid': 3.1, 'the-arch': 3.55, 'the-robot': 3.55, 'the-zigzag': 3.7, 'the-t': 3.7, 'the-hourglass': 3.55, 'the-stairs': 3.25, 'the-dino': 3.45, 'the-donut': 3.55, 'the-twins': 3.1, 'the-dominoes': 2.7, 'the-pins': 2.7 };
 const MEDALS = [['bronze', 'Bronze', 0.15], ['silver', 'Silver', 0.46], ['gold', 'Gold', 0.74], ['much', 'Legend', 0.93]];
 /** the medals of a building: [{ id, name, at }], at: the damage it takes */
 export const medalsOf = (building) => MEDALS.map(([id, name, part]) => ({ id, name, at: Math.round(worthOf(building) * (MOST[building.id] ?? 3.3) * part / 1e5) * 1e5 }));
