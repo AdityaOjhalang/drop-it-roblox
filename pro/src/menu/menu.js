@@ -4,6 +4,7 @@ import { createMusic } from './music.js';
 import { money } from '../game/rules.js';
 import { chaosJob, medal } from '../game/chaos.js';
 import { DARED, DARES } from '../game/dares.js';
+import { dayOf, dayText } from '../game/today.js';
 import { createCity } from './city.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
@@ -167,7 +168,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     let body;
     if (wild) {
       const top = state.best(key(l, job))?.damage, most = l.no ? state.here : top, { got, next } = medal(b, most);
-      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">${l.no ? `No. ${l.no}. ` : ''}No budget, no rules, no stars. Only damage.</p><dl><div><dt>${l.no ? 'This one' : 'Your record'}</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}${l.no && top ? `<div><dt>Best surprise</dt><dd>${money(top)}</dd></div>` : ''}${DARES[l.id] ? `<div class="best"><dt>Dare</dt><dd>${DARES[l.id].text}${state.dared(l.id) ? ` ${DARED}` : ''}</dd></div>` : ''}</dl><footer>${l.no ? btn('another', `${DICE}Another one`, 'big') : ''}${btn('take', 'Wreck it', 'red big')}</footer></div>`;
+      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">${l.no ? (state.isToday ? `Building of the day, ${dayText(dayOf())}. ` : `No. ${l.no}. `) : ''}No budget, no rules, no stars. Only damage.</p><dl><div><dt>${l.no ? 'This one' : 'Your record'}</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}${l.no && state.isToday ? (state.bestToday ? `<div><dt>Best today</dt><dd>${money(state.bestToday)}</dd></div>` : '') : l.no && top ? `<div><dt>Best surprise</dt><dd>${money(top)}</dd></div>` : ''}${DARES[l.id] ? `<div class="best"><dt>Dare</dt><dd>${DARES[l.id].text}${state.dared(l.id) ? ` ${DARED}` : ''}</dd></div>` : ''}</dl><footer>${l.no ? btn('another', `${DICE}Another one`, 'big') : ''}${l.no && !state.isToday ? btn('today', "Today's building") : ''}${btn('take', 'Wreck it', 'red big')}</footer></div>`;
     } else if (!open) {
       const [need] = l.unlock.key.split(':');
       body = `<div class="page paper shut">${head}<div class="closed">${LOCK}<b>Closed</b></div><p class="why">${l.unlock.text}</p><p class="blurb">${l.blurb}</p>
@@ -281,6 +282,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     busy = false;
     if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); await wait(reduced ? 0 : 900); await take(next.level, next.job); return; }
     if (to === 'another') { came = false; does.another(); return; }
+    if (to === 'today') came = false;
     if (to === 'start') came = false;
     show(to);
     focusFirst();
@@ -312,8 +314,10 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     quarter: (odd) => { quarter = !!odd; show('board'); focusFirst(); refocus(`quarter${odd && ' odd'}`); },
     settings: () => { show('settings'); focusFirst(); },
     house: (id) => { show('house', id); focusFirst(); },
-    /** a building nobody has seen, in the place of the last one */
-    another: () => { host.drop(); state.roll(); city?.receive(); at = null; show('house', 'random'); focusFirst(); },
+    /** a building nobody has seen, in the place of the last one; the very first one is today's */
+    another: () => { host.drop(); if (state.guest) state.roll(); else state.today(); city?.receive(); at = null; show('house', 'random'); focusFirst(); },
+    /** today's building, in the place of the last one */
+    today: () => { host.drop(); state.today(); city?.receive(); at = null; show('house', 'random'); focusFirst(); },
     prev: () => { step(-1); refocus('prev'); },
     next: () => { step(1); refocus('next'); },
     job: (id) => { job = level(at).jobs.find((j) => j.id === id); drawSheet(false); $('.page', sheet).classList.add('turned'); refocus(`job ${id}`); },
@@ -333,7 +337,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, another: 'stamp', job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, another: 'stamp', today: 'stamp', job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;

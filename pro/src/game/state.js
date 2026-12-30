@@ -2,6 +2,7 @@
 import { chaosJob } from './chaos.js';
 import { emptyPlan, findLevel } from './levels.js';
 import { anyNumber, guest, invite } from './surprise.js';
+import { dayOf, numberOf } from './today.js';
 
 export const KEY = 'dropit-pro-1';
 export const newSettings = () => ({ volume: 1, muted: false, graphics: 'auto', slow: true, help: 'easy' }); // help: how much the desk tells about the charges, 'easy' | 'normal' | 'hard'
@@ -71,8 +72,13 @@ export function createState(storage, opts = {}) {
     /** the surprise building, what this one cost at most so far, and a new one (or the one of this number) in its place */
     get guest() { return guest(); },
     get here() { return data.here ?? 0; },
-    hurt(total) { data.here = Math.max(api.here, total); api.save(); },
+    hurt(total) { data.here = Math.max(api.here, total); if (api.isToday) data.today = { day: dayOf(), damage: Math.max(api.bestToday, total) }; api.save(); },
     roll(no) { const lv = invite(no || anyNumber()); data.no = lv.no; data.here = 0; delete data.plans['random:chaos']; undo.length = 0; api.save(); return lv; },
+    /** the surprise building of today, the same number for every player */
+    today: () => api.roll(numberOf(dayOf())),
+    get isToday() { return guest()?.no === numberOf(dayOf()); },
+    /** the most damage done to today's building today, 0 when there is none yet */
+    get bestToday() { return data.today?.day === dayOf() ? data.today.damage : 0; },
     /** falls of this job without the goal star since the last time it was met */
     misses: (key) => data.misses[key] ?? 0,
     fell(key, goal) { data.misses[key] = goal ? 0 : api.misses(key) + 1; api.save(); },
