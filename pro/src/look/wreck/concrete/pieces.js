@@ -91,7 +91,7 @@ export function cutHouse(H, building, detail, rules = null) {
     }
     return made;
   }
-  const loose = (type, mid, more) => { const id = rec(type, mid, { own: part.m === 'alu', ...more }); (rest.get(part.m) ?? rest.set(part.m, []).get(part.m)).push({ ...part, bd: id, skin: 0, glass: 0 }); return id; };
+  const loose = (type, mid, more) => { const id = rec(type, mid, { own: part.m === 'alu', ...more }); if (!part.live) (rest.get(part.m) ?? rest.set(part.m, []).get(part.m)).push({ ...part, bd: id, skin: 0, glass: 0 }); return id; };
   const some = (lo, hi) => { const cuts = []; for (let x = -1 + r(hi, lo); x < 1 - lo * 0.7; x += r(hi, lo)) cuts.push(x); return cuts; }; // lengths as shares of half the whole
 
   const fronts = new Map(); // body, side, real floor -> pieces of the front there

@@ -2065,6 +2065,7 @@ function frame(now) {
   if (ui.phase === 'plunger') {
     press(dt);
   }
+  view.mind(ui.phase === 'plunger' ? plunge.at : ui.phase === 'count' ? 0 : null, plan().charges.at(-1)?.id);
   if (ui.phase === 'playing' && !plunger.hidden && (film ? filmT > 0.22 : chaos() ? ui.tick > 14 : ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2)) putAway();
   if (ui.playing && ui.run) roll(dt);
   if (ui.step === 'inspect' && ui.run && !ui.showing) {

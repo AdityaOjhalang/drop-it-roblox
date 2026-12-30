@@ -17,6 +17,8 @@ import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
+import { createFaces, hideFace } from './faces.js';
+import { calm } from '../film/motion.js';
 import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 import { release } from './shared.js';
@@ -63,7 +65,7 @@ export function createView(canvas, building, options = {}) {
   const house = new THREE.Group();
   scene.add(house);
 
-  let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null;
+  let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null, faces = null;
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
@@ -116,7 +118,7 @@ export function createView(canvas, building, options = {}) {
 
   function rebuild(c) {
     const yMax = cut !== null && c.floor === cut ? H.levels[cut] + 1.55 : undefined;
-    const list = c.parts.filter((p) => !removed.has(p.id) && !(p.d && !built.detail));
+    const list = c.parts.filter((p) => !p.live && !removed.has(p.id) && !(p.d && !built.detail));
     if (c.mesh) { c.mesh.geometry.dispose(); floors[c.floor].remove(c.mesh); c.mesh = null; }
     if (!list.length) return;
     const geo = merge(list, yMax, !built.detail);
@@ -191,6 +193,7 @@ export function createView(canvas, building, options = {}) {
     }
     const sky = createSky(renderer, scene);
     H = harbourHouse(building);
+    hideFace(building, H);
     H.ring = building.ring; // a round house: burns.js unrolls it
     if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
@@ -231,6 +234,7 @@ export function createView(canvas, building, options = {}) {
     if (LIGHT.low || ['pencil-office', 'brick-house', 'harbour-house'].includes(building.id)) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, far: building.id === 'glass-tower', fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
+    faces = createFaces({ building, H, floors, wreck: bodies.wreck, uniforms: bodies.uniforms, camera, canvas });
     showBought();
     applyQuality();
     fit();
@@ -447,6 +451,7 @@ export function createView(canvas, building, options = {}) {
       g.visible = !(away && g.position.y > 22);
     }
     marks.update(clock, floors);
+    faces?.update(dt, tick, calm, cut, xray || betGhost);
     // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
     const edt = run && tick < run.ticks && !leapt ? Math.min(sdt, Math.max(0, tick - shown) / 60) : sdt;
     shown = tick;
@@ -625,6 +630,7 @@ export function createView(canvas, building, options = {}) {
       tick = 0;
       playing = false;
       bodies.setRun(next);
+      faces?.setRun(next);
       shot = 0;
       if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
@@ -672,6 +678,8 @@ export function createView(canvas, building, options = {}) {
       shown = tick; leapt = false; goalTick = null; dirtyShadow = true;
     },
     get tick() { return tick; },
+    /** a house with a face: how far the plunger is down (null: it is not there), the newest charge (faces.js) */
+    mind(at, id) { faces?.mind(at, id); },
     play(on = true) { playing = on; },
     /** 0.25 for slow motion */
     setTime(scale) { timeScale = scale; },
@@ -709,7 +717,7 @@ export function createView(canvas, building, options = {}) {
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
-    dispose() { sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
+    dispose() { faces?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
   };
 
   if (options.controls !== false) {

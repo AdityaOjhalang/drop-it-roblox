@@ -934,6 +934,7 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     ownRow,
     depth: null,
     uniforms,
+    get wreck() { return K; },
     attach(o) {
       ({ scene, H, materials: M, fx, floors } = o);
       scene.userData.bodyTex = tex;

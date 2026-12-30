@@ -209,6 +209,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
   const api = {
     get on() { return on; },
     get plan() { return plan; },
+    own, // faces.js
     recs, table, // tools/concrete-check.mjs
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
