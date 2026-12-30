@@ -3,7 +3,7 @@
 import { activeNeighbours } from '../game/rules.js';
 import { laySideOf } from '../game/report.js';
 
-const W = 360, INK = '#29415f', RED = '#c63d22';
+const W = 360, INK = '#e3edf8', RED = '#ffc61a';
 const n = (v) => +v.toFixed(1);
 
 export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where the words stand above it
@@ -23,7 +23,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   for (let i = 1; i < W / 12; i++) out += line(i * 12, 0, i * 12, H, `stroke="#7fa3c4" stroke-width="${i % 5 ? 0.35 : 0.8}" opacity=".45"`);
   for (let i = 1; i < H / 12; i++) out += line(0, i * 12, W, i * 12, `stroke="#7fa3c4" stroke-width="${i % 5 ? 0.35 : 0.8}" opacity=".45"`);
 
-  // the landing zone, hatched in red
+  // the landing zone, hatched
   const p0 = X(z0), p1 = X(z1), hatch = [];
   for (let x = p0 + 4; x < p1; x += 7) hatch.push(`M${n(x)} ${ground + 1}l-6 9`);
   out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="${RED}" opacity=".16"/><path d="${hatch.join('')}" stroke="${RED}" stroke-width="1.2"/>`
@@ -33,7 +33,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
 
   for (const o of near.map((o) => (b.ring ? { ...o, name: 'houses' } : o))) {
     const x0 = X(o[`${axis}0`]), x1 = X(o[`${axis}1`]), top = Y(o.height), left = o[`${axis}1`] <= a && x1 > 30 + o.name.length * 7.6; // the name grows away from the house
-    out += `<g stroke="${INK}" stroke-width="1.1"><rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#c9d3da" opacity=".75" stroke="none"/>${frame(x0, top, x1, ground, 2)}${line(x0, ground, x1, top, 'opacity=".5"')}</g>`;
+    out += `<g stroke="${INK}" stroke-width="1.1"><rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#3d678f" opacity=".75" stroke="none"/>${frame(x0, top, x1, ground, 2)}${line(x0, ground, x1, top, 'opacity=".5"')}</g>`;
     const edge = !left && x0 + o.name.length * 7.6 > W - 6; // no room to the right: it ends at the edge of the paper
     out += `<text x="${edge ? W - 6 : left ? x1 : x0}" y="${n(top - 6)}" text-anchor="${left || edge ? 'end' : 'start'}" class="s">${o.name}</text>`;
   }
@@ -42,24 +42,24 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   const x0 = X(a), x1 = X(c), top = Y(tall), floors = b.grid.floors;
   const elevation = (x0, x1, top, wide, ground = Y(0), floors = b.grid.floors) => {
   const step = (ground - top) / floors, bays = Math.max(3, Math.round(wide / (tall > 100 ? 2.4 : 4.2)));
-  let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#f4efe0"/>`;
+  let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#1c4870"/>`;
   const bay = (x1 - x0) / bays;
   for (let f = 0; f < floors; f++) {
     const y = ground - step * (f + 1);
     if (f) house += line(x0, y + step, x1, y + step, 'stroke-width=".7" opacity=".7"');
-    for (let k = 0; k < bays; k++) house += `<rect x="${n(x0 + bay * (k + 0.2))}" y="${n(y + step * 0.25)}" width="${n(bay * 0.6)}" height="${n(step * 0.5)}" fill="#6e8fae" opacity="${(k * 7 + f * 5) % 11 ? 0.75 : 0.35}" stroke="none"/>`;
+    for (let k = 0; k < bays; k++) house += `<rect x="${n(x0 + bay * (k + 0.2))}" y="${n(y + step * 0.25)}" width="${n(bay * 0.6)}" height="${n(step * 0.5)}" fill="#9fc0e0" opacity="${(k * 7 + f * 5) % 11 ? 0.75 : 0.35}" stroke="none"/>`;
   }
   return house + frame(x0, top, x1, ground, 3);
   };
   /** a round car park: open floors with low walls, and the ramp that winds up in the middle */
   const round = () => {
     const step = (ground - top) / floors, mid = (x0 + x1) / 2, r = b.spiral.r1 * s, wall = step * 0.36;
-    let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#5d7388" stroke="none"/>`;
+    let house = `<rect x="${x0}" y="${top}" width="${n(x1 - x0)}" height="${n(ground - top)}" fill="#0f2b47" stroke="none"/>`;
     for (const k of [-0.93, -0.62, 0.62, 0.93]) house += line(mid + k * (x1 - mid), top, mid + k * (x1 - mid), ground, 'stroke-width="2.6"');
-    house += `<rect x="${n(mid - r)}" y="${top}" width="${n(2 * r)}" height="${n(ground - top)}" fill="#33485c" stroke="none"/>`;
-    for (let f = 0; f <= floors; f++) house += `<rect x="${x0}" y="${n(ground - step * f - wall * 0.75)}" width="${n(x1 - x0)}" height="${n(wall)}" fill="#f4efe0" stroke-width=".8"/>`;
+    house += `<rect x="${n(mid - r)}" y="${top}" width="${n(2 * r)}" height="${n(ground - top)}" fill="#0b2239" stroke="none"/>`;
+    for (let f = 0; f <= floors; f++) house += `<rect x="${x0}" y="${n(ground - step * f - wall * 0.75)}" width="${n(x1 - x0)}" height="${n(wall)}" fill="#1c4870" stroke-width=".8"/>`;
     // each turn: up in front, and round behind
-    for (let f = 0; f < floors; f++) { const y = ground - step * f; house += line(mid - r, y - step * 0.05, mid + r, y - step * 0.55, 'stroke="#e0a21c" stroke-width="3.4"') + line(mid + r, y - step * 0.55, mid - r, y - step * 1.05, 'stroke="#e0a21c" stroke-width="1.4" stroke-dasharray="3 2"'); }
+    for (let f = 0; f < floors; f++) { const y = ground - step * f; house += line(mid - r, y - step * 0.05, mid + r, y - step * 0.55, 'stroke="#ff9d3c" stroke-width="3.4"') + line(mid + r, y - step * 0.55, mid - r, y - step * 1.05, 'stroke="#ff9d3c" stroke-width="1.4" stroke-dasharray="3 2"'); }
     return house + frame(x0, top, x1, ground, 3) + (b.vault?.goals.includes(job.goal) ? (() => { const a0 = X(b.vault.x0), a1 = X(b.vault.x1), y = ground + 12; return `<path d="M${a0} ${ground + 28}V${y + 8}Q${n((a0 + a1) / 2)} ${ground - 4} ${a1} ${y + 8}V${ground + 28}" stroke="#a5552f" stroke-width="2.4" fill="#e9cdb4"/><text x="${n(a0 - 5)}" y="${ground + 26}" text-anchor="end" fill="#a5552f" stroke="none">VAULT</text>`; })() : '');
   };
   // a house whose storeys differ in width: one box for each width
@@ -92,7 +92,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   } else {
     const h = Math.max(9, (tall * (job.maxHeightPct ?? 25) * s) / 100), w = p1 - p0;
     const heap = [[0.03, 0], [0.12, 0.4], [0.24, 0.55], [0.36, 0.95], [0.52, 0.8], [0.66, 1], [0.78, 0.5], [0.9, 0.42], [0.97, 0]].map(([k, y]) => `${n(p0 + w * k)} ${n(ground - h * y)}`).join('L');
-    way += `<path d="M${heap}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="4 3" fill="#e8dfc6" fill-opacity=".8"/>`;
+    way += `<path d="M${heap}" stroke="${INK}" stroke-width="1.5" stroke-dasharray="4 3" fill="#3d678f" fill-opacity=".8"/>`;
     for (const x of [x0 - 13, x1 + 13]) way += line(x, top + 8, x, top + (ground - top) * 0.52, `stroke="${RED}" stroke-width="2.4"`) + arrow(x, top + (ground - top) * 0.52 + 4, 90);
   }
   // how high it is

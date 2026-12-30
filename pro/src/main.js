@@ -924,6 +924,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
   if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'count' || ui.phase === 'plunger') { plunge.key = true; skip(); } /* held early: the plunger goes down as soon as it is there */ else if (skip() || (film && !e.repeat && skipFilm())) return; else if (ui.phase === 'playing') return; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
   if (e.code === 'Enter') skip();
+  if (e.code === 'KeyR' && ui.step === 'inspect' && ui.result && !e.repeat && !e.ctrlKey && !e.metaKey) actions[ui.result.chaos ? 'back' : 'change'](); // the whole plan is still there
   if (e.code === 'Escape') { e.preventDefault(); if (skipFilm()) return; if (ui.preview) actions.cancel(); else if (ui.betting) actions.bet(); else actions.city(); }
   const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
   if (cam) actions.cam(cam);
@@ -1411,11 +1412,11 @@ function trayJob() {
     const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>`;
     return `<div class="sheet level-card">${head}<div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`;
   }).join('');
-  return `<h2>${job.client} · ${job.place}</h2>
-    <p><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
+  return `<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
+    <p class="goal"><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}${intro}${found}${hintBox}
     ${helpKeys()}
-    ${teaching() ? `<div class="row">${btn('step charges', 'Place the charges', 'red big')}</div>` : ''}
+    <div class="row keys">${btn('step charges', 'Place the charges', 'red big')}</div>
     ${teaching() && !state.stars(state.key) ? '' : `<h2 class="board">Contracts for this house</h2>${board}
     <div class="row">${btn('city', 'All contracts', 'steel')}</div>`}`;
 }
@@ -1502,7 +1503,7 @@ function trayCharges() {
   const order = ui.mode === 'brush', groups = queue().length, n = placed(), want = asked(state.job, building, FLOOR), easy = help() === 'easy', hard = help() === 'hard', left = easy ? ringsLeft() : [],
     floors = floorsAsked(state.job, building, plan().charges, full), lacks = easy ? left.length : hard ? 0 : [...floors.values()].reduce((s, o) => s + Math.max(0, o.want - o.have), 0), done = hard ? [...floors.values()].reduce((s, o) => s + o.have, 0) : want.count - lacks, few = state.job.wishMaxCharges, press = isTouch() ? 'Tap' : 'Click';
   // the buttons are always there: a row that comes with the first charge would push the paper away under the finger
-  const fire = `<div class="row">${btn('firenow', 'Fire!', !order && !lacks ? 'red big' : 'big', n ? '' : 'disabled')}</div>`;
+  const fire = `<div class="row keys">${btn('firenow', 'Fire!', !order && !lacks ? 'red big' : 'big', n ? '' : 'disabled')}</div>`;
   const types = tool('push') ? `<div class="row">${btn('type cut', `Cut · ${money(building.prices.cut)}`, ui.type === 'cut' ? 'on' : 'steel')}${btn('type push', `Push · ${money(building.prices.push)}`, ui.type === 'push' ? 'on' : 'steel')}</div>` : '';
   const twice = building.members.some((m) => m.charges === 2 && m.kind !== 'ramp');
   const first = state.job.first && !plan().prep.length && !order ? `<div class="info">${state.job.first}<div class="row">${btn('step prepare', 'Prepare')}</div></div>` : '';
@@ -1512,7 +1513,7 @@ function trayCharges() {
   const body = order
     ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other, in the house or on this plan: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. <b>Drag across several</b> and they share a number. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
+    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
       <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
@@ -1576,7 +1577,7 @@ function trayInspect() {
   const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], done = !r.ball && r.stars >= 3 && !teaching();
   const [toLevel, toJob] = after ? [level, after] : r.goal && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
   const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, done ? 'red big' : '') : '';
-  const again = btn('change', 'Change one thing', (done && next) ? 'steel' : 'red big');
+  const again = btn('change', 'Try again', (done && next) ? 'steel' : 'red big');
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');

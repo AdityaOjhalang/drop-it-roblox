@@ -155,7 +155,7 @@ export function createLastFrame(canvas, building) {
       if (!p || put.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 17)) continue;
       put.push(p);
       g.beginPath(); g.arc(p[0], p[1], 10, 0, 7); g.fillStyle = '#c9260f'; g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#fff'; g.stroke();
-      g.fillStyle = '#fff'; g.font = '700 13px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, p[0], p[1] + 0.5);
+      g.fillStyle = '#fff'; g.font = '700 13px Rubik, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, p[0], p[1] + 0.5);
     }
   }
   return { draw };

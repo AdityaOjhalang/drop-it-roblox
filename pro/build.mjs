@@ -11,7 +11,7 @@ const LIMIT = 15 * 1024 * 1024, out = process.argv[2] ?? '../release/drop-it-pro
 const { outputFiles } = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.png': 'dataurl' }, legalComments: 'none' });
 const code = outputFiles[0].text.replaceAll('</script', '<\\/script');
 // The licences of what is inside go with every copy, as MIT and Apache-2.0 ask.
-const licences = [['three', 'licences/three.txt'], ['rapier', 'licences/rapier.txt'], ['Barlow and Barlow Condensed (fonts)', 'assets/fonts/OFL.txt']].map(([name, file]) => `${name}\n\n${readFileSync(file, 'utf8')}`).join('\n\n----------\n\n');
+const licences = [['three', 'licences/three.txt'], ['rapier', 'licences/rapier.txt'], ['Archivo Black and Rubik (fonts)', 'assets/fonts/OFL.txt']].map(([name, file]) => `${name}\n\n${readFileSync(file, 'utf8')}`).join('\n\n----------\n\n');
 // The letters too: the style sheet names the files, the built page holds them.
 const faces = (html) => html.replace(/url\((assets\/fonts\/[\w-]+\.(woff2|ttf))\)/g, (_, file, kind) => `url(data:font/${kind};base64,${readFileSync(file).toString('base64')})`);
 // and the first picture, so that it stands there before any code runs

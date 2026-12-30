@@ -26,7 +26,7 @@ function shown() {
 test('every character the game can show is in the embedded letters', () => {
   const own = signs(), used = shown();
   assert.ok(used.has('★') && used.has('…'), 'the texts were read');
-  for (const face of ['barlow-500', 'barlow-700', 'barlow-condensed-700']) {
+  for (const face of ['rubik-500', 'rubik-700', 'archivo-black-400']) {
     const has = charsOf(bytes(`${face}.woff2`));
     const lacking = [...used].filter(([c]) => !has.has(c.codePointAt(0)) && !own.has(c.codePointAt(0))).map(([c, file]) => `${c} (U+${c.codePointAt(0).toString(16)}, ${file})`);
     assert.deepEqual(lacking, [], `${face} lacks: ${lacking.join(', ')}. Add it to the text in tools/get-fonts.mjs and load again, or draw it in tools/make-signs.mjs.`);
@@ -34,6 +34,6 @@ test('every character the game can show is in the embedded letters', () => {
 });
 
 test('the letters stay small', () => {
-  const size = ['barlow-500.woff2', 'barlow-700.woff2', 'barlow-condensed-700.woff2', 'signs.ttf'].reduce((s, f) => s + bytes(f).length, 0);
+  const size = ['rubik-500.woff2', 'rubik-700.woff2', 'archivo-black-400.woff2', 'signs.ttf'].reduce((s, f) => s + bytes(f).length, 0);
   assert.ok(size < 150 * 1024, `${size} bytes`);
 });

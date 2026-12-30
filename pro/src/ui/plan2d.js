@@ -147,7 +147,7 @@ export function createPlan(canvas, building, front) {
         const box = [px(mx - 2), pz(mz - 0.75), 4 * scale, 1.5 * scale];
         if (gone) { g.strokeStyle = '#ff9a3c'; g.setLineDash([3, 3]); g.strokeRect(...box); g.setLineDash([]); }
         else { g.strokeStyle = '#e8f1ff'; g.lineWidth = 1.5; g.strokeRect(...box); for (let x = mx - 1.5; x < mx + 2; x += 0.5) line(px(x), pz(mz - 0.75), px(x), pz(mz + 0.75)); }
-        g.fillStyle = gone ? '#ff9a3c' : '#e8f1ff'; g.fillText(gone ? 'cut' : 'stairs', px(mx), pz(mz) - 0.1);
+        g.fillStyle = gone ? '#ff9a3c' : '#e8f1ff'; g.fillText(gone ? 'cut' : 'stairs', px(mx), pz(mz + 1.75));
       }
       if (rect) {
         g.lineWidth = 1.5;

@@ -62,8 +62,8 @@ The lettering of the game is embedded in the page (`build.mjs`), cut down to the
 
 | Font | File | Source | Licence |
 |---|---|---|---|
-| Barlow 500 and 700 | `pro/assets/fonts/barlow-500.woff2`, `barlow-700.woff2` | Google Fonts, The Barlow Project Authors (github.com/jpt/barlow) | SIL Open Font License 1.1 |
-| Barlow Condensed 700 | `pro/assets/fonts/barlow-condensed-700.woff2` | the same project | SIL Open Font License 1.1 |
+| Rubik 500 and 700 | `pro/assets/fonts/rubik-500.woff2`, `rubik-700.woff2` | Google Fonts, The Rubik Project Authors (github.com/googlefonts/rubik) | SIL Open Font License 1.1 |
+| Archivo Black | `pro/assets/fonts/archivo-black-400.woff2` | Google Fonts, The Archivo Black Project Authors (github.com/Omnibus-Type/ArchivoBlack) | SIL Open Font License 1.1 |
 | Signs (stars, ticks, arrows, triangles) | `pro/assets/fonts/signs.ttf` | made by our own code (`pro/tools/make-signs.mjs`) | project code |
 
 Shop signs painted on houses in the world still request system fonts by CSS family name:
