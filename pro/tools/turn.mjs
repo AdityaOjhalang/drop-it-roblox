@@ -1,4 +1,4 @@
-// At most three heavy jobs at once for the whole project, at low priority.
+// At most one job with a browser at a time for the whole project, and two unit test jobs next to it, at low priority.
 //   node tools/turn.mjs node tools/search.mjs 60
 //   node tools/turn.mjs --alone npm test      for time measurements: waits until no other job runs, and keeps others out
 //   node tools/turn.mjs --free 8 node ...       starts only with 8 GB of free commit memory: 6 Studio clients 16 (and --alone), 2 to 3 clients 8, a page test 5
@@ -7,12 +7,13 @@ import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 
-const LOCKS = ['out/.turn-1', 'out/.turn-2', 'out/.turn-3'];
+const LOCKS = ['out/.turn-1', 'out/.turn-4', 'out/.turn-5']; // the first for browsers, the others for unit tests
 const MIN_FREE = 3; // GB
 const args = process.argv.slice(2);
 const alone = args[0] === '--alone';
 if (alone) args.shift();
 const need = args[0] === '--free' ? Number(args.splice(0, 2)[1]) : 0; // GB, also when nobody else runs
+const units = /--test\b/.test(args.join(' ')) && !/page|look|\.sh\b/.test(args.join(' ')), places = units ? LOCKS.slice(1) : LOCKS.slice(0, 1);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const drop = (lock) => rmSync(lock, { force: true });
@@ -49,7 +50,7 @@ if (alone) {
   }
 }
 while (!mine.length) {
-  const holders = LOCKS.map((lock) => {
+  const holders = places.map((lock) => {
     if (mine.length) return null;
     const pid = take(lock);
     if (pid === null) mine.push(lock);
