@@ -1,5 +1,5 @@
 // A building nobody has seen before, from a number. Pure: the same number is the same house. It writes the same plain data as the other
-// tables here, and its paint and bolted-on parts in `look` (as STYLES in src/look/harbour.js).
+// tables here, and its paint, bolted-on parts and living faces in `look` (as STYLES in src/look/harbour.js).
 // What would sink or tip by itself is found by arithmetic (stands), and then the next number is taken.
 import { expand } from '../building.js';
 import { createLoad } from '../load.js';
@@ -16,6 +16,10 @@ const PAINT = [
 const HOW = ['Nervous', 'Sleepy', 'Dizzy', 'Hungry', 'Grumpy', 'Wobbly', 'Polite', 'Famous', 'Secret', 'Lonely', 'Loud', 'Proud', 'Lazy', 'Jolly', 'Confused', 'Royal', 'Tiny', 'Late', 'Honest', 'Ticklish', 'Sneaky', 'Brave', 'Shy', 'Clumsy', 'Crunchy', 'Hiccuping',
   'Uncle Bernd', 'Aunt Olga', 'Captain Moss', 'Doctor Plum', 'Grandma Rosa', 'Mister Pim', 'Professor Knoll', 'Cousin Lars', 'Madame Sprout', 'Chef Alfonso', 'Miss Pepper', 'Baron Waffle', 'Little Otto', 'Queen Hilda'];
 const OWNERS = 26; // from here on they are people, and it is their house
+/** the character of its face (src/look/characters.js) goes with the name; the house of a person has any */
+const LIKE = 'scared sleepy mad cheeky grumpy scared clueless vain grumpy weepy mad vain sleepy mad clueless vain weepy sleepy clueless mad cheeky grumpy scared clueless cheeky weepy'.split(' '), ANY = [...new Set(LIKE)];
+const LIDS = { sleepy: 0.8, vain: 0.5, grumpy: 0.4, cheeky: 0.35, weepy: 0.22 };
+const shade = (c, k) => [16, 8, 0].reduce((v, n) => v | Math.min(255, Math.round((c >> n & 255) * k)) << n, 0), light = (c) => ((c >> 16 & 255) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11) / 255;
 const WHAT = ['Sofa', 'Teapot', 'Pickle', 'Trombone', 'Pancake', 'Sock', 'Toaster', 'Cupboard', 'Cactus', 'Sandwich', 'Suitcase', 'Potato', 'Umbrella', 'Noodle', 'Wardrobe', 'Pudding', 'Bathtub', 'Accordion', 'Doorbell', 'Cheese',
   'Giraffe', 'Penguin', 'Snail', 'Lobster', 'Walrus', 'Tower', 'Palace', 'Hotel', 'Garage', 'Lighthouse', 'Birdhouse', 'Elevator', 'Mailbox', 'Fridge', 'Lamp', 'Hat', 'Slipper', 'Waffle', 'Carrot', 'Biscuit'];
 const NEXT = [['sock-shop', 'Sock shop', 8], ['bakery', 'Bakery', 8], ['museum', 'Museum', 9], ['library', 'Library', 9], ['gym', 'Gym', 9], ['pet-shop', 'Pet shop', 8], ['ice-bar', 'Ice bar', 9], ['post-office', 'Post office', 9], ['toy-shop', 'Toy shop', 8], ['bank', 'Bank', 9]];
@@ -44,7 +48,7 @@ export const FAMILIES = {
       if (k) { const by = r.int(1, 2); if (x + side * by < 0 || x + side * by + w > 7) side = -side; x = Math.max(0, Math.min(7 - w, x + side * by)); z = Math.max(0, Math.min(4 - d, z + (r.yes() ? 1 : -1))); if (r.yes(0.7)) side = -side; }
       blocks.push([s, s + high, x, x + w, z, z + d]); s += high;
     }
-    return { bay: [4.5, 4.5], blocks, say: 'Somebody piled up some boxes and rented them out.', deco(d) { const top = blocks.at(-1); if (r.yes(0.6)) d.face(top); else d.dots(blocks[1]); d.hat(top); } };
+    return { bay: [4.5, 4.5], blocks, say: 'Somebody piled up some boxes and rented them out.', deco(d) { const top = blocks.at(-1); if (r.yes(0.6)) d.face(top); else { d.dots(blocks[1]); d.also(top); } d.hat(top); } };
   },
   spiral(r) {
     const step = r.int(1, 2), turns = r.int(5, 12 / step), way = r.yes() ? 1 : 3, first = r.int(0, 3), corner = [[0, 0], [2, 0], [2, 2], [0, 2]], blocks = [];
@@ -80,7 +84,7 @@ export const FAMILIES = {
     const leg = r.int(1, 2), gap = r.int(2, 3), high = r.int(3, 5), all = leg * 2 + gap, w = r.int(2, 3), x = r.int(0, all - w), thick = r.int(1, 2), tall = r.int(3, 6);
     const tower = [high + thick, high + thick + tall, x, x + w, 0, 2], blocks = [[0, high, 0, leg, 0, 2], [0, high, all - leg, all, 0, 2], [high, high + thick, 0, all, 0, 2], tower];
     if (all - w >= 3 && r.yes(0.7)) { const y = x > all - x - w ? 0 : all - 1; blocks.push([high + thick, high + thick + r.int(1, 3), y, y + 1, 0, 2]); }
-    return { bay: [4.5, 5], blocks, say: 'The gate came first. The tower was a birthday present.', deco(d) { if (r.yes()) d.clock(tower); else d.face(tower); d.hat(tower); d.dots(blocks[2]); } };
+    return { bay: [4.5, 5], blocks, say: 'The gate came first. The tower was a birthday present.', deco(d) { if (!r.yes()) d.face(tower); else if (!d.also(tower)) d.clock(tower); d.hat(tower); d.dots(blocks[2]); } };
   },
   monster(r) {
     const mid = 4, sym = (a, b, w, from = 0) => (from ? [[a, b, mid - w, mid - from, 0, 2], [a, b, mid + from, mid + w, 0, 2]] : [[a, b, mid - w, mid + w, 0, 2]]);
@@ -122,7 +126,8 @@ export function draw(no) {
   }
 
   // ---------------- paint and what is bolted to the front
-  const paint = r.of(PAINT), extras = [], turn = r.int(0, 3), [, , trim, trim2] = paint;
+  const paint = r.of(PAINT), extras = [], faces = [], later = dice(no + LAST), // later: what came to these houses afterwards; it leaves the rest as it was
+     turn = r.int(0, 3), [, , trim, trim2] = paint;
   let tints;
   if (f.colour) tints = [[0, f.colour]];
   else if (f.one) tints = r.yes() ? [[0, paint[0]]] : [...Array(S).keys()].map((s) => [s, paint[s >> 1 & 1]]);
@@ -135,24 +140,19 @@ export function draw(no) {
     let j = z1 - 1; while (j >= z0 && !has(i, j, s)) j--;
     if (j < z0) return;
     extras.push([s, [i - x0, j - z0], [x - w, y - h, Z(j + 1) + from, x + w, y + h, Z(j + 1) + out + 0.2], 'paintflat', tint]);
+    return { s, z: Z(j + 1) };
   };
   /** a box on the roof of a block */
   const roof = (b, x, y, z, w, h, d, tint) => { const i = Math.max(b[2], Math.min(b[3] - 1, Math.floor(x / bx + nx / 2 + x0))), j = Math.max(b[4], Math.min(b[5] - 1, Math.floor(z / bz + nz / 2 + z0))); extras.push([b[1] - 1, [i - x0, j - z0], [x - w, b[1] * H + y, z - d, x + w, b[1] * H + y + h, z + d], 'paintflat', tint]); };
   const box = (b) => ({ x: (X(b[2]) + X(b[3])) / 2, w: X(b[3]) - X(b[2]), y: (b[0] + b[1]) / 2 * H, h: (b[1] - b[0]) * H, z: (Z(b[4]) + Z(b[5])) / 2 });
   const d = {
-    face(b, wide) {
-      const o = box(b), n = o.w > 12 && r.yes(0.25) ? 3 : o.w < 12 && r.yes(0.3) ? 1 : 2, big = Math.min(o.h * 0.27, o.w / n * 0.36, wide ? 2.9 : 2.3), y = o.y + o.h * 0.17, gap = n === 1 ? 0 : Math.max(big * 2.25, o.w * 0.44 / (n - 1)), look = [r.int(-1, 1) * 0.3 * big, r.int(-1, 1) * 0.3 * big], lid = r.yes(0.4);
-      for (let k = 0; k < n; k++) {
-        const x = o.x + (k - (n - 1) / 2) * gap;
-        plate(x, y, big, big, INK, 0.36); plate(x, y, big * 0.86, big * 0.86, WHITE, 0.46); plate(x + look[0], y + look[1], big * 0.42, big * 0.42, INK, 0.56); plate(x + look[0] + big * 0.16, y + look[1] + big * 0.16, big * 0.12, big * 0.12, WHITE, 0.62);
-        if (lid) plate(x, y + big * 0.98, big * 1.12, big * 0.2, trim2, 0.62);
-      }
-      const my = o.y - o.h * 0.26, mw = Math.min(o.w * 0.3, 5.5), mh = Math.min(1.1, o.h * 0.1), kind = r.int(0, 3);
-      if (kind === 0) { plate(o.x, my, mw, mh, INK, 0.4); const t = Math.max(2, Math.round(mw / 0.9)); for (let k = 0; k < t; k++) plate(o.x + (k - (t - 1) / 2) * mw * 1.8 / t, my + mh * 0.2, mw * 0.72 / t, mh * 0.7, WHITE, 0.52); }
-      else if (kind === 1) { plate(o.x, my - mh * 0.5, mw * 0.8, mh * 0.42, RED, 0.45); for (const s of [-1, 1]) plate(o.x + s * mw * 0.92, my + mh * 0.2, mw * 0.16, mh * 0.8, RED, 0.45); }
-      else if (kind === 2) { plate(o.x, my, mh * 1.3, mh * 1.3, INK, 0.4); plate(o.x, my - mh * 0.4, mh * 0.8, mh * 0.6, RED, 0.5); }
-      else { for (const s of [-1, 1]) { plate(o.x + s * mw * 0.42, my + mh * 0.5, mw * 0.42, mh * 0.5, INK, 0.6); plate(o.x + s * mw * 0.94, my + mh * 0.95, mw * 0.16, mh * 0.6, INK, 0.6); } plate(o.x, my - mh * 0.7, mw * 0.4, mh * 0.3, RED, 0.45); }
+    face(b, wide, by = r) {
+      const o = box(b), n = o.w > 12 && by.yes(0.25) ? 3 : o.w < 12 && by.yes(0.3) ? 1 : 2, big = Math.min(o.h * 0.27, o.w / n * 0.36, wide ? 2.9 : 2.3), y = o.y + o.h * 0.17, gap = n === 1 ? 0 : Math.max(big * 2.25, o.w * 0.44 / (n - 1)), look = [by.int(-1, 1) * 0.3 * big, by.int(-1, 1) * 0.3 * big];
+      by.yes(); by.int(0, 3); // once a lid and a kind of mouth: the houses after it stay the same
+      faces.push({ o, big, look, most: n === 1 ? 9 : gap / 2 - big * 0.14 - 0.04, eyes: Array.from({ length: n }, (_, k) => [o.x + (k - (n - 1) / 2) * gap, y]), my: o.y - o.h * 0.25, mw: Math.min(o.w * 0.3, 5.5), mh: Math.min(1.1, o.h * 0.1) });
     },
+    /** some of the houses that had no face have one too */
+    also(b) { if (!later.yes(0.65)) return false; d.face(b, false, later); return true; },
     hat(b) {
       const o = box(b), w = Math.min(o.w * 0.3, 3.4), kind = r.int(0, 4);
       if (kind === 0) { roof(b, o.x, 0.1, o.z, w * 1.5, 0.6, w * 1.2, INK); roof(b, o.x, 0.7, o.z, w, 3.8, w * 0.8, INK); roof(b, o.x, 0.9, o.z, w * 1.04, 0.9, w * 0.85, trim); }
@@ -172,13 +172,29 @@ export function draw(no) {
   };
   f.deco(d);
 
-  const who = r.int(0, HOW.length - 1), what = f.what ?? r.of(WHAT), wide = nx * bx / 2, deep = nz * bz / 2, first = r.int(0, NEXT.length - 1);
+  const person = r.int(0, HOW.length - 1), what = f.what ?? r.of(WHAT), wide = nx * bx / 2, deep = nz * bz / 2, first = r.int(0, NEXT.length - 1);
+  // the painted face is what one sees from far away, and what breaks off; at the desk it lives (src/look/faces.js)
+  const who = person < OWNERS ? LIKE[person] : later.of(ANY), living = faces.map(({ o, big, look, most, eyes, my, mw, mh }) => {
+    const from = extras.length, wall = tints.findLast(([t]) => t <= o.y / H)[1], lid = shade(wall, light(wall) > 0.25 ? 0.62 : 1.5), lip = who === 'vain' ? 0xd01f4a : Math.abs(light(wall) - light(RED)) < 0.12 && wall >> 16 > 0xb0 ? 0x5e1016 : RED, k = o.h / 9.6;
+    const seen = eyes.map(([x, y]) => {
+      const at = plate(x, y, big, big, INK, 0.36); plate(x, y, big * 0.86, big * 0.86, WHITE, 0.46); plate(x + look[0], y + look[1], big * 0.42, big * 0.42, INK, 0.56); plate(x + look[0] + big * 0.16, y + look[1] + big * 0.16, big * 0.12, big * 0.12, WHITE, 0.62);
+      const shut = LIDS[who] ?? 0; if (shut) plate(x, y + big * 0.88 * (1 - shut), big * 0.88, big * 0.88 * shut, lid, 0.66);
+      return at;
+    });
+    const mouth = plate(o.x, my, mw * (who === 'sleepy' || who === 'vain' ? 0.4 : 0.75), mh * 0.4, lip, 0.45), down = who === 'grumpy' || who === 'weepy' || who === 'scared' ? -1 : 1;
+    if (who !== 'sleepy') for (const s of [-1, 1]) plate(o.x + s * mw * (who === 'vain' ? 0.5 : 0.88), my + mh * 0.6 * down, mw * 0.14, mh * 0.55, lip, 0.45);
+    if (who === 'mad') { const t = Math.max(3, Math.round(mw / 0.9)); for (let i = 0; i < t; i++) plate(o.x + (i - (t - 1) / 2) * mw * 1.4 / t, my, mw * 0.6 / t, mh * 0.34, WHITE, 0.55); }
+    if (who === 'cheeky') plate(o.x + mw * 0.2, my - mh * 0.7, mw * 0.22, mh * 0.6, 0xf0788c, 0.55);
+    for (const e of extras.slice(from)) e.push(1);
+    return { who, eyes, hw: big * 0.86, hh: big * 0.86, rim: big * 0.14, f: seen[0].s, mouth: [o.x, my], w: mw, h: Math.min(1.8, o.h * 0.115), g: mouth.s, z: seen[0].z, k: Math.max(0.75, Math.min(1.4, k)), ball: WHITE, lid, brow: light(wall) < 0.3 ? trim2 === wall || light(trim2) < 0.4 ? WHITE : trim2 : INK, lip, smile: 0.62 * k, bare: 0, most,
+      heavy: who === 'grumpy' ? 1.9 : 1, full: who === 'vain' ? 1.7 : 1, lash: who === 'vain', tear: who === 'vain' ? INK : undefined, big: who === 'mad' && eyes.length > 1 ? eyes.map((_, i) => (i % 2 ? 0.8 : 1.12)) : undefined };
+  });
   const next = (k, side) => { const [id, name, height] = NEXT[(first + k * 3) % NEXT.length], at = wide + 11; return { id, name, x0: side < 0 ? -at - 12 : at, x1: side < 0 ? -at : at + 12, z0: -9, z1: 7, height }; };
   return {
-    id: 'random', no, name: who < OWNERS ? `The ${HOW[who]} ${what}` : `${HOW[who]}’s ${what}`, blurb: f.say,
+    id: 'random', no, name: person < OWNERS ? `The ${HOW[person]} ${what}` : `${HOW[person]}’s ${what}`, blurb: f.say,
     grid: { x: letters.map((_, i) => X(i + x0)), z: Array.from({ length: nz + 1 }, (_, j) => Z(j + z0)), letters, numbers: Array.from({ length: nz + 1 }, (_, j) => `${j + 1}`), storeys: S, height: H, plate: 0.42 },
     shape,
-    look: { bandHeight: 1.6, tints, extras },
+    look: { bandHeight: 1.6, tints, extras, faces: living },
     floorMass: 0.968,
     taper: 1,
     columns: { inner: { strength: 1, size: 0.7 }, edge: { strength: 1, size: 0.6 }, corner: { strength: 1, size: 0.6 }, mass: 4, use: 0.4, least: 60 },

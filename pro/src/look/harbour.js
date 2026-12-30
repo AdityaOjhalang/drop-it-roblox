@@ -86,7 +86,7 @@ STYLES['the-chair'] = { ...ODD, tints: [[0, WOOD], [4, 0xc93434], [6, WOOD]] };
 STYLES['the-arch'] = { ...ODD, tints: [[0, 0xf2f5f7], [5, 0x38a08a]] };
 STYLES['the-zigzag'] = { ...ODD, tints: RAINBOW.map((c, i) => [i * 2, c]) };
 STYLES['the-hourglass'] = { ...ODD, tints: [[0, 0x7a4a8c], [2, 0xf0d9a0], [6, 0x7a4a8c]] };
-// extras: what is bolted to a floor: [storey, bay, box, material, tint]
+// extras: what is bolted to a floor: [storey, bay, box, material, tint, live: of a face that moves (faces.js)]
 STYLES['the-robot'] = { ...ODD, tints: [[0, 0x5f7280], [4, STEEL], [8, 0xe08a2c], [10, STEEL]], extras: [
   ...[-1, 1].flatMap((s) => { const j = 1, i = s < 0 ? 3 : 4, eye = (w, h, z, m, t) => [11, [i, j], [s * 2.25 - w, 38.6 - h, 5.2, s * 2.25 + w, 38.6 + h, z], m, t]; return [eye(1.75, 1.75, 5.62, 'paintflat', 0x20272c), eye(1.45, 1.45, 5.74, 'lobbyGlow'), eye(0.55, 0.55, 5.86, 'paintflat', 0x15191c)]; }),
   ...[3, 4].map((i) => [10, [i, 1], [i === 3 ? -3 : 0, 33.4, 5.2, i === 3 ? 0 : 3, 35, 5.62], 'paintflat', 0x20272c]),
@@ -336,7 +336,7 @@ export function harbourHouse(building) {
     }
   }
 
-  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1], m, t] of style.extras ?? []) { use(slabId(i, j, s)); f = s; add(box(x0, y0, z0, x1, y1, z1, m, { ...(t !== undefined && { t }), skin: 0.6, face: 1 })); }
+  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; add(box(x0, y0, z0, x1, y1, z1, m, { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) })); }
 
   // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
   if (beltSet.size) {

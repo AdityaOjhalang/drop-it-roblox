@@ -35,11 +35,11 @@ for (const no of seeds) test(`surprise building ${no}`, () => {
   if (no % 6 === 0) assert.equal(fire(all).hash, run.hash);
 });
 test('surprise building: all kinds of shapes, hardly one twice', () => { assert.equal(kinds.size, Object.keys(FAMILIES).length + Object.keys(MORE).length); assert.ok(looks.size > 45, `${looks.size} shapes`); });
-test('surprise building: numbers that are not divided by 7 are exactly as before', () => {
+test('surprise building: numbers that are not divided by 7 are the same house as before, the look aside', () => {
   const nos = [];
   for (let no = 1; nos.length < 300; no++) { if (no % 7) { const t = draw(no); if (t && stands(t)) nos.push(no); } }
-  const hashes = nos.map((no) => createHash('sha256').update(JSON.stringify(randomTable(no))).digest('hex'));
-  assert.equal(createHash('sha256').update(JSON.stringify(hashes)).digest('hex'), '8ae6c5ad95fa051034ad7ced038d5189d08a5b0914c3e22685486a33e843c37b');
+  const hashes = nos.map((no) => { const { look, ...t } = randomTable(no); return createHash('sha256').update(JSON.stringify(t)).digest('hex'); });
+  assert.equal(createHash('sha256').update(JSON.stringify(hashes)).digest('hex'), '46b8656fabaf6f1f820d8aaeae463daab19a7573ff1fc71f52a38e0531587774');
 });
 test('surprise building: most numbers of each new kind stand, and two of one kind differ', () => {
   for (const [k, kind] of Object.keys(MORE).entries()) {

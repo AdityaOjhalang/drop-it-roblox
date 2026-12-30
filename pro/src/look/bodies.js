@@ -983,6 +983,11 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
       if (K?.on) { K.pose(tick); if (tick > 0 && tick < run.ticks) moving = true; }
       tex.needsUpdate = true;
     },
+    /** before anything breaks (antics.js): every storey turned round x, y and shifted, from where it was built. at(storey): [turn, x, y, shift x, shift y] */
+    sway(at) {
+      for (let i = 0; i < N; i++) { const b = list[i], [turn, x, y, dx, dy] = at(b.storey), c = Math.cos(turn), s = Math.sin(turn), X = b.pos[0] - x, Y = b.pos[1] - y; data.set([x + c * X - s * Y + dx, y + s * X + c * Y + dy, b.pos[2]], i * 16); data.set([0, 0, Math.sin(turn / 2), Math.cos(turn / 2)], i * 16 + 4); }
+      tex.needsUpdate = true;
+    },
     /** where a point of a body is now */
     where(i, rest, out) {
       const o = i * 16, b = list[i];

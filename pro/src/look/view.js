@@ -17,6 +17,7 @@ import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
+import { createAntics, hideAntics } from './antics.js';
 import { createFaces, hideFace } from './faces.js';
 import { calm } from '../film/motion.js';
 import { lettering } from '../ui/type.js';
@@ -65,7 +66,7 @@ export function createView(canvas, building, options = {}) {
   const house = new THREE.Group();
   scene.add(house);
 
-  let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null, faces = null;
+  let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null, faces = null, antics = null;
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
@@ -193,7 +194,7 @@ export function createView(canvas, building, options = {}) {
     }
     const sky = createSky(renderer, scene);
     H = harbourHouse(building);
-    hideFace(building, H);
+    hideFace(building, H); hideAntics(building, H);
     H.ring = building.ring; // a round house: burns.js unrolls it
     if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
@@ -235,6 +236,7 @@ export function createView(canvas, building, options = {}) {
     listen();
     bodies.attach({ scene, H, materials: M, fx, floors });
     faces = createFaces({ building, H, floors, wreck: bodies.wreck, uniforms: bodies.uniforms, camera, canvas });
+    antics = createAntics({ building, H, floors, wreck: bodies.wreck, uniforms: bodies.uniforms, sway: bodies.sway });
     showBought();
     applyQuality();
     fit();
@@ -450,6 +452,7 @@ export function createView(canvas, building, options = {}) {
       g.position.y = Math.abs(goal - y) < 0.05 ? goal : y;
       g.visible = !(away && g.position.y > 22);
     }
+    if (antics?.update(dt, tick, calm, cut === null && !xray && !betGhost)) dirtyShadow = true; // it hops, sweats, shivers
     marks.update(clock, floors);
     faces?.update(dt, tick, calm, cut, xray || betGhost);
     // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
@@ -630,7 +633,7 @@ export function createView(canvas, building, options = {}) {
       tick = 0;
       playing = false;
       bodies.setRun(next);
-      faces?.setRun(next);
+      faces?.setRun(next); antics?.setRun(next);
       shot = 0;
       if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
@@ -679,7 +682,7 @@ export function createView(canvas, building, options = {}) {
     },
     get tick() { return tick; },
     /** a house with a face: how far the plunger is down (null: it is not there), the newest charge (faces.js) */
-    mind(at, id) { faces?.mind(at, id); },
+    mind(at, id) { faces?.mind(at, id); antics?.mind(at); },
     play(on = true) { playing = on; },
     /** 0.25 for slow motion */
     setTime(scale) { timeScale = scale; },
@@ -705,7 +708,7 @@ export function createView(canvas, building, options = {}) {
       const offset = camera.view && { ...camera.view }, out = document.createElement('canvas');
       width = w; height = h; ratio = 1; setSize();
       camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fov; camera.position.set(...pos); camera.lookAt(...to); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-      fx.update(0, clock, { inside: false, cut: null, atEnd: false }); faces?.update(0, tick, calm, null, false);
+      fx.update(0, clock, { inside: false, cut: null, atEnd: false }); antics?.update(0, tick, calm, true); faces?.update(0, tick, calm, null, false);
       post.final.exposure.value = 0.96; post.final.flash.value = post.final.dof.value = 0;
       renderer.shadowMap.needsUpdate = true;
       post.render(scene, camera, overlay);
@@ -717,7 +720,7 @@ export function createView(canvas, building, options = {}) {
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
-    dispose() { faces?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
+    dispose() { faces?.dispose(); antics?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
   };
 
   if (options.controls !== false) {
