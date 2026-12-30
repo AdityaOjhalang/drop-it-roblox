@@ -1880,7 +1880,7 @@ function trainedHint() {
   if (step === 'charges' && ui.mode === 'brush') return { text: `${isTouch() ? 'Tap' : 'Click'} the charge that fires first, then the next.` };
   if (help() !== 'easy') return text ? { text } : null;
   if (n < spots.length && step !== 'charges') return { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
-  if (n < spots.length) return { text: spot[0] === 'C' ? 'Now this column in the middle.' : 'Place a charge: this wall at the stairs. It carries the most.', at: () => (ui.floor === 0 ? above(spot) : at('#floors button[data-act="floor 0"]')()) };
+  if (n < spots.length) return { text: spot[0] !== 'K' ? 'Now this column beside the stairs.' : 'Place a charge: this wall at the stairs. It carries the most.', at: () => (ui.floor === 0 ? above(spot) : at('#floors button[data-act="floor 0"]')()) };
   return { text: text ?? `They fire 1 to ${queue().length}. Fire it, or change the order.`, at: at('[data-act="clear"]', '[data-act="firenow"]', '[data-act="step fire"]') };
 }
 function hint() {

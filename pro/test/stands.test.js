@@ -25,7 +25,11 @@ test('the order Marta shows brings the first house down and meets the goal', () 
   const r = fire(job.spots);
   assert.ok(r.goal && r.heightLeftPct < 65, JSON.stringify([r.goal, r.heightLeftPct]));
 });
-test('columns first: the house stays on its stairs, and that is not a win', () => {
+test('any other order of the same charges does it too', () => {
+  const [a, b, c, d, e, f] = job.spots;
+  for (const o of [[c, d, e, f, a, b], [f, e, d, c, b, a], [c, a, e, b, d, f]]) assert.ok(fire(o).goal, o.join(' '));
+});
+test('columns in the middle first, then the stairs: the house stays on its stairs, and that is not a win', () => {
   const r = fire(['C2-0', 'C3-0', 'K1-0', 'K2-0']);
   assert.ok(r.heightLeftPct > 80 && r.fallenPct > 75);
   assert.equal(r.down, false);

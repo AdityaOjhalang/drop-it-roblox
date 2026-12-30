@@ -44,7 +44,7 @@ export const LEVELS = [
         brief: 'Bring it down inside its own outline. The bakery next door stays open.',
         wish: 'Spend no more than 24,000.', wishMaxSpent: 24000, wishMet: (m) => m.spent <= 24000,
         budget: 40000, fee: 9000, need: need(harbour(), 'footprint'),
-        spots: ['K1-0', 'K2-0', 'C2-0', 'C3-0'], // so many charges are asked for, and where Marta would put them, in her order: the walls first, otherwise the house may stay on them
+        spots: ['K1-0', 'K2-0', 'E1-0', 'E4-0', 'D1-0', 'D4-0'], // so many charges are asked for, and where Marta would put them, in her order. The stairs and the columns around them: it falls in any order, 3 s after the first bang
         // the first job: Marta says where to press. plan: a bad one, for the tests
         taught: { plan: () => fromSim(examples.allAtOnce, harbour().grid.storeys) },
       },
