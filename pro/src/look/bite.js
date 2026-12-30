@@ -49,7 +49,7 @@ export function createBites() {
       const L = alongX ? n.x1 - n.x0 : n.z1 - n.z0, wide = alongX ? n.z1 - n.z0 : n.x1 - n.x0;
       const x0 = alongX ? (ux > 0 ? n.x0 : n.x1) : at.x, z0 = alongX ? at.z : uz > 0 ? n.z0 : n.z1;
       const behind = Math.abs(alongX ? at.z - (nz > 0 ? n.z1 : n.z0) : at.x - (nx > 0 ? n.x1 : n.x0)); // the drawn wall may stand inside its box
-      const cut = makeCut({ L, H: n.height, D: wide - behind, at: (at.x - x0) * ux + (at.z - z0) * uz, power: Math.min(1, 0.35 + hit), seed });
+      const cut = makeCut({ L, H: n.height, D: wide - behind, at: n.frail ? L / 2 : (at.x - x0) * ux + (at.z - z0) * uz, power: Math.min(1, 0.35 + hit), seed, flat: !!n.frail });
       const ruin = makeRuin(cut, { style: n.height >= 15 ? 'concrete' : 'brick', seed });
       ruin.group.position.set(x0, 0, z0); ruin.group.rotation.y = Math.atan2(-uz, ux);
       uniforms.uBiteFrame.value[k].set(x0, z0, ux, uz); uniforms.uBiteCut.value[k].set(cut.at, cut.half, cut.deep, cut.ph); uniforms.uBiteSize.value[k].set(L, n.height, 1);

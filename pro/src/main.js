@@ -15,6 +15,7 @@ import { createSound } from './ui/sound.js';
 import { createState } from './game/state.js';
 import { LEVELS, TRAINING, findLevel } from './game/levels.js';
 import { createSchool } from './ui/school.js';
+import { telling as tellingTick } from './game/training.js';
 import { delayOf } from './game/wave.js';
 import { asked, floorsAsked, groupsOf, isRamp, numbered } from './game/order.js';
 import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
@@ -1118,6 +1119,7 @@ function prepare() {
     blastTick: firstBlast,
     hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
+  if (SCHOOL) { ui.picture = null; ui.telling = tellingTick(building, ui.run, ui.runDamage.hits.filter((h) => h.hit > 0.1)); }
   // the cords and charges as the film's close look shows them: there when everything is drawn once (view.setRun), gone again
   rigs.sync(new Map(ui.fired.charges.map((c) => [c.id, { type: c.type, delay: c.delay }])), 99);
   stage.now?.moon(!!ui.fired.chaos?.moon);
@@ -1265,26 +1267,34 @@ function wrecked() {
     if (k < 1) { if (performance.now() - heard > 70) { heard = performance.now(); sounds.work('tick', { pitch: 0.8 + k, gain: 0.7 }); } requestAnimationFrame(count); } else { ui.result.counted = true; sounds.play('stamp'); if (d.share > 0.95) sound.crowd(3, 0.05); }
   }());
 }
-/** a fall of the training: its last picture and three short lines, no sheet */
+/** a fall of the training: three short lines, no sheet */
 function graded() {
   if (ui.phase !== 'playing') return;
   const m = measure(building, ui.run, state.job.goal, FLOOR), used = price();
   ui.phase = 'done'; ui.playing = false;
   const hit = m.neighbourHits.some((n) => n.hit > 0.1);
   ground.zone(building.zones[state.job.goal], '');
-  const hits = m.neighbourHits.filter((n) => n.hit > 0.1).map((n) => building.neighbours.find((o) => o.id === n.id));
   render();
-  setTimeout(() => { if (!dead && !asleep) school.fell(() => photo(hits), [[m.inZonePct >= state.job.need, 'Goal', `${Math.round(m.inZonePct)} % lies in the yellow zone`], [!hit, 'Street', hit ? 'the huts are hit' : 'nothing next door is hit'], [used <= state.job.wishMaxSpent, 'Wish', `cheap: ${money(used)} of ${money(budget())} spent`]]); }, 1300); // the dust clears a little
+  setTimeout(() => { if (!dead && !asleep) school.fell(ui.picture, [[m.inZonePct >= state.job.need, 'Goal', `${Math.round(m.inZonePct)} % lies in the yellow zone`], [!hit, 'Street', hit ? 'the huts are hit' : 'nothing next door is hit'], [used <= state.job.wishMaxSpent, 'Wish', `cheap: ${money(used)} of ${money(budget())} spent`]]); }, 1300); // the dust clears a little
 }
-/** the middle of the picture as it is now, with a red ring round what was hit */
+/** the training: the picture of this moment, from the ground to the roof, with a cross or a tick over each hut */
 function photo(hits) {
   view.render(0);
-  const c = document.createElement('canvas'), W = canvas.width, Hh = canvas.height, spots = [-1, 1].flatMap((s) => [[s * 17, 0, 6], [s * 11, 5, -4]]).map(toScreen), k = W / innerWidth;
-  const x0 = Math.max(0, Math.min(...spots.map((p) => p[0])) - 24), x1 = Math.min(innerWidth, Math.max(...spots.map((p) => p[0])) + 24), w = x1 - x0, h = w / 1.7, y0 = toScreen([0, 1.5, 0])[1] - h / 2, f = 560 / w, g = c.getContext('2d');
-  c.width = 560; c.height = Math.round(560 / 1.7);
+  const c = document.createElement('canvas'), g = c.getContext('2d'), k = canvas.width / innerWidth, b = building.neighbours;
+  const spots = b.flatMap((n) => [[n.x0, 0, n.z1], [n.x1, 0, n.z1], [n.x0, n.height, n.z0], [n.x1, n.height, n.z0]]).concat([[0, TALL * 0.8, 0]]).map(toScreen);
+  const [xs_, ys] = [0, 1].map((i) => spots.map((p) => p[i])), w = Math.min(innerWidth, Math.max(...xs_) - Math.min(...xs_) + 0.06 * innerWidth), h = Math.max(w / 1.35, Math.max(...ys) - Math.min(...ys) + 24);
+  const x0 = Math.max(0, (Math.max(...xs_) + Math.min(...xs_) - w) / 2), y0 = Math.max(...ys) + 12 - h, f = 480 / w;
+  c.width = 480; c.height = Math.round(h * f);
   g.drawImage(canvas, x0 * k, y0 * k, w * k, h * k, 0, 0, c.width, c.height);
-  g.lineWidth = 9; g.strokeStyle = '#e5301a';
-  for (const n of hits) { const p = toScreen([(n.x0 + n.x1) / 2, n.height * 0.75, (n.z0 + n.z1) / 2]); g.beginPath(); g.arc((p[0] - x0) * f, (p[1] - y0) * f, 62, 0, 7); g.stroke(); }
+  g.lineCap = g.lineJoin = 'round';
+  for (const n of b) {
+    const p = toScreen([(n.x0 + n.x1) / 2, n.height + 1, 0]), bad = hits.some((o) => o.id === n.id), path = bad ? [[-20, -20], [20, 20], null, [20, -20], [-20, 20]] : [[-22, 0], [-6, 18], [24, -18]];
+    for (const [wide, colour] of [[22, '#fff'], [13, bad ? '#e5301a' : '#2f9e44']]) {
+      g.lineWidth = wide; g.strokeStyle = colour; g.beginPath();
+      path.forEach((q, i) => { if (q) g[i && path[i - 1] ? 'lineTo' : 'moveTo']((p[0] - x0) * f + q[0], (p[1] - y0) * f + q[1]); });
+      g.stroke();
+    }
+  }
   return c.toDataURL('image/jpeg', 0.85);
 }
 /** back to the standing building, the plan untouched */
@@ -2068,6 +2078,7 @@ function frame(now) {
   view.mind(ui.phase === 'plunger' ? plunge.at : ui.phase === 'count' ? 0 : null, plan().charges.at(-1)?.id);
   if (ui.phase === 'playing' && !plunger.hidden && (film ? filmT > 0.22 : chaos() ? ui.tick > 14 : ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2)) putAway();
   if (ui.playing && ui.run) roll(dt);
+  if (SCHOOL && ui.phase === 'playing' && !ui.picture && ui.tick >= ui.telling) { ui.picture = photo(ui.runDamage.hits.filter((h) => h.hit > 0.1)); if (!reduced) ui.slowUntil = performance.now() + 1200; } // and one has time to see it
   if (ui.step === 'inspect' && ui.run && !ui.showing) {
     const cur = activeRun();
     const lit = !ui.showLast && ui.cause >= 0 ? new Set(ui.result.causes[ui.cause].members) : null;
@@ -2203,17 +2214,16 @@ function lessonFire() {
   yard(0.9);
   allClear();
 }
-/** on a phone: every column of the open floor is in the picture, to be tapped, and sideways none lies under the card */
+/** every column of the open floor is in the picture, to be clicked, and none lies under the card */
 function allColumns() {
-  if (!phone()) return;
-  const top = sideways() ? 11 : 3;
+  const top = !phone() ? 7 : sideways() ? 11 : 3;
   fitPoints([-1, 1].flatMap((s) => [xs[0], xs.at(-1)].flatMap((x) => [[x + Math.sign(x) * 1.5, 0, s * (zs.at(-1) + 0.6)], [x + Math.sign(x) * 1.5, s < 0 ? top : 3, s * (zs.at(-1) + 0.6)]])), 0.3, 0.9, [1.12, 0.7], [0, 1, 0], 0.9);
 }
 /** both falls of the training are seen from here: the house, the zone and the huts */
 function yard(seconds) {
-  const points = [], wide = innerWidth > innerHeight, x = wide ? 17 : 13.5;
-  for (const s of [-1, 1]) { points.push([s * x, 0, 7.5], [s * x, 0, -5], [s * x, 5, 0], [s * 9, TALL + 1, 5], [s * 9, TALL + 1, -5]); }
-  fitPoints(points, wide ? 0.3 : 0.5, wide ? 0.42 : 0.62, wide ? [0.94, 0.62] : [1.12, 0.6], [0, 4, 0], seconds);
+  const points = [], wide = innerWidth > innerHeight, x = building.neighbours[1].x1 + (wide ? 2 : 0.5);
+  for (const s of [-1, 1]) { points.push([s * x, 0, 7], [s * x, 0, -5], [s * x, 6, 0], [s * 5, TALL + 1, 4], [s * 5, TALL + 1, -4]); }
+  fitPoints(points, wide ? 0.25 : 0.4, wide ? 0.3 : 0.42, wide ? [0.94, 0.76] : [1.05, 0.62], [0, 4, 0], seconds);
 }
 if (SCHOOL) for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'wheel']) canvas.addEventListener(type, (e) => school?.hand(e), { signal, passive: true });
 const api = {

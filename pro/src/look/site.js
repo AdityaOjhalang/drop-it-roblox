@@ -981,6 +981,10 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
         fronts(fronted, x0, z0, x1, z1, h, ['z', 'x', 'z-', 'x-']);
         if (w <= 16 || d <= 16) gable(x0, z0, x1, z1, h, h + 2.2, 'slate', w >= d ? 'x' : 'z', np);
         else add(box(x0 - 0.2, h, z0 - 0.2, x1 + 0.2, h + 0.35, z1 + 0.2, 'paving'), np);
+        if (building.id === 'training-house') { // the owners have put up a wish. It stands clear of what bite.js takes away
+          add(box(xm - 2.3, 0.7, z1 + 1.4, xm + 2.3, 3, z1 + 1.5, n.id, { fit: 'u' }), np);
+          for (const x of [xm - 1.8, xm + 1.8]) add(box(x - 0.07, 0, z1 + 1.28, x + 0.07, 2.9, z1 + 1.4, 'wood'), np);
+        }
       }
       const ng = mergeGroup(np);
       if (fronted.length) ng.add(...fronted);

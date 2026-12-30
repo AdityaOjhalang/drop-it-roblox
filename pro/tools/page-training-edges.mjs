@@ -17,11 +17,11 @@ const tell = (p, list) => p.evaluate((l) => l.map(([w, v]) => window.game.school
 
 let p = await open();
 await p.click('#play'); await lesson(p);
-await tell(p, [['drag'], ['zoom'], ['floor', 0], ['charges', 8]]);
+await tell(p, [['drag'], ['zoom'], ['floor', 0], ['charges', 6]]);
 await p.reload(); await menu(p);
 ok('after a reload it still says Play', (await p.textContent('#play')).trim() === 'Play');
 await p.click('#play'); await lesson(p); ok('and starts from step 1', await p.evaluate(() => window.game.school.id) === 'look');
-await p.keyboard.press('Escape'); await p.keyboard.press('Control+z'); await p.keyboard.press('PageDown'); await p.keyboard.press('Digit3');
+await p.keyboard.press('Control+z'); await p.keyboard.press('PageDown'); await p.keyboard.press('Digit3');
 ok('other keys do nothing', await p.evaluate(() => window.game.ui.floor === null && window.menu.scene === 'off'));
 await p.mouse.dblclick(640, 400); ok('nor does a double click', await p.evaluate(() => window.game.ui.floor === null && window.game.school.id === 'look'));
 await p.click('#skipschool'); await job(p, 'harbour');
@@ -40,8 +40,8 @@ await p.click('#skipschool'); await menu(p); ok('and leads back to the start scr
 await p.click('[data-go=train]'); await lesson(p); ok('a second time', await p.evaluate(() => window.game.school.id === 'look' && document.querySelectorAll('#school').length === 1));
 // left with the plunger up, and during the fall; the plunger with the Space bar
 await tell(p, [['drag'], ['zoom'], ['floor', 0]]); await p.waitForTimeout(1200);
-await p.evaluate(() => { for (const m of ['A2', 'B1', 'B3', 'B2', 'C1', 'C3', 'C2', 'D2']) { window.game.hand.start(`${m}-0`); window.game.hand.end(); } });
-ok('all eight: straight to the plunger', await p.evaluate(() => window.game.school.id) === 'fire');
+await p.evaluate(() => { for (const m of ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']) { window.game.hand.start(`${m}-0`); window.game.hand.end(); } });
+ok('all six: straight to the plunger', await p.evaluate(() => window.game.school.id) === 'fire');
 await p.waitForFunction(() => !document.querySelector('#plunger').hidden, null, { timeout: 30000 });
 await p.keyboard.down('Space'); await p.waitForFunction(() => window.game.ui.phase === 'playing', null, { timeout: 5000 }); await p.keyboard.up('Space'); ok('Space pushes it', true);
 await p.waitForTimeout(900); await p.click('#skipschool'); await menu(p); ok('left during the fall', true);

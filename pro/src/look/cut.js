@@ -2,9 +2,9 @@
 // Local frame of that wall: u from 0 to L along it, y up from 0 to H, depth from 0 (the wall) to D (the far wall).
 // The same function stands in GLSL below: the shader leaves the drawn house away there, ruin.js builds what is seen behind it.
 
-/** at: where along the wall it was hit; power 0..1 how hard; seed: any number */
-export function makeCut({ L, H, D, at, power, seed = 0 }) {
-  const half = Math.min(2.5 + 6.5 * power, L * 0.62), deep = D * (0.35 + 0.45 * power), ph = (seed % 97) * 0.37;
+/** at: where along the wall it was hit; power 0..1 how hard; seed: any number; flat: a hut, crushed from end to end */
+export function makeCut({ L, H, D, at, power, seed = 0, flat = false }) {
+  const half = flat ? L * 1.2 : Math.min(2.5 + 6.5 * power, L * 0.62), deep = D * (flat ? 0.92 : 0.35 + 0.45 * power), ph = (seed % 97) * 0.37;
   /** metres that are gone at this place of the wall; 0: the wall stands */
   const depth = (u, y) => {
     const t = Math.min(1, Math.max(0, (1 - Math.abs(u - at) / half) / 0.45)), side = t * t * (3 - 2 * t);

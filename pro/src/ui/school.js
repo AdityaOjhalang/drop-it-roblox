@@ -27,7 +27,7 @@ export function createSchool(game) {
   root.innerHTML = '<div id="lesson" class="paper" aria-live="polite"></div><button id="skipschool" class="btn steel" data-school="skip">Skip training</button>';
   document.body.append(root);
   const card = $('#lesson'), stroker = createStroker(root), pictures = [];
-  let last = '', since = 0, dragged = 0, wrong = 0, result = null, snap = null;
+  let last = '', since = 0, dragged = 0, wrong = 0, result = null;
 
   function tell(what, value) {
     const note = lesson.note, on = lesson.tell(what, value);
@@ -52,7 +52,7 @@ export function createSchool(game) {
     const b = e.target.closest('[data-school]');
     if (!b) return;
     const what = b.dataset.school;
-    if (what === 'stand') { pictures.push(snap()); tell('stand'); } else game.leave(lesson.id === 'done' ? 'done' : 'skipped');
+    if (what === 'stand') tell('stand'); else game.leave(lesson.id === 'done' ? 'done' : 'skipped');
   });
   // the picture was really dragged, and the wheel or two fingers were used
   const touches = new Map();
@@ -73,8 +73,8 @@ export function createSchool(game) {
     lesson, tell,
     get id() { return lesson.id; }, get wrong() { return wrong; },
     hand(e) { if (lesson.id === 'look') hands[e.type]?.(e); },
-    /** the fall is over: photo() takes its picture; lines: [won, name, text] */
-    fell(photo, lines) { snap = photo; result = lines; if (lesson.id === 'again') pictures.push(snap()); tell('fire'); },
+    /** the fall is over. picture: its telling moment; lines: [won, name, text] */
+    fell(picture, lines) { pictures.push(picture); result = lines; tell('fire'); },
     /** what is lit now: a spot for the game's own pointer */
     pointer() {
       const id = lesson.id;

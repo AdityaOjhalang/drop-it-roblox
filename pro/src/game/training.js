@@ -3,19 +3,28 @@
 //   ready  said instead, once the plunger is there
 //   note   said when the player does something else, until the next right thing
 
-/** the same eight columns twice: from the left to the right, and from the middle outwards */
-export const FIRST = ['A2-0', 'B1-0', 'B3-0', 'B2-0', 'C1-0', 'C3-0', 'C2-0', 'D2-0'];
-export const SECOND = ['B2-0', 'C2-0', 'B1-0', 'C1-0', 'B3-0', 'C3-0', 'A2-0', 'D2-0'];
+/** the same six columns twice: from the left to the right, and the middle before the sides */
+export const FIRST = ['A1-0', 'A2-0', 'B1-0', 'B2-0', 'C1-0', 'C2-0'];
+export const SECOND = ['B1-0', 'B2-0', 'A1-0', 'C1-0', 'A2-0', 'C2-0'];
+
+/** the tick that shows best how it falls: just as it lands on the hut, or on its way straight down */
+export function telling(building, run, hits) {
+  if (hits.length) return Math.min(run.ticks, Math.min(...hits.map((h) => h.tick)) + 6);
+  const top = building.grid.levels.at(-1), roof = building.bodies.flatMap((b, i) => (b.kind === 'slab' && b.storey === building.grid.storeys - 1 ? [i] : []));
+  let t = run.fireTick;
+  while (t < run.ticks && roof.reduce((s, i, _, a) => s + run.pose(t)[i * 7 + 1] / a.length, 0) > top * 0.62) t += 2;
+  return t;
+}
 
 export const STEPS = [
   { id: 'look', no: 1, say: 'Drag to look around. Turn the wheel to come closer.', touch: 'Drag to look around. Pinch to come closer.' },
   { id: 'floor', no: 2, say: 'Open the ground floor: click G.', touch: 'Open the ground floor: tap G.' },
-  { id: 'place', no: 3, say: 'Place 8 charges: click where the arrow points.', touch: 'Place 8 charges: tap where the arrow points.' },
-  { id: 'fire', no: 4, say: 'They fire in this order: 1, 2, 3 …', ready: 'They fire from 1 to 8. Drag the plunger down.' },
-  { id: 'see', no: 4, say: 'The left side fired first, so it fell over to the left.' },
+  { id: 'place', no: 3, say: 'Place 6 charges: click where the arrow points.', touch: 'Place 6 charges: tap where the arrow points.' },
+  { id: 'fire', no: 4, say: 'They fire in this order: 1, 2, 3 …', ready: 'They fire from 1 to 6. Drag the plunger down.' },
+  { id: 'see', no: 4, say: 'Left side first: it tipped to the left, onto the hut.' },
   { id: 'order', no: 5, say: 'Change the order: click the middle ones first.', touch: 'Change the order: tap the middle ones first.' },
   { id: 'again', no: 6, say: 'Now the middle fires first, the sides last.', ready: 'Middle first, sides last. Drag the plunger down.' },
-  { id: 'done', no: 7, say: 'Same charges, new order: it folded into the yellow zone.' },
+  { id: 'done', no: 7, say: 'Same charges, middle first: it came straight down.' },
 ];
 export const COUNT = STEPS.at(-1).no;
 

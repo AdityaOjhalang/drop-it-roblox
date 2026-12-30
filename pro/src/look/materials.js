@@ -203,6 +203,11 @@ export async function loadMaterials(renderer) {
   M.hatSign = sign('HAT SHOP', '#6b262b', '#f1e3c2');
   M.houseSign = sign('HARBOUR HOUSE', '#d9d2bf', '#3b423f');
   M.trainingSign = sign('TRAINING HOUSE', '#d9d2bf', '#3b423f');
+  // painted by the owners of the two huts beside the training house
+  for (const [id, ...lines] of [['left-hut', 'PLEASE', 'NOT HERE'], ['right-hut', 'OR', 'HERE']]) M[id] = new THREE.MeshStandardMaterial({ map: canvasTexture(512, 256, (g) => {
+    g.fillStyle = '#f4efe2'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#b3261a'; g.font = '900 112px Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    lines.forEach((t, i) => g.fillText(t, 256, 74 + i * 114, 490));
+  }, { repeat: false }), roughness: 0.7, vertexColors: true });
   M.siteSign = sign('DEMOLITION — KEEP OUT', '#e2b52f', '#1d1b16');
   M.schoolSign = sign('MUSIC SCHOOL', '#263a4e', '#f4ebd4');
   M.shopSign = sign('CORNER SHOP', '#264d3e', '#f5ecda');
