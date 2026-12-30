@@ -89,3 +89,11 @@ test('today: an old save without the field loads', () => {
   state.hurt(123);
   assert.equal(state.bestToday, 123);
 });
+
+test('today: a day whose number does not stand is still today, and coming back keeps its damage', (c) => {
+  c.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 1, 10, 12) }); // 24704 gives 24705
+  const state = createState(store());
+  assert.notEqual(state.today().no, numberOf(dayOf())); assert.equal(state.isToday, true);
+  state.hurt(900); state.roll(1); assert.equal(state.here, 0);
+  state.today(); assert.equal(state.here, 900); assert.equal(state.bestToday, 900);
+});

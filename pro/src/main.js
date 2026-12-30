@@ -589,7 +589,7 @@ function go(step) {
   ui.step = step; ui.preview = null; ui.betting = false; ui.xray = false;
   visited().add(step);
   if (step === 'charges') { ui.selected = null; ui.mode = 'place'; }
-  if (ui.phase === 'plunger') ui.phase = 'idle';
+  if (ui.phase === 'plunger') leaveFall();
   if (step === 'job') camera('home');
   if (step === 'look') camera(ui.floor === null ? 'home' : 'floor');
   if (step === 'prepare' && (FRONT || RING)) { ui.floor = null; view.setCut(null); camera(FRONT ? 'front' : 'home'); }
@@ -1280,15 +1280,16 @@ function graded() {
 function photo(hits) {
   view.render(0);
   const c = document.createElement('canvas'), g = c.getContext('2d'), k = canvas.width / innerWidth, b = building.neighbours;
-  const spots = b.flatMap((n) => [[n.x0, 0, n.z1], [n.x1, 0, n.z1], [n.x0, n.height, n.z0], [n.x1, n.height, n.z0]]).concat([[0, TALL * 0.8, 0]]).map(toScreen);
+  const spots = b.flatMap((n) => [[n.x0, 0, n.z1], [n.x1, 0, n.z1], [n.x0, n.height, n.z0], [n.x1, n.height, n.z0]]).concat([[0, TALL * 0.8, 0]]).map(toScreen).map((p, i) => p ?? [i % 2 * innerWidth, innerHeight]); // behind the camera: to the edge
   const [xs_, ys] = [0, 1].map((i) => spots.map((p) => p[i])), w = Math.min(innerWidth, Math.max(...xs_) - Math.min(...xs_) + 0.06 * innerWidth), h = Math.max(w / 1.35, Math.max(...ys) - Math.min(...ys) + 24);
-  const x0 = Math.max(0, (Math.max(...xs_) + Math.min(...xs_) - w) / 2), y0 = Math.max(...ys) + 12 - h, f = 480 / w;
+  const x0 = Math.max(0, (Math.max(...xs_) + Math.min(...xs_) - w) / 2), y0 = Math.max(0, Math.max(...ys) + 12 - h), f = 480 / w;
   c.width = 480; c.height = Math.round(h * f);
   g.drawImage(canvas, x0 * k, y0 * k, w * k, h * k, 0, 0, c.width, c.height);
   g.lineCap = g.lineJoin = 'round';
   for (const n of b) {
     const p = toScreen([(n.x0 + n.x1) / 2, n.height + 1, 0]), bad = hits.some((o) => o.id === n.id), path = bad ? [[-20, -20], [20, 20], null, [20, -20], [-20, 20]] : [[-22, 0], [-6, 18], [24, -18]];
     for (const [wide, colour] of [[22, '#fff'], [13, bad ? '#e5301a' : '#2f9e44']]) {
+      if (!p) break;
       g.lineWidth = wide; g.strokeStyle = colour; g.beginPath();
       path.forEach((q, i) => { if (q) g[i && path[i - 1] ? 'lineTo' : 'moveTo']((p[0] - x0) * f + q[0], (p[1] - y0) * f + q[1]); });
       g.stroke();

@@ -7,7 +7,7 @@ const INK = { bronze: '#e0935a', silver: '#cdd5db', gold: '#ffc61a', much: '#ff6
 /** medals: medalsOf() of the building; passed: called at each medal */
 export function createTally(medals, passed) {
   const box = document.createElement('div');
-  let shown = 0, got = null, laid = 0; // laid: for which width of the window
+  let shown = 0, got = null, laid = 0; // laid: for which size of the window
   box.id = 'tally'; box.className = 'paper'; box.hidden = true; box.setAttribute('aria-hidden', 'true');
   box.innerHTML = '<small></small><b></b>';
   document.body.append(box);
@@ -17,8 +17,8 @@ export function createTally(medals, passed) {
     /** value: the damage at this moment, null: not now */
     frame(value, dt) {
       if (!value) { box.hidden = true; shown = 0; got = null; return; }
-      if (box.hidden || laid !== innerWidth) {
-        laid = innerWidth;
+      if (box.hidden || laid !== innerWidth + innerHeight / 1e4) {
+        laid = innerWidth + innerHeight / 1e4;
         const slim = innerWidth <= 820 && innerHeight > 520; // a phone: over the middle, where the sky is. Else in the corner
         box.style.cssText = `position:fixed;top:14px;z-index:3;pointer-events:none;padding:8px 18px 10px;transform-origin:${slim ? '50%' : '0'} 0;${slim ? 'left:50%;translate:-50% 0;text-align:center' : 'left:16px'}`;
         sum.style.cssText = `display:block;font:var(--t-hero);${innerWidth > 820 && innerHeight > 520 ? 'font-size:60px;' : ''}color:${got ? INK[got.id] : 'var(--ink)'}`;

@@ -705,7 +705,7 @@ export function createView(canvas, building, options = {}) {
       const offset = camera.view && { ...camera.view }, out = document.createElement('canvas');
       width = w; height = h; ratio = 1; setSize();
       camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fov; camera.position.set(...pos); camera.lookAt(...to); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-      fx.update(0, clock, { inside: false, cut: null, atEnd: false });
+      fx.update(0, clock, { inside: false, cut: null, atEnd: false }); faces?.update(0, tick, calm, null, false);
       post.final.exposure.value = 0.96; post.final.flash.value = post.final.dof.value = 0;
       renderer.shadowMap.needsUpdate = true;
       post.render(scene, camera, overlay);
