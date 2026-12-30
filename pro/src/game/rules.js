@@ -84,6 +84,9 @@ export function fitPct(a, b) {
   return either ? Math.round((both / either) * 100) : 0;
 }
 
+/** a house that is still so high (percent) has not come down */
+const STANDS = 80;
+
 /**
  * @param plan  the plan as the player keeps it; fired: simPlan(plan).charges
  * @param m facts about the fall: blow (a high block landed flat, the ground shook: the contract is lost), inZonePct, fallenPct, top (m), neighbours (number hit), betPct, betPays, price (of the plan), surcharge
@@ -91,7 +94,8 @@ export function fitPct(a, b) {
 export function score(job, plan, fired, protect, m, prices) {
   const windows = brokenWindows(fired, protect);
   const dust = protect.water ? 0 : Math.round((prices.dust * m.fallenPct) / 100 / 100) * 100;
-  const down = m.fallenPct >= 75 && !m.houses?.some((h) => !h.down); // in a street every house has to come down
+  const tall = !m.front && !m.spiral && job.maxHeightPct == null && (m.heightLeftPct ?? 0) > STANDS; // every floor sank, but the house is as high as before
+  const down = m.fallenPct >= 75 && !tall && !m.houses?.some((h) => !h.down); // in a street every house has to come down
   const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
   const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk && !(m.front ?? m.spiral)?.why; // fell during the preparation: the contract is lost. A wall that must stay, a house that hangs in its ramp: the simulation says why it is lost
   const clean = down && !m.early && windows === 0 && m.neighbours === 0;

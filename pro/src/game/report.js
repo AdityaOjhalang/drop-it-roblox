@@ -375,6 +375,9 @@ export function planTip({ building, job, plan, fired, protect, res = {}, m = {},
         }
         return { text: 'The core still stood. Charge both core walls on the ground floor.', step: 'charges', kind: 'charge_core' };
       }
+      if (coreMain.length && !coreUndercharged.length && firstGroup.length && firstGroup.length < structCharges.length && !firstGroup.some((c) => memberMap.get(c.id)?.kind === 'core')) {
+        return { text: 'It stayed up on its stair walls. Fire those walls first, then the columns.', step: 'order', kind: 'core_first' };
+      }
       return { text: `One part still had ${colsMode ? 'supports' : 'walls'}. Charge the ${colsMode ? 'supports' : 'cross walls'} that still stood on the ground floor.`, step: 'charges', kind: 'charge_standing' };
     }
 

@@ -12,7 +12,7 @@ export const STEPS = [
   { id: 'floor', no: 2, say: 'Open the ground floor: click G.', touch: 'Open the ground floor: tap G.' },
   { id: 'place', no: 3, say: 'Place 8 charges: click where the arrow points.', touch: 'Place 8 charges: tap where the arrow points.' },
   { id: 'fire', no: 4, say: 'They fire in this order: 1, 2, 3 …', ready: 'They fire from 1 to 8. Drag the plunger down.' },
-  { id: 'see', no: 4, say: 'The left side fired first, so it fell on the hut.' },
+  { id: 'see', no: 4, say: 'The left side fired first, so it fell over to the left.' },
   { id: 'order', no: 5, say: 'Change the order: click the middle ones first.', touch: 'Change the order: tap the middle ones first.' },
   { id: 'again', no: 6, say: 'Now the middle fires first, the sides last.', ready: 'Middle first, sides last. Drag the plunger down.' },
   { id: 'done', no: 7, say: 'Same charges, new order: it folded into the yellow zone.' },

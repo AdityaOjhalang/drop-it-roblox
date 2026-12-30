@@ -1551,7 +1551,8 @@ function trayProtect() {
     ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
     <div class="row">${btn('bet', ui.betting ? 'Drag on the ground…' : protect().bet ? 'Draw the bet again' : 'Bet: draw where it lands', ui.betting ? 'on' : '')}
     ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
-    <p class="note">The bet is optional. It pays only on the first firing of a job, and only if the goal is met.</p>`;
+    <p class="note">The bet is optional. It pays only on the first firing of a job, and only if the goal is met.</p>
+    <div class="row keys">${btn('firenow', 'Fire!', wraps ? 'red big' : 'big', wraps ? '' : 'disabled')}</div>`;
 }
 function trayFire() {
   if (SCHOOL) return '';
@@ -1580,10 +1581,10 @@ function trayInspect() {
     : '');
   const whyBtn = r.causes?.length || hidden ? btn('why', ui.showWhy ? 'Hide why' : 'Show why', ui.showWhy ? 'on steel small' : 'steel small') : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
-  const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], done = !r.ball && r.stars >= 3 && !teaching();
+  const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], won = !r.ball && r.goal && !teaching();
   const [toLevel, toJob] = after ? [level, after] : r.goal && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
-  const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, done ? 'red big' : '') : '';
-  const again = btn('change', 'Try again', (done && next) ? 'steel' : 'red big');
+  const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, 'red big') : '';
+  const again = btn('change', 'Try again', won && next ? 'steel' : 'red big');
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
@@ -1618,7 +1619,7 @@ function trayInspect() {
     ${award.html(r, level.neighbour)}
     ${sideways() ? '' : picture}
     ${tipBlock}
-    <div class="row keys">${done ? next + again : again}${btn('step job', 'Jobs', 'steel')}${done ? '' : next}</div>${sideways() ? picture : ''}${stuck}
+    <div class="row keys">${next}${again}${btn('step job', 'Jobs', 'steel')}</div>${sideways() ? picture : ''}${stuck}
     ${starNote}
     <div class="row">${r.ball ? '' : btn('money', 'Money', moneyOpen() ? 'on steel small' : 'steel small')}${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
     ${r.ball ? '' : `<table ${moneyOpen() ? '' : 'hidden'}>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
@@ -1782,7 +1783,7 @@ function floorsWidget(count) {
     return;
   }
   // a row of a tower is too low for a number: the floors that count stand beside it as buttons
-  const beside = floors.filter((f) => tag(f) && needs.get(f)).map((f) => `<button class="${wanted.has(f) ? 'want ' : ''}${ui.floor === f ? 'now' : ''}" data-act="floor ${f}">${floorTag(f)}${tag(f)}</button>`).join('');
+  const beside = floors.filter((f) => tag(f) && needs.get(f) && !(phone() && f === ui.floor)) /* on a phone the open floor's tag would cover its rings */.map((f) => `<button class="${wanted.has(f) ? 'want ' : ''}${ui.floor === f ? 'now' : ''}" data-act="floor ${f}">${floorTag(f)}${tag(f)}</button>`).join('');
   $('#floors').innerHTML = `${beside ? `<div class="beside">${beside}</div>` : ''}${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
     ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${each || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
     <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
@@ -1878,11 +1879,11 @@ function firstTime() {
 /** the first job after the training: only where to press */
 function trainedHint() {
   const step = ui.step, text = firstTime(), spots = state.job.spots.flat(), n = placed(), spot = spots.find((id) => !full(id)); // these are enough, from about the middle
-  if (step === 'inspect') return ui.result.goal ? null : { text: 'Read why it fell. Then change one thing.', at: at('[data-act="change"]') };
+  if (step === 'inspect') return ui.result.goal ? null : { text: ui.result.down ? 'It fell, but not where it should. Change one thing.' : 'It still stands. Change one thing and fire again.', at: at('[data-act="change"]') };
   if (step === 'charges' && ui.mode === 'brush') return { text: `${isTouch() ? 'Tap' : 'Click'} the charge that fires first, then the next.` };
   if (help() !== 'easy') return text ? { text } : null;
   if (n < spots.length && step !== 'charges') return { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
-  if (n < spots.length) return { text: spot[0] === 'C' ? 'Place a charge: this column in the middle.' : 'Now this wall at the stairs. It carries the most.', at: () => (ui.floor === 0 ? above(spot) : at('#floors button[data-act="floor 0"]')()) };
+  if (n < spots.length) return { text: spot[0] === 'C' ? 'Now this column in the middle.' : 'Place a charge: this wall at the stairs. It carries the most.', at: () => (ui.floor === 0 ? above(spot) : at('#floors button[data-act="floor 0"]')()) };
   return { text: text ?? `They fire 1 to ${queue().length}. Fire it, or change the order.`, at: at('[data-act="clear"]', '[data-act="firenow"]', '[data-act="step fire"]') };
 }
 function hint() {
