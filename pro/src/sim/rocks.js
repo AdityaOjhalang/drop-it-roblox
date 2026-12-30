@@ -16,21 +16,22 @@ export function lane({ grid, members }) {
   return feet.map((m) => m.pos[0]).sort((a, b) => inWay(b) - inWay(a) || Math.abs(a - cx) - Math.abs(b - cx))[0];
 }
 
-/** where the meteor hits: the middle of the floor, or the nearest support where the middle is a hole (the donut, the twins) */
-function aim({ members }, storey, cx, cz) {
-  const far = (m) => Math.hypot(m.pos[0] - cx, m.pos[2] - cz), near = members.filter((m) => m.storey === storey && m.kind !== 'partition').sort((a, b) => far(a) - far(b))[0];
-  return near && far(near) > 5 ? [near.pos[0], near.pos[2]] : [cx, cz];
+/** where the meteor aims on this floor: the support at the front that is nearest to the middle, never a gap between two houses */
+export function mark({ grid, members }, storey) {
+  const cx = (grid.x[0] + grid.x.at(-1)) / 2, off = (m) => Math.abs(m.pos[0] - cx) - m.pos[2] * 2;
+  const m = members.filter((o) => o.storey === storey && o.charges).reduce((a, b) => (off(b) < off(a) ? b : a));
+  return [m.pos[0], (grid.levels[storey] + grid.levels[storey + 1]) / 2, m.pos[2]];
 }
 
 /** plans: [{ kind, storey }], storey: where the meteor aims */
 export function createRocks(plans, { RAPIER, world, bang, drive, events, BUILDING, ticks, lead }) {
   if (!plans?.length) return null;
   const toys = createToys(plans, { RAPIER, world, act: { bang, drive }, events, BUILDING, ticks, lead });
-  const { grid } = BUILDING, cx = (grid.x[0] + grid.x.at(-1)) / 2, cz = (grid.z[0] + grid.z.at(-1)) / 2, way = grid.z.at(-1) - grid.z[0] + 92; // m the ball rolls: from the street through the house and out at the back
+  const { grid } = BUILDING, way = grid.z.at(-1) - grid.z[0] + 92; // m the ball rolls: from the street through the house and out at the back
 
   const list = plans.filter((o) => ROCKS[o.kind]).sort((a, b) => (a.kind < b.kind ? 1 : -1)).map(({ kind, storey = grid.storeys >> 1 }) => {
-    const big = kind === 'meteor' ? Math.max(1, Math.min(2.2, grid.levels.at(-1) / 45)) : 1, radius = ROCKS[kind].radius * big, y = kind === 'ball' ? radius : (grid.levels[storey] + grid.levels[storey + 1]) / 2;
-    const [x, z] = kind === 'ball' ? [lane(BUILDING), cz] : aim(BUILDING, storey, cx, cz), goal = [x, y, z], from = kind === 'ball' ? [x, y, grid.z.at(-1) + 62] : [cx - 70, y + 52, cz - 120];
+    const big = kind === 'meteor' ? Math.max(1, Math.min(2.2, grid.levels.at(-1) / 45)) : 1, radius = ROCKS[kind].radius * big, z1 = grid.z.at(-1);
+    const goal = kind === 'ball' ? [lane(BUILDING), radius, z1] : mark(BUILDING, storey), [x, y, z] = goal, from = kind === 'ball' ? [x, y, z1 + 62] : [x + (grid.levels.at(-1) > 100 ? 30 : -30), y + 58, z + 44]; // onto the front, where the player sees the fire (the camera of a high tower stands at the other side)
     const body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(...from)), collider = world.createCollider(RAPIER.ColliderDesc.ball(radius).setFriction(0.6), body);
     return { kind, radius, big, goal, from, body, collider, track: new Float32Array((ticks + 1) * 3), hit: 0, gone: 0, last: -99 };
   });

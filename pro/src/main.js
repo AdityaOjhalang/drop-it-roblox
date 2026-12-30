@@ -263,7 +263,7 @@ function camera(name, seconds = 0.9) {
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
   if (name === 'toys') { // chaos: the house with all that comes at it
     const kinds = (wild().rocks ?? []).map((r) => r.kind), of = (kind) => kinds.includes(kind) && plot(kind, building), rock = kinds.includes('meteor'), ship = of('ufo'), crane = of('wrecker'), wind = of('tornado');
-    const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 24), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
+    const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 26), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
     const yaw = TALL > 100 ? -0.5 : 0.62, pitch = TALL > 60 ? 0.09 : 0.2, tan = Math.tan(lensOf(pitch, innerWidth / innerHeight, TALL) * Math.PI / 360), dist = Math.max(top * 0.54 / (tan * (portrait ? 0.62 : 0.9)), half / (tan * innerWidth / innerHeight * 0.9)) + 8, y = top * 0.47;
     jump({ position: [Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist], target: [0, y, 0] }, seconds);
     return;
@@ -579,7 +579,7 @@ function go(step) {
   if (step === 'prepare' && (FRONT || RING)) { ui.floor = null; view.setCut(null); camera(FRONT ? 'front' : 'home'); }
   else if (step === 'prepare' || step === 'charges') { if (ui.floor === null && !chaos()) { ui.floor = 0; view.setCut(0); } camera(ui.floor === null ? 'home' : 'floor'); }
   if (step === 'protect') camera('home');
-  if (step === 'fire') { setFloor(null); const comes = chaos() ? wild().rocks.map((r) => r.kind).filter((k) => k !== 'ball') : [], upright = phone() && !sideways(); camera(!chaos() || (comes.join() === 'meteor' && upright && TALL <= TOWER) ? 'street' : comes.length && !(upright && comes.join() === 'meteor') ? 'toys' : 'home'); } // upright a meteor is seen from below, else from far back
+  if (step === 'fire') { setFloor(null); camera(!chaos() ? 'street' : wild().rocks.some((r) => r.kind !== 'ball') ? 'toys' : 'home'); }
   if (phone()) ui.drawer = FRONT && step === 'prepare' ? 'full' : 'mid'; // the bars and all the ties at one look
   if (FRONT || RING) $('#tray').scrollTop = 0;
   render();

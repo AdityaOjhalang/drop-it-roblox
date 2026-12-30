@@ -1,7 +1,7 @@
 // Chaos mode, before the blast: where each toy will hit. A red target for what strikes, a line of dots for the way it takes, a ring for what it takes along.
 // All of it comes from the same paths as the toys themselves. It lies over everything, so that no wall hides it.
 import * as THREE from 'three';
-import { lane } from '../sim/rocks.js';
+import { lane, mark } from '../sim/rocks.js';
 import { plot } from '../sim/toys.js';
 
 const RED = '#ff3b2f', GREEN = '#7dff9a', WHITE = '#ffffff', GAP = 2.6;
@@ -27,7 +27,7 @@ export function createAims(view, building, still) {
     const own = members.filter((m) => m.storey === storey && m.charges).map((m) => [m.pos, bodies[m.body].size]), edge = (i, s) => s * Math.max(...own.map(([p, q]) => s * p[i] + q[i] / 2)) + s * 0.4;
     const [a, b, c, d] = [edge(0, -1), edge(0, 1), edge(2, -1), edge(2, 1)], y = (grid.levels[storey] + grid.levels[storey + 1]) / 2, h = Math.max(0.5, size * 0.16);
     for (const [x, z, w, l] of [[(a + b) / 2, d, b - a, 0.2], [b, (c + d) / 2, 0.2, d - c]]) add(new THREE.BoxGeometry(w, h, l), paint(color, 0.7), [x, y, z]);
-    return [(a + b) / 2, y, d + 0.3];
+    return d + 0.3;
   }
   /** dots that walk along a way */
   function dots(way, color, r = 0.55, flat = true) {
@@ -43,7 +43,7 @@ export function createAims(view, building, still) {
   const ground = ([x, , z]) => [x, 0.15, z];
 
   const show = {
-    meteor: (o) => target(band(o.storey, RED), size),
+    meteor(o) { const [x, y] = mark(building, o.storey); target([x, y, band(o.storey, RED)], size); },
     ball() { const x = lane(building); dots([[x, 0.15, z1 + 44], [x, 0.15, z1 + 1]], WHITE, 0.7); target([x, 3.4, z1 + 0.5], Math.max(2.4, size * 0.8)); },
     wrecker() {
       const o = plot('wrecker', building), p = o.at(o.beat / 2);
