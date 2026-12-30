@@ -3,7 +3,7 @@
 import { createMusic } from './music.js';
 import { money } from '../game/rules.js';
 import { chaosJob, medal } from '../game/chaos.js';
-import { DARED, DARES } from '../game/dares.js';
+import { DARED, dareFor } from '../game/dares.js';
 import { dayOf, dayText } from '../game/today.js';
 import { createCity } from './city.js';
 import { jobDrawing } from './drawing.js';
@@ -168,7 +168,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     let body;
     if (wild) {
       const top = state.best(key(l, job))?.damage, most = l.no ? state.here : top, { got, next } = medal(b, most);
-      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">${l.no ? (state.isToday ? `Building of the day, ${dayText(dayOf())}. ` : `No. ${l.no}. `) : ''}No budget, no rules, no stars. Only damage.</p><dl><div><dt>${l.no ? 'This one' : 'Your record'}</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}${l.no && state.isToday ? (state.bestToday ? `<div><dt>Best today</dt><dd>${money(state.bestToday)}</dd></div>` : '') : l.no && top ? `<div><dt>Best surprise</dt><dd>${money(top)}</dd></div>` : ''}${DARES[l.id] ? `<div class="best"><dt>Dare</dt><dd>${DARES[l.id].text}${state.dared(l.id) ? ` ${DARED}` : ''}</dd></div>` : ''}</dl><footer>${l.no ? btn('another', `${DICE}Another one`, 'big') : ''}${l.no && !state.isToday ? btn('today', "Today's building") : ''}${btn('take', 'Wreck it', 'red big')}</footer></div>`;
+      body = `<div class="page paper">${head}<p class="blurb">${l.blurb}</p><p class="why">${l.no ? (state.isToday ? `Building of the day, ${dayText(dayOf())}. ` : `No. ${l.no}. `) : ''}No budget, no rules, no stars. Only damage.</p><dl><div><dt>${l.no ? 'This one' : 'Your record'}</dt><dd>${got ? `<i class="medal ${got.id}"></i>` : ''}${most ? money(most) : 'still whole'}</dd></div>${next ? `<div><dt>Next medal</dt><dd><i class="medal ${next.id}"></i>${next.name} at ${money(next.at)}</dd></div>` : ''}${l.no && state.isToday ? (state.bestToday ? `<div><dt>Best today</dt><dd>${money(state.bestToday)}</dd></div>` : '') : l.no && top ? `<div><dt>Best surprise</dt><dd>${money(top)}</dd></div>` : ''}${dareFor(l) ? `<div class="best"><dt>Dare</dt><dd>${dareFor(l).text}${state.dared(l.id) ? ` ${DARED}` : ''}</dd></div>` : ''}</dl><footer>${l.no ? btn('another', `${DICE}Another one`, 'big') : ''}${l.no && !state.isToday ? btn('today', "Today's building") : ''}${btn('take', 'Wreck it', 'red big')}</footer></div>`;
     } else if (!open) {
       const [need] = l.unlock.key.split(':');
       body = `<div class="page paper shut">${head}<div class="closed">${LOCK}<b>Closed</b></div><p class="why">${l.unlock.text}</p><p class="blurb">${l.blurb}</p>

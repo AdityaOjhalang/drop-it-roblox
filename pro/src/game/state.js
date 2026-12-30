@@ -27,6 +27,7 @@ export function createState(storage, opts = {}) {
     if (data.plans['random:chaos']?.charges.some((c) => !index.has(c.id))) delete data.plans['random:chaos']; // this number was another house in an older version
   }
   const openAll = !!opts.openAll;
+  const dareKey = (id) => (id === 'random' ? `random:${guest().no}` : id);
   const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
   if (opts.level && unlocked(findLevel(opts.level))) {
     const picked = findLevel(opts.level);
@@ -85,9 +86,9 @@ export function createState(storage, opts = {}) {
     /** something nobody asked for and the player found: job key -> true */
     secret: (key) => !!data.secrets[key],
     found(key) { data.secrets[key] = true; api.save(); },
-    /** the dares of the chaos mode: level id -> true */
-    dared: (id) => !!data.dares[id],
-    dare(id) { data.dares[id] = true; api.save(); },
+    /** the dares of the chaos mode: level id -> true; a surprise building: `random:<number>` -> true, so the tick belongs to that number only */
+    dared: (id) => !!data.dares[dareKey(id)],
+    dare(id) { data.dares[dareKey(id)] = true; api.save(); },
     get settings() { return data.settings; },
     set(name, value) { data.settings[name] = value; api.save(); },
     /** the training: 'done', 'skipped' or null; and which first-time lines were already said */

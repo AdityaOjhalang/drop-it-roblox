@@ -12,6 +12,11 @@ const within = (s) => (f) => (f.seconds <= s ? '' : `It took ${f.seconds.toFixed
 /** the height that is left, in %: what is higher must be gone, what is lower must stand */
 const height = (least, high, top, rest) => (f) => (f.left > high ? `The ${top} is still up there.` : f.left < least ? `The ${rest} came down too.` : '');
 const atMost = (pct, text) => (f) => (f.fallen <= pct ? '' : text);
+const silver = (f) => (f.medal > 1 ? '' : f.medal ? 'Only bronze.' : 'No medal yet.');
+const twoMegas = (f) => most(2, 0)(f) || (f.megas < 2 ? 'Only one MEGA.' : '');
+const sleep = (f) => (Object.values(f.hit).some(Boolean) ? 'A neighbour got hit.' : '');
+const wake = (f) => { const v = Object.values(f.hit); return v.length && v.every(Boolean) ? '' : 'Not both neighbours woke up.'; };
+const half = (f) => (f.fallen < 40 ? `Only ${Math.floor(f.fallen)} % eaten.` : f.fallen > 60 ? `${Math.floor(f.fallen)} % eaten. Greedy.` : '');
 
 export const DARED = '<i class="dared">✓</i>';
 export const DARES = {
@@ -36,6 +41,18 @@ export const DARES = {
   twins: { text: 'Both down together, in 8 seconds.', asks: [down, within(8)] },
 };
 
+/** the dares of the surprise buildings: no names, they fit any house. Picked by the number (not by no % 7: that chooses the kind of house). */
+export const GUEST = [
+  { text: 'Down with 2 MEGAs. No toys.', asks: [twoMegas, down] },
+  { text: 'Silver with one toy. No bombs.', asks: [most(0, 1), silver] },
+  { text: 'Down, and both neighbours sleep on.', asks: [down, sleep] },
+  { text: 'Eat half of it. Bombs only.', asks: [most(Infinity, 0), half] },
+  { text: 'Down in 8 seconds.', asks: [down, within(8)] },
+  { text: 'Wake both neighbours with one toy.', asks: [most(0, 1), wake] },
+  { text: 'Take the top off. The rest stays.', asks: [height(75, 95, 'top', 'rest')] },
+];
+/** the dare of a level: its own, or the guest dare of its number */
+export const dareFor = (level) => DARES[level.id] ?? (level.no ? GUEST[Math.floor(level.no / 7) % GUEST.length] : undefined);
 /** what the dares may know. fired: the plan of the simulation, m: measure(), d: damage() */
 export function factsOf(building, fired, run, m, d) {
   const bombs = new Map(fired.charges.map((c) => [c.id, c.type])), near = building.neighbours;
@@ -46,4 +63,4 @@ export function factsOf(building, fired, run, m, d) {
   };
 }
 /** '' when the dare is done, else in few words what was missing */
-export const dareOf = (id, ...of) => { const f = factsOf(...of); return DARES[id].asks.reduce((no, ask) => no || ask(f), ''); };
+export const dareOf = (level, ...of) => { const f = factsOf(...of); return dareFor(level).asks.reduce((no, ask) => no || ask(f), ''); };

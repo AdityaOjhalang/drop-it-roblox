@@ -24,7 +24,7 @@ import { findNeighbourHits, laySideOf, measure, report } from './game/report.js'
 import { theatreDone } from './game/theatre.js';
 import { cutTurn, drumDone } from './game/drum.js';
 import { TOYS, counter, damage, everywhere, medal, medalsOf, surprise } from './game/chaos.js';
-import { DARED, DARES, dareOf } from './game/dares.js';
+import { DARED, dareFor, dareOf } from './game/dares.js';
 import { plot } from './sim/toys.js';
 import { DICE, createMenu } from './menu/menu.js';
 import { createPanels } from './menu/panels.js';
@@ -1259,7 +1259,7 @@ function wrecked() {
   shots[state.key] = (shots[state.key] ?? 0) + 1;
   ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total) };
   if (level.no) state.hurt(d.total);
-  if (DARES[level.id]) { ui.result.dare = dareOf(level.id, building, ui.fired, ui.run, m, d); if (!ui.result.dare) state.dare(level.id); }
+  if (dareFor(level)) { ui.result.dare = dareOf(level, building, ui.fired, ui.run, m, d); if (!ui.result.dare) state.dare(level.id); }
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
   ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.beside = false; ui.speed = 1; ui.drawer = 'mid';
   camera('home', ui.replay ? 0.01 : 1.2); ui.replay = false;
@@ -1603,7 +1603,7 @@ function trayChaos() {
     <div class="row">${btn('surprise', 'Surprise me', 'steel')}${btn('clearall', 'Clear', 'steel', n || w.rocks.length || w.moon ? '' : 'disabled')}</div>
     ${phone() ? '' : `<div class="row">${fire}</div>`}</div></div>`;
 }
-const dareLine = () => (DARES[level.id] ? `<b>Dare:</b> ${DARES[level.id].text}${state.dared(level.id) ? ` ${DARED}` : ''}` : '');
+const dareLine = () => { const dare = dareFor(level); return dare ? `<b>Dare:</b> ${dare.text}${state.dared(level.id) ? ` ${DARED}` : ''}` : ''; };
 const medalDot = (o, off) => `<i class="medal ${off ? 'off' : o.id}"></i>`;
 /** the toys as small drawings, on a field of 32 x 32 */
 const ICONS = {
@@ -1618,7 +1618,7 @@ function trayMess(r) {
   return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${money(r.total)}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
     <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${high ? 'Try lower down.' : next ? `${next.name}: ${money(next.at - r.total)} more.` : 'There is no higher medal.'}</p>
-    ${DARES[level.id] ? `<p class="goal" id="dare">${r.dare ? `${dareLine()}${state.dared(level.id) ? '' : ` <span style="color:var(--soft)">${r.dare}</span>`}` : `<b style="color:var(--good)">✓ Dare done!</b>`}</p>` : ''}
+    ${dareFor(level) ? `<p class="goal" id="dare">${r.dare ? `${dareLine()}${state.dared(level.id) ? '' : ` <span style="color:var(--soft)">${r.dare}</span>`}` : `<b style="color:var(--good)">✓ Dare done!</b>`}</p>` : ''}
     <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${level.no ? btn('another', `${DICE}Another one`) : btn('city', 'Another building')}</div>
     <div class="row">${btn('picture', 'Save picture', 'steel small')}${level.no ? `<span class="note">${level.name}, No. ${level.no}</span>` : ''}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
