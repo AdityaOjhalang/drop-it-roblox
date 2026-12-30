@@ -485,7 +485,7 @@ export function createView(canvas, building, options = {}) {
   }
   /** chaos: the meteor whistles down, the ball rumbles nearer. Said in every picture in which they move (look/sound.js) */
   function hearRocks(from, to) {
-    for (const r of run.rocks ?? []) {
+    for (const r of (run.rocks ?? []).filter((o) => o.kind === 'meteor' || o.kind === 'ball')) { // the toys tell by events
       const i = Math.floor(to), T = r.track, p = [0, 1, 2].map((k) => T[i * 3 + k] ?? 0);
       if (r.hit && from < r.hit && to >= r.hit) sound[r.kind === 'ball' ? 'pins' : 'meteorHit']({ dist: camera.position.distanceTo(at.set(...p)) });
       const speed = i ? Math.hypot(...p.map((v, k) => v - T[(i - 1) * 3 + k])) : 0; // m a tick
@@ -679,6 +679,20 @@ export function createView(canvas, building, options = {}) {
     busy() { chooser?.forget(); },
     /** for stills: draw now, without the animation loop */
     render(dt = 1 / 60) { frame(dt); },
+    /** one large picture from there, as a canvas of its own; the view on the screen stays what it was */
+    still({ pos, at: to, fov }, w, h) {
+      const offset = camera.view && { ...camera.view }, out = document.createElement('canvas');
+      width = w; height = h; ratio = 1; setSize();
+      camera.clearViewOffset(); camera.aspect = w / h; camera.fov = fov; camera.position.set(...pos); camera.lookAt(...to); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+      fx.update(0, clock, { inside: false, cut: null, atEnd: false });
+      post.final.exposure.value = 0.96; post.final.flash.value = post.final.dof.value = 0;
+      renderer.shadowMap.needsUpdate = true;
+      post.render(scene, camera, overlay);
+      out.width = w; out.height = h; out.getContext('2d').drawImage(canvas, 0, 0, w, h);
+      width = 0; fit();
+      if (offset) camera.setViewOffset(offset.fullWidth, offset.fullHeight, offset.offsetX, offset.offsetY, offset.width, offset.height);
+      return out;
+    },
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },

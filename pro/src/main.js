@@ -30,6 +30,8 @@ import { createSounds, setLevel, tapAudio } from './menu/sounds.js';
 import { createHand, createPlanInk } from './feel/hand.js';
 import { createCrew } from './feel/crew.js';
 import { createEnding, ENDING, endingOf } from './feel/ending.js';
+import { best, createReplay, shotOf, word } from './feel/moment.js';
+import { framed, save } from './feel/picture.js';
 import { moment } from './game/moment.js';
 import { createResult, miss, saidTwice } from './feel/result.js';
 import { createRigs } from './feel/rigs.js';
@@ -910,6 +912,7 @@ const actions = {
     if (cur) { view.setRun(cur); view.setSiteDamage?.(want ? ui.lastDamage : ui.runDamage); ui.tick = Math.min(ui.tick, cur.ticks); view.setPose(ui.tick); }
     render();
   },
+  picture: () => savePicture(),
   cause: (v) => {
     ui.cause = Number(v);
     ui.showWhy = true;
@@ -1167,6 +1170,7 @@ function sketch(run, o) {
 }
 /** the fall is over. A failed one plays its end first; then the sheet */
 function finish(dt) {
+  if (chaos() && !reduced && replay(bestShot(), () => { view.cutTo(ui.run.ticks); inspect(); })) { ui.playing = false; ui.replay = true; $('#cams').hidden = $('#tray').hidden = true; return; }
   if (SCHOOL || chaos() || !ending) { inspect(); return; }
   if (!ending.on) {
     const { result: r, run } = judge(), kind = endingOf(miss(r, level.neighbour), r);
@@ -1209,6 +1213,21 @@ function inspect() {
   render();
   award.begin(ui.result);
 }
+/** the best moment of this fall (feel/moment.js), seen from a low camera in a picture of this shape */
+function bestShot(aspect = innerWidth / innerHeight) {
+  const run = ui.run, m = measure(building, run, state.job.goal, FLOOR), o = best(building, run, m.neighbourHits);
+  return { ...o, run, siteDamage: ui.runDamage, word: word(m, run, o), shot: shotOf(building, run, o, groundNow(), aspect) };
+}
+const replay = createReplay({ view, sounds, stage: () => stage.now, alive: () => !dead && !asleep && ui.phase === 'playing' });
+/** the best moment as a PNG: drawn once more, large, and then everything is back where it was */
+function savePicture() {
+  const r = ui.result, o = bestShot(16 / 9), was = ui.tick;
+  ground.zone(null); ground.bet(null); ground.loads(null); ending?.frame(0, false);
+  view.setRun(o.run); view.setSiteDamage?.(o.siteDamage); view.cutTo(o.tick);
+  const shot = view.still(o.shot(1), 1600, 900);
+  view.setRun(activeRun()); view.setSiteDamage?.(ui.showLast ? ui.lastDamage : ui.runDamage); view.cutTo(was);
+  save(framed(shot, { name: level.name, note: r.chaos ? `Damage ${money(r.total)}` : '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars), mark: r.chaos && o.word }), `drop-it-${level.id}`);
+}
 /** chaos: what it cost, counted up */
 function wrecked() {
   if (ui.phase !== 'playing') return;
@@ -1217,7 +1236,7 @@ function wrecked() {
   ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && before > 0, best: Math.max(before, d.total) };
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
   ui.phase = 'done'; ui.step = 'inspect'; ui.playing = false; ui.loads = false; ui.cause = -1; ui.showWhy = false; ui.showLast = false; ui.beside = false; ui.speed = 1; ui.drawer = 'mid';
-  camera('home', 1.2);
+  camera('home', ui.replay ? 0.01 : 1.2); ui.replay = false;
   render();
   const t0 = performance.now(), seconds = reduced ? 0 : 1.6; let heard = 0;
   (function count() {
@@ -1570,6 +1589,7 @@ function trayMess(r) {
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
     <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${next ? `${money(next.at - r.total)} more for ${next.name}.` : 'There is no higher medal.'}</p>
     <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
+    <div class="row">${btn('picture', 'Save picture', 'steel small')}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
 }
 function trayProtect() {
@@ -1646,7 +1666,7 @@ function trayInspect() {
     ${sideways() ? '' : picture}
     ${tipBlock}
     <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${sideways() ? picture : ''}${stuck}
-    <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
+    <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}${o ? btn('picture', 'Save picture', 'steel small') : ''}</div>
     ${ui.showWhy ? starNote : ''}
     ${r.ball || !ui.showWhy ? '' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
     ${whyList}
