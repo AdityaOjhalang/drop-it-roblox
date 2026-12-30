@@ -245,6 +245,146 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     return (rolling = { out, low: low.frequency, turn: lfo.frequency });
   }
 
+
+  // ---------------- chaos mode: the big toys (sim/toys.js). All of them go through a bus of their own: toysOff() silences and ends everything at once
+  let toyBus = null, toyLoops = {}, drag = 1, dragUntil = 0;
+  const pitch = (at) => (at < dragUntil ? drag : 1); // slow motion: lower and longer
+  function inToys(fn) {
+    if (!toyBus) { toyBus = ctx.createGain(); toyBus.connect(scene); }
+    const was = scene; scene = toyBus;
+    try { fn(); } finally { scene = was; }
+  }
+  /** a loop of one toy. build(out, osc, noise) makes its sources and gives back what moves with each picture */
+  function loopOf(name, build) {
+    if (toyLoops[name]) return toyLoops[name];
+    const out = ctx.createGain(), sources = [], tuned = [];
+    out.gain.value = 0;
+    inToys(() => out.connect(scene));
+    const go = (src) => { sources.push(src); src.start(0); return src; };
+    // f: its frequency now and then follows the pitch of the slow motion
+    const osc = (type, f, gain, to) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.value = gain; o.connect(g).connect(to); go(o); tuned.push([o.frequency, f]); return o; };
+    const noise = (buf, type, f, q, gain, to) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = buf; s.loop = true; fl.type = type; fl.frequency.value = f; fl.Q.value = q; g.gain.value = gain; s.connect(fl).connect(g).connect(to); go(s); tuned.push([fl.frequency, f]); return fl; };
+    const lfo = (hz, depth, param) => osc('sine', hz, depth, param);
+    const more = build(out, osc, noise, lfo) ?? {};
+    return (toyLoops[name] = { out, sources, tuned, ...more });
+  }
+  const tune = (l, at, k = 1) => { for (const [p, f] of l.tuned) p.setTargetAtTime(f * k * pitch(at), at, 0.06); };
+  const ramp = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+  const LOOPS = {
+    // UFO: two close tones that beat and wobble
+    ufo(t, near, at) {
+      const l = loopOf('ufo', (out, osc, noise, lfo) => {
+        const a = osc('sine', 118, 0.75, out), b = osc('triangle', 177, 0.3, out), c = osc('sine', 354, 0.12, out);
+        lfo(5.3, 11, a.frequency); lfo(4.1, 14, b.frequency); lfo(6.7, 18, c.frequency);
+      });
+      tune(l, at);
+      said(l.out, 0.16 * near * ramp(0, 1.1, t) * (1 - ramp(5.6, 5.9, t)), at, 0.05);
+      // the beam: a tone that climbs, with a flutter
+      if (t < 1.5 || t > 4.7) return;
+      const k = (t - 1.5) / 3.2, m = loopOf('beam', (out, osc, noise, lfo) => {
+        const trem = ctx.createGain(); trem.gain.value = 0.65; trem.connect(out);
+        osc('sine', 260, 0.8, trem); osc('sine', 391, 0.35, trem); lfo(12, 0.35, trem.gain);
+      });
+      tune(m, at, 1 + 1.9 * k);
+      said(m.out, 0.11 * near * ramp(0, 0.12, k), at, 0.04);
+    },
+    // tornado: wind that howls up and down, over a low rumble
+    tornado(t, near, at) {
+      const l = loopOf('tornado', (out, osc, noise, lfo) => {
+        const low = noise(pink, 'bandpass', 340, 2.2, 1.5, out), high = noise(white, 'bandpass', 640, 11, 0.55, out);
+        noise(brown, 'lowpass', 150, 0.7, 1.1, out);
+        lfo(0.55, 130, low.frequency); lfo(0.83, 190, high.frequency); lfo(2.3, 40, high.frequency);
+      });
+      tune(l, at, 0.9 + 0.25 * ramp(0.5, 3, t) - 0.2 * ramp(5.3, 7, t));
+      said(l.out, 0.42 * near * ramp(0, 1.4, t) * (0.6 + 0.4 * ramp(1.3, 1.8, t) * (1 - ramp(5.1, 5.6, t))) * (1 - ramp(5.6, 7.1, t)), at, 0.08);
+    },
+    // foot: a slide whistle that goes down as long as it falls
+    foot(t, near, at, { hang = 1.15, land = 2.4 }) {
+      if (t < hang || t >= land) return;
+      const k = (t - hang) / Math.max(0.1, land - hang), l = loopOf('foot', (out, osc, noise, lfo) => {
+        const a = osc('sine', 1150, 0.8, out), b = osc('triangle', 2300, 0.07, out);
+        lfo(7, 22, a.frequency); lfo(7, 44, b.frequency);
+        noise(white, 'bandpass', 1150, 14, 0.5, out);
+      });
+      tune(l, at, 1 - 0.72 * k ** 1.3);
+      said(l.out, 0.2 * near * ramp(0, 0.05, k), at, 0.025);
+    },
+  };
+  /** one voice through a few filters: moo, clang and the like need their own envelopes */
+  function voice({ type = 'sine', points, gains, at, to }) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(points[0][1], at);
+    for (const [t, f] of points.slice(1)) o.frequency.linearRampToValueAtTime(f, at + t);
+    g.gain.setValueAtTime(0, at);
+    for (const [t, v] of gains) g.gain.linearRampToValueAtTime(v, at + t);
+    o.connect(g).connect(to);
+    o.start(at); o.stop(at + gains.at(-1)[0] + 0.05);
+    return o;
+  }
+  const CUES = {
+    wrecker: {
+      // the crane creaks as the ball turns, then the ball goes by: forth, and fainter back
+      swing(t, r, near) {
+        for (let i = 0, s = t; i < 14; i++, s += rand(0.06, 0.025) / r) noiseBurst({ buf: white, type: 'bandpass', freq: rand(760, 520) * r, q: 14, gain: 0.55 * near * (0.5 + 0.5 * Math.sin((i / 14) * Math.PI)), at: s, attack: 0.002, decay: 0.035 / r });
+        pitchTone({ type: 'sawtooth', freq: 92 * r, to: 128 * r, gain: 0.1 * near, at: t, attack: 0.3 / r, decay: 0.35 / r, lp: 700 });
+        for (const [s, g] of [[0.12, 1], [1.45, 0.55]]) {
+          noiseBurst({ buf: pink, type: 'bandpass', freq: 170 * r, to: 950 * r, q: 1.6, gain: 1.1 * g * near, at: t + s / r, attack: 0.5 / r, decay: 0.12 / r });
+          noiseBurst({ buf: pink, type: 'bandpass', freq: 950 * r, to: 190 * r, q: 1.6, gain: 1.1 * g * near, at: t + (s + 0.5) / r, attack: 0.03, decay: 0.45 / r });
+        }
+      },
+      // iron on stone: a deep bell that is out of tune
+      hit(t, r, near) {
+        [[1, 0.6, 2.2], [1.47, 0.4, 1.6], [2.09, 0.32, 1.2], [2.56, 0.22, 0.8], [3.93, 0.12, 0.45]].forEach(([m, g, d]) => pitchTone({ freq: 98 * m * r, to: 96 * m * r, gain: g * 0.7 * near, at: t, attack: 0.003, decay: d / r }));
+        noiseBurst({ buf: pink, type: 'bandpass', freq: 1100 * r, to: 300, q: 1.2, gain: 0.6 * near, at: t, attack: 0.001, decay: 0.09 / r });
+      },
+    },
+    ufo: {
+      // pop: there goes the load
+      drop(t, r, near) {
+        pitchTone({ freq: 190 * r, to: 900 * r, gain: 0.6 * near, at: t, attack: 0.004, decay: 0.09 / r });
+        noiseBurst({ buf: white, type: 'bandpass', freq: 1400 * r, q: 1.5, gain: 0.5 * near, at: t, attack: 0.001, decay: 0.02 });
+        pitchTone({ freq: 620 * r, to: 410 * r, gain: 0.16 * near, at: t + 0.16 / r, attack: 0.008, decay: 0.12 / r });
+      },
+      // zip: away
+      leave(t, r, near) {
+        pitchTone({ type: 'sawtooth', freq: 160 * r, to: 1900 * r, gain: 0.2 * near, at: t, attack: 0.3 / r, decay: 0.12 / r, lp: 2600 });
+        noiseBurst({ buf: white, type: 'bandpass', freq: 500 * r, to: 3200 * r, q: 2.5, gain: 0.35 * near, at: t, attack: 0.25 / r, decay: 0.2 / r });
+      },
+    },
+    tornado: {
+      // the cow: "mm-OOOOO-uh". A low buzz through a mouth that is shut, opens and shuts again
+      moo(t, r, near) {
+        const mix = ctx.createGain(), mouth = ctx.createBiquadFilter(), nose = ctx.createBiquadFilter(), shut = ctx.createBiquadFilter(), low = ctx.createGain();
+        const d = (s) => s / r;
+        mouth.type = nose.type = 'bandpass'; mouth.Q.value = 5; nose.Q.value = 7; shut.type = 'lowpass';
+        mouth.frequency.setValueAtTime(260 * r, t); mouth.frequency.linearRampToValueAtTime(520 * r, t + d(0.45)); mouth.frequency.linearRampToValueAtTime(330 * r, t + d(1.35));
+        nose.frequency.setValueAtTime(700 * r, t); nose.frequency.linearRampToValueAtTime(950 * r, t + d(0.45)); nose.frequency.linearRampToValueAtTime(680 * r, t + d(1.35));
+        shut.frequency.setValueAtTime(240, t); shut.frequency.setValueAtTime(240, t + d(0.22)); shut.frequency.linearRampToValueAtTime(2400, t + d(0.45)); shut.frequency.linearRampToValueAtTime(500, t + d(1.35));
+        mix.gain.value = 0.75 * near; low.gain.value = 0.3;
+        shut.connect(mouth).connect(mix); shut.connect(nose).connect(mix); shut.connect(low).connect(mix); mix.connect(scene);
+        const points = [[0, 108 * r], [d(0.45), 152 * r], [d(1.0), 140 * r], [d(1.45), 98 * r]], gains = [[d(0.12), 0.5], [d(0.45), 1], [d(1.05), 0.9], [d(1.45), 0]];
+        for (const k of [1, 1.007]) { const o = voice({ type: 'sawtooth', points: points.map(([s, f]) => [s, f * k]), gains, at: t, to: shut }), v = ctx.createOscillator(), dv = ctx.createGain(); v.frequency.value = 5.5 * r; dv.gain.value = 3.5; v.connect(dv).connect(o.frequency); v.start(t); v.stop(t + d(1.55)); }
+      },
+    },
+    foot: {
+      // one huge dull stomp: only low things
+      land(t, r, near) {
+        pitchTone({ freq: 58 * r, to: 19, gain: 0.98 * near, at: t, attack: 0.008, decay: 1.5 / r });
+        pitchTone({ type: 'triangle', freq: 105 * r, to: 34, gain: 0.42 * near, at: t, attack: 0.004, decay: 0.4 / r, lp: 200 });
+        noiseBurst({ buf: brown, type: 'lowpass', freq: 240 * r, to: 40, gain: 0.85 * near, at: t, attack: 0.01, decay: 1.8 / r });
+        noiseBurst({ buf: pink, type: 'lowpass', freq: 650 * r, to: 120, gain: 0.6 * near, at: t, attack: 0.002, decay: 0.16 / r });
+      },
+      // it twists: a small squeak each way
+      twist(t, r, near, seconds = 1.05) {
+        for (let i = 0; i < 3; i++) {
+          const s = t + (seconds / 3) * i / r, len = (seconds / 3) * 0.7 / r, f = (i % 2 ? 640 : 820) * r;
+          voice({ type: 'triangle', points: [[0, f], [len * 0.6, f * 1.5], [len, f * 1.25]], gains: [[0.02, 0.2 * near], [len * 0.7, 0.14 * near], [len, 0]], at: s, to: scene });
+        }
+      },
+    },
+  };
+
   const api = {
     output: limiter,
 
@@ -259,6 +399,25 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       const r = rollingThing();
       r.low.setTargetAtTime(70 + 260 * amount, at, 0.08); r.turn.setTargetAtTime(5 + 5 * amount, at, 0.1);
       said(r.out, 0.85 * amount, at, 0.08);
+    },
+    /** a big toy, said again in every picture; t: seconds since it started. over: it is gone, its loops end */
+    toy({ kind, t, dist = 40, over = false, hang, land, at = ctx.currentTime } = {}) {
+      if (over) { for (const name of kind === 'ufo' ? ['ufo', 'beam'] : [kind]) { for (const s of toyLoops[name]?.sources ?? []) s.stop(at + 0.5); delete toyLoops[name]; } return; }
+      LOOPS[kind]?.(t, Math.max(0.6, Math.min(1, 70 / Math.max(14, dist))), at, { hang, land });
+    },
+    /** one thing a big toy does: swing, hit, drop, leave, moo, land, twist */
+    toyCue({ toy, what, dist = 40, seconds, at = ctx.currentTime } = {}) {
+      const cue = CUES[toy]?.[what];
+      if (!cue) return;
+      const heavy = what === 'hit' || what === 'land';
+      inToys(() => cue(at + (heavy ? Math.max(0, dist) / SPEED_OF_SOUND : 0), pitch(at), Math.max(0.6, Math.min(1, 70 / Math.max(14, dist))), seconds));
+    },
+    /** the player skips, goes back or leaves: the toys are silent at once, and nothing of theirs runs on */
+    toysOff({ at = ctx.currentTime } = {}) {
+      if (!toyBus) return;
+      toyBus.gain.setValueAtTime(1, at); toyBus.gain.setTargetAtTime(0, at, 0.015);
+      for (const l of Object.values(toyLoops)) for (const s of l.sources) s.stop(at + 0.12);
+      toyBus = null; toyLoops = {};
     },
     /** the ball strikes: a heavy knock, then wooden pins that fly and fall */
     pins({ dist = 40, at = ctx.currentTime } = {}) {
@@ -302,6 +461,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     },
     /** a cut: what was on its way to the last place fades within `seconds`. room: 1 inside, near and dry, without the echo of the streets */
     cut({ seconds = 0.3, room = 0 } = {}, at = ctx.currentTime) {
+      api.toysOff({ at });
       const old = scene; old.gain.setValueAtTime(1, at); old.gain.setTargetAtTime(0, at, seconds / 3);
       scene = ctx.createGain(); scene.connect(master); dry = !!room;
       recentBlasts.length = recentHits.length = 0; lastGroan = lastCrack = lastRoar = lastBlast = lastMega = -9; Object.assign(glass, { last: -99, crash: -9, panes: 0, crashes: 0, landed: 0, when: -9 });
@@ -324,7 +484,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       }
     },
     /** slow motion: only a low rumble, 0 to 1. Said again in every picture; when nobody says it any more (film over, job left), it goes by itself */
-    slow(k, at = ctx.currentTime) { hum(); deep.gain.cancelScheduledValues(at); deep.gain.setTargetAtTime(k * 0.8, at, 0.09); if (k) deep.gain.setTargetAtTime(0, at + 0.25, 0.09); },
+    slow(k, at = ctx.currentTime) { if (k) { drag = 1 - 0.4 * Math.min(1, k); dragUntil = at + 0.25; } else dragUntil = 0; hum(); deep.gain.cancelScheduledValues(at); deep.gain.setTargetAtTime(k * 0.8, at, 0.09); if (k) deep.gain.setTargetAtTime(0, at + 0.25, 0.09); },
     /** 1: nearly silent, for the moment before one house hits the next; the hit itself is loud at once. Goes by itself like slow */
     hush(k, at = ctx.currentTime) { breath.gain.cancelScheduledValues(at); breath.gain.setTargetAtTime(1 - 0.88 * k, at, k ? 0.07 : 0.006); if (k) breath.gain.setTargetAtTime(1, at + 0.25, 0.07); },
     /** the last small pieces run down the pile */
@@ -554,7 +714,7 @@ export function createSound(enabled = true) {
   const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
-  const hidden = () => { if (document.hidden) ctx?.suspend?.().catch(() => {}); else unlock(); };
+  const hidden = () => { if (document.hidden) { engine?.toysOff(); ctx?.suspend?.().catch(() => {}); } else unlock(); };
   document.addEventListener('visibilitychange', hidden);
 
   let held = false;
@@ -578,6 +738,9 @@ export function createSound(enabled = true) {
     roll(opts) { if (start()) engine.roll(opts); },
     pins(opts) { if (start()) engine.pins(opts); },
     meteorHit(opts) { if (start()) engine.meteorHit(opts); },
+    toy(opts) { if (!document.hidden && (opts.over ? ctx : start())) engine.toy(opts); }, // a hidden tab gets no new loop
+    toyCue(opts) { if (!document.hidden && start()) engine.toyCue(opts); },
+    toysOff() { if (ctx && !silent) engine.toysOff(); },
     moon(on) { mooned = !!on; if (ctx && !silent) engine.moon(mooned); },
     // Backwards-compatible shims
     boom(delay, strength = 1) { if (start()) engine.blast({ dist: Math.max(0, delay * SPEED_OF_SOUND), power: strength }); },
@@ -589,16 +752,16 @@ export function createSound(enabled = true) {
       return tap.stream.getAudioTracks()[0];
     },
     warm() { try { start(); } catch { /* autoplay blocked until gesture */ } },
-    mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend?.().catch(() => {}); else ctx?.resume?.().catch(() => {}); },
+    mute(on) { silent = !!on || !enabled; if (on) { engine?.toysOff(); ctx?.suspend?.().catch(() => {}); } else ctx?.resume?.().catch(() => {}); },
     dispose() { clearInterval(birds); if (stage.now === live) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); document.removeEventListener('visibilitychange', hidden); ctx?.close?.(); },
     /** for a recording: every call is written down with the second of the film, nothing is played; see tools/film-record.mjs. null: over */
     tape(list, clock) { taped = list && { list, clock }; },
   };
   let taped = null;
   // the calls of a fall go through here
-  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon']) {
+  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon', 'toy', 'toyCue', 'toysOff']) {
     const play = live[name];
-    live[name] = (...a) => { if (held && name !== 'cut') return; if (taped) taped.list.push([taped.clock(), name, a]); else return play(...a); };
+    live[name] = (...a) => { if (held && name !== 'cut' && name !== 'toysOff') return; if (taped) taped.list.push([taped.clock(), name, a]); else return play(...a); };
   }
   return live;
 }

@@ -308,7 +308,7 @@ export function createView(canvas, building, options = {}) {
     const rewound = next < tick;
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
-    if (jumped) { shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
+    if (jumped) { sound.toysOff(); shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
     rocks.pose(next);
     if (!jumped && next > tick) hearRocks(tick, next);
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
@@ -483,7 +483,7 @@ export function createView(canvas, building, options = {}) {
       if (!quiet && H.windows.some((o) => o.b === body)) sound.glassRain({ dist: camera.position.distanceTo(at.set(...w)), amount: 1.6 });
     };
   }
-  /** chaos: the meteor whistles down, the ball rumbles nearer. Said in every picture in which they move (look/sound.js) */
+  /** chaos: the meteor whistles down, the ball rumbles nearer, the toys hum, howl and moo. Said in every picture in which they move (look/sound.js) */
   function hearRocks(from, to) {
     for (const r of (run.rocks ?? []).filter((o) => o.kind === 'meteor' || o.kind === 'ball')) { // the toys tell by events
       const i = Math.floor(to), T = r.track, p = [0, 1, 2].map((k) => T[i * 3 + k] ?? 0);
@@ -494,10 +494,20 @@ export function createView(canvas, building, options = {}) {
       if (r.kind === 'meteor') sound.whistle({ k: near });
       else sound.roll({ amount: Math.min(1, speed / 0.3) * (0.2 + 0.8 * near * near) });
     }
+    for (const r of run.rocks ?? []) if (!r.goal) hearToy(r, from, to, camera.position.distanceTo(at.set(0, H.size.h / 2, 0))); // their loops
+  }
+  /** what of a big toy has no event of its own: its loops, the cow, the squeak of the twisting foot */
+  function hearToy({ kind, start, end, hang, land, off }, from, to, dist) {
+    const t = (to - start) / 60, passed = (s) => from < start + s * 60 && to >= start + s * 60;
+    if (t <= 0) return;
+    if (t > end) { if (passed(end)) sound.toy({ kind, over: true }); return; }
+    sound.toy({ kind, t, dist, hang, land });
+    if (kind === 'tornado' && passed(2.35)) sound.toyCue({ toy: kind, what: 'moo', dist }); // the cow comes round to the front (look/toys.js)
+    if (kind === 'foot' && passed(land + 0.2)) sound.toyCue({ toy: kind, what: 'twist', dist, seconds: off - land - 0.2 });
   }
   /** the kick and the boom of an event; the sound travels slower than the light */
   const at = new THREE.Vector3(), side = new THREE.Vector3(), jolt = new THREE.Vector3();
-  function feel({ type, x, y, z, strength = 1, body = -1, boost = 0 }, power = 1) {
+  function feel({ type, x, y, z, strength = 1, body = -1, boost = 0, toy, what }, power = 1) {
     if (type === 'settled') return;
     const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
     const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
@@ -507,6 +517,7 @@ export function createView(canvas, building, options = {}) {
     else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });
     else if (type === 'creak') sound.groan({ dist: d, pan });
+    else if (type === 'toy') sound.toyCue({ toy, what, dist: d });
     else if (type === 'release') { sound.groan({ dist: d, strength: 1, pan }); sound.fallRoar({ dist: d, isTower }); }
   }
 
@@ -607,6 +618,7 @@ export function createView(canvas, building, options = {}) {
 
     /** a run from src/sim (createRun), already computed or computing. null: back to the untouched building */
     setRun(next) {
+      sound.toysOff();
       run = next;
       goalTick = null;
       tick = 0;

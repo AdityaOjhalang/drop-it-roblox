@@ -34,7 +34,7 @@ if (!has('again') && !has('hands') && !has('new')) {
   process.argv.push('--page', `${OUT}/page.html`);
   const wrap = () => {
     window.__notes = []; window.__t = 0;
-    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
+    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon', 'toy', 'toyCue', 'toysOff']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
   };
   await withJobs({ extra: ['--mute-audio'], init: wrap }, async (page, [name, , , plans]) => {
     for (const kind of kinds) {
@@ -188,15 +188,31 @@ try {
         else for (let i = 1; i < seconds * 60; i++) x.suspend(i / 60).then(() => { run(i / 60); x.resume(); });
         return { data: window.pack(await x.startRendering()) };
       };
+      // the big toys as view.js drives them: cues at their seconds, the loops said in every picture
+      window.toy = async (kind, seconds, slow = 0) => {
+        const x = new OfflineAudioContext(2, 48000 * seconds, 48000), e = window.Engine.createSoundEngine(x, x.destination), dist = 70, hang = 1.15, land = 3, off = land + 1.25;
+        const [end, cues] = { wrecker: [10.3, [0.08, 0.62, 2.58, 3.12, 5.08, 5.62].map((t, i) => [t, i % 2 ? "hit" : "swing"])], ufo: [6.7, [[4.7, "drop"], [5.6, "leave"]]], tornado: [7.2, [[2.35, "moo"]]], foot: [off + 1.5, [[land, "land"], [land + 0.2, "twist"]]] }[kind];
+        for (let i = 1; i < seconds * 60; i++) x.suspend(i / 60).then(() => {
+          const t = i / 60 - 0.2, was = t - 1 / 60;
+          if (slow) e.slow(slow);
+          if (t > 0 && t <= end) e.toy({ kind, t, dist, hang, land });
+          for (const [at, what] of cues) if (was < at && t >= at) e.toyCue({ toy: kind, what, dist, seconds: off - land - 0.2 });
+          x.resume();
+        });
+        return { data: window.pack(await x.startRendering()) };
+      };
       window.music = async () => { const b = await window.Music.renderMusic(); return { data: window.pack(b) }; };
     });
     const to = arg('to') ?? `${OUT}/new`, rows = [], add = (name, chans, lead = 0) => {
       const [L, R] = chans, K = meter([heard(L), heard(R)]), long = L.length / RATE;
       let peak = 1e-9, end = long; for (const c of chans) for (const v of c) peak = Math.max(peak, Math.abs(v));
       while (end > 0 && -0.691 + db(K(end - 0.05, end)) < -60) end -= 0.05;
-      rows.push({ sound: name, 'peak dB': +(20 * Math.log10(peak)).toFixed(1), LUFS: +lufs(K, 0, long).toFixed(1), 'loudest 0.1 s': +loudest(K, 0, long - 0.1).db.toFixed(1), seconds: +(end - lead).toFixed(2), 'under 90 Hz': +db(meter(chans.map((x) => twice(x, 'low', 90)))(0, long)).toFixed(1) });
+      rows.push({ sound: name, 'peak dB': +(20 * Math.log10(peak)).toFixed(1), LUFS: +lufs(K, 0, long).toFixed(1), 'loudest 0.1 s': +loudest(K, 0, long - 0.1).db.toFixed(1), seconds: +(end - lead).toFixed(2), 'under 90 Hz': +db(meter(chans.map((x) => twice(x, 'low', 90)))(0, long)).toFixed(1), 'over 3 kHz': +(db(meter(chans.map((x) => twice(x, 'high', 3000)))(0, long)) - db(meter(chans)(0, long))).toFixed(1) });
       wav(name, chans, to);
     };
+    for (const [name, seconds] of [["wrecker", 9], ["ufo", 9], ["tornado", 9], ["foot", 8]]) add('toy-' + name, open(await page.evaluate((a) => window.toy(...a), [name, seconds])), 0.2);
+    for (const [toy, what, name] of [["tornado", "moo", "cow"], ["wrecker", "swing", "swing"], ["wrecker", "hit", "clang"], ["ufo", "drop", "pop"], ["ufo", "leave", "zip"], ["foot", "land", "stomp"], ["foot", "twist", "squeak"]]) add("cue-" + name, open(await page.evaluate(async ([toy, what]) => { const x = new OfflineAudioContext(2, 48000 * 3, 48000), e = window.Engine.createSoundEngine(x, x.destination); e.toyCue({ toy, what, dist: 70, at: 0.2 }); return { data: window.pack(await x.startRendering()) }; }, [toy, what])), 0.2);
+    add("toy-ufo-slow-motion", open(await page.evaluate(() => window.toy("ufo", 9, 0.75))), 0.2);
     for (const [name, seconds] of [['normal-charge', 6], ['mega-charge', 6], ['moon-charge', 6], ['meteor', 7], ['ball', 6]]) add(name, open(await page.evaluate((a) => window.chaos(...a), [name, seconds])), 0.2);
     for (const [name, what, sound, opts] of [['cheer-3-stars', 'Ui', 'crowd', [3]], ['clap-2-stars', 'Ui', 'crowd', [2]], ['clap-1-star', 'Ui', 'crowd', [1]], ['ooh-miss', 'Ui', 'crowd', [0]], ['unlock', 'work', 'unlock', {}], ['place-charge', 'work', 'clack', {}], ['remove-charge', 'work', 'rip', {}], ['star', 'work', 'star', {}]]) add(name, open(await page.evaluate((a) => window.single(...a), [what, sound, opts, 4])), 0.5);
     add('trombone-third-miss', open(await page.evaluate(async () => {
