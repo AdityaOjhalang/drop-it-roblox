@@ -1,4 +1,4 @@
-// The odd buildings: a mushroom, a chair, a pyramid on its tip, an arch, a robot, a zigzag, a T, an hourglass. Their contracts with all texts.
+// The odd buildings: a mushroom, a chair, a pyramid on its tip, an arch, a robot, a zigzag, a T, an hourglass, stairs, a dinosaur, a donut, twins. Their contracts with all texts.
 import { getBuilding, levelExamples } from '../sim/index.js';
 
 const prices = { wrap: 100, screen: 1500, water: 800, window: 600, dust: 2000, damage: 9000, bet: 40, extraRound: 5000, ball: 1000 };
@@ -170,6 +170,86 @@ export const ODD = [
         'The waist is thin: nine columns on the 3rd floor carry the whole top.',
         'Only the waist: the top falls, and the bottom half stays. You need the ground floor too.',
         'The waist first. A second later the middle of the ground floor, while the top is on its way down.',
+      ],
+    },
+  }),
+  odd('stairs', {
+    house: 'the-stairs', name: 'The Staircase',
+    blurb: 'Five giant steps, ten floors high, and no door at the top. Built for the view.',
+    neighbour: 'lift shop',
+    unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
+    job: {
+      id: 'footprint', goal: 'footprint', title: 'Mind the step',
+      client: 'Mr. Lifton, who sells lifts', place: 'The Staircase, between a shoe shop and a lift shop',
+      brief: 'Bring the stairs down on their own ground. The lift shop stands right behind the high end.',
+      wish: 'Use at most 18 charges.', wishMaxCharges: 18, wishMet: (m) => m.charges <= 18,
+      budget: 32000, fee: 28000,
+      spots: ['D1 D2 D3 E1 E2 E3', 'F1 F2 F3 G1 G2 G3', 'H1 H2 H3 I1 I2 I3'].map(first),
+      intro: 'I took the stairs once. There is nothing up there. Not even a chair.',
+      hintNotes: [
+        'The weight is at the high end. If that goes first, it falls over backwards into the lift shop.',
+        'Pull the high end down over its own steps. So the ground under the steps goes first.',
+        'Start in the middle of the stairs and walk up to the right. The low steps on the left and the last lines on the right can stay.',
+      ],
+    },
+  }),
+  odd('dino', {
+    house: 'the-dino', name: 'The Dinosaur',
+    blurb: 'A museum in the shape of its oldest guest. The head hangs out over nothing.',
+    neighbour: 'flower shop',
+    unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
+    job: {
+      id: 'footprint', goal: 'footprint', title: 'Sit!',
+      client: 'Prof. Digger, museum', place: 'The Dinosaur, between a museum and a flower shop',
+      brief: 'Make it sit down on its own ground. Its head must not land in the flower shop.',
+      wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
+      budget: 20000, fee: 24000,
+      spots: ['C1 C2 C3 D1 D2 D3', 'F2 F3 G2 G3'].map(first),
+      intro: 'It has looked at those flowers for sixty years. Do not let it have them.',
+      hintNotes: [
+        'Neck and head pull it to the right. If the front legs go first, it dives into the flowers.',
+        'How does a dog sit down? The back goes first.',
+        'All of the hind legs at once, then the front legs. The back row of the front legs can stay.',
+      ],
+    },
+  }),
+  odd('donut', {
+    house: 'the-donut', name: 'The Donut',
+    blurb: 'A bakery school, twelve floors high, with a hole where the lift should be.',
+    neighbour: 'coffee bar',
+    unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
+    job: {
+      id: 'front', goal: 'front', title: 'Icing side down',
+      client: 'Mrs. Glaze, bakery school', place: 'The Donut, between a coffee bar and a gym',
+      brief: 'Lay it flat to the front, between the coffee bar and the gym. Like on a plate.',
+      wish: 'Use at most 13 charges.', wishMaxCharges: 13, wishMet: (m) => m.charges <= 13,
+      budget: 22000, fee: 28000,
+      spots: ['D3 E3 F3 G3 H3', 'D2 E2 F2 G2 H2', 'E1 F1 G1'].map(first),
+      intro: 'They always land on the icing. This time somebody pays for it.',
+      hintNotes: [
+        'Only the foot of the ring touches the ground: fifteen columns in three rows.',
+        'Row by row from the front. If the whole back row stays, the ring breaks and a part of it drops behind.',
+        'The back row goes last. Its two outer columns can stay: they hold the ring straight.',
+      ],
+    },
+  }),
+  odd('twins', {
+    house: 'the-twins', name: 'The Twins',
+    blurb: 'Two thin towers that hold hands on the ninth floor. They do everything together.',
+    neighbour: 'ice bar',
+    unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
+    job: {
+      id: 'right', goal: 'right', title: 'You go first',
+      client: 'Ada and Ida, twins', place: 'The Twins, an empty field on the right, an ice bar on the left',
+      brief: 'Lay both twins down to the right, into the empty field.',
+      wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
+      budget: 22000, fee: 30000,
+      spots: ['H1 H2 H3 I1 I2 I3', 'B1 B2 B3 C1 C2 C3'].map(first),
+      intro: 'If one jumps, the other jumps too. Ask any mother.',
+      hintNotes: [
+        'The bridge is strong. The twin that falls first pulls the other one along.',
+        'The right twin goes first. Take its two right lines; the left line bends like a hinge.',
+        'Then the same for the left twin, a moment later. The other way round, both fall on the ice bar.',
       ],
     },
   }),

@@ -13,7 +13,8 @@ import { calm as reduced } from '../film/motion.js';
 
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
   // the odd quarter, further along the quay: a board of its own
-  mushroom: [5, 0], hourglass: [6, 0], pyramid: [7, 0], chair: [8, 0], zigzag: [4, 1], robot: [5, 1], arch: [6, 1], bigt: [7, 1] };
+  mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
+  chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -165,7 +166,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
   const fit = (w, h, fx, fy) => Math.max(h / (TAN * fy), w / (TAN * shape() * fx));
   function pose(to) {
     const tall = shape() < 1;
-    if (to === 'odd') { const low = innerHeight <= 520; return low ? { target: [402, 34, -30], yaw: -0.36, pitch: 0.16, dist: fit(118, 56, 0.9, 0.9) } : tall ? { target: [372, 10, -34], yaw: -1.2, pitch: 0.62, dist: fit(78, 80, 0.92, 0.9) } : { target: [396, 38, -30], yaw: -0.36, pitch: 0.18, dist: fit(130, 62, 0.9, 0.8) }; }
+    if (to === 'odd') { const low = innerHeight <= 520; return low ? { target: [390, 34, -34], yaw: -0.18, pitch: 0.55, dist: fit(190, 66, 0.9, 0.9) } : tall ? { target: [404, 0, -36], yaw: -1.35, pitch: 0.95, dist: fit(97, 40, 0.92, 0.9) } : { target: [392, 20, -34], yaw: -0.2, pitch: 0.42, dist: fit(184, 74, 0.9, 0.84) }; }
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };

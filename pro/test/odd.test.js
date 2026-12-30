@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRun, loadSim } from '../src/sim/index.js';
+import { createRun, levelPlans, loadSim } from '../src/sim/index.js';
 import { ODD } from '../src/game/odd.js';
 import { numbered } from '../src/game/order.js';
 
@@ -26,3 +26,10 @@ for (const { id, building, jobs: [job] } of ODD) {
     assert.ok(job.wishMet({ charges: job.spots.flat().length }));
   });
 }
+for (const id of ['the-stairs', 'the-dino', 'the-donut', 'the-twins']) test(`${id}: the wrong side first, too few or all at once does not win`, () => {
+  for (const { obvious, few, wrong = [], hinge = [] } of Object.values(levelPlans[id])) for (const [name, plan] of [...obvious, ...few, ...wrong, ...hinge]) {
+    const run = createRun(plan);
+    while (!run.done) run.advance(50);
+    assert.ok(run.result.stars <= 1, `${name}: ${run.result.stars} stars`);
+  }
+});

@@ -127,10 +127,12 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   }
   function drawTags() {
     if (scene !== 'board') { tags.innerHTML = ''; return; }
+    const slim = quarter && small() && !flat(); // twelve names on a narrow phone: one short line each
+    tags.classList.toggle('slim', slim);
     tags.innerHTML = levels.filter((l) => !!l.odd === quarter).map((l) => {
       if (wild) { const most = state.best(`${l.id}:chaos`)?.damage; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
       const open = state.isUnlocked(l);
-      return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)} of ${l.jobs.length * 3}` : `${LOCK} closed`}</span></button>`;
+      return `<button class="tag ${open ? '' : 'shut'}" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${open ? `<i class="star">★</i> ${starsOf(l)}${slim ? '' : ` of ${l.jobs.length * 3}`}` : slim ? LOCK : `${LOCK} closed`}</span></button>`;
     }).join('');
     placeTags();
   }
@@ -139,7 +141,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     tags.classList.toggle('early', city.flying);
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
-      return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + 74, p[1]) };
+      return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + (small() && !flat() ? 126 : 74), p[1]) };
     }).sort((a, b) => b.y - a.y);
     // two tags never cover each other: the higher one goes further up, into the sky, and the houses stay free
     list.forEach((t, i) => { for (const o of list.slice(0, i)) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 6 && o.y - t.y < t.h + 8) t.y = o.y - t.h - 8; });

@@ -94,6 +94,25 @@ STYLES['the-robot'] = { ...ODD, tints: [[0, 0x5f7280], [4, STEEL], [8, 0xe08a2c]
   ...[[-3, 0xd8402f], [0.1, 0xf2c838], [3, 0x4fae5a]].map(([x, c]) => [5, [x < 0 ? 3 : 4, 1], [x - 0.9, 18, 5.2, x + 0.9, 19.8, 5.75], 'paintflat', c]),
   [13, [4, 0], [0.4, 44.8, -0.9, 0.6, 49.2, -0.7], 'galv'], [13, [4, 0], [-0.1, 49.2, -1.4, 1.1, 50.4, -0.2], 'paintflat', 0xd8402f],
 ] };
+// a donut with icing and sprinkles, stairs with a carpet, a dinosaur with a back full of spikes, twins with a face each
+const PINK = 0xf27fb4, DOUGH = 0xd99a4e, SCALE = 0x5fa83c, GOLD = 0xf2c838, INK = 0x15191c, CARPET = 0xc4262e;
+STYLES['the-donut'] = { ...ODD, bandHeight: 1.7, tints: [[0, DOUGH], [2, PINK]], extras: [
+  [2, 5.6, 9.2, 1], [3, -7.4, 12.2, 0], [4, 13.5, 15.4, 1], [4, -14.6, 14.2, 0], [5, -17, 18.2, 1], [5, 17.4, 17.2, 0], [6, 14, 21.8, 0], [6, -13.4, 21.6, 1], [7, -17.4, 24, 0], [7, 17.2, 24.4, 1], [8, -12, 27.6, 1], [8, 12.4, 27.4, 0], [9, -6.2, 30.2, 0], [9, 1.6, 30.8, 1], [9, 8.2, 30.6, 1], [10, -2.4, 34, 1], [10, 5.4, 34.4, 0], [10, -9.6, 33.4, 1], [2, -2.2, 8.6, 0], [2, 12.6, 9, 0], [2, -12.6, 8.8, 1], [11, 1.4, 37, 0], [11, -5, 37.2, 0],
+].flatMap(([s, x, y, up], k) => [1, -1].map((z) => { const w = up ? 0.5 : 1.4, h = up ? 1.4 : 0.5, i = Math.floor(x / 4) + 5; return [s, [i, z > 0 ? 1 : 0], [x - w, y - h, z * 4.7, x + w, y + h, z * 5.25], 'paintflat', [0x3c86cf, GOLD, 0xf4f1e6, 0x4fae5a, 0xe0483a][k % 5]]; })) };
+STYLES['the-stairs'] = { ...ODD, bandHeight: 1.5, tints: [0, 1, 2, 3, 4].map((k) => [k * 2, k % 2 ? 0xd8c9a8 : 0xf4efe2]), extras: [0, 1, 2, 3, 4].flatMap((k) => { // the carpet: over the edge of each step, along it and up the next
+  const x = -20 + k * 8, y = 6.4 + k * 6.4, s = k * 2 + 1, i = k * 2, c = (dx0, dy0, dx1, dy1) => [[x + dx0, y + dy0, -2.1, x + dx1, y + dy1, 2.1], 'paintflat', CARPET];
+  return [[s, [i, 0], ...c(-0.55, -6.3, -0.4, 1.4)], [s, [i, 0], ...c(-0.55, 1.25, 0.6, 1.4)], [s, [i, 0], ...c(0.45, 0.05, 0.6, 1.4)], [s, [i, 0], ...c(0.45, 0.05, 4, 0.18)], [s, [i + 1, 0], ...c(4, 0.05, 7.4, 0.18)]];
+}) };
+STYLES['the-dino'] = { ...ODD, bandHeight: 1.7, tints: [[0, 0x4c8a30], [3, SCALE]], extras: [
+  ...[[3, 0, -18, 12.8, 1], [4, 1, -14, 16, 1.2], [5, 2, -10, 19.2, 1.5], [5, 3, -6, 19.2, 1.8], [5, 4, -2, 19.2, 1.8], [5, 5, 2, 19.2, 1.4], [11, 7, 10, 38.4, 1.1]].flatMap(([s, i, x, y, k]) => [[1, 0, 1.4], [0.62, 1.4, 2.5], [0.28, 2.5, 3.4]].map(([w, a, b]) => [s, [i, 1], [x - w * k, y + a * k, -0.5, x + w * k, y + b * k, 0.5], 'paintflat', 0xe08a2c])),
+  [11, [8, 1], [12.1, 35.3, 5.2, 14.7, 37.7, 5.6], 'paintflat', 0xf4f1e6], [11, [8, 1], [13.2, 35.7, 5.5, 14.4, 36.9, 5.75], 'paintflat', INK], [11, [9, 1], [18.4, 36.2, 5.2, 19.1, 36.9, 5.6], 'paintflat', INK],
+  ...[12.6, 14.2, 15.4, 16.8, 18.2, 19.4].map((x) => [9, [x < 16 ? 8 : 9, 1], [x - 0.45, 29.7, 4.6, x + 0.45, 31, 5.25], 'paintflat', 0xf4f1e6]),
+] };
+STYLES['the-twins'] = { ...ODD, bandHeight: 1.5, tints: [[0, 0x35527a], [5, GOLD], [11, 0xf0bd8c]], extras: [[-13.5, 0, 0xd8402f], [13.5, 6, 0x2f7fb8]].flatMap(([m, i, c]) => {
+  const p = (s, x0, y0, z0, x1, y1, z1, t, mat = 'paintflat') => [s, [(x0 + x1) / 2 < 0 ? i : i + 1, 1], [m + x0, y0, z0, m + x1, y1, z1], mat, t];
+  return [...[-2.1, 2.1].flatMap((x) => [p(12, x - 1.1, 39.6, 5.2, x + 1.1, 42.2, 5.6, 0xf4f1e6), p(12, x - 0.15, 39.9, 5.5, x + 0.85, 41.2, 5.75, INK)]), p(11, -2, 36.4, 5.2, 0, 37.1, 5.6, CARPET), p(11, 0, 36.4, 5.2, 2, 37.1, 5.6, CARPET), p(11, -2.7, 37.1, 5.2, -2, 37.9, 5.6, CARPET), p(11, 2, 37.1, 5.2, 2.7, 37.9, 5.6, CARPET),
+    p(13, -3.6, 44.9, -0.6, -0.7, 48.9, 0.6, c), p(13, 0.7, 44.9, -0.6, 3.6, 48.9, 0.6, c), p(13, 0, 45.6, -0.9, 0.8, 47.6, 0.9, c), p(13, -0.8, 45.6, -0.9, 0, 47.6, 0.9, c)];
+}) };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {
