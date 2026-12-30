@@ -724,10 +724,12 @@ const actions = {
   job: (v) => {
     if (ui.phase === 'count') return;
     const [lv, id] = v.split(' ');
-    const prevKey = state.key;
+    const prevKey = ui.key ?? state.key; // whose fall is on the screen: show() has set the new job already
     if (lv !== level.id) { menu.back({ level: lv, job: id }); return; } // another house: the way leads through the city
     if (!state.setJob(lv, id)) return;
+    ui.key = state.key; ui.type = 'cut';
     if (plan().charges.some((c) => !c.no)) state.reset(); // a plan from before the numbers
+    if (!chaos()) for (const c of plan().charges) if (c.type === 'mega') c.type = 'cut'; // an older save may hold some
     view.setGoal(state.job.goal);
     leaveFall();
     runsByJob.set(prevKey, { run: ui.run, runDamage: ui.runDamage, last: ui.last, lastDamage: ui.lastDamage });
@@ -924,7 +926,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'PageDown') { e.preventDefault(); setFloor(ui.floor === null ? FLOORS - 1 : ui.floor - 1); }
   if (e.code === 'Space') { e.preventDefault(); if (ui.phase === 'count' || ui.phase === 'plunger') { plunge.key = true; skip(); } /* held early: the plunger goes down as soon as it is there */ else if (skip() || (film && !e.repeat && skipFilm())) return; else if (ui.phase === 'playing') return; else if (ui.step === 'inspect' && !e.repeat) actions.pause(); }
   if (e.code === 'Enter') skip();
-  if (e.code === 'KeyR' && ui.step === 'inspect' && ui.result && !e.repeat && !e.ctrlKey && !e.metaKey) actions[ui.result.chaos ? 'back' : 'change'](); // the whole plan is still there
+  if (e.code === 'KeyR' && ui.step === 'inspect' && ui.result && !ui.showing && !menu.busy && !e.repeat && !e.ctrlKey && !e.metaKey) actions[ui.result.chaos ? 'back' : 'change'](); // the whole plan is still there
   if (e.code === 'Escape') { e.preventDefault(); if (skipFilm()) return; if (ui.preview) actions.cancel(); else if (ui.betting) actions.bet(); else actions.city(); }
   const cam = { Digit1: 'street', Digit2: 'roof', Digit3: 'drone', Digit4: 'inside' }[e.code];
   if (cam) actions.cam(cam);
@@ -1083,6 +1085,7 @@ function prepare() {
   };
   // the cords and charges as the film's close look shows them: there when everything is drawn once (view.setRun), gone again
   rigs.sync(new Map(ui.fired.charges.map((c) => [c.id, { type: c.type, delay: c.delay }])), 99);
+  stage.now?.moon(!!ui.fired.chaos?.moon);
   view.setRun(ui.run);
   rigs.sync(null);
   view.setSiteDamage?.(ui.runDamage);
@@ -1167,7 +1170,9 @@ function inspect() {
   if (ending?.on) stage.now?.town(1, 3);
   if (s.goal && job.secret?.met({ plan: p, houses: m.houses })) { ui.result.secret = job.secret.text; state.found(state.key); }
   shots[state.key] = (shots[state.key] ?? 0) + 1;
+  const shut = LEVELS.filter((l) => !state.isUnlocked(l));
   state.won(state.key, s.stars, { pay: s.pay, charges: p.charges.length });
+  if (shut.some((l) => state.isUnlocked(l))) sounds.work('unlock', { at: 1.5 }); // after the stars and the till
   state.fell(state.key, s.goal);
   if (teaching() && tutor === 2 && s.goal) tutor = 3;
   state.clearSurcharge();
@@ -1202,7 +1207,7 @@ function wrecked() {
     const el = $('#cost'), k = seconds ? Math.min(1, (performance.now() - t0) / 1000 / seconds) : 1;
     if (!el || ui.step !== 'inspect') return;
     el.textContent = money(d.total * (1 - (1 - k) ** 3));
-    if (k < 1) { if (performance.now() - heard > 70) { heard = performance.now(); sounds.work('tick', { pitch: 0.8 + k, gain: 0.7 }); } requestAnimationFrame(count); } else { sounds.play('stamp'); if (d.share > 0.95) sound.crowd(true, 0.05); }
+    if (k < 1) { if (performance.now() - heard > 70) { heard = performance.now(); sounds.work('tick', { pitch: 0.8 + k, gain: 0.7 }); } requestAnimationFrame(count); } else { ui.result.counted = true; sounds.play('stamp'); if (d.share > 0.95) sound.crowd(3, 0.05); }
   }());
 }
 /** a fall of the training: its last picture and three short lines, no sheet */
@@ -1231,6 +1236,7 @@ function photo(hits) {
 function leaveFall() {
   ui.phase = 'idle'; ui.playing = false; ui.showLast = false; ui.showWhy = false; ui.showing = false; film = null;
   view.setRun(null);
+  stage.now?.moon(false);
   ending?.stop();
   stage.now?.town(0, 1);
   ground.loads(null);
@@ -1533,7 +1539,7 @@ function trayChaos() {
     ${phone() ? '' : `<div class="row">${fire}</div>`}</div></div>`;
 }
 function trayMess(r) {
-  return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">0</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
+  return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${r.counted ? money(r.total) : 0}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
     <div class="row keys">${btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
 }

@@ -30,6 +30,7 @@ await withJobs({ extra: ['--mute-audio'], init: ear }, async (page, [name, , , p
     await page.keyboard.up('Space');
   }
   const tick = (n) => page.waitForFunction((k) => window.game.ui.tick >= window.game.ui.run.fireTick + k, n, { timeout: 30000 });
+  await page.evaluate(() => window.game.state.set('music', false)); // the city has its music; here the job must be silent
   await page.keyboard.press('Shift'); await wait(500);
 
   await fire(); await tick(100);

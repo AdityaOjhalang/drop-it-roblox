@@ -21,6 +21,8 @@ export const WORK = {
   horn: [{ t: [311, 309], w: 'square', gain: 0.07, len: 0.42, soft: 0.02 }, { t: [370, 368], w: 'square', gain: 0.06, len: 0.42, soft: 0.02 }],
   // the inspection
   star: [{ t: [135, 48], gain: 0.8, len: 0.16 }, { n: [1000, 220], q: 0.7, gain: 0.6, len: 0.06 }, { t: [880, 877], gain: 0.2, at: 0.01, len: 0.5 }, { t: [2217, 2210], gain: 0.06, at: 0.01, len: 0.32 }],
+  // a new building: a key turns, the lock gives, three notes go up
+  unlock: [{ n: [2600, 1500], q: 2, gain: 0.4, len: 0.02 }, { n: [2100, 900], q: 1.5, gain: 0.45, at: 0.11, len: 0.03 }, { t: [320, 200], gain: 0.25, at: 0.11, len: 0.07 }, ...[523, 659, 784].map((f, i) => ({ t: [f, f], gain: 0.15, at: 0.22 + i * 0.11, len: i === 2 ? 0.55 : 0.2 })), { t: [1568, 1565], gain: 0.05, at: 0.44, len: 0.5 }],
   coin: [{ t: [1760, 1750], gain: 0.05, len: 0.035 }, { n: [4200, 3200], q: 3, gain: 0.1, len: 0.012 }],
   till: [{ t: [1318, 1316], gain: 0.13, len: 0.3 }, { t: [1976, 1972], gain: 0.1, at: 0.07, len: 0.42 }, { n: [2400, 1300], q: 1, gain: 0.25, len: 0.03 }],
   slip: [{ t: [880, 250], w: 'triangle', gain: 0.16, len: 0.34, soft: 0.02 }, { t: [140, 80], gain: 0.4, at: 0.42, len: 0.07 }, { t: [130, 76], gain: 0.22, at: 0.54, len: 0.06 }],

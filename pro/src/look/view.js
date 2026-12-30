@@ -310,6 +310,7 @@ export function createView(canvas, building, options = {}) {
     if (next !== tick) leapt = jumped;
     if (jumped) { shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
     rocks.pose(next);
+    if (!jumped && next > tick) hearRocks(tick, next);
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
     site?.userData.pose?.(next); // what falls against the houses next door
     const happen = (e, vy) => {
@@ -482,14 +483,26 @@ export function createView(canvas, building, options = {}) {
       if (!quiet && H.windows.some((o) => o.b === body)) sound.glassRain({ dist: camera.position.distanceTo(at.set(...w)), amount: 1.6 });
     };
   }
+  /** chaos: the meteor whistles down, the ball rumbles nearer. Said in every picture in which they move (look/sound.js) */
+  function hearRocks(from, to) {
+    for (const r of run.rocks ?? []) {
+      const i = Math.floor(to), T = r.track, p = [0, 1, 2].map((k) => T[i * 3 + k] ?? 0);
+      if (r.hit && from < r.hit && to >= r.hit) sound[r.kind === 'ball' ? 'pins' : 'meteorHit']({ dist: camera.position.distanceTo(at.set(...p)) });
+      const speed = i ? Math.hypot(...p.map((v, k) => v - T[(i - 1) * 3 + k])) : 0; // m a tick
+      if (!(speed > 0.02) || (r.gone && to >= r.gone)) continue;
+      const near = Math.max(0, 1 - Math.hypot(...p.map((v, k) => v - r.goal[k])) / Math.hypot(...r.from.map((v, k) => v - r.goal[k])));
+      if (r.kind === 'meteor') sound.whistle({ k: near });
+      else sound.roll({ amount: Math.min(1, speed / 0.3) * (0.2 + 0.8 * near * near) });
+    }
+  }
   /** the kick and the boom of an event; the sound travels slower than the light */
   const at = new THREE.Vector3(), side = new THREE.Vector3(), jolt = new THREE.Vector3();
-  function feel({ type, x, y, z, strength = 1, body = -1 }, power = 1) {
+  function feel({ type, x, y, z, strength = 1, body = -1, boost = 0 }, power = 1) {
     if (type === 'settled') return;
     const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
     const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
     at.set(x, y, z);
-    if (type === 'blast') { sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110 }); }
+    if (type === 'blast') { sound.blast({ dist: d, power, pan, isSky: H.size.h >= 110, mega: boost > 0 && body >= 0 }); } // a meteor has a boost and no body
     else if (type === 'impact') { if (strength > 0.3) { cameras.kickTremble(strength * (isTower ? 1.3 : 0.8), d, reach); sound.impact({ dist: d, strength, pan, isTower, floor: H.bodies[body]?.kind === 'slab' }); } }
     else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });

@@ -86,7 +86,8 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
   const ends = ctx.createGain(); ends.gain.value = 1; ends.connect(limiter); // these stay beside the compressor: no bang pumps them
   // only a film moves these: how loud the fall is where the camera is now, and a clearer sound for small loudspeakers
   const world = ctx.createGain(), clear = ctx.createBiquadFilter(), boom = ctx.createBiquadFilter(); clear.type = 'highshelf'; clear.frequency.value = 700; clear.gain.value = 0; boom.type = 'lowshelf'; boom.frequency.value = 130; boom.gain.value = 0;
-  master.connect(breath).connect(comp).connect(weight).connect(boom).connect(clear).connect(shaper).connect(world).connect(limiter).connect(last).connect(destination);
+  const air = ctx.createBiquadFilter(); air.type = 'lowpass'; air.frequency.value = rate / 2; // open all the way, except under moon gravity
+  master.connect(air).connect(breath).connect(comp).connect(weight).connect(boom).connect(clear).connect(shaper).connect(world).connect(limiter).connect(last).connect(destination);
 
   // What happens in the fall goes through `scene`: at a cut of the film the sounds of the last place are let go, and the next ones get a new one
   let scene = ctx.createGain(), dry = false;
@@ -146,7 +147,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
 
   // Drum-roll state: keeps consecutive blasts crisp and articulate instead of smearing into mush
   const recentBlasts = [];
-  let lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9;
+  let lastGroan = -9, lastCrack = -9, lastRoar = -9, lastBlast = -9, lastMega = -9;
   const lastHall = [-9, -9]; // boards, plaster
   const recentHits = []; // [arrival, strength] of the landings of the last half second
 
@@ -222,8 +223,74 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     }
   }
 
+  // ---------------- chaos mode: what comes from outside, and the moon
+  /** a loop that is silent until it is said again in every picture; when nobody says it any more, it dies away */
+  function said(node, value, at, soft) { const g = node.gain; g.cancelScheduledValues(at); g.setTargetAtTime(value, at, soft); if (value) g.setTargetAtTime(0, at + 0.25, 0.09); }
+  let falling = null, rolling = null, moonlight = null;
+  function fallingThing() {
+    if (falling) return falling;
+    const out = ctx.createGain(), tones = [1, 1.52].map((r, i) => { const o = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = i ? 0.3 : 1; o.frequency.value = 1800 * r; o.connect(g).connect(out); o.start(0); return [o.frequency, r]; });
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); src.buffer = white; src.loop = true; f.type = 'bandpass'; f.Q.value = 9; g.gain.value = 1.4; src.connect(f).connect(g).connect(out); src.start(0);
+    out.gain.value = 0; out.connect(master);
+    return (falling = { out, tones: [...tones, [f.frequency, 1]] });
+  }
+  function rollingThing() {
+    if (rolling) return rolling;
+    const out = ctx.createGain(), bumps = ctx.createGain(), low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.frequency.value = 90;
+    for (const [buf, gain, to] of [[brown, 1.5, low], [pink, 0.22, bumps]]) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = buf; s.loop = true; g.gain.value = gain; s.connect(g).connect(to); s.start(0, 0.3); }
+    const sine = ctx.createOscillator(), sg = ctx.createGain(); sine.frequency.value = 47; sg.gain.value = 0.35; sine.connect(sg).connect(bumps); sine.start(0);
+    low.connect(bumps); bumps.gain.value = 0.7;
+    const lfo = ctx.createOscillator(), depth = ctx.createGain(); lfo.frequency.value = 7; depth.gain.value = 0.3; lfo.connect(depth).connect(bumps.gain); lfo.start(0); // the holes come round
+    out.gain.value = 0; bumps.connect(out).connect(master);
+    return (rolling = { out, low: low.frequency, turn: lfo.frequency });
+  }
+
   const api = {
     output: limiter,
+
+    /** the meteor on its way, k 0 (just seen) to 1 (there): a falling whistle that grows */
+    whistle({ k = 0, at = ctx.currentTime } = {}) {
+      const w = fallingThing();
+      for (const [f, r] of w.tones) f.setTargetAtTime((1900 - 1420 * k) * r, at, 0.05);
+      said(w.out, 0.035 + 0.2 * k * k, at, 0.05);
+    },
+    /** the bowling ball, amount 0 to 1: a rumble that grows as it comes */
+    roll({ amount = 0, at = ctx.currentTime } = {}) {
+      const r = rollingThing();
+      r.low.setTargetAtTime(70 + 260 * amount, at, 0.08); r.turn.setTargetAtTime(5 + 5 * amount, at, 0.1);
+      said(r.out, 0.85 * amount, at, 0.08);
+    },
+    /** the ball strikes: a heavy knock, then wooden pins that fly and fall */
+    pins({ dist = 40, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1, 48 / Math.max(14, dist));
+      pitchTone({ freq: 90, to: 30, gain: 0.8 * near, at: t, attack: 0.003, decay: 0.45 });
+      for (let i = 0; i < 16; i++) {
+        const s = t + (i < 7 ? i * 0.022 : 0.16 + dice(0.75)), f = dice(1150, 520), g = (i < 7 ? 0.5 : 0.28) * near, pan = dice(0.7, -0.7);
+        pitchTone({ type: 'triangle', freq: f, to: f * 0.9, gain: g, at: s, attack: 0.001, decay: dice(0.11, 0.05), pan });
+        pitchTone({ freq: f * 2.71, to: null, gain: g * 0.35, at: s, attack: 0.001, decay: 0.045, pan });
+        noiseBurst({ buf: white, type: 'bandpass', freq: f * 3.4, q: 2, gain: g * 0.8, at: s, attack: 0.001, decay: 0.018, pan, from: dice(1.4) });
+      }
+    },
+    /** the meteor lands: under its fire a very deep hit, and the ground that goes on */
+    meteorHit({ dist = 40, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1.1, 60 / Math.max(14, dist));
+      pitchTone({ freq: 52, to: 18, gain: 1.3 * near, at: t, attack: 0.006, decay: 2.3 });
+      pitchTone({ type: 'triangle', freq: 130, to: 30, gain: 0.45 * near, at: t, attack: 0.003, decay: 0.6, lp: 240 });
+      noiseBurst({ buf: brown, type: 'lowpass', freq: 420, to: 34, gain: 1.0 * near, at: t + 0.02, attack: 0.03, decay: 3, from: dice(1.4) });
+      for (let i = 0; i < 12; i++) noiseBurst({ buf: pink, type: 'bandpass', freq: dice(900, 240), q: 2, gain: 0.3 * near * (1 - i / 14), at: t + 0.25 + i * 0.13 + dice(0.08), attack: 0.002, decay: 0.09, pan: dice(0.8, -0.8), from: dice(1.4) });
+    },
+    /** moon gravity: a little muffled, and everything hangs in the air a moment longer */
+    moon(on, at = ctx.currentTime) {
+      if (!on && !moonlight) return;
+      if (!moonlight) {
+        const send = ctx.createGain(), wait = ctx.createDelay(1), dull = ctx.createBiquadFilter(), again = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+        send.gain.value = 0; wait.delayTime.value = 0.27; dull.type = 'lowpass'; dull.frequency.value = 900; again.gain.value = 0.38; lfo.frequency.value = 0.35; depth.gain.value = 0;
+        master.connect(send).connect(wait).connect(dull).connect(air); dull.connect(again).connect(wait); lfo.connect(depth).connect(air.frequency); lfo.start(0);
+        moonlight = { send, depth };
+      }
+      air.frequency.setValueAtTime(on ? 1900 : rate / 2, at);
+      moonlight.depth.gain.setValueAtTime(on ? 450 : 0, at); moonlight.send.gain.setValueAtTime(on ? 0.34 : 0, at);
+    },
 
     /** Said again in every picture of a film; when nobody says it any more, it dies away. wind: of a roof, 0 to 1; rush: of the flight; roll: how near the dust is; talk: people far off; loud: the fall itself; silent: 1 nothing at all is heard */
     film({ wind = 0, rush = 0, roll = 0, talk: people = 0, silent = 0, loud = 1 }, at = ctx.currentTime) {
@@ -237,7 +304,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     cut({ seconds = 0.3, room = 0 } = {}, at = ctx.currentTime) {
       const old = scene; old.gain.setValueAtTime(1, at); old.gain.setTargetAtTime(0, at, seconds / 3);
       scene = ctx.createGain(); scene.connect(master); dry = !!room;
-      recentBlasts.length = recentHits.length = 0; lastGroan = lastCrack = lastRoar = lastBlast = -9; Object.assign(glass, { last: -99, crash: -9, panes: 0, crashes: 0, landed: 0, when: -9 });
+      recentBlasts.length = recentHits.length = 0; lastGroan = lastCrack = lastRoar = lastBlast = lastMega = -9; Object.assign(glass, { last: -99, crash: -9, panes: 0, crashes: 0, landed: 0, when: -9 });
     },
 
     /** how loud the town is, 0 to 1, and how long it takes to get there */
@@ -277,7 +344,7 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
      * - Automatic drum-roll tightening when multiple charges fire in rapid sequence
      * - Discrete early slapback echoes off the surrounding houses
      */
-    blast({ dist = 35, power = 1, pan = 0, streetWidth = 34, isSky = false, at = ctx.currentTime } = {}) {
+    blast({ dist = 35, power = 1, pan = 0, streetWidth = 34, isSky = false, mega = false, at = ctx.currentTime } = {}) {
       const delay = Math.max(0, dist / SPEED_OF_SOUND);
       const t = at + delay;
 
@@ -308,6 +375,14 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
       // 2. The low push follows the crack and is felt more than heard; short in a quick row, so that every charge stays apart
       pitchTone({ type: 'sine', freq: (74 + 10 * power) * pitchVar, to: 25, gain: 1.35 * level, at: t + 0.012, attack: 0.006, decay: (0.34 + 0.32 * power) * tailTight, pan: pan * 0.35 });
       pitchTone({ type: 'triangle', freq: 170 * pitchVar, to: 48, gain: 0.26 * level, at: t + 0.004, attack: 0.002, decay: 0.08 * tailTight, pan: pan * 0.5, lp: 380 });
+
+      // a mega bomb goes further down and lasts longer; a row of them shares one such tail
+      if (mega && t - lastMega > 0.3) {
+        lastMega = t;
+        pitchTone({ freq: 47, to: 17, gain: 1.1 * level, at: t + 0.02, attack: 0.008, decay: 3 });
+        pitchTone({ freq: 63, to: 24, gain: 0.7 * level, at: t + 0.11, attack: 0.01, decay: 0.8 });
+        noiseBurst({ buf: brown, type: 'lowpass', freq: 260, to: 32, gain: 0.85 * level, at: t + 0.04, attack: 0.04, decay: 3.6, from: dice(1.4) });
+      }
 
       // 3. The body of the bang, dull, and what rolls on behind it
       noiseBurst({ buf: pink, type: 'lowpass', freq: Math.min(airCut * 0.5, 1500 * pitchVar), to: 120, gain: 0.5 * level, at: t + 0.006, attack: 0.003, decay: (0.17 + 0.14 * power) * tailTight, pan });
@@ -459,7 +534,7 @@ export const stage = { now: null };
 
 /** Live Web Audio wrapper used by createView(); creates AudioContext lazily so it automatically inherits menu/sounds.js tapAudio() volume & mute. */
 export function createSound(enabled = true) {
-  let ctx = null, engine = null, tap = null, silent = !enabled;
+  let ctx = null, engine = null, tap = null, silent = !enabled, mooned = false;
 
   function start() {
     if (silent) return false;
@@ -471,6 +546,7 @@ export function createSound(enabled = true) {
     if (!AC) return false;
     ctx = new AC();
     engine = createSoundEngine(ctx, ctx.destination);
+    if (mooned) engine.moon(true);
     return true;
   }
 
@@ -478,6 +554,8 @@ export function createSound(enabled = true) {
   const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
+  const hidden = () => { if (document.hidden) ctx?.suspend?.().catch(() => {}); else unlock(); };
+  document.addEventListener('visibilitychange', hidden);
 
   let held = false;
   const live = stage.now = {
@@ -496,6 +574,11 @@ export function createSound(enabled = true) {
     fallRoar(opts) { if (start()) engine.fallRoar(opts); },
     impact(opts) { if (start()) engine.impact(opts); },
     hall(opts) { if (start()) engine.hall(opts); },
+    whistle(opts) { if (start()) engine.whistle(opts); },
+    roll(opts) { if (start()) engine.roll(opts); },
+    pins(opts) { if (start()) engine.pins(opts); },
+    meteorHit(opts) { if (start()) engine.meteorHit(opts); },
+    moon(on) { mooned = !!on; if (ctx && !silent) engine.moon(mooned); },
     // Backwards-compatible shims
     boom(delay, strength = 1) { if (start()) engine.blast({ dist: Math.max(0, delay * SPEED_OF_SOUND), power: strength }); },
     rumble(delay, strength = 1) { if (start()) engine.impact({ dist: Math.max(0, delay * SPEED_OF_SOUND), strength }); },
@@ -507,13 +590,13 @@ export function createSound(enabled = true) {
     },
     warm() { try { start(); } catch { /* autoplay blocked until gesture */ } },
     mute(on) { silent = !!on || !enabled; if (on) ctx?.suspend?.().catch(() => {}); else ctx?.resume?.().catch(() => {}); },
-    dispose() { clearInterval(birds); if (stage.now === live) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); ctx?.close?.(); },
+    dispose() { clearInterval(birds); if (stage.now === live) stage.now = null; removeEventListener('pointerdown', unlock, true); removeEventListener('keydown', unlock, true); document.removeEventListener('visibilitychange', hidden); ctx?.close?.(); },
     /** for a recording: every call is written down with the second of the film, nothing is played; see tools/film-record.mjs. null: over */
     tape(list, clock) { taped = list && { list, clock }; },
   };
   let taped = null;
   // the calls of a fall go through here
-  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall']) {
+  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon']) {
     const play = live[name];
     live[name] = (...a) => { if (held && name !== 'cut') return; if (taped) taped.list.push([taped.clock(), name, a]); else return play(...a); };
   }
@@ -526,7 +609,7 @@ export async function playTape(list, seconds, rate = 48000) {
   for (const [t, name, a] of list) {
     const at = Math.max(0, t);
     if (name === 'film' || name === 'cut') engine[name](a[0], at);
-    else if (name === 'slow' || name === 'hush') engine[name](a[0], at);
+    else if (name === 'slow' || name === 'hush' || name === 'moon') engine[name](a[0], at);
     else if (name === 'town') { engine.town(a[0], a[1], at); if (a[0]) for (let k = 1; k < 5; k++) engine.birds({ at: at + k * 3.2, seconds: 3 }); }
     else engine[name]({ ...a[0], at });
   }

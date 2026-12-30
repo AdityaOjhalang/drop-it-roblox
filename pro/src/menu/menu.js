@@ -1,5 +1,6 @@
 // The start screen and the contract board: a city, a few sheets of paper, and the way into a job and back.
 // It knows nothing about the game except: load(level), enter(...) and leave().
+import { createMusic } from './music.js';
 import { money } from '../game/rules.js';
 import { chaosJob } from '../game/chaos.js';
 import { createCity } from './city.js';
@@ -27,6 +28,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     <p id="wait" class="paper" hidden>Unrolling the drawings…</p>
     <p id="keyhelp" class="paper"></p>`;
   document.body.append(root);
+  const music = createMusic(() => state.settings.music !== false); // the start screen and the board
   const tags = $('#tags', root), sheet = $('#contract', root), settings = $('#settings', root), hold = $('#cityhold', root);
 
   let scene = 'off', at = null, job = null, city = null, live = false, busy = false, came = false, skip = null, ask = false, loadSoon = 0, still = null; // still: the photo of the city, until the city itself is there
@@ -90,6 +92,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function show(next, house = null) {
     const before = scene, from = at;
     scene = next; at = house;
+    music.play(next !== 'off');
     if (!city && (next === 'board' || next === 'house')) openCity(next === 'house' ? { house } : quarter ? 'odd' : next); // sooner than planned
     if (next === 'house') quarter = !!level(house).odd;
     root.dataset.scene = next;
@@ -180,6 +183,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     settings.innerHTML = `<h2>Settings</h2>
       <label class="line"><span>Volume</span><input id="volume" type="range" min="0" max="1" step="0.05" value="${s.volume}" style="--at:${s.volume * 100}%"><output>${Math.round(s.volume * 100)} %</output></label>
       ${flip('mute', 'Sound', s.muted ? 'off' : 'on', !s.muted)}
+      ${flip('music', 'Music', s.music === false ? 'off' : 'on', s.music !== false)}
       <div class="line"><span>Graphics</span><span class="seg">${GRAPHICS.map(([k, t]) => btn(`graphics ${k}`, t, s.graphics === k ? 'on' : 'steel', `aria-pressed="${s.graphics === k}"`)).join('')}</span></div>
       <p class="note" id="measured"></p>
       ${flip('slow', 'Slow motion', s.slow ? 'when a house lets go' : 'never by itself', s.slow)}
@@ -209,6 +213,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   async function take(levelId, jobId) {
     if (busy || (jobId !== 'chaos' && !state.isUnlocked(level(levelId)))) return;
     busy = true;
+    music.play(false); // the work begins
     clearTimeout(loadSoon);
     const far = scene !== 'house' || at !== levelId, game = host.load(levelId);
     root.classList.add('leaving');
@@ -286,7 +291,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     play: () => { if (learns()) { does.train(); return; } const { l, j } = onward(); take(l.id, j.id); },
     train: () => take(training.id, training.jobs[0].id),
     take: () => take(at, job.id),
-    start: () => { came = false; show('start'); focusFirst(); },
+    start: () => { came = false; wild = false; city?.relock(); show('start'); focusFirst(); },
     chaos: () => { wild = true; city?.relock(); quarter = !!state.level.odd; show('board'); focusFirst(); },
     board: () => { if (scene === 'start') { quarter = !!state.level.odd; wild = false; city?.relock(); } show('board'); focusFirst(); },
     quarter: (odd) => { quarter = !!odd; show('board'); focusFirst(); refocus(`quarter${odd && ' odd'}`); },
@@ -296,6 +301,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     next: () => { step(1); refocus('next'); },
     job: (id) => { job = level(at).jobs.find((j) => j.id === id); drawSheet(false); $('.page', sheet).classList.add('turned'); refocus(`job ${id}`); },
     mute: () => { state.set('muted', !state.settings.muted); setSound(); drawSettings(); },
+    music: () => { state.set('music', state.settings.music === false); music.play(true); drawSettings(); },
     slow: () => { state.set('slow', !state.settings.slow); drawSettings(); },
     film: () => { state.set('film', state.settings.film === false); drawSettings(); },
     calm: () => { state.set('calm', !reduced); setCalm(!reduced); drawSettings(); },
@@ -310,7 +316,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     keep: () => { ask = false; drawSettings(); refocus('ask'); },
     wipe: () => { state.wipe(); host.wiped(); ask = false; came = false; sounds.play('sheet'); openCity('start'); show('start'); focusFirst(); },
   };
-  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
+  const NOISE = { play: null, train: null, take: null, board: 'paper', chaos: 'stamp', quarter: 'paper', house: null, job: 'paper', prev: null, next: null, mute: 'switch', music: 'switch', slow: 'switch', film: 'switch', calm: 'switch', settings: 'sheet', start: 'paper', wipe: null };
   root.addEventListener('click', (e) => {
     const b = e.target.closest('[data-go]');
     if (!b || busy) return;

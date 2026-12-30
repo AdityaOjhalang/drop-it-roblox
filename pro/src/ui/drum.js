@@ -35,24 +35,24 @@ export const drumStyle = `
 #chargeBox:has(.drumdesk),#tray.plan .drumdesk+.side{min-height:0}
 #tray.plan:has(.drumdesk){padding-bottom:16px}
 .drumdesk{display:flex;flex-direction:column;gap:12px;width:470px;flex:none}
-.turns{background:#f7f1e0;border:2px solid var(--ink);border-radius:3px}
+.turns{background:var(--inset);border-radius:var(--rb);overflow:hidden}
 .turns>div{position:relative;display:flex;height:150px}
 .turns svg{position:absolute;left:0;top:0;width:100%;height:104px}
 .turns path{fill:none;vector-effect:non-scaling-stroke}
 .turns .legs{stroke-width:12px}
-.turns .edge{stroke:var(--ink);stroke-width:19px}
+.turns .edge{stroke:#0d1014;stroke-width:19px}
 .turns .road{stroke:#b9b4a8;stroke-width:14px}
 .turns .edge.chain{stroke:var(--marker);stroke-width:23px}
 .turns .road.chain{stroke:#ffd23f}
 .turns .gone{stroke:#8d8574;stroke-width:2px;stroke-dasharray:4 4}
 .turns button{flex:1 1 0;min-width:0;padding:0;border:0;background:none;position:relative;color:var(--ink)}
 .turns button:hover{background:rgba(255,210,63,.28)}
-.turns em{position:absolute;left:50%;transform:translate(-50%,-50%);padding:2px 3px;border:2px solid var(--ink);border-radius:3px;font:var(--t-label);font-style:normal;color:#fff;background:#d8392b}
-.turns em.hand{color:var(--ink);background:#ff9a3c}
+.turns em{position:absolute;left:50%;transform:translate(-50%,-50%);padding:2px 3px;border:2px solid #0d1014;border-radius:3px;font:var(--t-label);font-style:normal;color:#fff;background:#d8392b}
+.turns em.hand{color:var(--main-ink);background:#ff9a3c}
 .turns i,.turns button>b{position:absolute;left:0;right:0;text-align:center}
 .turns i{bottom:24px;font:var(--t-label);font-style:normal}
 .turns i::after{content:"%"}
-.turns i.over{color:#fff;background:var(--marker)}
+.turns i.over{color:var(--main-ink);background:var(--marker)}
 .turns button>b{bottom:1px;font:var(--t-button)}
 .turns>p{display:flex;justify-content:space-between;padding:1px 8px 3px;font:var(--t-label);color:var(--soft);max-width:none}
 @media (min-width:901px) and (max-width:1420px) and (min-height:521px){.drumdesk{width:420px}#planwrap.ring{height:240px}}

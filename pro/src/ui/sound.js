@@ -3,7 +3,7 @@ const rand = (a = 1, b = 0) => b + Math.random() * (a - b);
 
 export function createSound() {
   let ctx = null, out = null, noise = null, brown = null, rumbleGain = null, rumbleLevel = 0;
-  let muted = false, clacks = 0, lastClack = 0, lastCrack = 0, beat = 0, creakAt = 0;
+  let muted = false, clacks = 0, lastClack = 0, lastCrack = 0, beat = 0, creakAt = 0, misses = 0;
   try { muted = localStorage.getItem('dropit-pro-muted') === '1'; } catch { /* the chat frame has no storage */ }
 
   // the noise is made before the first tap, not during it
@@ -202,24 +202,22 @@ export function createSound() {
       else if (kind === 2) { for (let i = 0; i < 4; i++) { note(2100, i * 0.07, 0.09, 'sine', 0.3); note(2760, i * 0.07, 0.09, 'sine', 0.2); } }
       else { note(98, 0, 0.22, 'sawtooth', 0.5); note(73, 0.24, 0.4, 'sawtooth', 0.55); }
     },
-    /** a small crowd: 'hey!' when there are stars, a falling 'oh' when not */
-    crowd(happy, delay = 0) {
+    /** the people behind the fence, after the result. Three stars: a cheer; one or two: hands; none: 'ooh', now and then the trombone */
+    crowd(stars, delay = 0) {
       if (!ctx) return;
-      const base = happy ? [392, 494, 587] : [247, 294, 330];
-      for (const [i, f] of base.entries()) {
-        const t = ctx.currentTime + delay + i * 0.03;
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.setValueAtTime(f * (happy ? 0.9 : 1.05), t);
-        o.frequency.exponentialRampToValueAtTime(f * (happy ? 1.12 : 0.72), t + 0.5);
-        const bp = ctx.createBiquadFilter();
-        bp.type = 'bandpass';
-        bp.frequency.value = happy ? 1100 : 600;
-        bp.Q.value = 3;
-        o.connect(bp).connect(env(0.35, t, 0.07, 0.55));
-        o.start(t);
-        o.stop(t + 0.75);
-      }
+      const clap = (n, seconds, peak) => { for (let i = 0; i < n; i++) burst({ freq: rand(2300, 900), q: 1.4, peak: peak * rand(1, 0.45), decay: rand(0.05, 0.025), at: delay + (seconds * (i + rand(0.8))) / n }); };
+      /** one throat: from f to `to`, through the hollow of a mouth */
+      const voice = (at, f, to, dur, mouth, peak, q = 3) => {
+        const t = ctx.currentTime + at, o = ctx.createOscillator(), bp = ctx.createBiquadFilter();
+        o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
+        bp.type = 'bandpass'; bp.frequency.value = mouth; bp.Q.value = q;
+        o.connect(bp).connect(env(peak, t, dur * 0.25, dur * 0.75)); o.start(t); o.stop(t + dur + 0.1);
+      };
+      if (stars >= 3) { clap(46, 1.5, 0.42); for (const f of [233, 294, 349, 440, 523]) voice(delay + rand(0.16), f * rand(1, 0.95), f * rand(1.32, 1.2), rand(1.2, 0.85), rand(1250, 950), 0.17); }
+      else if (stars === 2) clap(26, 1.2, 0.42);
+      else if (stars === 1) clap(10, 1.1, 0.42);
+      else if (++misses % 3) for (const f of [147, 175, 220, 262]) voice(delay + rand(0.1), f * rand(1.1, 1.04), f * 0.82, rand(1.1, 0.85), rand(520, 390), 0.22); // ooh
+      else [[294, 0, 0.3], [277, 0.34, 0.3], [262, 0.68, 0.9]].forEach(([f, at, dur], i) => { voice(delay + at, f * 0.97, f * (i < 2 ? 1 : 0.9), dur, 620, 0.2, 1.2); voice(delay + at, f * 0.485, f * (i < 2 ? 0.5 : 0.45), dur, 320, 0.12, 1); }); // wah, wah, waaah
     },
     /** one more star */
     ding(n) { if (ctx) { tone({ freq: 660 * 1.26 ** n, peak: 0.35, decay: 0.3 }); api.stamp(); } },

@@ -4,6 +4,7 @@
 // (out/sound/log). --again: takes these notes from last time, for work on src/look/sound.js alone; what decides when to call it (view.js) needs a new film.
 // --without: leaves some calls out, to measure what they add. --seed: other dice, as in another session. --films: only the films. --hands: only the small sounds.
 // Then it renders the notes with the engine (--from: another version of sound.js) at 48 kHz and measures. All dB; "heard": K-weighted as in ITU-R BS.1770.
+// --new [--to folder]: only the sounds of chaos mode, the crowd, the new lock and the music, each as a .wav.
 //   peak      the highest sample            LUFS     the whole film, with the gates of BS.1770
 //   bang      loudest 0.1 s of the charges  over quiet: against the 0.4 s before the first one
 //   landing   loudest 0.1 s of the first landing, and "falls": the loudest 0.1 s from there on without the 0.4 s after each charge; against the bang
@@ -26,14 +27,14 @@ const kinds = (arg('plans') ?? 'good,bad').split(','), only = arg('only')?.split
 const engineFile = arg('from') ?? `${root}src/look/sound.js`;
 
 // ---------------- 1. the notes
-if (!has('again') && !has('hands')) {
+if (!has('again') && !has('hands') && !has('new')) {
   const listen = { name: 'listen', setup(b) { b.onLoad({ filter: /look[\\/]sound\.js$/ }, ({ path }) => ({ contents: `${readFileSync(path, 'utf8').replace('export function createSound(', 'function createSound0(')}\nexport function createSound(on) { return (stage.now = window.__wrap(createSound0(on))); }` })); } };
   const { outputFiles } = await build({ absWorkingDir: root, entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', write: false, plugins: [listen], loader: { '.jpg': 'dataurl', '.webp': 'dataurl', '.png': 'dataurl' }, legalComments: 'none' });
   writeFileSync(`${OUT}/page.html`, readFileSync(`${root}index.html`, 'utf8').replace(/url\(assets\/fonts\//g, 'url(../../assets/fonts/').replace('<script type="module" src="src/main.js"></script>', () => `<script type="module">${outputFiles[0].text.replaceAll('</script', '<\\/script')}</script>`));
   process.argv.push('--page', `${OUT}/page.html`);
   const wrap = () => {
     window.__notes = []; window.__t = 0;
-    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
+    window.__wrap = (o) => { for (const k of ['town', 'slow', 'hush', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon']) if (o[k]) o[k] = (...a) => { window.__notes.push([window.__t, k, ...a]); }; return o; };
   };
   await withJobs({ extra: ['--mute-audio'], init: wrap }, async (page, [name, , , plans]) => {
     for (const kind of kinds) {
@@ -85,7 +86,7 @@ function steps(chans, starts) {
   }
   return found;
 }
-function wav(name, [a, b]) { const n = a.length * 4, h = Buffer.alloc(44 + n); h.write('RIFF'); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(RATE, 24); h.writeUInt32LE(RATE * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40); for (let i = 0; i < a.length; i++) { h.writeInt16LE(Math.round(Math.max(-1, Math.min(1, a[i])) * 32767), 44 + i * 4); h.writeInt16LE(Math.round(Math.max(-1, Math.min(1, b[i])) * 32767), 46 + i * 4); } mkdirSync(`${OUT}/wav`, { recursive: true }); writeFileSync(`${OUT}/wav/${name}.wav`, h); }
+function wav(name, [a, b], dir = `${OUT}/wav`) { const n = a.length * 4, h = Buffer.alloc(44 + n); h.write('RIFF'); h.writeUInt32LE(36 + n, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(RATE, 24); h.writeUInt32LE(RATE * 4, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(n, 40); for (let i = 0; i < a.length; i++) { h.writeInt16LE(Math.round(Math.max(-1, Math.min(1, a[i])) * 32767), 44 + i * 4); h.writeInt16LE(Math.round(Math.max(-1, Math.min(1, b[i])) * 32767), 46 + i * 4); } mkdirSync(dir, { recursive: true }); writeFileSync(`${dir}/${name}.wav`, h); }
 
 const bundle = async (file, name) => (await build({ entryPoints: [file], bundle: true, format: 'iife', globalName: name, write: false })).outputFiles[0].text;
 const browser = await chromium.launch({ channel: 'chrome', args: ['--mute-audio'] });
@@ -93,7 +94,7 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => { if (!/startRendering|suspend|resume/.test(e.message)) { console.log('ERROR', e.stack.slice(0, 400)); process.exitCode = 1; } });
   await page.goto('about:blank');
-  for (const [file, name] of [[engineFile, 'Engine'], [`${root}src/menu/sounds.js`, 'Menu'], [`${root}src/ui/sound.js`, 'Ui'], [`${root}src/feel/voices.js`, 'Voices']]) await page.addScriptTag({ content: await bundle(file, name) });
+  for (const [file, name] of [[engineFile, 'Engine'], [`${root}src/menu/sounds.js`, 'Menu'], [`${root}src/ui/sound.js`, 'Ui'], [`${root}src/feel/voices.js`, 'Voices'], [`${root}src/menu/music.js`, 'Music']]) await page.addScriptTag({ content: await bundle(file, name) });
   await page.evaluate(() => {
     window.pack = (f) => { const all = []; for (let c = 0; c < f.numberOfChannels; c++) { const u = new Uint8Array(f.getChannelData(c).buffer); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); all.push(btoa(s)); } return all; };
     // four channels: what one hears, and the wave on its way into the soft clipper
@@ -129,7 +130,7 @@ try {
   });
   const open = (r) => r.data.map((s) => { const b = Buffer.from(s, 'base64'); return new Float32Array(b.buffer, b.byteOffset, b.length / 4); });
   const rows = [], more = [], out = (arg('without') ?? '').split(',');
-  if (!has('hands')) for (const [name] of JOBS) for (const kind of kinds) {
+  if (!has('hands') && !has('new')) for (const [name] of JOBS) for (const kind of kinds) {
     const file = `${LOG}/${name}-${kind}.json`;
     if ((only && !only.some((o) => name.startsWith(o))) || !existsSync(file)) continue;
     const { seconds, ticks, notes: every, events } = JSON.parse(readFileSync(file, 'utf8')), notes = every.filter((n) => !out.includes(n[1])), long = PRE + seconds + 1.5;
@@ -156,9 +157,9 @@ try {
   if (rows.length) { console.table(rows); if (more.length) console.log(more.join('\n')); writeFileSync(`${OUT}/${arg('name', 'last')}.json`, JSON.stringify(rows, null, 1)); }
 
   // ---------------- 3. the sounds of the hand and of the page
-  if ((!only && !has('films')) || has('hands')) {
+  if (((!only && !has('films')) || has('hands')) && !has('new')) {
     const small = [], { WORK } = await import(pathToFileURL(`${root}src/feel/voices.js`).href);
-    const list = [...Object.keys(WORK).map((k) => ['work', k, k === 'tooth' ? { pitch: 1.5, gain: 1.1 } : {}]), ...['hover', 'paper', 'steel', 'brass', 'switch', 'dull', 'sheet', 'slab', 'stamp', 'flight'].map((k) => ['play', k, {}]), ['Ui', 'siren', [2.6]], ['Ui', 'siren', [4.4]], ['Ui', 'beep', [false]], ['Ui', 'beep', [true]], ['Ui', 'horn', [0]], ['Ui', 'crowd', [true]], ['Ui', 'crowd', [false]], ['Ui', 'thump', []], ['Ui', 'thunder', []], ['Ui', 'crack', [0.5]], ['Ui', 'groan', [1]], ['Ui', 'click', []]];
+    const list = [...Object.keys(WORK).map((k) => ['work', k, k === 'tooth' ? { pitch: 1.5, gain: 1.1 } : {}]), ...['hover', 'paper', 'steel', 'brass', 'switch', 'dull', 'sheet', 'slab', 'stamp', 'flight'].map((k) => ['play', k, {}]), ['Ui', 'siren', [2.6]], ['Ui', 'siren', [4.4]], ['Ui', 'beep', [false]], ['Ui', 'beep', [true]], ['Ui', 'horn', [0]], ['Ui', 'crowd', [3]], ['Ui', 'crowd', [2]], ['Ui', 'crowd', [1]], ['Ui', 'crowd', [0]], ['Ui', 'thump', []], ['Ui', 'thunder', []], ['Ui', 'crack', [0.5]], ['Ui', 'groan', [1]], ['Ui', 'click', []]];
     for (const [what, name, opts] of list) {
       const [L, R] = open(await page.evaluate((a) => window.single(...a), [what, name, opts, 5]));
       let peak = 0; for (const v of L) peak = Math.max(peak, Math.abs(v));
@@ -168,5 +169,44 @@ try {
     }
     console.table(small);
     writeFileSync(`${OUT}/${arg('name', 'last')}-hands.json`, JSON.stringify(small, null, 1));
+  }
+
+  // ---------------- 4. the new sounds, one by one, also as files
+  if (has('new')) {
+    await page.evaluate(() => {
+      // drive: what view.js says in every picture, t in seconds
+      window.chaos = async (kind, seconds) => {
+        const x = new OfflineAudioContext(2, 48000 * seconds, 48000), e = window.Engine.createSoundEngine(x, x.destination);
+        const near = 40, run = (t) => {
+          const k = (t - 0.2) / 1.7;
+          if (kind === 'meteor' && k > 0 && k < 1) e.whistle({ k });
+          if (kind === 'meteor' && k >= 1 && k < 1 + 1 / 102) { e.blast({ dist: near }); e.meteorHit({ dist: near }); }
+          if (kind.startsWith('ball')) { const a = (t - 0.2) / 2; if (a > 0 && t < 4.2) e.roll({ amount: a < 1 ? 0.2 + 0.8 * a * a : Math.max(0, 1 - (a - 1)) }); if (a >= 1 && a < 1 + 1 / 120) e.pins({ dist: near }); }
+        };
+        if (kind === 'moon-charge') e.moon(true);
+        if (kind.endsWith('charge')) e.blast({ dist: near, at: 0.2, mega: kind === 'mega-charge' });
+        else for (let i = 1; i < seconds * 60; i++) x.suspend(i / 60).then(() => { run(i / 60); x.resume(); });
+        return { data: window.pack(await x.startRendering()) };
+      };
+      window.music = async () => { const b = await window.Music.renderMusic(); return { data: window.pack(b) }; };
+    });
+    const to = arg('to') ?? `${OUT}/new`, rows = [], add = (name, chans, lead = 0) => {
+      const [L, R] = chans, K = meter([heard(L), heard(R)]), long = L.length / RATE;
+      let peak = 1e-9, end = long; for (const c of chans) for (const v of c) peak = Math.max(peak, Math.abs(v));
+      while (end > 0 && -0.691 + db(K(end - 0.05, end)) < -60) end -= 0.05;
+      rows.push({ sound: name, 'peak dB': +(20 * Math.log10(peak)).toFixed(1), LUFS: +lufs(K, 0, long).toFixed(1), 'loudest 0.1 s': +loudest(K, 0, long - 0.1).db.toFixed(1), seconds: +(end - lead).toFixed(2), 'under 90 Hz': +db(meter(chans.map((x) => twice(x, 'low', 90)))(0, long)).toFixed(1) });
+      wav(name, chans, to);
+    };
+    for (const [name, seconds] of [['normal-charge', 6], ['mega-charge', 6], ['moon-charge', 6], ['meteor', 7], ['ball', 6]]) add(name, open(await page.evaluate((a) => window.chaos(...a), [name, seconds])), 0.2);
+    for (const [name, what, sound, opts] of [['cheer-3-stars', 'Ui', 'crowd', [3]], ['clap-2-stars', 'Ui', 'crowd', [2]], ['clap-1-star', 'Ui', 'crowd', [1]], ['ooh-miss', 'Ui', 'crowd', [0]], ['unlock', 'work', 'unlock', {}], ['place-charge', 'work', 'clack', {}], ['remove-charge', 'work', 'rip', {}], ['star', 'work', 'star', {}]]) add(name, open(await page.evaluate((a) => window.single(...a), [what, sound, opts, 4])), 0.5);
+    add('trombone-third-miss', open(await page.evaluate(async () => {
+      const x = new OfflineAudioContext(2, 48000 * 5, 48000), go = x.resume.bind(x), real = window.AudioContext; x.resume = async () => {};
+      window.AudioContext = function () { return x; }; const s = window.Ui.createSound(); s.unlock(); window.AudioContext = real;
+      x.suspend(0.5).then(() => { s.crowd(0, 20); s.crowd(0, 20); s.crowd(0); go(); }); // two far-off oohs first, the third is the trombone
+      return { data: window.pack(await x.startRendering()) };
+    })), 0.5);
+    add('music-loop', open(await page.evaluate(() => window.music())));
+    console.table(rows); writeFileSync(`${to}/numbers.json`, JSON.stringify(rows, null, 1));
+    console.log('1000 pictures of whistle+roll, ms:', await page.evaluate(() => { const x = new OfflineAudioContext(2, 48000, 48000), e = window.Engine.createSoundEngine(x); const t = performance.now(); for (let i = 0; i < 1000; i++) { e.whistle({ k: i / 1000, at: i / 60 }); e.roll({ amount: i / 1000, at: i / 60 }); } return +(performance.now() - t).toFixed(1); }));
   }
 } finally { await browser.close(); }

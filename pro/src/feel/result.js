@@ -56,7 +56,7 @@ export function createResult({ sounds, crowd, money }) {
     /** the first time the sheet is seen */
     begin(r) {
       show = null;
-      if (reduced) { sounds.work(r.stars ? 'till' : 'slip'); return; }
+      if (reduced) { sounds.work(r.stars ? 'till' : 'slip'); crowd(r.stars, 0.4); return; }
       show = { t0: performance.now(), stars: r.stars, pay: r.pay, n: 0, coin: 0, row: document.querySelector('.score') };
       document.querySelector('#tray').classList.add('landed');
     },
@@ -86,7 +86,7 @@ export function createResult({ sounds, crowd, money }) {
       if (k === 1 && show.n === 3) {
         if (pay > 0) { b.animate([{ scale: 1.22 }, { scale: 1 }], { duration: 180, easing: 'cubic-bezier(.3,1.5,.5,1)' }); play('till'); }
         if (quiet) { show = null; return; }
-        if (stars === 3) crowd(true, 0.05); else if (!stars) crowd(false, 0.05);
+        crowd(stars, 0.05);
         show = null;
       }
     },
