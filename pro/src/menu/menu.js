@@ -127,7 +127,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   }
   function drawTags() {
     if (scene !== 'board') { tags.innerHTML = ''; return; }
-    const slim = quarter && small() && !flat(); // twelve names on a narrow phone: one short line each
+    const slim = quarter && small(); // twelve names on a phone: one short line each
     tags.classList.toggle('slim', slim);
     tags.innerHTML = levels.filter((l) => !!l.odd === quarter).map((l) => {
       if (wild) { const most = state.best(`${l.id}:chaos`)?.damage; return `<button class="tag" data-go="house ${l.id}" data-house="${l.id}"><b>${l.name}</b><span>${most ? `Damage ${short(most)}` : 'still whole'}</span></button>`; }
@@ -139,12 +139,20 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function placeTags() {
     if (!live) return;
     tags.classList.toggle('early', city.flying);
+    const low = small() && !flat() ? 126 : 74; // under the bar
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
-      return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + (small() && !flat() ? 126 : 74), p[1]) };
+      return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + low, p[1]) };
     }).sort((a, b) => b.y - a.y);
     // two tags never cover each other: the higher one goes further up, into the sky, and the houses stay free
-    list.forEach((t, i) => { for (const o of list.slice(0, i)) if (Math.abs(o.x - t.x) < (o.w + t.w) / 2 + 6 && o.y - t.y < t.h + 8) t.y = o.y - t.h - 8; });
+    // and where the sky ends at the bar, down
+    list.forEach((t, i) => {
+      const free = (y) => list.slice(0, i).every((o) => Math.abs(o.x - t.x) >= (o.w + t.w) / 2 + 6 || Math.abs(o.y - y) >= t.h + 5);
+      let up = t.y, down = t.y;
+      while (up - t.h >= low && !free(up)) up -= 4;
+      while (!free(down)) down += 4;
+      t.y = up - t.h >= low ? up : down;
+    });
     for (const t of list) t.el.style.transform = `translate(${Math.round(t.x - t.w / 2)}px,${Math.round(t.y - t.h)}px)`;
   }
 
