@@ -22,7 +22,7 @@ export function miss(r, neighbour) {
   if (['hangs', 'stands'].includes(r.front?.why)) return 'up'; // the front wall is fine, the house is the one that stayed
   if (!r.goal && r.front && r.front.why !== 'neighbour') return 'front';
   if (!r.goal && !r.front) return r.pileOk === false ? 'hill' : 'walk';
-  if (!r.clean) { MISS.next[0] = [`The ${neighbour} would like a word.`, `The ${neighbour} has fresh air now.`, `The ${neighbour} sent a bill. And a stone.`, `Good news for the glazier.`, `Down. Also some of the ${neighbour}.`][Math.floor(Math.abs(r.pay) / 100 + r.windows) % 5]; return 'next'; }
+  if (!r.clean) { MISS.next[0] = (r.neighbourHits?.some((n) => n.hit > 0.1) ? [`The ${neighbour} would like a word.`, 'Down. And a bit more than that.', 'Next door felt that one.'] : [`The ${neighbour} would like a word.`, `The ${neighbour} has fresh air now.`, 'Good news for the glazier.'])[Math.floor(Math.abs(r.pay) / 100 + r.windows) % 3]; return 'next'; }
   return r.wish ? null : 'wish';
 }
 

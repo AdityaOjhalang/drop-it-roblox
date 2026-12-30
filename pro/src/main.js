@@ -142,6 +142,8 @@ const pace = () => state.job.pace ?? (SCHOOL || simple() ? { gap: 0.3, most: 1.5
 /** the numbers one can choose, first to last, each with its parts. The ramp of the Drum is none of them: it always goes first */
 const queue = () => groupsOf(plan().charges.filter((c) => !isRamp(building, c.id)));
 const placed = () => queue().flat().length;
+/** what is picked at once for a new order: what went off together. But one or two drags over everything leave no order to choose: then each charge by itself */
+const units = () => (ui.single ? queue().flat().map((id) => [id]) : queue());
 function number(groups) { plan().charges = numbered(building, plan().charges, pace(), groups); plan().floorExtra.fill(0); }
 /** what stands on the charges. While a new order is picked only the picked ones have a number */
 function labels() {
@@ -178,6 +180,7 @@ function addCharge(id) { if (SCHOOL) nextNumber(); plan().charges.push({ id, typ
 /** The supports this job asks for get a yellow ring: where matters most, and nobody can guess it. What is left of them: */
 const rings = SCHOOL ? () => [] : () => state.job.spots.flat().filter((id) => !isRamp(building, id));
 const ringsLeft = () => rings().filter((id) => takes(id) && !full(id));
+const ringCharges = () => rings().reduce((n, id) => n + need(id), 0);
 /** how much the desk tells: easy has rings and the number for each floor, normal only the number, hard nothing */
 const help = () => (SCHOOL || chaos() ? 'hard' : state.settings.help);
 const HELP = [['easy', 'Easy', 'Yellow rings show every spot. You choose the order.'], ['normal', 'Normal', 'You see how many charges each floor needs. You find the spots.'], ['hard', 'Hard', 'You choose the floors, the spots and the order.']];
@@ -240,7 +243,7 @@ function work(ids, action) {
 /** the new order: one click after the other. What went off together stays together. What is not picked yet stays behind in its old order; once more takes the number away */
 function choose(id) {
   if (!id) return;
-  const all = queue(), mine = all.find((ids) => ids.includes(id)), is = (ids) => ids.includes(id);
+  const all = units(), mine = all.find((ids) => ids.includes(id)), is = (ids) => ids.includes(id);
   if (!mine || (SCHOOL && id !== school.lesson.next)) { sounds.play('dull'); school?.tell('wrong'); return; }
   if (!ui.order.length) state.push();
   ui.order = ui.order.some(is) ? ui.order.filter((ids) => !is(ids)) : [...ui.order, mine];
@@ -836,7 +839,7 @@ const actions = {
   fit: (id) => setFittings([building.fittings.get(id)]),
   fitrow: (s) => setFittings([...building.fittings.values()].filter((f) => f.kind === 'tie' && f.storey === Number(s))),
   type: (v) => { ui.type = v; ui.mode = 'place'; ui.aiming = false; render(); },
-  brush: () => { ui.mode = 'brush'; ui.order = []; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
+  brush: () => { ui.mode = 'brush'; ui.order = []; ui.single = queue().length < 3; ui.selected = null; if (phone()) ui.drawer = 'full'; render(); },
   clearfloor: () => {
     const ids = [...new Set(plan().charges.map((c) => c.id))].filter(onFloor);
     edit(() => ids.forEach(take));
@@ -891,7 +894,7 @@ const actions = {
     rollFilm(makeFilm(ui.run, { take: ui.take }));
     render();
   },
-  wrapagain: () => { state.push(); protect().wrap = true; changed(); actions.firenow(); },
+  wrapagain: () => { saved.tell('tool protect'); state.push(); protect().wrap = true; changed(); actions.firenow(); },
   slow: () => { ui.speed = ui.speed < 1 ? 1 : 0.25; render(); },
   change: () => {
     const tip = ui.result?.tip;
@@ -1555,7 +1558,7 @@ function trayPrepare() {
 function trayCharges() {
   if (SCHOOL) return '';
   if (chaos()) return trayChaos();
-  const order = ui.mode === 'brush', groups = queue().length, n = placed(), want = asked(state.job, building, FLOOR), easy = help() === 'easy', hard = help() === 'hard', left = easy ? ringsLeft() : [],
+  const order = ui.mode === 'brush', groups = units().length, n = placed(), want = asked(state.job, building, FLOOR), easy = help() === 'easy', hard = help() === 'hard', left = easy ? ringsLeft() : [],
     floors = floorsAsked(state.job, building, plan().charges, full), lacks = easy ? left.length : hard ? 0 : [...floors.values()].reduce((s, o) => s + Math.max(0, o.want - o.have), 0), done = hard ? [...floors.values()].reduce((s, o) => s + o.have, 0) : want.count - lacks, few = state.job.wishMaxCharges, press = isTouch() ? 'Tap' : 'Click';
   // the buttons are always there: a row that comes with the first charge would push the paper away under the finger
   const fire = `<div class="row keys">${btn('firenow', 'Fire!', !order && !lacks ? 'red big' : 'big', n ? '' : 'disabled')}</div>`;
@@ -1566,11 +1569,11 @@ function trayCharges() {
   const to = !order && left.length && !left.some(onFloor) ? member.get(left[0]) : null;
   const next = to ? `<div class="info">${rings().some(onFloor) ? 'This one is done.' : 'Nothing to place here.'}<div class="row">${HOUSES && to.house !== ui.house ? btn(`house ${to.house}`, `Go to ${HOUSES[to.house].name}`) : btn(`floor ${to.storey}`, `Go to ${FLOOR[to.storey].includes(' to ') ? '' : 'the '}${FLOOR[to.storey]}`)}</div></div>` : '';
   const body = order
-    ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other, in the house or on this plan: 1, 2, 3 …</p>
+    ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few && !(easy && few >= want.count) ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
+    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few && !(easy && few >= ringCharges()) ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
-      <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
+      <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', n > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
   return `${streetTabs()}<div id="chargeBox">${paper}<div class="side">${first}${body}</div></div>`;
 }
@@ -1678,7 +1681,7 @@ function trayInspect() {
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, level.neighbour)}
     ${sideways() ? '' : picture}
-    ${won && placed() < rings().length ? `<p class="tryline"><b>Only ${placed()} charge${placed() > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
+    ${won && r.wish && plan().charges.length < ringCharges() ? `<p class="tryline"><b>Only ${plan().charges.length} charge${plan().charges.length > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
     ${tipBlock}
     <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${wrap}${sideways() ? picture : ''}${stuck}
     <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}${o ? btn('picture', 'Save picture', 'steel small') : ''}</div>

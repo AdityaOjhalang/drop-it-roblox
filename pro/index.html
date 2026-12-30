@@ -173,7 +173,7 @@ input[type=range]{width:150px;height:32px;accent-color:var(--main)}
   #planwrap{width:420px;height:224px}
 }
 /* a small window: the drawing would cover the house, which can be pressed as well */
-@media (min-width:821px) and (max-width:1180px){#tray.plan #chargeBox>#planwrap,#tray.plan #chargeBox>#planslot{display:none}#tray.plan{min-width:0}#chargeBox{min-height:0}}
+@media (min-width:821px) and (max-width:1180px) and (min-height:521px){#tray.plan #chargeBox>#planwrap,#tray.plan #chargeBox>#planslot{display:none}#tray.plan{min-width:0}#chargeBox{min-height:0}}
 /* the job: at the left below the clipboard, the house stays free */
 @media (min-width:901px) and (min-height:700px){
   #tray.job{left:16px;transform:none;width:440px;min-width:0;max-height:calc(100vh - var(--clip-h,384px) - 42px)}
