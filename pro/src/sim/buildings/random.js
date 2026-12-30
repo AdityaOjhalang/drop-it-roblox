@@ -3,6 +3,7 @@
 // What would sink or tip by itself is found by arithmetic (stands), and then the next number is taken.
 import { expand } from '../building.js';
 import { createLoad } from '../load.js';
+import { MORE } from './random-more.js';
 
 export const LAST = 99999; // numbers go from 1 to this
 const H = 3.2, MOST_BODIES = 430; // The Donut has 434
@@ -95,12 +96,12 @@ export const FAMILIES = {
     return { bay: [4.5, 5], blocks, what: name, one: true, colour: name === 'Heart' ? RED : null, say: name.startsWith('Letter') ? 'The rest of the word was too expensive.' : 'The architect drew it on a napkin. Nobody asked twice.', deco(d) { const wide = blocks.filter((b) => b[3] - b[2] > 2).at(-1); d.face(wide, wide[3] - wide[2] > 4); } };
   },
 };
-const KINDS = Object.keys(FAMILIES);
-export const familyOf = (no) => KINDS[no % KINDS.length];
+const KINDS = Object.keys(FAMILIES), NEW = Object.keys(MORE);
+export const familyOf = (no) => (no % 7 ? KINDS[no % KINDS.length] : NEW[no / 7 % NEW.length]);
 
 /** what the house of this number would be; it may not stand */
 export function draw(no) {
-  const r = dice(no), f = FAMILIES[familyOf(no)](r), [bx, bz] = f.bay, S = Math.max(...f.blocks.map((b) => b[1])), low = (k) => Math.min(...f.blocks.map((b) => b[k])), high = (k) => Math.max(...f.blocks.map((b) => b[k]));
+  const r = dice(no), f = (FAMILIES[familyOf(no)] ?? MORE[familyOf(no)])(r), [bx, bz] = f.bay, S = Math.max(...f.blocks.map((b) => b[1])), low = (k) => Math.min(...f.blocks.map((b) => b[k])), high = (k) => Math.max(...f.blocks.map((b) => b[k]));
   const x0 = low(2), x1 = high(3), z0 = low(4), z1 = high(5), nx = x1 - x0, nz = z1 - z0;
   const X = (i) => (i - x0 - nx / 2) * bx, Z = (j) => (j - z0 - nz / 2) * bz, letters = [...'ABCDEFGHIJKLMNOP'].slice(0, nx + 1);
   const at = (s) => f.blocks.filter((b) => b[0] <= s && s < b[1]);
@@ -196,7 +197,7 @@ export function stands(table) {
   const b = expand(table), S = b.grid.storeys, load = createLoad(b).flow();
   return S >= 5 && S <= 14 && b.bodies.length <= MOST_BODIES && !load.loose.some(Boolean) && !load.use.some((u) => u > 0.6);
 }
-/** the table of this number, or of the next one that stands */
+/** the table of this number, or of the next one that stands: a number of the new kinds that fails takes the next number, which is of an old kind. */
 export function randomTable(no) {
   for (let n = no; ; n = n % LAST + 1) { const t = draw(n); if (t && stands(t)) return t; }
 }

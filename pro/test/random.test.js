@@ -1,17 +1,21 @@
 // The surprise building of the chaos mode: every number gives a house that can be built, stands by itself and can be wrecked.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { chaosJob, damage, everywhere } from '../src/game/chaos.js';
 import { findLevel } from '../src/game/levels.js';
 import { measure } from '../src/game/report.js';
 import { createState } from '../src/game/state.js';
 import { guest, invite } from '../src/game/surprise.js';
-import { FAMILIES, familyOf, randomTable } from '../src/sim/buildings/random.js';
+import { draw, FAMILIES, familyOf, randomTable, stands } from '../src/sim/buildings/random.js';
+import { MORE } from '../src/sim/buildings/random-more.js';
 import * as sim from '../src/sim/index.js';
 
 await sim.loadSim();
 const fire = (charges) => { const run = sim.createRun({ building: 'random', goal: 'footprint', prep: [], charges, chaos: { rocks: [], moon: false } }); while (!run.done) run.advance(500); return run; };
-const seeds = Array.from({ length: 60 }, (_, i) => (i * 1657 + 48213) % 99999 + 1), kinds = new Set(), looks = new Set();
+// two numbers of each new kind: 7 * (kind + 8) and 7 * (kind + 16) are of that kind
+const newSeeds = Object.keys(MORE).flatMap((_, k) => [7 * (k + 8), 7 * (k + 16)]);
+const seeds = [...Array.from({ length: 60 }, (_, i) => (i * 1657 + 48213) % 99999 + 1), ...newSeeds], kinds = new Set(), looks = new Set();
 
 for (const no of seeds) test(`surprise building ${no}`, () => {
   const level = invite(no), b = level.building(), S = b.grid.storeys, slabs = new Map(b.bodies.filter((o) => o.kind === 'slab').map((o) => [o.id, o])), name = `${level.name} (${familyOf(level.no)}, ${level.no})`;
@@ -30,7 +34,24 @@ for (const no of seeds) test(`surprise building ${no}`, () => {
   assert.ok(d.share > 0.8, `${name}: ${d.share}`);
   if (no % 6 === 0) assert.equal(fire(all).hash, run.hash);
 });
-test('surprise building: all kinds of shapes, hardly one twice', () => { assert.equal(kinds.size, Object.keys(FAMILIES).length); assert.ok(looks.size > 45, `${looks.size} shapes`); });
+test('surprise building: all kinds of shapes, hardly one twice', () => { assert.equal(kinds.size, Object.keys(FAMILIES).length + Object.keys(MORE).length); assert.ok(looks.size > 45, `${looks.size} shapes`); });
+test('surprise building: numbers that are not divided by 7 are exactly as before', () => {
+  const nos = [];
+  for (let no = 1; nos.length < 300; no++) { if (no % 7) { const t = draw(no); if (t && stands(t)) nos.push(no); } }
+  const hashes = nos.map((no) => createHash('sha256').update(JSON.stringify(randomTable(no))).digest('hex'));
+  assert.equal(createHash('sha256').update(JSON.stringify(hashes)).digest('hex'), '8ae6c5ad95fa051034ad7ced038d5189d08a5b0914c3e22685486a33e843c37b');
+});
+test('surprise building: most numbers of each new kind stand, and two of one kind differ', () => {
+  for (const [k, kind] of Object.keys(MORE).entries()) {
+    const nos = [];
+    for (let q = k || 8; nos.length < 100; q += 8) nos.push(7 * q);
+    assert.equal(familyOf(nos[0]), kind);
+    const stood = nos.filter((no) => { const t = draw(no); return t && stands(t); }).length;
+    assert.ok(stood >= 70, `${kind}: ${stood} of 100 stand`);
+    const shapes = new Set(nos.slice(0, 10).map((no) => JSON.stringify(draw(no).shape)));
+    assert.ok(shapes.size > 1, `${kind}: two numbers are not the same shape`);
+  }
+});
 test('surprise building: the save keeps the number, the record and one plan', () => {
   let kept = null; const store = { getItem: () => kept, setItem: (_, v) => { kept = v; } }, state = createState(store);
   const a = state.roll(48213); assert.ok(state.setJob('random', 'chaos')); assert.equal(state.level, a); assert.equal(state.job, chaosJob(a));
