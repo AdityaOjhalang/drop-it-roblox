@@ -51,6 +51,7 @@ export function createFilmCharges(scene, H) {
     }
     // from foot to foot over the floor
     for (const [s, f] of feet) for (let i = 1; i < f.length; i++) { const a = f[i - 1], b = f.slice(i).reduce((p, q) => (Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(p[0] - a[0], p[1] - a[1]) ? q : p)), y = H.levels[s] + 0.05, w = () => r(0.5, -0.5); if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 14) tube([[a[0] - 0.1, y, a[1]], [a[0] * 0.7 + b[0] * 0.3 + w(), y, a[1] * 0.7 + b[1] * 0.3 + w()], [a[0] * 0.3 + b[0] * 0.7 + w(), y, a[1] * 0.3 + b[1] * 0.7 + w()], [b[0], y, b[1]]], 0.014, '#121212', Math.min(a[4], b[4])); }
+    if (!out.length) return; // only a meteor
     mesh = new THREE.Mesh(mergeGeometries(out), mat); for (const g of out) g.dispose();
     mesh.frustumCulled = false; mesh.visible = false; mesh.receiveShadow = true; scene.add(mesh);
   }

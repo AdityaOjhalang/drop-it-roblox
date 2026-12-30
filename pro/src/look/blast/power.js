@@ -114,7 +114,7 @@ export function createBlastContext(H) {
 
     // Salvo synergy: a lone charge stays visibly small; 4+ coordinated charges feel big and striking
     const salvoBoost = salvo <= 1.2 ? 0.88 : Math.min(1.38, 0.94 + Math.log2(salvo) * 0.14);
-    const power = Math.max(0.45, Math.min(1.65, basePower * salvoBoost * (ev.strength ?? 1)));
+    const power = Math.max(0.45, Math.min(1.65, basePower * salvoBoost * (ev.strength ?? 1))) * (ev.boost ?? 1); // boost: the big ones of the chaos mode
 
     // Particle budget factor: 1.0 for normal salvos, scales down smoothly when 15-30+ charges fire in 1 s
     const budget = salvo <= 4 ? 1.0 : Math.max(0.32, Math.pow(4 / salvo, 0.56));

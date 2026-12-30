@@ -1,0 +1,46 @@
+// Chaos mode as a player meets it: start screen, board with every house open, bombs, toys, blast, damage. Pictures in out/chaos-page.
+//   node tools/turn.mjs node tools/page-chaos.mjs pc|phone|side page.html [level ...]
+import { chromium } from 'playwright-core';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+const [mode = 'pc', file = 'out/train/try.html', ...only] = process.argv.slice(2), touch = mode !== 'pc';
+const [width, height] = { pc: [1600, 900], phone: [390, 796], side: [796, 390] }[mode], out = 'out/chaos-page';
+mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
+let bad = 0;
+const right = (ok, ...a) => { if (!ok) bad++; console.log(ok ? '  ok' : '  WRONG', ...a); };
+const TRIES = { harbour: ['type mega', 'rock meteor'], robot: ['rock ball'], glass: ['fillall', 'rock meteor'], drum: ['surprise'], street: ['type mega', 'fillfloor'], theatre: ['moon', 'fillall'] };
+for (const lv of only.length ? only : Object.keys(TRIES)) {
+  const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })).newPage();
+  page.on('console', (m) => { if (m.type() === 'error') right(false, 'console', m.text().slice(0, 300)); });
+  page.on('pageerror', (e) => right(false, 'page', e.stack.slice(0, 500)));
+  await page.addInitScript(() => { if (!localStorage.getItem('dropit-pro-1')) localStorage.setItem('dropit-pro-1', JSON.stringify({ level: 'harbour', job: 'footprint', plans: {}, protect: {}, stars: { 'harbour:footprint': 1 }, trained: true })); });
+  const shot = (name) => page.screenshot({ path: `${out}/${mode}-${lv}-${name}.jpg`, type: 'jpeg', quality: 86 });
+  const press = (a) => page.locator(`#tray [data-act="${a}"]`).click();
+  await page.goto(pathToFileURL(resolve(file)).href);
+  await page.waitForFunction(() => document.querySelector('.city.seen') && !window.menu.busy, null, { timeout: 60000 }); await page.waitForTimeout(1200); await shot('0-start');
+  await page.locator('#mainkeys [data-go="chaos"]').click(); await page.waitForTimeout(2600);
+  if (await page.locator(`#tags [data-go="house ${lv}"]`).count() === 0) { await page.locator('#bar [data-go="quarter odd"]').click(); await page.waitForTimeout(2600); }
+  await shot('1-board'); right(await page.locator('#tags .shut').count() === 0, lv, 'every house is open');
+  await page.locator(`#tags [data-go="house ${lv}"]`).click(); await page.waitForTimeout(2400); await shot('2-house');
+  await page.locator('#contract [data-go="take"]').click();
+  await page.waitForFunction((l) => window.menu.scene === 'off' && !window.menu.busy && window.game?.level.id === l, lv, { timeout: 90000 }); await page.waitForTimeout(2500); await shot('3-desk');
+  for (const a of TRIES[lv] ?? ['surprise']) { if (a === 'fillfloor') { await page.keyboard.press('PageDown'); await page.waitForTimeout(1200); } await press(a); await page.waitForTimeout(300); }
+  if (lv === 'harbour') { await page.mouse.click(width * (mode === 'side' ? 0.25 : 0.55), height * 0.42); await page.waitForTimeout(400); right(await page.evaluate(() => window.game.state.plan.charges.length > 0), 'a click on the closed house places a bomb'); }
+  await page.waitForTimeout(700); await shot('4-ready');
+  await press('firenow');
+  await page.waitForFunction(() => window.game.ui.phase === 'plunger', null, { timeout: 90000 });
+  if (touch) await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))); else await page.keyboard.down('Space');
+  await page.waitForFunction(() => window.game.ui.phase === 'playing', null, { timeout: 30000 }); if (!touch) await page.keyboard.up('Space');
+  for (const [n, t] of [['5-a', 45], ['5-b', 85], ['5-c', 130], ['5-d', 190]]) { await page.waitForFunction((k) => window.game.ui.tick > window.game.ui.run.fireTick + k || window.game.ui.step === 'inspect', t, { timeout: 90000 }); await shot(n); }
+  await page.waitForFunction(() => window.game.ui.step === 'inspect' && window.game.ui.result, null, { timeout: 150000 }); await page.waitForTimeout(2600); await shot('6-damage');
+  const r = await page.evaluate(() => ({ total: window.game.ui.result.total, share: window.game.ui.result.share, text: document.querySelector('#tray').innerText.replace(/\s+/g, ' ').slice(0, 300), kept: JSON.parse(localStorage.getItem('dropit-pro-1')).best }));
+  right(r.total >= 0 && (r.kept[`${lv}:chaos`]?.damage ?? 0) === r.total, lv, r.share?.toFixed(2), r.text);
+  await press('back'); await page.waitForTimeout(900); right(await page.evaluate(() => window.game.ui.step === 'charges' && window.game.ui.phase === 'idle' && !!document.querySelector('#tray .toys')), lv, 'again: the bombs are still there');
+  await page.keyboard.press('Escape'); await page.waitForFunction(() => window.menu.scene === 'board' && !window.menu.busy, null, { timeout: 60000 }); await page.waitForTimeout(2200); await shot('7-board');
+  await page.close();
+}
+await browser.close();
+console.log(bad ? `${bad} wrong` : 'all ok'); process.exitCode = bad ? 1 : 0;

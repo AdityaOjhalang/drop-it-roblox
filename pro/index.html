@@ -648,6 +648,18 @@ body.school :is(#clip,#grip,#top,#cams,#scrub,#legend,#lastframe,#whichTag,#hint
 #ghost.down::before{scale:.72;background:rgba(255,210,63,.75)}
 body.school #pointer{scale:1.5}
 body.simple #gauge{display:none}
+/* chaos mode: no list of steps, no money */
+body.chaos #steps,body.chaos #money,body.chaos #gauge{display:none}
+.toys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.toy{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:6px 4px;min-height:52px;line-height:1.15}
+.toy small{font:var(--t-label);opacity:.75}
+.cost{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:4px 0 8px}
+.cost b{font:900 46px/1 var(--f-text);color:var(--marker);font-variant-numeric:tabular-nums}
+.cost i{font-style:normal;color:var(--soft)}
+.aim .btn{min-width:48px}
+.chaoshead{display:flex;justify-content:space-between;align-items:center;gap:12px}
+@media (min-width:821px) and (min-height:521px){#tray.wild.whole{left:16px;transform:none;width:420px;min-width:0}#tray.wild .btn.big{width:100%}}
+#tray.wild.whole .side{width:100%}
 #steps button.go{background:linear-gradient(#d8452c,#a82a16);color:#fff}
 body.school #tray{min-width:0}
 body.school #tray.plan .side{width:auto;flex:0 0 auto;min-height:0;min-width:215px}

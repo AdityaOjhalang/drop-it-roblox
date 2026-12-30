@@ -21,12 +21,21 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   /** in the open floor: the ray against the boxes of its parts, a little bigger than they are, so that nobody has to aim */
   function onHouse(x, y) {
     const f = game.floor();
-    if (f === null) return view.pick(x, y);
-    const ring = game.ring(x, y); // a ring takes every click inside it, also where a wall stands before its support
+    if (f === null && !game.wild()) return view.pick(x, y);
+    const ring = f === null ? null : game.ring(x, y); // a ring takes every click inside it, also where a wall stands before its support
     if (ring) return ring;
     const r = canvas.getBoundingClientRect(), cam = view.camera, o = cam.position;
     const d = o.clone().set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1, 0.5).unproject(cam).sub(o).normalize();
     let best = null, near = Infinity;
+    if (f === null) { // chaos, on the closed house: the support nearest to where the ray meets the outside
+      const meets = (c, s, g) => { let a = 0, b = Infinity; ['x', 'y', 'z'].forEach((k, i) => { const u = (c[i] - s[i] / 2 - g - o[k]) / d[k], v = (c[i] + s[i] / 2 + g - o[k]) / d[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }); return a < b ? a : Infinity; };
+      for (const b of building.bodies) near = Math.min(near, meets(b.pos, b.size, 0.4));
+      if (near === Infinity) return null;
+      const hit = [o.x + d.x * near, o.y + d.y * near, o.z + d.z * near];
+      let least = Infinity;
+      for (const m of parts) if (m.charges && m.kind !== 'partition' && m.kind !== 'ramp') { const q = Math.hypot(m.pos[0] - hit[0], (m.pos[1] - hit[1]) * 2, m.pos[2] - hit[2]); if (q < least) { least = q; best = m.id; } }
+      return best;
+    }
     for (const m of parts) {
       if (m.storey !== f) continue;
       for (const { c, s } of rigs.boxes(m.id)) {
@@ -56,7 +65,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     where = k; when = now;
     return (found = find(q));
   }
-  const holds = () => tool === 'cut' || tool === 'push';
+  const holds = () => ['cut', 'push', 'mega'].includes(tool);
 
   // ---------------- a row: the first part says whether charges go on or come off
   function start(id, on) {
@@ -146,7 +155,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     get aim() { return aim; },
     frame(now, dt, busy) {
       const next = busy ? '' : game.tool() ?? '';
-      if (next !== tool) { tool = next; toy.innerHTML = TOOLS[tool] ?? ''; }
+      if (next !== tool) { tool = next; toy.innerHTML = TOOLS[tool === 'mega' ? 'push' : tool] ?? ''; }
       // a camera that is being turned has no part under it
       const turning = p?.on === 'house' && p.down && !press;
       const id = tool && p && !turning && tool !== 'brush' ? look(p, now) : null;

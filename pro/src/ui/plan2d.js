@@ -173,7 +173,7 @@ export function createPlan(canvas, building, front) {
       const [mx, mz] = spot(m), cx = px(mx), cy = pz(mz), flash = s.flash?.has(id);
       // a core wall that wants two charges shows one box with a small 2
       const k = flash ? 1.35 : 1;
-      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : '#d8392b';
+      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : c.type === 'mega' ? '#8a22c9' : '#d8392b';
       g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
       g.beginPath(); g.roundRect(cx - (size * k) / 2, cy - (size * k) / 2.6, size * k, (size * k) / 1.3, 3); g.fill(); g.stroke();
       g.fillStyle = flash ? '#1b130f' : '#fff';

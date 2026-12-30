@@ -135,13 +135,16 @@ async function build(levels, locked, grade, renderer, alive) {
     kit = Object.assign(k, { sun, key, water });
   }
   kit.far = null;
-  // scaffolding comes and goes with the stars
-  for (const h of Object.values(kit.houses)) {
+  scaffolds(kit, locked);
+  return kit;
+}
+/** scaffolding comes and goes with the stars */
+function scaffolds(k, locked) {
+  for (const h of Object.values(k.houses)) {
     h.closed = locked(h.level);
-    if (h.closed && !h.scaffold) h.place.add((h.scaffold = createScaffold(kit.M, h.size)));
+    if (h.closed && !h.scaffold) h.place.add((h.scaffold = createScaffold(k.M, h.size)));
     if (h.scaffold) h.scaffold.visible = h.closed;
   }
-  return kit;
 }
 
 /** options: { levels, locked(level), quality: 'auto'|'high'|'middle'|'low', step: what Auto chose in a house } */
@@ -282,6 +285,8 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
     get flying() { return move < 1; },
     /** lift and light one building; null: none */
     hover(id) { hover = id; },
+    /** what is closed has changed */
+    relock() { if (k) { scaffolds(k, locked); shadow = true; } },
     pick(x, y) {
       if (!k) return null;
       const r = canvas.getBoundingClientRect();

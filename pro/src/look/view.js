@@ -16,6 +16,7 @@ import { burns } from './blast/burns.js';
 import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
+import { createRocks } from './rocks.js';
 import { lettering } from '../ui/type.js';
 import { QUALITY, STEPS, createAuto, isPhone, stepName } from './quality.js';
 
@@ -52,6 +53,7 @@ export function createView(canvas, building, options = {}) {
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
+  const rocks = createRocks(scene, renderer);
   let set = null, seen = new Map(), shots = [], shot = 0, goalTick = null, warmed = null, later = [], laterAt = 0, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
 
   const post = createPost(renderer, SUN_DIR, LIGHT.low);
@@ -307,6 +309,7 @@ export function createView(canvas, building, options = {}) {
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
     if (jumped) { shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
+    rocks.pose(next);
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
     site?.userData.pose?.(next); // what falls against the houses next door
     const happen = (e, vy) => {
@@ -599,6 +602,7 @@ export function createView(canvas, building, options = {}) {
       shot = 0;
       if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
+      rocks.setRun(next);
       fx.reset();
       fx.setRun(next, next?.plan);
       site?.userData?.damage?.reset();

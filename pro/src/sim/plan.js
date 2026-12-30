@@ -68,7 +68,7 @@ export function checkPlan(plan) {
     const m = member(c.id);
     if (!m) { errors.push(`There is no part called ${c.id}.`); continue; }
     if (!m.charges || removed.has(c.id)) errors.push(`${m.name} takes no charge.`);
-    if (c.type !== 'cut' && c.type !== 'push') errors.push(`${m.name}: unknown charge.`); else price += prices[c.type];
+    if (c.type !== 'cut' && c.type !== 'push' && !(c.type === 'mega' && plan.chaos)) errors.push(`${m.name}: unknown charge.`); else price += prices[c.type] ?? 0;
     const steps = c.delay / DELAY_STEP;
     if (!(c.delay >= 0 && c.delay <= MAX_DELAY) || Math.abs(steps - Math.round(steps)) > 1e-6) errors.push(`${m.name}: the delay must be 0 to ${MAX_DELAY} s in steps of ${DELAY_STEP}.`);
     count[c.id] = (count[c.id] ?? 0) + 1;

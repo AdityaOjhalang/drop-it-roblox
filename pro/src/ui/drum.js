@@ -140,7 +140,7 @@ export function createRingPlan(canvas, building) {
     for (const [id, c] of s.charges) {
       const m = byId.get(id); if (m?.storey !== s.floor) continue;
       const [x, y] = spot(m), flash = s.flash?.has(id), k = flash ? 1.3 : 1;
-      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : '#d8392b'; g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
+      g.fillStyle = flash ? '#fff3b0' : c.no === '?' ? '#7d8a99' : c.type === 'push' ? '#2f6fd6' : c.type === 'mega' ? '#8a22c9' : '#d8392b'; g.strokeStyle = '#1b130f'; g.lineWidth = 1.5;
       g.beginPath(); g.roundRect(x - size * k / 2, y - size * k / 2.6, size * k, size * k / 1.3, 3); g.fill(); g.stroke();
       g.fillStyle = flash ? '#1b130f' : '#fff'; g.fillText(c.no ?? c.delay.toFixed(1), x, y + 0.5);
     }

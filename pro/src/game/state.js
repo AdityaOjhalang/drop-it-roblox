@@ -1,4 +1,5 @@
 // What is remembered: the plans, undo and the save. Works without any storage.
+import { chaosJob } from './chaos.js';
 import { emptyPlan, findLevel } from './levels.js';
 
 export const KEY = 'dropit-pro-1';
@@ -23,17 +24,17 @@ export function createState(storage, opts = {}) {
   if (opts.level && unlocked(findLevel(opts.level))) {
     const picked = findLevel(opts.level);
     if (data.level !== picked.id) { data.level = picked.id; data.job = opts.job ?? picked.jobs[0].id; }
-  } else if (data.level && !unlocked(findLevel(data.level))) {
+  } else if (data.level && data.job !== 'chaos' && !unlocked(findLevel(data.level))) {
     data.level = null; data.job = null;
   }
   const undo = [];
   const api = {
     get level() { return findLevel(data.level); },
-    get job() { return api.level.jobs.find((j) => j.id === data.job) ?? api.level.jobs[0]; },
+    get job() { return data.job === 'chaos' ? chaosJob(api.level) : api.level.jobs.find((j) => j.id === data.job) ?? api.level.jobs[0]; },
     isUnlocked: (lv) => unlocked(lv),
     setJob(level, id) {
       const target = findLevel(level);
-      if (!unlocked(target)) return false;
+      if (!unlocked(target) && id !== 'chaos') return false; // chaos: every house is open
       data.level = target.id;
       data.job = id ?? target.jobs[0].id;
       undo.length = 0;
@@ -42,7 +43,7 @@ export function createState(storage, opts = {}) {
     },
     start() {
       const { job, level } = api;
-      return emptyPlan(job.goal, level.building().grid.storeys);
+      return { ...emptyPlan(job.goal, level.building().grid.storeys), ...(job.chaos && { chaos: { rocks: [], moon: false } }) };
     },
     get key() { return `${api.level.id}:${api.job.id}`; },
     get plan() { return (data.plans[api.key] ??= api.start()); },
@@ -59,6 +60,8 @@ export function createState(storage, opts = {}) {
       api.save();
     },
     best: (key) => data.best[key] ?? null,
+    /** chaos: the most damage so far. Returns true for a new record */
+    record(key, total) { const more = total > (data.best[key]?.damage ?? 0); if (more) { data.best[key] = { damage: total }; api.save(); } return more; },
     /** falls of this job without the goal star since the last time it was met */
     misses: (key) => data.misses[key] ?? 0,
     fell(key, goal) { data.misses[key] = goal ? 0 : api.misses(key) + 1; api.save(); },

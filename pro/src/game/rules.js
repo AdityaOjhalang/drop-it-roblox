@@ -19,6 +19,7 @@ export function simPlan(plan, building) {
     building: building.id,
     goal: plan.goal,
     prep: plan.prep,
+    ...(plan.chaos && { chaos: plan.chaos }),
     charges: plan.charges.map((c) => ({ id: c.id, type: c.type, delay: delayOf(c, plan.floorExtra, lanes.get(c.id)) })),
   };
 }

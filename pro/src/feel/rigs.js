@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { boxesOf, textSprite } from '../look/marks.js';
 import { canvasTexture } from '../look/materials.js';
 
-export const COLORS = { cut: '#d63420', push: '#2566d8' };
+export const COLORS = { cut: '#d63420', push: '#2566d8', mega: '#8a22c9' };
 const SNAP = 0.1, TAPE = 0.055, LAMP = 0.36, OFF = 0.3, MAX = 1200, LATER = 1e9; // seconds, and canisters at once
 
 /** a canister, standing, its middle at 0, its face towards +z: the painted body, its brass, rubber and steel, and the enamel plate */
@@ -29,9 +29,10 @@ function sign(type) {
   return canvasTexture(160, 128, (g) => {
     g.fillStyle = '#fbf3dc'; g.fillRect(0, 0, 160, 128);
     g.strokeStyle = '#2a2018'; g.lineWidth = 7; g.strokeRect(8, 8, 144, 112);
-    g.fillStyle = g.strokeStyle = type === 'push' ? '#1c56bd' : '#c42a18'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = g.strokeStyle = type === 'push' ? '#1c56bd' : type === 'mega' ? '#7a1cb5' : '#c42a18'; g.lineWidth = 13; g.lineCap = g.lineJoin = 'round';
     const line = (...p) => { g.beginPath(); p.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke(); };
     if (type === 'push') { line([36, 64], [118, 64]); line([90, 34], [120, 64], [90, 94]); }
+    else if (type === 'mega') for (let i = 0; i < 4; i++) { const a = i * Math.PI / 4, x = Math.cos(a) * 42, y = Math.sin(a) * 42; line([80 - x, 64 - y], [80 + x, 64 + y]); }
     else { line([30, 64], [130, 64]); line([62, 42], [80, 26], [98, 42]); line([62, 86], [80, 102], [98, 86]); }
   }, { repeat: false });
 }
@@ -48,12 +49,12 @@ const smooth = (k) => { const t = Math.max(0, Math.min(1, k)); return t * t * (3
 export function createRigs(view) {
   const H = view.building, root = new THREE.Group(), { body, trim, plate } = toy();
   view.scene.add(root);
-  const tint = { cut: new THREE.Color(COLORS.cut), push: new THREE.Color(COLORS.push) };
+  const tint = { cut: new THREE.Color(COLORS.cut), push: new THREE.Color(COLORS.push), mega: new THREE.Color(COLORS.mega) };
   const inst = (geo, mat, n = MAX) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.receiveShadow = true; m.setColorAt(0, tint.cut); root.add(m); return m; };
   const box = new THREE.BoxGeometry(1, 1, 1);
   const cans = inst(body, new THREE.MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12 }));
   const trims = inst(trim, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.35 }));
-  const plates = { cut: inst(plate, new THREE.MeshStandardMaterial({ map: sign('cut'), roughness: 0.4 })), push: inst(plate, new THREE.MeshStandardMaterial({ map: sign('push'), roughness: 0.4 })) };
+  const plates = { cut: inst(plate, new THREE.MeshStandardMaterial({ map: sign('cut'), roughness: 0.4 })), push: inst(plate, new THREE.MeshStandardMaterial({ map: sign('push'), roughness: 0.4 })), mega: inst(plate, new THREE.MeshStandardMaterial({ map: sign('mega'), roughness: 0.4 })) };
   const soft = inst(body, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.42, roughness: 0.4, depthWrite: false })); // promised, the worker is on the way
   soft.renderOrder = 6;
   const lamps = inst(new THREE.SphereGeometry(0.08, 12, 9), new THREE.MeshBasicMaterial({ toneMapped: false }));
@@ -61,7 +62,7 @@ export function createRigs(view) {
   const glows = inst(box, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 300);
   const rings = inst(new THREE.RingGeometry(0.84, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 300);
   glows.renderOrder = rings.renderOrder = 8;
-  const all = [cans, trims, plates.cut, plates.push, soft, lamps, tapes, glows, rings];
+  const all = [cans, trims, plates.cut, plates.push, plates.mega, soft, lamps, tapes, glows, rings];
 
   // ---------------- the preview in the hand: a see-through canister set, and the light on the part under the pointer
   const ghost = new THREE.Group(), glass = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.55, roughness: 0.3, depthWrite: false }), glassTrim = new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.55, vertexColors: true, depthWrite: false });
