@@ -463,7 +463,7 @@ async function stars(lv, job, prep, charges) {
   const b = lv.building(), protect = { ...newProtect(), wrap: true, screen: true, water: true, street: true };
   const plan = { goal: job.goal, prep, charges, floorExtra: Array(b.grid.storeys).fill(0) };
   const fired = simPlan(plan, b);
-  if (b.houses && checkPlan(fired).price > job.budget) return { stars: 0 }; // over budget: the plunger stays locked
+  if ((b.houses || b.towers) && checkPlan(fired).price > job.budget) return { stars: 0 }; // over budget: the plunger stays locked
   const run = createRun(fired);
   while (!run.done) run.advance(400);
   const m = measure(b, run, job.goal, lv.floors);
