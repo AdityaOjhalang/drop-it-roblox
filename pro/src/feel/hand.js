@@ -65,6 +65,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     where = k; when = now;
     return (found = find(q));
   }
+  let last = {}; // what was placed last, and when
   const holds = () => ['cut', 'push', 'mega'].includes(tool);
 
   // ---------------- a row: the first part says whether charges go on or come off
@@ -72,6 +73,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     if (!id) return null;
     if (tool === 'aim') { game.target(id); kick = 1; return null; } // chaos: the meteor's floor
     if (!game.free(id)) { game.refuse(id); shake(); return null; }
+    if (game.has(id) && last.id === id && performance.now() - last.at < 450) return null; // quick clicks close together: that was no wish to take it off
     row = { add: !game.has(id), on, n: 0, seen: new Set() };
     game.begin();
     visit(id);
@@ -84,7 +86,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
     if (thin(id) && !row.light) return; // a row along the strong walls leaves out the dividing ones it crosses
     row.seen.add(id);
     if (game.has(id) === row.add) return;
-    if (row.add) game.put(id); else game.take(id);
+    if (row.add) { game.put(id); last = { id, at: performance.now() }; } else game.take(id);
     clack(row.n++, row.add);
     game.done();
   }

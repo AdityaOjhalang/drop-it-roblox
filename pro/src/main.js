@@ -246,7 +246,7 @@ function choose(id) {
   ui.order = ui.order.some(is) ? ui.order.filter((ids) => !is(ids)) : [...ui.order, mine];
   number([...ui.order, ...all.filter((ids) => !ui.order.some((o) => o.includes(ids[0])))]);
   sounds.work('tick', { pitch: note(Math.max(0, ui.order.length - 1)), gain: 1.1 }); for (const o of mine) ink.pop(o, true);
-  if (ui.order.length === all.length) { ui.mode = 'place'; actions.playorder(); } // all of them: it runs once, to see it
+  if (ui.order.length === all.length) { ui.mode = 'place'; if (ui.carryTip?.step === 'order') ui.carryTip = null; actions.playorder(); } // all of them: it runs once, to see it
   state.save(); render();
   school?.tell('pick', id);
 }
@@ -273,6 +273,7 @@ function camera(name, seconds = 0.9) {
     fitPoints(points, 0.66, 0.27, freeArea(name), [0, TALL * 0.45, 0], seconds);
     return;
   }
+  if (name === 'home' && chaos() && ui.step !== 'inspect' && portrait && TALL > 100) { camera('toys', seconds); return; } // a tower on a phone: as near as at the plunger
   if (HOUSES && streetCamera(name, seconds, portrait)) return;
   if (FRONT && theatreCamera(name, seconds, portrait)) return;
   if (RING && ringCamera(name, seconds, portrait)) return;
@@ -416,6 +417,11 @@ function camera(name, seconds = 0.9) {
     const h = Math.max(((z1 - z0) / 2) / tanV, ((x1 - x0) / 2) / (tanV * aspect)) * 1.18;
     jump({ position: [cx, h, cz + 0.05], target: [cx, 0, cz] }, seconds);
   }
+  if (name === 'floor' && portrait && phone() && building.shape) { // every ring left of the floor ladder
+    const y = LEVEL[planFloor()], on = building.members.filter((m) => m.charges > 0 && m.storey === planFloor()).map((m) => [m.pos[0], y + 1.5, m.pos[2]]), side = 76 / innerWidth;
+    fitPoints(on, 0.56, 0.72, [0.9 - side, 0.36], [0, y, 0], seconds, -side);
+    return;
+  }
   if (name === 'floor') at([22, 30, 35], [0, LEVEL[planFloor()], 1], floorScale * (phone() ? 1.18 : 1)); // on a phone the outer rings need room too
   if (name === 'bakery' || name === 'neighbour') {
     const nb = activeNeighbours(building, state.job.goal)[0];
@@ -486,7 +492,8 @@ function wholeFall(name, seconds) {
   fitPoints(points, portrait ? 0.62 : 1.2, portrait ? 0.7 : 0.62, freeArea(name), [0, TALL * 0.3, (zs[0] + far) / 2], seconds);
 }
 /** the camera on this side, as near as all the points allow */
-function fitPoints(points, yaw, pitch, [fx, fy], target, seconds) {
+/** aside: the middle of the picture lies so far beside the middle of the screen (half a screen = 1) */
+function fitPoints(points, yaw, pitch, [fx, fy], target, seconds, aside = 0) {
   const tanV = lens(pitch), tanH = (tanV * innerWidth) / Math.max(1, innerHeight);
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
@@ -503,6 +510,7 @@ function fitPoints(points, yaw, pitch, [fx, fy], target, seconds) {
       axis.forEach((v, i) => { target[i] += v * shift; });
     }
   }
+  right.forEach((v, i) => { target[i] -= v * aside * dist * tanH; });
   jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
 }
 /** a street: the whole row from the front, or the open house */
@@ -579,11 +587,12 @@ function go(step) {
   if (step === 'prepare' && (FRONT || RING)) { ui.floor = null; view.setCut(null); camera(FRONT ? 'front' : 'home'); }
   else if (step === 'prepare' || step === 'charges') { if (ui.floor === null && !chaos()) { ui.floor = 0; view.setCut(0); } camera(ui.floor === null ? 'home' : 'floor'); }
   if (step === 'protect') camera('home');
-  if (step === 'fire') { setFloor(null); camera(!chaos() ? 'street' : wild().rocks.some((r) => r.kind !== 'ball') ? 'toys' : 'home'); }
+  if (step === 'fire') { setFloor(null); fireView(); }
   if (phone()) ui.drawer = FRONT && step === 'prepare' ? 'full' : 'mid'; // the bars and all the ties at one look
   if (FRONT || RING) $('#tray').scrollTop = 0;
   render();
 }
+const fireView = (seconds) => camera(!chaos() ? 'street' : wild().rocks.some((r) => r.kind !== 'ball') ? 'toys' : 'home', seconds);
 function setFloor(f) {
   ui.floor = f === null ? null : Math.max(0, Math.min(FLOORS - 1, f));
   view.setCut(ui.floor);
@@ -882,6 +891,7 @@ const actions = {
     rollFilm(makeFilm(ui.run, { take: ui.take }));
     render();
   },
+  wrapagain: () => { state.push(); protect().wrap = true; changed(); actions.firenow(); },
   slow: () => { ui.speed = ui.speed < 1 ? 1 : 0.25; render(); },
   change: () => {
     const tip = ui.result?.tip;
@@ -939,7 +949,7 @@ addEventListener('input', (e) => {
 
 // ---------------- keys
 addEventListener('keydown', (e) => {
-  if (SCHOOL) { if (e.code === 'Space' && ui.phase !== 'idle' && ui.phase !== 'done') { e.preventDefault(); plunge.key = true; } return; }
+  if (SCHOOL) { if (e.code === 'Escape') { e.preventDefault(); $('#skipschool')?.click(); } if (e.code === 'Space' && ui.phase !== 'idle' && ui.phase !== 'done') { e.preventDefault(); plunge.key = true; } return; }
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); actions.undo(); return; }
   if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { ui.held = true; render(); } }
   if (e.code === 'PageUp') { e.preventDefault(); setFloor(ui.floor === null || ui.floor === FLOORS - 1 ? null : ui.floor + 1); }
@@ -1156,8 +1166,11 @@ function judge() {
   const betPct = protect().bet ? fitPct(protect().bet, rubbleBox(building, run.pose(run.ticks))) : 0;
   const s = score(job, plan(), p.charges, protect(), { ...m, betPct, betPays: first, price: sim.checkPlan(p).price, surcharge: state.surcharge }, prices);
   const rep = report(building, run, p, m, FLOOR, { job, plan: plan(), protect: protect(), score: s, prices, misses: state.misses(state.key) });
-  const empty = s.goal || m.early || help() !== 'easy' ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : rep.tip;
-  const result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  // every ring is full: then it was the order, never the number
+  const MORE = ['more_charges', 'charge_supports', 'charge_ground', 'charge_standing', 'charge_carrying_walls', 'charge_core', 'charge_upper', 'charge_outer', 'charge_front'];
+  const again = !s.goal && !m.early && rings().length && !ringsLeft().length && MORE.includes(rep.tip?.kind) ? { kind: 'order_again', step: 'order', text: `Same charges, new order: ${laySideOf(building, job.goal) ? 'the side where it should land first, the far side last' : 'the middle first, the sides last'}.` } : null;
+  const empty = s.goal || m.early || help() !== 'easy' ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : again ?? rep.tip;
+  const result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty || again ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
   result.moment = moment(building, run, result, { fired: p.charges, empty: empty ? ringsLeft() : [], goal: job.goal });
   result.moment.img = sketch(run, result.moment);
   return judged = { run, s, m, result };
@@ -1555,7 +1568,7 @@ function trayCharges() {
   const body = order
     ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other, in the house or on this plan: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
+    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
       <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
@@ -1568,7 +1581,7 @@ function trayChaos() {
   const fire = btn('firenow', n ? `Fire! · ${n} bomb${n > 1 ? 's' : ''}` : 'Fire!', 'red big', n || w.rocks.length ? '' : 'disabled');
   const slot = ui.floor === null ? '' : RING ? '<div class="drumdesk"><div id="planslot"></div></div>' : '<div id="planslot"></div>';
   return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.</p>
-    <div class="toys">${kind('mega', 'MEGA', 'breaks it all')}${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}</div>
+    <div class="toys">${kind('mega', 'MEGA', 'big bang')}${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}</div>
     <div class="toys four">${TOYS.map(([kind, name]) => toy(`rock ${kind}`, kind, name, w.rocks.some((r) => r.kind === kind))).join('')}${toy('moon', 'moon', 'Moon gravity', !!w.moon)}${ui.floor === null ? toy('fillall', 'bombs', 'Bombs everywhere', null) : toy('fillfloor', 'bombs', 'Fill this floor', null)}</div>
     ${meteor ? `<div class="row aim"><span>Meteor hits: <b>${FLOOR[meteor.storey]}</b></span>${btn('aimrock 1', '▲', 'steel small', 'aria-label="higher"')}${btn('aimrock -1', '▼', 'steel small', 'aria-label="lower"')}</div>` : ''}
     <div class="row">${btn('surprise', 'Surprise me', 'steel')}${btn('clearall', 'Clear', 'steel', n || w.rocks.length || w.moon ? '' : 'disabled')}</div>
@@ -1584,10 +1597,10 @@ const ICONS = {
 };
 const toyIcon = (id) => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;
 function trayMess(r) {
-  const { got, next } = r.medal, fresh = got && (!r.had || got.at > r.had.at);
+  const { got, next } = medal(building, r.best), fresh = r.medal.got && (!r.had || r.medal.got.at > r.had.at), high = r.share < 0.3 && plan().charges.some((c) => c.type === 'mega' && member.get(c.id).storey > 0);
   return `<p class="verdict">${r.title}</p><p class="cost"><small>Damage</small><b id="cost">${r.counted ? money(r.total) : 0}</b>${r.record ? '<i>New record!</i>' : r.best > r.total ? `<i>Record: ${money(r.best)}</i>` : ''}</p>
     <p class="medals">${medalsOf(building).map((o) => `<span class="${got && o.at <= got.at ? '' : 'off'}">${medalDot(o, !got || o.at > got.at)}${o.name}</span>`).join('')}</p>
-    <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${next ? `${money(next.at - r.total)} more for ${next.name}.` : 'There is no higher medal.'}</p>
+    <p class="goal">${fresh ? `<b>New medal: ${got.name}!</b> ` : ''}${high ? 'Try lower down.' : next ? `${next.name}: ${money(next.at - r.total)} more.` : 'There is no higher medal.'}</p>
     <div class="row keys">${r.share < 0.15 && plan().charges.some((c) => c.type !== 'mega') ? btn('bigger', 'Try MEGA', 'red big') + btn('back', 'Again') : btn('back', 'Again!', 'red big')}${btn('city', 'Another building')}</div>
     <div class="row">${btn('picture', 'Save picture', 'steel small')}</div>
     <table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}</table>`;
@@ -1632,6 +1645,7 @@ function trayInspect() {
   const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, 'red big') : '';
   const again = btn('change', 'Try again', won && next ? 'steel' : 'red big');
   const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
+  const wrap = r.tip?.kind === 'windows_wrap' && !protect().wrap ? `<div class="row">${btn('wrapagain', `Wrap and fire again · ${money(new Set(plan().charges.map((c) => c.id)).size * prices.wrap)}`)}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
   else {
@@ -1664,8 +1678,9 @@ function trayInspect() {
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, level.neighbour)}
     ${sideways() ? '' : picture}
+    ${won && placed() < rings().length ? `<p class="tryline"><b>Only ${placed()} charge${placed() > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
     ${tipBlock}
-    <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${sideways() ? picture : ''}${stuck}
+    <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${wrap}${sideways() ? picture : ''}${stuck}
     <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}${o ? btn('picture', 'Save picture', 'steel small') : ''}</div>
     ${ui.showWhy ? starNote : ''}
     ${r.ball || !ui.showWhy ? '' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
@@ -1700,7 +1715,7 @@ function render() {
     look: v.has('look') || ui.xray,
     prepare: v.has('prepare') || plan().prep.length > 0,
     charges: v.has('charges') || plan().charges.length > 0,
-    protect: v.has('protect') || protect().street,
+    protect: !!(protect().wrap || protect().screen || protect().water || protect().bet),
     fire: v.has('fire') || !!ui.result,
     inspect: v.has('inspect'),
   };
@@ -1926,7 +1941,7 @@ function firstTime() {
 /** the first job after the training: only where to press */
 function trainedHint() {
   const step = ui.step, text = firstTime(), spots = state.job.spots.flat(), n = placed(), spot = spots.find((id) => !full(id)); // these are enough, from about the middle
-  if (step === 'inspect') return ui.result.goal ? null : { text: ui.result.down ? 'It fell, but not where it should. Change one thing.' : 'It still stands. Change one thing and fire again.', at: at('[data-act="change"]') };
+  if (step === 'inspect') return ui.result.goal ? null : { text: ui.result.down ? 'It fell, but not where it should. Change one thing.' : 'It still stands. Change one thing and fire again.', at: phone() ? at('[data-act="change"]') : null }; // on a PC there is no free place at that button, and it is the red one
   if (step === 'charges' && ui.mode === 'brush') return { text: `${isTouch() ? 'Tap' : 'Click'} the charge that fires first, then the next.` };
   if (help() !== 'easy') return text ? { text } : null;
   if (n < spots.length && step !== 'charges') return { text: text ?? 'Your turn. Start with the charges.', at: at('[data-act="step charges"]') };
@@ -1942,7 +1957,7 @@ function hint() {
   if (ui.carryTip && ui.carryTip.jobKey === state.key && ui.phase === 'idle' && ui.step !== 'inspect' && ui.step !== 'job') {
     if (ui.carryTip.tip?.kind === 'rings') return ringsLeft().length ? { text: ui.carryTip.text } : null;
     if ((HOUSES || FRONT || RING) && ui.carryTip.tip && ((FRONT ? theatreDone(building, ui.carryTip.tip, plan()) : RING ? drumDone(building, ui.carryTip.tip, plan()) : undefined) ?? tipDone(building, ui.carryTip.tip, plan(), protect()))) return null; // done as she said
-    return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act^="bycharge"]', '[data-act="doit"]') : null };
+    return { text: ui.carryTip.text, at: ui.step === 'prepare' && ui.preview ? at('[data-act^="bycharge"]', '[data-act="doit"]') : ui.carryTip.step === 'order' && ui.mode !== 'brush' ? at('[data-act="brush"]') : null };
   }
   if (!teaching()) { const text = firstTime(); return text ? { text } : null; }
   if (ui.phase === 'plunger') return { text: isTouch() ? 'Drag the plunger all the way down.' : 'Hold the plunger down.', at: null };
@@ -2139,7 +2154,7 @@ const filmHook = {
   stop() { byHand = false; tape = null; stage.now?.tape(null); film = null; leaveFall(); view.pause(false); go('job'); },
 };
 
-addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); render(); } });
+addEventListener('resize', () => { if (!dead) { lastTray = ''; if (ui.betting) camera('bet', 0.01); else if (ui.phase === 'plunger' && !SCHOOL) fireView(0.01); render(); } });
 const ready = view.ready.then(async () => {
   view.pause(asleep);
   if (dead) { like.dispose(); return; }
@@ -2220,7 +2235,7 @@ const api = {
   sleep() { asleep = true; drawRings([]); view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
-    school?.dispose();
+    school?.dispose(); ending?.stop();
     document.body.classList.remove('school', 'nodesk');
     off.abort();
     for (const r of new Set([ui.run, ui.last, ...[...runsByJob.values()].flatMap((o) => [o.run, o.last])])) disposeRun(r);

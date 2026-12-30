@@ -139,7 +139,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   function placeTags() {
     if (!live) return;
     tags.classList.toggle('early', city.flying);
-    const low = small() && !flat() ? 126 : 74; // under the bar
+    const low = small() && !flat() ? Math.max(126, $('#bar', root).offsetHeight + 16) : 74; // under the bar
     const list = [...tags.children].map((el) => {
       const p = city.above(el.dataset.house), w = el.offsetWidth, h = el.offsetHeight;
       return { el, w, h, x: Math.max(w / 2 + 8, Math.min(innerWidth - w / 2 - 8, p[0])), y: Math.max(h + low, p[1]) };
@@ -196,7 +196,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       ${flip('music', 'Music', s.music === false ? 'off' : 'on', s.music !== false)}
       <div class="line"><span>Graphics</span><span class="seg">${GRAPHICS.map(([k, t]) => btn(`graphics ${k}`, t, s.graphics === k ? 'on' : 'steel', `aria-pressed="${s.graphics === k}"`)).join('')}</span></div>
       <p class="note" id="measured"></p>
-      ${flip('slow', 'Slow motion', s.slow ? 'when a house lets go' : 'never by itself', s.slow)}
+      ${flip('slow', 'Slow motion', reduced ? 'off with Less motion' : s.slow ? 'when a house lets go' : 'never by itself', s.slow && !reduced)}
       ${flip('film', 'Film', s.film !== false ? 'a camera crew shows the fall' : 'you choose the view yourself', s.film !== false)}
       ${flip('calm', 'Less motion', reduced ? 'no shaking, no flights, no slow motion' : 'everything moves', reduced)}
       <div class="wipe">${ask ? `<p><b>Tear up all contracts, plans and stars?</b> This cannot be undone.</p><span class="row">${btn('wipe', 'Tear them up', 'steel')}${btn('keep', 'Keep them', 'red')}</span>` : btn('ask', 'Reset progress…', 'steel')}</div>
