@@ -48,7 +48,7 @@ for (const level of levels.split(',')) {
       writeFileSync(`${out}/${name}@${d}.jpg`, Buffer.from(url.split(',')[1], 'base64'));
     }
     await page.evaluate(() => window.look.go());
-    await page.waitForFunction(() => window.game.ui.step === 'inspect' && window.game.ui.result?.counted, null, { timeout: 30000 });
+    await page.waitForFunction(() => window.game.ui.step === 'inspect' && window.game.ui.result, null, { timeout: 30000 });
     if (keep) { const [got] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), press('picture')]); await got.saveAs(`${out}/${name}-save.png`); }
     await press('back'); await page.waitForFunction(() => window.game.ui.phase === 'idle' && window.game.ui.step === 'charges'); await page.waitForTimeout(300);
   }
