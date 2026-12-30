@@ -1170,7 +1170,7 @@ export function harbourHouse(building) {
 
   const R = style.roof;
   const roofTop = top + (R.crown ? R.crown.h1 + R.crown.h2 + R.crown.mastH : R.plantRoom ? R.plantRoom.h + 11 : 4);
-  return { falls: fallsOf(parts), parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top, roofTop }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ }, belts: building.belts ?? null, style: building.style ?? building.id };
+  return { falls: fallsOf(parts), parts, members, windows, labels, levels, storey: H, size: { w: x1 - x0, d: z1 - z0, h: top, roofTop }, xs, zs, bodies: building.bodies, core: { x: coreX, z: coreZ }, belts: building.belts ?? null, style: building.style ?? building.id, shape: building.shape, paints: look.tints?.map(([, c]) => c) };
 }
 
 /** what comes off a body on the way down: body -> its loose pieces, the first ones first */

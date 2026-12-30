@@ -6,7 +6,7 @@ import { bars, rock } from '../../pieces.js';
 
 const BRICK = { step: 0.3, edge: new THREE.Color(1.0, 0.62, 0.5) };
 const h = (n) => { const x = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
-const tinted = (g, c) => { const n = g.attributes.position.count, col = g.attributes.color?.array ?? new Float32Array(n * 3).fill(1); for (let i = 0; i < n * 3; i++) col[i] *= c[i % 3]; g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
+export const tinted = (g, c) => { const n = g.attributes.position.count, col = g.attributes.color?.array ?? new Float32Array(n * 3).fill(1); for (let i = 0; i < n * 3; i++) col[i] *= c[i % 3]; g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g; };
 
 /** p: a part of the house, o: its body, k: what cutHouse lends. true: it is cut here */
 function rules(p, o, k) {
@@ -34,6 +34,7 @@ function rules(p, o, k) {
 function replan(plan, run, building) {
   const list = building.bodies; plan.swap0 = plan.swap.slice(); plan.move = new Float32Array(list.length).fill(Infinity);
   if (!plan.falls) return;
+  plan.sag = { [plan.S - 1]: 1 }; // the roof sags in plates as soon as it moves
   const slabs = list.map((b, i) => i).filter((i) => list[i].kind === 'slab' && plan.hit[i] < Infinity && list[i].storey >= plan.base);
   for (let t = run.fireTick ?? 0; t < plan.lands; t += 2) {
     const p = run.pose(t);
@@ -59,6 +60,7 @@ export const HARBOUR = {
   inside: true, // desks, boards and paper stay in their floor until it lands: no flakes in the air
   own: true, // a piece blown out of a column starts where its column is, not where the floor over it is
   low: 1, // the front and the roof edge are not thrown up: they tip and drop
+  crack: true, // what comes down as one piece breaks apart where it lands
   push: 0.4, // a brick panel is heavy: it tips out and drops near its wall
   /** the loose stuff: where a floor is crushed concrete lumps, crumbs and steel; where a brick panel lands red lumps and single bricks */
   kinds: (lr) => [
@@ -69,3 +71,6 @@ export const HARBOUR = {
     { geo: tinted(new THREE.BoxGeometry(1, 0.3, 0.48).toNonIndexed(), [1, 1, 1]), n: 16, size: [0.2, 0.26], out: [1.5, 6], m: 'brick', on: ['block'] },
   ],
 };
+
+/** Pencil Office: cut by the rules of the frame alone; a part of its front lets go early too, and what lands breaks apart */
+export const PENCIL = { replan, shed, crack: true };

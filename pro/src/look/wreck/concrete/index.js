@@ -9,7 +9,8 @@ import { bars, rock } from '../../pieces.js';
 import { cutHouse } from './pieces.js';
 import { isConcrete, mul, planConcrete, soft, spin } from './plan.js';
 import { MOVE, TEXELS, WIDE } from './shader.js';
-import { HARBOUR } from './harbour.js';
+import { HARBOUR, PENCIL } from './harbour.js';
+import { odd } from './odd.js';
 import { redDust } from '../../dust/volume.js';
 
 export { isConcrete };
@@ -18,7 +19,7 @@ const NEVER = 1e7, { abs, exp, floor, hypot, max, min, sign } = Math;
 /** before: material -> { make, key }, its shader before bodies.js changed it. detail: 1 all, 0.35 a phone.
  *  kind: another material (wreck/brick): rules for cutting, its stones, how its broken faces and its heap look, how many floors hang */
 export function createConcrete({ scene, H, materials: M, building, before, detail = 1, kind = null }) {
-  kind ??= ['harbour-house', 'training-house'].includes(building.id) ? HARBOUR : null;
+  kind ??= ['harbour-house', 'training-house'].includes(building.id) ? HARBOUR : building.shape ? odd(H) : PENCIL;
   redDust(kind?.red ?? 0); // the light dust gets some brick red, or none
   const list = building.bodies, own = { cTick: { value: 0 }, cTab: { value: null }, bodyTex: { value: scene.userData.bodyTex } }, W = building.grid.x.at(-1), D = building.grid.z.at(-1);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
@@ -32,7 +33,7 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
   // the stones between the pieces: how many for a bay that breaks, sizes, speed outwards
   const lr = seeded(77), slabs = [...list.keys()].filter((i) => list[i].kind === 'slab');
   const crumb = new THREE.TetrahedronGeometry(0.6, 0); crumb.setAttribute('color', new THREE.BufferAttribute(new Float32Array(crumb.attributes.position.count * 3).fill(0.85), 3));
-  const KINDS = kind?.kinds(lr, M) ?? [{ geo: rock(lr, 0.9), n: 15, size: [0.3, 1.3], out: [1, 8] }, { geo: crumb, n: 24, size: [0.12, 0.45], out: [2, 12] }, { geo: bars(lr, 6, 1.7, [1, 0.1, 0], 0.5, 0.8), n: 2.2, size: [0.7, 1.4], out: [1, 6], steel: 1 }];
+  const KINDS = kind.kinds?.(lr, M) ?? [{ geo: rock(lr, 0.9), n: 15, size: [0.3, 1.3], out: [1, 8] }, { geo: crumb, n: 24, size: [0.12, 0.45], out: [2, 12] }, { geo: bars(lr, 6, 1.7, [1, 0.1, 0], 0.5, 0.8), n: 2.2, size: [0.7, 1.4], out: [1, 6], steel: 1 }];
   let next = recs.length; for (const k of KINDS) { k.count = Math.round(slabs.length * k.n * detail); k.first = next; next += k.count; }
   const tall = Math.ceil(next * TEXELS / WIDE), table = new Float32Array(WIDE * tall * 4), tex = new THREE.DataTexture(table, WIDE, tall, THREE.RGBAFormat, THREE.FloatType); own.cTab.value = tex;
 
@@ -47,7 +48,7 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
       s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `${flat ? 'vec3 cPos = position, cNor = vec3(0.0, 1.0, 0.0); cMove(cPos, cNor); ' : ''}vec3 transformed = cPos;`);
       if (!flat) {
         s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 cState;').replace('#include <color_fragment>', `#include <color_fragment>
-  { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, ${kind?.dusty ?? 'vec3(0.34, 0.325, 0.30)'} * (0.52 + 1.05 * lum), min(0.78, cState.x * 0.62)); }`)
+  { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); diffuseColor.rgb = mix(diffuseColor.rgb, ${kind?.dusty ?? 'vec3(0.34, 0.325, 0.30)'} * (0.52 + 1.05 * lum), min(0.78, cState.x * ${(kind?.coat ?? 0.62).toFixed(2)})); }`)
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(roughnessFactor, 0.96, cState.x * 0.85);').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - cState.x;');
         more?.(s);
       }
@@ -137,7 +138,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         for (const e of blasts) { if (abs(c[1] - e.y) > 11) continue; const w = windowBreaks(hypot(c[0] - e.x, c[1] - e.y, c[2] - e.z), 1.3, rr(1.6, 0.7)); if (w !== null) gone = min(gone, e.tick + 1 + w * 60); }
         for (const [tear, at] of [[plan.tear1, plan.t1], [plan.tear2, plan.t2]]) { const f = s - tear; if (f >= 0 && f < 3 && rr() < [0.75, 0.9, 0.4][f]) gone = min(gone, at + 8 + rr(60)); }
         if (plan.falls && s >= plan.base - 1 && patch(c) + rr(0.3) > 0.72) gone = min(gone, plan.t1 + 20 + rr() * (plan.lands - plan.t1 - 30)); // the bend of the whole
-        table[k + 22] = gone; return;
+        if (plan.burst) gone = min(gone, plan.burst[i] + rr(14)); table[k + 22] = gone; return;
       }
       if (o.group >= 0 && done.has(o.group)) { const a = table[k + 20], b1 = table[k + 23], from = T(done.get(o.group), 0); table.copyWithin(k, from, from + TEXELS * 4); table[k + 20] = a; table[k + 23] = b1; return; } // one piece with the others of its group
       const corner = plan.cornerOf[i], c = o.gmid ?? o.mid, side = [abs(b.pos[0]) > W * 0.6 ? sign(b.pos[0]) : 0, abs(b.pos[2]) > D * 0.6 ? sign(b.pos[2]) : 0];
@@ -162,7 +163,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (kind?.inside && (t === 'thing' || t === 'top') && plan.falls) loose = max(loose, plan.lands - 6 + rr(20)); // the things inside go with their floor until it lies
       loose = max(loose, shows + (blown ? 0 : 1)); table[k + 21] = on;
       if (plan.swap0 && (o.out ? kind?.hold && !o.early : !plan.sag?.[b.storey]) && plan.swap0[i] > shows) table[k + 23] = -2 - plan.swap0[i]; // shown early, for the front that goes before it: it bends only when it breaks
-      if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings;
+      if (bend) { table.set([...bend.p, bend.a], k + 24); table.set([bend.x, bend.z], k + 28); } table[k + 31] = swings + (o.group >= 0 && kind.crack ? 2 : 0);
       if (o.group >= 0) done.set(o.group, id);
       if (kind?.own && !(loose <= last - 2) && on >= 0) { ride(on, c, shows, null, p0); for (let q = shows + 2; q < last - 30; q += 2) if (p0[1] - ride(on, c, q, null, p)[1] > 0.8) { loose = q; break; } } // its floor sinks away under it: it lets go
       if (!(loose <= last - 2) || (kind && loose > last - (blown ? 45 : kind.late ?? 0))) return; // what is blown out just before the end stays: it would hang in the last picture

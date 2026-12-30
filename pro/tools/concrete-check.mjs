@@ -11,7 +11,7 @@ import { createRun, examples, getBuilding, levelPlans, loadSim } from '../src/si
 import { few, fold, lay, noCore, wedge } from '../src/sim/examples.js';
 import { arg } from './film-lib.mjs';
 
-const ID = arg('building') ?? 'pencil-office', OUT = ID === 'pencil-office' ? 'out/pencil22' : 'out/harbour22';
+const ID = arg('building') ?? 'pencil-office', OUT = ID === 'pencil-office' ? 'out/pencil22' : ID === 'harbour-house' ? 'out/harbour22' : 'out/odd22';
 mkdirSync(OUT, { recursive: true });
 await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: `${OUT}/check-lib.mjs`, loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
 const { harbourHouse, createConcrete, THREE } = await import(pathToFileURL(resolve(`${OUT}/check-lib.mjs`)).href);
@@ -25,7 +25,7 @@ function at(id, tick) {
   const T = (k) => K.table.subarray((id * 8 + k) * 4, (id * 8 + k) * 4 + 4), [t0, t5, t7] = [T(0), T(5), T(7)], c = K.recs[id].mid, open = t5[3] < -1.5 ? -2 - t5[3] : t5[0];
   if (tick < t5[0] || tick >= t5[2]) return null;
   if (tick < t0[3]) {
-    const t6 = T(6), s = Math.max(0, tick - open) / 60, u = Math.min(1, Math.max(0, (tick - open) / Math.max(1, Math.min(t0[3], open + 60) - open))), h = t6[3] * (t7[3] > 0.5 ? 1 - Math.exp(-1.6 * s) * Math.cos(3.4 * s) : u * u) / 2;
+    const t6 = T(6), s = Math.max(0, tick - open) / 60, u = Math.min(1, Math.max(0, (tick - open) / Math.max(1, Math.min(t0[3], open + 60) - open))), h = t6[3] * (t7[3] % 2 > 0.5 ? 1 - Math.exp(-1.6 * s) * Math.cos(3.4 * s) : u * u) / 2;
     a.set(c[0] - t6[0], c[1] - t6[1], c[2] - t6[2]).applyQuaternion(q.set(t7[0] * Math.sin(h), 0, t7[1] * Math.sin(h), Math.cos(h))).add(q2.set(t6[0], t6[1], t6[2]));
     if (t5[1] >= 0) { K.plan.where(t5[1], tick, P); const b = list[t5[1]].pos; a.set(a.x - b[0], a.y - b[1], a.z - b[2]).applyQuaternion(q.set(P[3], P[4], P[5], P[6])); a.x += P[0]; a.y += P[1]; a.z += P[2]; }
     return [a.x, a.y, a.z];
@@ -55,10 +55,12 @@ for (const [goal, kinds] of Object.entries(levelPlans[ID] ?? HARBOUR)) for (cons
       if (move > 1.3 || (jerk > 0.55 && !low && o.type !== 'column')) fault('jump', `${label(t)} ${move.toFixed(2)} m, change ${jerk.toFixed(2)}`, move); if (move > worst.jump) worst.jump = move; was = now; v = step;
     }
     const up = was[1] - p.pile(was[0], was[2], last), flies = K.table[(id * 8) * 4 + 3] < last;
+    if (arg('more') && flies && up > 2.5) console.log(label('the end'), o.roof ?? '', up.toFixed(1), o.mid.map((v) => v.toFixed(1)).join(' '), was.map((v) => v.toFixed(1)).join(' '));
     if (flies && up > 2.5) fault('air', `${label('the end')} ${up.toFixed(1)} m over the pile`, up); worst.air = Math.max(worst.air, flies ? up : 0);
     if (was[1] < -0.3) fault('under', `${label('the end')} y ${was[1].toFixed(1)}${flies ? "" : ", never loose"}`); if (flies && K.table[(id * 8 + 1) * 4 + 3] > last) fault('late', label('the end'));
   });
   const sum = Object.values(n).reduce((x, y) => x + y, 0); bad += sum;
+  if (arg('more')) console.log({ base: p.base, tear1: p.tear1, tear2: p.tear2, t1: p.t1, t2: p.t2, lands: p.lands, falls: p.falls, over: p.over, S: p.S, last });
   console.log(`${sum ? 'FAULT' : 'ok   '} ${goal} ${kind} "${name}": table ${ms.toFixed(0)} ms, at the swap at most ${worst.swap.toFixed(2)} m, from tick to tick ${worst.jump.toFixed(2)} m${sum ? ` ${JSON.stringify(n)}\n      ${Object.entries(who).map((e) => e.join(': ')).join('\n      ')}` : ''}`);
 }
 console.log(bad ? `${bad} faults` : 'nothing vanishes, nothing jumps, nothing hangs'); process.exitCode = bad ? 1 : 0;

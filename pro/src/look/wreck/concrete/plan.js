@@ -7,7 +7,7 @@
 import { inside, zoneOf } from '../truth.js';
 import { seeded } from '../../geo.js';
 
-export const isConcrete = (o) => ['pencil-office', 'harbour-house', 'training-house'].includes(o?.id ?? o?.style);
+export const isConcrete = (o) => ['pencil-office', 'harbour-house', 'training-house'].includes(o?.id ?? o?.style) || !!o?.shape; // shape: the odd buildings, their storeys differ in width
 export const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const { abs, cos, floor, hypot, max, min, round, sign, sin } = Math, known = new WeakMap();
 
@@ -32,11 +32,12 @@ export function planConcrete(run, building) {
   // ---------------- crushed: the gap to the floor below closes. Stopped: it was fast and is slow at once. Else, if it fell, where it lies still
   const hit = new Float32Array(list.length).fill(Infinity), fell = list.map((b, i) => b.pos[1] - end[i * 7 + 1]);
   for (let s = 0; s < S; s++) for (const i of slabs[s]) {
-    const o = i * 7, b = list[i], u = s ? at.get(`${s - 1} ${b.pos[0]} ${b.pos[2]}`) : -1, rest = b.pos[1] - (s ? list[u].pos[1] : 0); let fast = 0, still = 0;
+    const o = i * 7, b = list[i]; let q = s - 1; while (q >= 0 && !at.has(`${q} ${b.pos[0]} ${b.pos[2]}`)) q--; // an arm that hangs out has nothing under it but the ground
+    const u = q < 0 ? -1 : at.get(`${q} ${b.pos[0]} ${b.pos[2]}`), close = (b.pos[1] - (u < 0 ? 0 : list[u].pos[1])) * 0.66 / (s - q); let fast = 0, still = 0;
     for (let t = fire; t <= last - 4; t += 2) {
-      const p = run.pose(t), n = run.pose(t + 4), v = hypot(p[o] - n[o], p[o + 1] - n[o + 1], p[o + 2] - n[o + 2]) * 15, gap = s ? hypot(p[o] - p[u * 7], p[o + 1] - p[u * 7 + 1], p[o + 2] - p[u * 7 + 2]) : p[o + 1];
+      const p = run.pose(t), n = run.pose(t + 4), v = hypot(p[o] - n[o], p[o + 1] - n[o + 1], p[o + 2] - n[o + 2]) * 15, gap = u >= 0 ? hypot(p[o] - p[u * 7], p[o + 1] - p[u * 7 + 1], p[o + 2] - p[u * 7 + 2]) : p[o + 1];
       if (v > 4) still = t;
-      if (gap < rest * 0.66 || (fast > 8 && v < fast * 0.5)) { hit[i] = t; break; }
+      if (gap < close || (fast > 8 && v < fast * 0.5)) { hit[i] = t; break; }
       fast = max(fast * 0.985, v);
     }
     if (hit[i] === Infinity && fell[i] > 3) hit[i] = still;
@@ -44,14 +45,14 @@ export function planConcrete(run, building) {
   const mids = slabs.map((l) => middle(l.map((i) => hit[i]))), lost = slabs.map((l) => l.filter((i) => hit[i] < Infinity).length / l.length);
 
   // ---------------- the upper part: which way it goes, when it lands, where it tears
-  const top = slabs[S - 1], mean = (p, l, k) => l.reduce((a, i) => a + p[i * 7 + k], 0) / l.length, way = [mean(end, top, 0), mean(end, top, 2)], far = hypot(...way), over = far > 15;
+  const top = slabs[S - 1], mean = (p, l, k) => l.reduce((a, i) => a + p[i * 7 + k], 0) / l.length, at0 = (l, k) => (building.shape ? l.reduce((a, i) => a + list[i].pos[k], 0) / l.length : 0), way = [mean(end, top, 0) - at0(top, 0), mean(end, top, 2) - at0(top, 2)], far = hypot(...way), over = far > 15;
   const dir = over ? way.map((m) => m / far) : [0.6, 0.8], lands = mids[S - 1], falls = lands < Infinity, cuts = [...new Set(run.events.filter((e) => e.type === 'blast').map((e) => e.storey))];
   const base = falls ? min(S - 5, max(...cuts, ...mids.map((t, s) => (t < lands - 90 ? s : 0)))) : S, tear1 = base + max(2, round((S - 1 - base) * 0.4)), tear2 = min(S - 2, tear1 + max(2, round((S - 1 - tear1) * 0.5)));
-  const foot = slabs[max(0, min(S - 1, base))], leanAt = (t) => { const p = run.pose(t); return Math.atan2(hypot(mean(p, top, 0) - mean(p, foot, 0), mean(p, top, 2) - mean(p, foot, 2)), max(0.1, mean(p, top, 1) - mean(p, foot, 1))); }, sunkAt = (t) => list[top[0]].pos[1] - mean(run.pose(t), top, 1);
+  const foot = slabs[max(0, min(S - 1, base))], [ox, oz] = [0, 2].map((k) => at0(top, k) - at0(foot, k)), leanAt = (t) => { const p = run.pose(t); return Math.atan2(hypot(mean(p, top, 0) - mean(p, foot, 0) - ox, mean(p, top, 2) - mean(p, foot, 2) - oz), max(0.1, mean(p, top, 1) - mean(p, foot, 1))); }, sunkAt = (t) => list[top[0]].pos[1] - mean(run.pose(t), top, 1);
   /** the tick at which it leans so far (rad), or without a lean has sunk so far (m) */
   const when = (lean, sunk) => { for (let t = fire; falls && t < lands; t += 2) if (over ? leanAt(t) > lean : sunkAt(t) > sunk) return t; return Infinity; };
   const t1 = when(0.07, 5), t2 = when(0.27, 16), axis = [-dir[1], 0, dir[0]];
-  const bump = (t, a) => (a < lands ? soft(a, a + (lands - a) * 0.62, t) * (1 - soft(lands - (lands - a) * 0.22, lands, t)) : 0);
+  const bump = (t, a) => (a < lands - 36 ? soft(a, a + (lands - a) * 0.62, t) * (1 - soft(lands - (lands - a) * 0.22, lands, t)) : 0);
   // corners that break off on the way: which side, which floors, when
   const side = abs(dir[1]) >= abs(dir[0]) ? (a, b) => [a, b * sign(dir[1])] : (a, b) => [b * sign(dir[0]), a];
   const corners = (falls ? [[1, 1, tear1 + 1, tear1 + 2, when(0.2, 9)], [-1, 1, S - 2, S - 1, when(0.42, 14)], [1, -1, tear2 + 1, tear2 + 2, when(0.6, 22)], [-1, over ? 1 : -1, tear1 - 1, tear1, when(0.5, 18)]] : [])

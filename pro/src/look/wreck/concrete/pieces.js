@@ -27,7 +27,7 @@ const WHITE = new THREE.Color(1, 1, 1);
 
 /** H: the house (harbour.js). bodies: of the building. detail: 1 all, 0.35 a phone. rules: another material asks first (wreck/brick) */
 export function cutHouse(H, building, detail, rules = null) {
-  const bodies = building.bodies, { levels } = building.grid, r = seeded(2207), out = bag(), recs = [], rest = new Map(), few = detail < 0.5, W = building.grid.x.at(-1), D = building.grid.z.at(-1), one = building.grid.height;
+  const bodies = building.bodies, { levels } = building.grid, r = seeded(2207), out = bag(), recs = [], rest = new Map(), few = detail < 0.5, W = building.grid.x.at(-1), D = building.grid.z.at(-1), one = building.grid.height, shaped = !!building.shape;
   let part = null;
   const rec = (type, mid, more = {}) => { recs.push({ type, mid, body: part.bd, id: part.id, group: -1, ...more }); return recs.length - 1; };
   /** a bar that sticks out of a break: it lies hidden in the next piece until the two part */
@@ -99,14 +99,15 @@ export function cutHouse(H, building, detail, rules = null) {
     if (p.bd < 0 || p.bd >= bodies.length || p.k === 'raw') continue;
     part = p;
     const o = bodies[p.bd], c = p.k === 'cyl' ? p.a.map((q, k) => (q + p.b[k]) / 2) : p.c, s = p.s ?? [0.3, 0.3, 0.3], thin = s.indexOf(Math.min(...s)), long = s.indexOf(Math.max(...s)), sub = Math.max(0, Math.min((o.floors ?? 1) - 1, Math.floor((c[1] - levels[o.storey] - 0.25) / one)));
-    const edge = o.kind === 'slab' && (Math.abs(c[0]) > W - 0.05 || Math.abs(c[2]) > D - 0.05) ? (Math.abs(c[0]) / W > Math.abs(c[2]) / D ? [Math.sign(c[0]), 0] : [0, Math.sign(c[2])]) : null;
+    const u = shaped && o.kind === 'slab' ? [0, 2].map((k) => (c[k] - o.pos[k]) / (o.size[k] / 2 + 0.05)) : null, far = u && (Math.abs(u[0]) > Math.abs(u[1]) ? 0 : 1); // outside its own bay: the front of a building whose storeys differ
+    const edge = u ? (Math.abs(u[far]) > 1 ? (far ? [0, Math.sign(u[1])] : [Math.sign(u[0]), 0]) : null) : o.kind === 'slab' && (Math.abs(c[0]) > W - 0.05 || Math.abs(c[2]) > D - 0.05) ? (Math.abs(c[0]) / W > Math.abs(c[2]) / D ? [Math.sign(c[0]), 0] : [0, Math.sign(c[2])]) : null;
     const face = (id, side = edge, row = sub) => { if (!side) return; const list = Array.isArray(id) ? id : [id], key = `${p.bd} ${side} ${row}`; for (const i of list) { recs[i].out = side; (fronts.get(key) ?? fronts.set(key, []).get(key)).push(i); } };
     if (p.glass) { face(loose('pane', c, { s })); continue; }
     if (rules?.(p, o, { c, s, thin, long, sub, plates, lengths, loose, edge, face, rod, r, few, W, D, levels })) continue;
     if (o.kind === 'column') { lengths(p, 1, [r(-0.42, -0.62), r(0.12, -0.12), r(0.62, 0.42)], 'column', 0.5, few ? 3 : 7); continue; }
     if (p.st === 'core' || (o.kind === 'core' && p.k === 'box' && Math.min(...s) < 0.5 && s[1] > 2.5 && !p.roof)) { plates(p, thin, s[2 - thin] > 3 ? 2 : 1, s[1] > 4 ? 3 : 2, 'core', p.m, 0.8); continue; }
     if (p.k === 'box' && s[thin] < 0.5 && s[long] > 4 && s[0] > 2 && s[2] > 2 && !p.skin) { if (p.m === 'officeFloor') { plates(p, 1, 2, 2, 'cover', p.m, 0); continue; } plates(p, 1, few ? 2 : 2 + (r() < 0.6), few ? 2 : 2 + (r() < 0.6), p.roof ? 'roof' : 'slab'); continue; }
-    if (p.k === 'box' && s[0] > 6 && s[2] > 6) { // the house on the roof: four walls and a lid, and not a solid block
+    if (p.k === 'box' && (s[0] > 6 && s[2] > 6 || p.roof && building.id !== 'brick-house' && s[0] > 2.5 && s[2] > 1.9 && s[1] > 1.4)) { // the house on the roof: four walls and a lid, and not a solid block
       for (const [ax, sg] of [[0, 1], [0, -1], [2, 1], [2, -1], [1, 1]]) { if (s[1] < 1 && ax !== 1) continue; const q = { ...p, c: [...c], s: [...s] }; if (s[1] > 1) { q.c[ax] += sg * (s[ax] / 2 - 0.12); q.s[ax] = 0.24; } plates(q, ax, 3, ax === 1 ? 3 : 2, 'roof', p.m, 0.4); }
       continue;
     }
