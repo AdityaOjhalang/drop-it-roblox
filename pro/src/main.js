@@ -882,8 +882,7 @@ const actions = {
   pause: () => { const cur = activeRun(); if (!cur) return; if (ui.tick >= cur.ticks) actions.replay(); else { ui.playing = !ui.playing; render(); } },
   loads: () => { ui.loads = !ui.loads; render(); },
   moment: () => { ui.showLast = false; ui.cause = -1; view.setRun(ui.run); view.setSiteDamage?.(ui.runDamage); jumpTo(ui.result.moment.tick); ui.playing = false; render(); },
-  why: () => { ui.showWhy = !ui.showWhy; render(); },
-  money: () => { ui.money = !moneyOpen(); render(); },
+  why: () => { ui.showWhy = !ui.showWhy; render(); const t = $('#tray'), row = $('#tray .details'); if (ui.showWhy && row) t.scrollTop += row.getBoundingClientRect().top - t.getBoundingClientRect().top - 8; },
   beside: () => { ui.beside = !ui.beside; render(); },
   which: (v) => {
     const want = v === 'last' && !!ui.last;
@@ -1564,8 +1563,6 @@ function trayFire() {
     ${list.length ? `<div class="info">${list[0]}</div>` : ''}
     <div class="row">${btn('clear', 'All clear — sound the siren', 'red big', list.length ? 'disabled' : '')}</div>`;
 }
-/** the money list: open where there is room, until the player says otherwise */
-const moneyOpen = () => ui.money ?? (!phone() && innerHeight >= 1080);
 function trayInspect() {
   const r = ui.result;
   if (!r) return '';
@@ -1579,7 +1576,6 @@ function trayInspect() {
   const whyList = !ui.showWhy ? '' : (hidden ? `<p class="reason">${hidden}</p>` : '') + (r.causes?.length
     ? `<ul class="causes">${r.causes.map((c, i) => `<li><button data-act="cause ${i}" class="${ui.cause === i ? 'now' : ''}"><b>${Math.max(0, (c.tick - ui.run.fireTick) / 60).toFixed(1)} s</b><span>${c.text}</span></button></li>`).join('')}</ul>`
     : '');
-  const whyBtn = r.causes?.length || hidden ? btn('why', ui.showWhy ? 'Hide why' : 'Show why', ui.showWhy ? 'on steel small' : 'steel small') : '';
   const after = level.jobs[level.jobs.indexOf(state.job) + 1];
   const nextLevel = LEVELS[LEVELS.indexOf(level) + 1], won = !r.ball && r.goal && !teaching();
   const [toLevel, toJob] = after ? [level, after] : r.goal && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
@@ -1619,10 +1615,10 @@ function trayInspect() {
     ${award.html(r, level.neighbour)}
     ${sideways() ? '' : picture}
     ${tipBlock}
-    <div class="row keys">${next}${again}${btn('step job', 'Jobs', 'steel')}</div>${sideways() ? picture : ''}${stuck}
-    ${starNote}
-    <div class="row">${r.ball ? '' : btn('money', 'Money', moneyOpen() ? 'on steel small' : 'steel small')}${whyBtn}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
-    ${r.ball ? '' : `<table ${moneyOpen() ? '' : 'hidden'}>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
+    <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${sideways() ? picture : ''}${stuck}
+    <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}</div>
+    ${ui.showWhy ? starNote : ''}
+    ${r.ball || !ui.showWhy ? '' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
     ${whyList}
     ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}
     ${r.hasBet ? `<p><b>Your bet fits ${r.betPct} %.</b> ${r.betPaid ? '' : r.first ? 'It pays only when the goal is met.' : 'It paid only on the first firing.'}</p>` : ''}
@@ -1774,19 +1770,20 @@ function floorsWidget(count) {
   const room = phone() && !sideways() ? innerHeight - $('#desk').offsetHeight - 270 : innerHeight - (sideways() ? 262 : 340);
   // over the full drawer of a phone there is only room for the arrows
   const short = phone() && !sideways() && room < 110, tall = Math.max(110, Math.min(440, room));
+  const here = () => (ui.floor === null ? 'all' : floorTag(ui.floor) + (phone() ? tag(ui.floor) : ''));
   // a number at every second floor, on a short ladder at every fourth
   const no = count === FLOORS ? floorNo : (f) => f, every = (2 * tall) / no(count) >= 15 ? 2 : 4, each = count <= 15 && tall / count >= 14;
   if (same(`${count} ${tall} ${short} ${said}`)) {
     [...$('#floors').querySelectorAll('.tower i')].forEach((el, i) => { el.className = cls(floors[i]); });
     for (const b of $('#floors').querySelectorAll('.beside button')) b.classList.toggle('now', b.dataset.act === `floor ${ui.floor}`);
-    $('#floors > b').textContent = ui.floor === null ? 'all' : floorTag(ui.floor);
+    $('#floors > b').innerHTML = here();
     return;
   }
   // a row of a tower is too low for a number: the floors that count stand beside it as buttons
-  const beside = floors.filter((f) => tag(f) && needs.get(f) && !(phone() && f === ui.floor)) /* on a phone the open floor's tag would cover its rings */.map((f) => `<button class="${wanted.has(f) ? 'want ' : ''}${ui.floor === f ? 'now' : ''}" data-act="floor ${f}">${floorTag(f)}${tag(f)}</button>`).join('');
+  const beside = floors.filter((f) => tag(f) && needs.get(f) && !(phone() && f === ui.floor)) /* on a phone the open floor's tag would cover its rings: it stands under the arrows */.map((f) => `<button class="${wanted.has(f) ? 'want ' : ''}${ui.floor === f ? 'now' : ''}" data-act="floor ${f}">${floorTag(f)}${tag(f)}</button>`).join('');
   $('#floors').innerHTML = `${beside ? `<div class="beside">${beside}</div>` : ''}${all}<button data-act="floorstep 1" aria-label="one floor up">▲</button>
     ${short ? '' : `<div class="tower" data-n="${count}" style="height:${tall}px">${floors.map((f) => `<i class="${cls(f)}"${no(f + 1) - no(f) > 1 ? ` style="flex:${no(f + 1) - no(f)}"` : ''}>${each || no(f) % every === 0 ? no(f) || 'G' : ''}</i>`).join('')}</div>`}
-    <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${ui.floor === null ? 'all' : floorTag(ui.floor)}</b>`;
+    <button data-act="floorstep -1" aria-label="one floor down">▼</button><b>${here()}</b>`;
 }
 // drag on the ladder; the box stays while its inside is drawn again
 let climbing = false;

@@ -140,8 +140,8 @@ try {
     if (mode !== 'short' && mode !== 'small' && fold.length) bad.push(`${mode} result: below the fold: ${fold.join(', ')}`);
     await page.evaluate(() => { const t = document.querySelector('#tray'); t.scrollTop = t.scrollHeight; });
     await check('result-end');
-    if (await page.locator('[data-act="money"]').count()) { await act('money'); await page.evaluate(() => { const t = document.querySelector('#tray'); t.scrollTop = t.scrollHeight; }); await check('result-money'); }
-    await act('why'); await check('remarks');
+    { await act('why'); await page.evaluate(() => { const t = document.querySelector('#tray'); t.scrollTop = t.scrollHeight; }); await check('result-money'); }
+    await check('remarks');
     await click('[data-act="cause 0"]'); await check('inspection');
 
     // the theatre: a wall that must stay, with its ties, its props and its two bars

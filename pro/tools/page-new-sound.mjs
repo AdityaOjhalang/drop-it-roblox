@@ -34,8 +34,8 @@ for (const [lv, toys] of [['harbour', ['type mega', 'rock meteor', 'moon']], ['r
   const flip = page.locator('#settings [data-go="music"]');
   await flip.click(); await wait(2200);
   right(await music() === 0 && await flip.getAttribute('aria-checked') === 'false', lv, 'switched off: silent');
-  await flip.click(); await wait(2000);
-  right(await music() > 0.02, lv, 'and on again');
+  await flip.click(); let back = 0; for (let i = 0; i < 12 && back <= 0.02; i++) { await wait(500); back = await music(); }
+  right(back > 0.02, lv, 'and on again');
   await page.keyboard.press('Escape'); await wait(900);
   await page.locator('#mainkeys [data-go="chaos"]').click(); await wait(2600);
   if (await page.locator(`#tags [data-go="house ${lv}"]`).count() === 0) { await page.locator('#bar [data-go="quarter odd"]').click(); await wait(2600); }

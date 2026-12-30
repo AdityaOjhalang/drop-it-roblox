@@ -189,7 +189,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       ${flip('slow', 'Slow motion', s.slow ? 'when a house lets go' : 'never by itself', s.slow)}
       ${flip('film', 'Film', s.film !== false ? 'a camera crew shows the fall' : 'you choose the view yourself', s.film !== false)}
       ${flip('calm', 'Less motion', reduced ? 'no shaking, no flights, no slow motion' : 'everything moves', reduced)}
-      <div class="wipe">${ask ? `<p><b>Tear up all contracts, plans and stars?</b> This cannot be undone.</p><span class="row">${btn('wipe', 'Tear them up', 'red')}${btn('keep', 'Keep them', 'steel')}</span>` : btn('ask', 'Reset progress…', 'steel')}</div>
+      <div class="wipe">${ask ? `<p><b>Tear up all contracts, plans and stars?</b> This cannot be undone.</p><span class="row">${btn('wipe', 'Tear them up', 'steel')}${btn('keep', 'Keep them', 'red')}</span>` : btn('ask', 'Reset progress…', 'steel')}</div>
       <footer>${btn('start', 'Close', 'big')}</footer>`;
     measured();
     if (on) $(`[data-go="${on}"]`, settings)?.focus();

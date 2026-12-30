@@ -47,7 +47,7 @@ export function moment(building, run, r, { fired = [], empty = [], goal }) {
     return make(Math.max(last, release.tick) + 60, ids.length ? `${ids.length > 1 ? `These ${ids.length} supports` : 'This support'} held on, so the rest could not come down.` : r.summary, ids);
   }
   const ids = [...new Set(fired.filter((c) => c.delay <= opening + 0.05).map((c) => c.id))], tick = moving(), first = { first: true };
-  if (r.goal) return make(tick, r.summary, ids, first);
+  if (r.goal) return make(tick, r.summary.includes('nothing pulled it together') ? 'It came down in one go, and it landed where it should.' : r.summary, ids, first);
   if (r.pileOk === false) return make(run.ticks, 'It came down, but the pile is still too high.');
   const zone = building.zones[goal], mid = [(zone.x0 + zone.x1) / 2, (zone.z0 + zone.z1) / 2], k = Math.abs(mid[0]) > Math.abs(mid[1]) ? 0 : 1, want = Math.abs(mid[k]) > 5 ? `${'xz'[k]}${mid[k] > 0 ? '+' : '-'}` : null;
   if (res.how === 'laid' && res.side && res.side === res.first && res.side !== want) return make(tick, `Number 1 was ${AT[res.side]}, so it fell ${TO[res.side]}.${want ? ` The yellow zone is ${AT[want]}.` : ''}`, ids, first);
