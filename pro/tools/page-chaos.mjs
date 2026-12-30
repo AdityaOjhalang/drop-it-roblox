@@ -44,7 +44,7 @@ for (const lv of only.length ? only : Object.keys(TRIES)) {
   for (const a of TOYS) await press(a);
   await press('rock meteor'); await page.waitForTimeout(300);
   const aim = () => page.evaluate(() => [window.game.state.plan.chaos.rocks[0].storey, window.game.state.plan.charges.length]), was = await aim();
-  const spot = await page.evaluate(([s]) => { const g = window.game.level.building().grid, y = g.levels[s > 1 ? 1 : g.levels.length - 2]; return window.game.toScreen([(g.x[0] + g.x.at(-1)) / 2, y + 1.6, g.z.at(-1)]); }, was);
+  const spot = await page.evaluate(([s]) => { const b = window.game.level.building(), k = s > 1 ? 1 : b.grid.storeys - 1, m = b.members.filter((o) => o.storey === k && o.charges).sort((p, q) => q.pos[2] - p.pos[2] || Math.abs(p.pos[0]) - Math.abs(q.pos[0]))[0]; return window.game.toScreen([m.pos[0], b.grid.levels[k] + 1.6, m.pos[2]]); }, was); // a support at the front: some houses are slim down there
   await page.mouse.click(...spot); await page.waitForTimeout(300); const now = await aim();
   right(was[0] !== now[0] && now[1] === 0, lv, `a click on the house moves the meteor: floor ${was[0]} to ${now[0]}, no bomb`); await shot('3-aim-meteor');
   await press('rock meteor');

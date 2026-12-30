@@ -264,7 +264,7 @@ function camera(name, seconds = 0.9) {
   if (name === 'toys') { // chaos: the house with all that comes at it
     const kinds = (wild().rocks ?? []).map((r) => r.kind), of = (kind) => kinds.includes(kind) && plot(kind, building), rock = kinds.includes('meteor'), ship = of('ufo'), crane = of('wrecker'), wind = of('tornado');
     const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 26), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
-    const yaw = TALL > 100 ? -0.5 : 0.62, pitch = TALL > 60 ? 0.09 : 0.2, tan = Math.tan(lensOf(pitch, innerWidth / innerHeight, TALL) * Math.PI / 360), dist = Math.max(top * 0.54 / (tan * (portrait ? 0.62 : 0.9)), half / (tan * innerWidth / innerHeight * 0.9)) + 8, y = top * 0.47;
+    const yaw = TALL > 100 ? -0.5 : 0.62, pitch = TALL > 60 ? 0.09 : 0.2, tan = Math.tan(lensOf(pitch, innerWidth / innerHeight, TALL) * Math.PI / 360), dist = Math.max(top * 0.54 / (tan * (!portrait ? 0.9 : ui.step === 'charges' ? 0.55 : 0.62)), half / (tan * innerWidth / innerHeight * 0.9)) + 8, y = top * 0.47;
     jump({ position: [Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist], target: [0, y, 0] }, seconds);
     return;
   }
@@ -1568,7 +1568,7 @@ function trayCharges() {
   const body = order
     ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other, in the house or on this plan: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
+    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few && !(easy && few >= want.count) ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
       <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', groups > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
