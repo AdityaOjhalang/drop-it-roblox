@@ -28,7 +28,9 @@ export function createTally(medals, passed) {
       const text = money(Math.round(shown / 1000) * 1000), now = medals.findLast((o) => shown >= o.at) ?? null;
       if (sum.textContent !== text) sum.textContent = text;
       if (now === got) return;
-      got = now; name.textContent = now.name; sum.style.color = INK[now.id];
+      const up = now && (!got || now.at > got.at);
+      got = now; name.textContent = now?.name ?? 'Damage'; sum.style.color = now ? INK[now.id] : 'var(--ink)';
+      if (!up) return; // wound back
       if (!reduced) box.animate([{ scale: 1.22 }, { scale: 0.97, offset: 0.6 }, { scale: 1 }], { duration: 260, easing: 'ease-out' });
       passed();
     },
