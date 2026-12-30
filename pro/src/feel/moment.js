@@ -192,7 +192,7 @@ export function createReplay({ view, sounds, stage, alive }) {
       const x = k() * (clock.length - 1), i = Math.floor(x);
       view.setPose(clock[i] + ((clock[i + 1] ?? clock[i]) - clock[i]) * (x - i));
       if (t >= ROLL && !mark) {
-        mark = stamp(o.word, min(innerWidth * 0.86, 760));
+        mark = stamp(o.word, min(innerWidth * 0.86, innerHeight * 1.1, 760));
         mark.style.cssText += ';position:absolute;left:50%;top:76%;translate:-50% -50%';
         cover.append(mark);
         mark.animate([{ scale: 2.4, opacity: 0 }, { scale: 0.94, opacity: 1, offset: 0.7 }, { scale: 1 }], { duration: 190, easing: 'ease-in' });
