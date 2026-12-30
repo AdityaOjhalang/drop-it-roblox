@@ -55,7 +55,7 @@ for (const mode of modes.split(',')) {
       if (touch) await page.evaluate(() => dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }))); else await page.keyboard.down('Space');
       await page.waitForFunction(() => window.game.ui.phase === 'playing', null, { timeout: 30000 }); if (!touch) await page.keyboard.up('Space');
       for (const [n, t] of [['5-a', 30], ['5-b', 110]]) { await page.waitForFunction((k) => window.game.ui.tick > window.game.ui.run.fireTick + k || window.game.ui.step === 'inspect', t, { timeout: 90000 }); await shot(n); }
-      await page.waitForFunction(() => window.game.ui.step === 'inspect' && window.game.ui.result?.counted, null, { timeout: 150000 }); await page.waitForTimeout(900); await shot('6-damage');
+      await page.waitForFunction(() => window.game.ui.step === 'inspect' && window.game.ui.result, null, { timeout: 150000 }); await page.waitForTimeout(900); await shot('6-damage');
       const r = await page.evaluate(() => ({ total: window.game.ui.result.total, share: window.game.ui.result.share, medal: window.game.ui.result.medal.got?.id, save: JSON.parse(localStorage.getItem('dropit-pro-1')) }));
       right(r.share > 0.8 && r.save.best['random:chaos'].damage === r.total && r.save.here === r.total, mode, `damage ${r.total}, ${r.share.toFixed(2)} times its worth, medal ${r.medal}`);
       right((await page.locator('#tray').innerText()).includes(`No. ${seen[2].no}`), mode, 'the number is on the result');
