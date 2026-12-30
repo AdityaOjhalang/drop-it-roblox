@@ -19,7 +19,7 @@ try {
     await page.addInitScript(() => { if (!localStorage.getItem('dropit-pro-1')) localStorage.setItem('dropit-pro-1', JSON.stringify({ level: 'harbour', job: 'footprint', plans: {}, protect: {}, stars: { 'harbour:footprint': 1 }, trained: true })); });
     const shot = (name) => page.screenshot({ path: `${out}/${mode}-${name}.jpg`, type: 'jpeg', quality: 86 });
     const url = pathToFileURL(resolve(file)).href, scene = (s) => page.waitForFunction((n) => window.menu?.scene === n && !window.menu.busy, s, { timeout: 90000 });
-    const fits = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length).every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), sel);
+    const fits = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length).every((e) => { if (e.scrollWidth > e.clientWidth + 1) return false; const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); }), sel);
     const noOf = () => page.evaluate(() => window.menu.city.houses.random.level.no);
     await page.goto(url);
     await page.waitForFunction(() => document.querySelector('.city.seen') && !window.menu.busy, null, { timeout: 90000 });
