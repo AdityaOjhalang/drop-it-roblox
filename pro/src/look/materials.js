@@ -5,6 +5,7 @@ import { theatreMaterials } from './theatre-paint.js';
 import { drumMaterials } from './drum-paint.js';
 import { seeded } from './geo.js';
 import { LIGHT, SUN_DIR } from './sky.js';
+import { breath } from './breath.js';
 
 const files = {};
 import cD from '../../assets/concrete_diff.jpg'; import cN from '../../assets/concrete_nor.jpg'; import cR from '../../assets/concrete_rough.jpg';
@@ -67,22 +68,45 @@ function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null, chipA
   return mat;
 }
 
+// Old Safari and Firefox turn such pictures wrong: there the page itself unpacks them (as three's own GLTFLoader decides it)
+const OLD = typeof createImageBitmap !== 'function' || Number(/Version\/(\d+)[\d.]* .*Safari/.exec(navigator.userAgent)?.[1] ?? 99) < 17 || Number(/Firefox\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 99) < 98;
+const packed = new Map(), pictures = new WeakMap(); // address -> the packed file; materials -> their photos
+/** unpacked beside the page, not in it */
+async function unpack(url) {
+  if (OLD) { const img = new Image(); img.src = url; await img.decode(); return img; }
+  if (!packed.has(url)) { const [head, body] = url.split(','), text = atob(body), bytes = new Uint8Array(text.length); for (let i = 0; i < bytes.length; i++) bytes[i] = text.charCodeAt(i); packed.set(url, new Blob([bytes], { type: /:(.*?);/.exec(head)[1] })); await breath(); }
+  return createImageBitmap(packed.get(url), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+/** the photos of these materials go to the card, one after the other. Unpacked they take 4 MB each, so they are given back at once: another renderer calls this again */
+export async function loadPictures(M, renderer) {
+  await Promise.all(pictures.get(M).map(async ([texture, url]) => {
+    const picture = await unpack(url);
+    await breath();
+    texture.image = picture; texture.needsUpdate = true;
+    renderer.initTexture(texture);
+    if (picture.close) { // what asks for it later unpacks the file itself
+      const img = new Image(); img.src = url; await new Promise((ok) => { img.onload = ok; });
+      texture.image = img; picture.close();
+    }
+  }));
+}
+
 export async function loadMaterials(renderer) {
-  const loader = new THREE.TextureLoader();
+  const photos = [], photo = (url) => { const t = new THREE.Texture(); photos.push([t, url]); return t; };
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const sets = {};
-  await Promise.all(Object.entries(files).map(async ([name, urls]) => {
-    const [map, normalMap, roughnessMap] = await Promise.all(urls.map((u) => loader.loadAsync(u)));
+  for (const [name, urls] of Object.entries(files)) {
+    const [map, normalMap, roughnessMap] = urls.map(photo);
     map.colorSpace = THREE.SRGBColorSpace;
     for (const t of [map, normalMap, roughnessMap]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; }
     sets[name] = { map, normalMap, roughnessMap };
-  }));
-  const [leafConiferTex, grassTuftTex] = await Promise.all([leafConiferUrl, grassTuftUrl].map(async (u) => {
-    const t = await loader.loadAsync(u);
+  }
+  const [leafConiferTex, grassTuftTex] = [leafConiferUrl, grassTuftUrl].map((u) => {
+    const t = photo(u);
     t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = aniso;
     return t;
-  }));
+  });
 
   /** metres covered by one tile of the texture */
   const pbr = (set, metres, { color = '#ffffff', rough = 1, metal = 0, normal = 1, env = 1, flat = false, ...w } = {}) => {
@@ -213,6 +237,7 @@ export async function loadMaterials(renderer) {
   M.shopSign = sign('CORNER SHOP', '#264d3e', '#f5ecda');
   M.boathouseSign = sign('BOAT HOUSE', '#223b45', '#f3ebd8');
 
+  await breath();
   const waterTex = canvasTexture(256, 256, (g) => {
     const rr = seeded(141);
     g.fillStyle = '#257996'; g.fillRect(0, 0, 256, 256);
@@ -246,6 +271,7 @@ export async function loadMaterials(renderer) {
   M.brickRubble = pbr('rubble', 1.3, { color: '#c4896c', sat: 0.78, blotch: 0.45, normal: 2.2, env: 0.42, rough: 0.96 });
 
   // styles for apartment blocks & office towers (data-driven materials)
+  await breath();
   const wallPaperTex = canvasTexture(256, 256, (g) => {
     g.fillStyle = '#ddd7c5'; g.fillRect(0, 0, 256, 256);
     for (let x = 0; x < 256; x += 32) {
@@ -262,6 +288,7 @@ export async function loadMaterials(renderer) {
   wallPaperTex.repeat.set(0.65, 0.65);
   M.wallpaper = weather(new THREE.MeshStandardMaterial({ map: wallPaperTex, normalMap: sets.plaster.normalMap, roughness: 0.88, vertexColors: true, envMapIntensity: 0.55 }), { blotch: 0.2, chip: '0.45, 0.42, 0.36', chipAt: 0.78 });
 
+  await breath();
   const tileTex = canvasTexture(256, 256, (g) => {
     const rr = seeded(73);
     g.fillStyle = '#8b8780'; g.fillRect(0, 0, 256, 256);
@@ -276,6 +303,7 @@ export async function loadMaterials(renderer) {
   tileTex.repeat.set(0.85, 0.85);
   M.tile = weather(new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.38, metalness: 0.05, vertexColors: true, envMapIntensity: 0.75 }), { blotch: 0.22 });
 
+  await breath();
   const parquetTex = canvasTexture(256, 256, (g) => {
     const rr = seeded(88);
     g.fillStyle = '#9c7852'; g.fillRect(0, 0, 256, 256);
@@ -288,6 +316,7 @@ export async function loadMaterials(renderer) {
   parquetTex.repeat.set(0.55, 0.55);
   M.parquet = weather(new THREE.MeshStandardMaterial({ map: parquetTex, normalMap: sets.wood.normalMap, roughness: 0.62, vertexColors: true, envMapIntensity: 0.55 }), { blotch: 0.25 });
 
+  await breath();
   const panelTex = canvasTexture(256, 256, (g) => {
     g.fillStyle = '#cfd5da'; g.fillRect(0, 0, 256, 256);
     const rr = seeded(95);
@@ -304,6 +333,7 @@ export async function loadMaterials(renderer) {
   M.panel = weather(new THREE.MeshStandardMaterial({ map: panelTex, normalMap: sets.concrete.normalMap, roughness: 0.42, metalness: 0.28, vertexColors: true, envMapIntensity: 1.05 }), { blotch: 0.14, streak: 0.14, grime: 0.12 });
   M.panel.normalScale.setScalar(LIGHT.morning ? 0.6 : 0.35); // the raking sun of the morning shows the grain of the concrete
 
+  await breath();
   const louvreTex = canvasTexture(128, 128, (g) => {
     g.fillStyle = '#3e454c'; g.fillRect(0, 0, 128, 128);
     for (let y = 0; y < 128; y += 12) {
@@ -314,6 +344,7 @@ export async function loadMaterials(renderer) {
   louvreTex.repeat.set(1.2, 1.2);
   M.louvre = new THREE.MeshStandardMaterial({ map: louvreTex, roughness: 0.55, metalness: 0.55, vertexColors: true, envMapIntensity: 0.85 });
 
+  await breath();
   const officeFloorTex = canvasTexture(256, 256, (g) => {
     g.fillStyle = '#c4c7ca'; g.fillRect(0, 0, 256, 256);
     const rr = seeded(104);
@@ -329,6 +360,7 @@ export async function loadMaterials(renderer) {
   M.alu = plain('#3a4249', 0.36, 0.68, { envMapIntensity: 1.1 });
   M.towerGlass = new THREE.MeshStandardMaterial({ color: '#4d8299', roughness: 0.04, metalness: 0.88, transparent: true, opacity: 0.7, vertexColors: true, depthWrite: false, envMapIntensity: 2.35 });
   // sleek skyscraper curtain-wall glass & steel: clear sky-mirroring reflections, crisp vertical pane sheen, strong sunlit vs shadowed side contrast
+  await breath();
   const skyGlassTex = canvasTexture(256, 256, (g) => {
     const rr = seeded(163);
     const grad = g.createLinearGradient(0, 0, 0, 256);
@@ -448,7 +480,13 @@ export async function loadMaterials(renderer) {
   M.leafConiferTex = leafConiferTex;
   M.grassTuftTex = grassTuftTex;
   M.textures = sets;
-  return drumMaterials(theatreMaterials(M, pbr));
+  await breath();
+  const all = theatreMaterials(M, pbr);
+  await breath();
+  drumMaterials(all);
+  pictures.set(all, photos);
+  await loadPictures(all, renderer);
+  return all;
 }
 
 /** Realistic asphalt shader: tarmac repair patches, branching tar cracks, tyre tracks, oil stains, and shallow sky-mirroring puddles. */

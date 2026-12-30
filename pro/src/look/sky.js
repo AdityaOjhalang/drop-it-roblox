@@ -1,5 +1,6 @@
 // A clear bright day sky painted by a shader. It also lights the scene: it is captured once into the environment map.
 import * as THREE from 'three';
+import { compileAll } from './warm.js';
 
 export const SUN_DIR = new THREE.Vector3(0.46, 0.56, 0.69).normalize();
 
@@ -48,7 +49,7 @@ const MIST = /* glsl */`
         return vec4(c, min(0.86, 1.0 - exp(-far * (0.00045 + 0.0031 * low) * (0.95 - 0.2 * warm))));
       }`;
 
-export function createSky(renderer, scene) {
+export async function createSky(renderer, scene) {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, defines: LIGHT.morning ? { MORNING: 1 } : {},
     uniforms: { sun: { value: SUN_DIR }, ground: { value: HAZE.clone().multiplyScalar(0.82) }, ibl: { value: 0 }, low: { value: LIGHT.low }, dusk: { value: 0 } },
@@ -123,6 +124,7 @@ export function createSky(renderer, scene) {
   envSky.material = material.clone();
   envSky.material.uniforms.ibl.value = 1;
   envScene.add(envSky);
+  await compileAll(renderer, [envSky], new THREE.PerspectiveCamera(), envScene, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
   const env = pm.fromScene(envScene, 0.02).texture;
   envSky.material.dispose();
   pm.dispose();

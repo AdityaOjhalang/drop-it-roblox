@@ -1,6 +1,7 @@
 // Everything solid is described as a few numbers and turned into geometry when needed, so a floor can be cut or a member
 // taken away by building its chunk again. UVs are in metres, so textures keep their true size on every face.
 import * as THREE from 'three';
+import { atOnce } from './breath.js';
 
 export function seeded(seed = 1) {
   let s = seed >>> 0;
@@ -27,10 +28,56 @@ const FACES = [
 const v = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), color = new THREE.Color();
 const up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
 
+/** a list of numbers for the graphics card that grows: a town has a million of them, and plain lists are slow there */
+export class Floats {
+  constructor() { this.a = new Float32Array(1536); this.length = 0; }
+  /** the place where the next n numbers go */
+  room(n) {
+    const at = this.length;
+    if ((this.length += n) > this.a.length) { const was = this.a; this.a = new Float32Array(Math.max(this.length, was.length * 2)); this.a.set(was); }
+    return at;
+  }
+  three(x, y, z) { const i = this.room(3), a = this.a; a[i] = x; a[i + 1] = y; a[i + 2] = z; }
+  attribute(size) { return new THREE.BufferAttribute(this.a.slice(0, this.length), size); }
+}
+
+/** four-cornered faces, each with four numbers of its own (or four per corner) for the shader */
+export class QuadList {
+  constructor() { this.p = new Floats(); this.n = new Floats(); this.u = new Floats(); this.c = new Floats(); this.h = new Floats(); this.i = []; }
+  /** corners, normal (any length), uv, colour, the numbers */
+  put(p0, p1, p2, p3, nx, ny, nz, uv, color, h) {
+    const l = Math.hypot(nx, ny, nz) || 1, k = this.p.length / 3, each = Array.isArray(h[0]);
+    nx /= l; ny /= l; nz /= l;
+    const u = this.u.room(8), f = this.h.room(16), U = this.u.a, F = this.h.a;
+    for (let j = 0; j < 4; j++) {
+      const v = j === 0 ? p0 : j === 1 ? p1 : j === 2 ? p2 : p3, o = each ? h[j] : h;
+      this.p.three(v[0], v[1], v[2]); this.n.three(nx, ny, nz); this.c.three(color.r, color.g, color.b);
+      U[u + j * 2] = uv[j][0]; U[u + j * 2 + 1] = uv[j][1];
+      for (let m = 0; m < 4; m++) F[f + j * 4 + m] = o[m];
+    }
+    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  geometry(own = 'aHouse') {
+    const g = new THREE.BufferGeometry();
+    for (const [name, list, size] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3], [own, this.h, 4]]) g.setAttribute(name, list.attribute(size));
+    g.setIndex(this.i);
+    return g;
+  }
+}
+/** walls and roofs of a town */
+export class Quads extends QuadList {
+  quad(a, b, c, d, uv, color, h) {
+    const ex = b[0] - a[0], ey = b[1] - a[1], ez = b[2] - a[2], fx = d[0] - a[0], fy = d[1] - a[1], fz = d[2] - a[2];
+    this.put(a, b, c, d, ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx, uv, color, h);
+  }
+}
+
 class Buf {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.i = []; this.b = []; this.body = -1; }
+  constructor() { this.p = new Floats(); this.n = new Floats(); this.u = new Floats(); this.c = new Floats(); this.i = []; this.b = new Floats(); this.body = -1; }
   vert(p, nn, u, w, c) {
-    this.p.push(p.x, p.y, p.z); this.n.push(nn.x, nn.y, nn.z); this.u.push(u, w); this.c.push(c.r, c.g, c.b); this.b.push(this.body);
+    this.p.three(p.x, p.y, p.z); this.n.three(nn.x, nn.y, nn.z); this.c.three(c.r, c.g, c.b);
+    const k = this.u.room(2); this.u.a[k] = u; this.u.a[k + 1] = w;
+    const j = this.b.room(1); this.b.a[j] = this.body;
     return this.p.length / 3 - 1;
   }
 }
@@ -73,7 +120,7 @@ function addBox(buf, part, yMax) {
     }
     // wind so that the face points along its normal
     const [a, b, c, d] = ids;
-    const P = buf.p;
+    const P = buf.p.a;
     const ex = P[b * 3] - P[a * 3], ey = P[b * 3 + 1] - P[a * 3 + 1], ez = P[b * 3 + 2] - P[a * 3 + 2];
     const fx = P[d * 3] - P[a * 3], fy = P[d * 3 + 1] - P[a * 3 + 1], fz = P[d * 3 + 2] - P[a * 3 + 2];
     const dot = (ey * fz - ez * fy) * n.x + (ez * fx - ex * fz) * n.y + (ex * fy - ey * fx) * n.z;
@@ -122,10 +169,14 @@ function addCyl(buf, part, yMax, low) {
 }
 
 /** one geometry from many parts of one material. ranges tell which part each triangle came from. */
-export function merge(parts, yMax, low) {
+export const merge = (...o) => atOnce(merging(...o));
+/** the same, with pauses */
+export function* merging(parts, yMax, low) {
   const buf = new Buf(), ranges = [];
   buf.low = low;
+  let k = 0;
   for (const part of parts) {
+    if (++k % 32 === 0) yield;
     const before = buf.i.length;
     // the body it moves with, plus a fraction that says what can break off it: glass, or the outer skin
     buf.body = part.bd >= 0 ? part.bd + (part.glass ? 0.25 : part.skin ? 0.5 + part.skin * 0.45 : 0) : -1;
@@ -134,12 +185,13 @@ export function merge(parts, yMax, low) {
     else addGeometry(buf, part.geo, part.t, yMax);
     if (buf.i.length > before) ranges.push([before / 3, buf.i.length / 3, part]);
   }
+  yield;
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(buf.p, 3));
-  geo.setAttribute('normal', new THREE.Float32BufferAttribute(buf.n, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(buf.u, 2));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(buf.c, 3));
-  geo.setAttribute('aBody', new THREE.Float32BufferAttribute(buf.b, 1));
+  geo.setAttribute('position', buf.p.attribute(3));
+  geo.setAttribute('normal', buf.n.attribute(3));
+  geo.setAttribute('uv', buf.u.attribute(2));
+  geo.setAttribute('color', buf.c.attribute(3));
+  geo.setAttribute('aBody', buf.b.attribute(1));
   geo.setIndex(buf.i);
   geo.computeBoundingSphere();
   geo.computeBoundingBox();

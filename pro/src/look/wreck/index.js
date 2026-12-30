@@ -3,6 +3,7 @@
 // Everything is built with the house; setRun fills one table before the plunger; in the fall only the cloth (320 texels) and the pile are sent.
 import { aim, inside, keep } from './truth.js';
 import * as THREE from 'three';
+import { atOnce } from '../breath.js';
 import { merge, seeded } from '../geo.js';
 import { shownAt } from '../blast/wave.js';
 import { windowBreaks } from '../real.js';
@@ -44,18 +45,19 @@ function splinter() {
 }
 
 /** before: material -> { make, key }, its shader before bodies.js changed it. detail: 1 all, 0.35 a phone */
-export function createWreck({ scene, H, materials: M, building, before, detail = 1 }) {
+export function* createWreck({ scene, H, materials: M, building, before, detail = 1 }) {
   const { levels } = building.grid, list = building.bodies, S = levels.length - 1, lattice = new Float32Array(NODES * (S + 1) * 4);
   const latTex = new THREE.DataTexture(lattice, NODES, S + 1, THREE.RGBAFormat, THREE.FloatType);
   const own = { wTick: { value: 0 }, wLat: { value: latTex }, wTab: { value: null }, wLevels: { value: [...levels] } };
   const group = new THREE.Group(); group.visible = false; scene.add(group);
-  let on = false, plan = null, run = null, built = null;
+  let on = false, plan = null, run = null, built = null, turn = 0;
 
   // ---------------- the front, cut into panes, rails, and posts one floor high. recs: what each piece is
   const recs = [], groups = new Map(), panes = [], into = (map, k) => map.get(k) ?? map.set(k, []).get(k);
   const sideOf = (c) => (Math.abs(c[0]) > Math.abs(c[2]) ? [Math.sign(c[0]), 0] : [0, Math.sign(c[2]) || 1]);
   const storeyOf = (y) => { let s = 0; while (s < S - 1 && y > levels[s + 1] + 0.001) s++; return s; };
   for (const p of H.parts) {
+    yield;
     if (p.bd < 0 || p.k === 'raw' || !(p.glass || p.skin) || (p.roof && !p.glass)) continue;
     const add = (c, more) => { recs.push({ c, out: sideOf(p.c ?? c), body: p.bd, s: storeyOf(c[1]), roof: !!p.roof, glass: !!p.glass }); into(groups, p.m).push({ ...p, ...more, bd: recs.length - 1, skin: 0 }); };
     if (p.k === 'cyl') { add(p.a.map((v, k) => (v + p.b[k]) / 2)); continue; }
@@ -70,6 +72,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   }
   const stripAt = recs.length, STRIPS = Math.round(60 * (0.4 + 0.6 * detail));
 
+  yield;
   // ---------------- the loose pieces: a few large, more in the middle, very many small ones
   const lr = seeded(77);
   const slabPiece = (w, d) => join([plate(lr, w, d, 0.34, 0.42), ...[0, 1.57, 3.14, 4.71].map((a) => tint(put(bars(lr, 5, 1.1, [1, -0.1, 0], 0.7, 0.55), Math.cos(a) * w * 0.4, 0, -Math.sin(a) * d * 0.4, a), ...RUST))]);
@@ -105,6 +108,7 @@ export function createWreck({ scene, H, materials: M, building, before, detail =
   const tall = Math.ceil((next * TEXELS) / WIDE), table = new Float32Array(WIDE * tall * 4), tabTex = new THREE.DataTexture(table, WIDE, tall, THREE.RGBAFormat, THREE.FloatType);
   own.wTab.value = tabTex;
 
+  yield;
   // ---------------- materials: those of the house, moved by the table
   const STATE = '#include <common>\nvarying vec4 wState;';
   function moved(like, mode, name = '', more = null) {
@@ -278,7 +282,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     return { x, y: floor, z, s, land: t0 + s * 60 };
   }
 
-  function build() {
+  function* build() {
     const rr = seeded(9021), { hit } = plan, last = run.ticks;
     table.fill(0);
     // charges break the glass round them, when their wave arrives
@@ -307,9 +311,11 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.34 + c[1] * 0.13 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.21 - c[1] * 0.29 + 4);
     const when = recs.map((o) => { const s = o.s, h = hit[list[o.body].kind === 'slab' ? o.body : plan.near(s, o.c[0], o.c[2])], f = (o.c[1] - levels[s]) / (levels[s + 1] - levels[s]); return Math.min(seamed(o), o.roof ? NEVER : ragged(o), o.roof ? Math.min(top(o), sunk + 40 * ((o.c[0] * 0.37 + o.c[2] * 0.73 + 99) % 1)) : NEVER, tearOf(s, plan.near(s, o.c[0], o.c[2]), o.out), h === Infinity ? NEVER : h) + (0.5 - f) * 9; });
 
+    yield;
     // strips: two to six floors that open like a peel, just before the front comes
     const taken = new Map(), tops = [], PANE = 2.15; let strips = 0;
     for (let tries = 0; strips < STRIPS && tries < 900; tries++) {
+      if (tries % 8 === 7) yield;
       const side = [[1, 0], [0, 1], [-1, 0], [0, -1]][(rr() * 4) | 0], floors = 3 + ((rr() * 6) | 0), y1 = (5 + ((rr() * 39) | 0)) * 3.4 - 0.1, y0 = y1 - floors * 3.4, wide = rr() < 0.3 ? 2 : 3, u0 = -6 + ((rr() * (13 - wide)) | 0), key = side.join();
       if (y0 < 4 || y1 > plan.headTop || tops.some((o) => o.key === key && Math.abs(o.u0 - u0) < 3 && Math.abs(o.y1 - y1) < 22)) continue;
       const mine = []; let first = NEVER, late = 0;
@@ -325,7 +331,7 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     }
 
     const paneAt = new Map(panes.map((p, k) => [p.id, k]));
-    recs.forEach((o, id) => {
+    const each = (o, id) => {
       const t = when[id], strip = taken.get(id), k = at(id, 0), out = o.out, blown = o.glass ? wave(o.c, rr(1.6, 0.6)) : NEVER, patchy = patch(o.c);
       let fall = NEVER, crack = t - 14, off = t + rr(12, -7); if (!o.glass) crack = Math.min(crack, plan.letGo[plan.near(o.s, o.c[0], o.c[2])], plan.falls && o.c[1] > plan.headTop - 24 ? plan.knocks[1] : NEVER); // for steel the crack is where it turns dusty
       if (o.glass) {
@@ -354,12 +360,14 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
         flight(sid, t0, [P[0], P[1], P[2]], [v[0] + out[0] * push + out[1] * side, v[1] + rr(1, -1.5), v[2] + out[1] * push + out[0] * side], 1.5 + big * 1.2, 1.3, [0, 0, 1], 0.03, 0.25, rr);
         table.set([big * rr(1.2, 0.7), big * rr(1.9, 0.7), big], at(sid, 7));
       }
-    });
+    };
+    for (let id = 0; id < recs.length; id++) { each(recs[id], id); if (id % 16 === 15) yield; }
 
     // slab pieces, columns, steel, stones, crumbs: out of the floors as the front crushes them
     const order = slabs.filter((i) => hit[i] < last), edge = building.grid.x.at(-1); let puff = 0;
     const setPuff = (p, tick, v, size, life, alpha, tone) => { pA.setXYZW(puff, ...p, tick); pB.setXYZW(puff, ...v, size); pC.setXYZW(puff++, life, alpha, tone, rr(6.28)); };
     for (const k of KINDS) for (let n = 0; n < k.count; n++) {
+      if (n % 16 === 15) yield;
       const id = k.first + n, o = at(id, 0);
       if (!order.length) { table[o + 3] = NEVER; continue; }
       let i = order[(n * 7 + ((rr() * 3) | 0)) % order.length]; if (k.low || rr() < 0.62) for (let m = 0; m < 6 && run.pose(Math.min(last, Math.round(hit[i])))[i * 7 + 1] > 26; m++) i = order[(rr() * order.length) | 0];
@@ -393,12 +401,20 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     get plan() { return plan; },
     get check() { return { table, TEXELS, bodyOf, kinds: KINDS.map((k) => [k.first, k.first + k.count, k.big]), strips: [stripAt, stripAt + STRIPS] }; }, // tools/truth-check.mjs
     house, // bodies.js does not draw the crown of this body: crown.js does
+    /** the same work before setRun, in pieces: the page goes on meanwhile */
+    *prepare(value) {
+      if (!value?.done || value === built || on) return;
+      const mine = ++turn; built = null; run = value; plan = planWreck(run, building);
+      yield;
+      for (const _ of build()) { yield; if (mine !== turn) return; }
+      built = value;
+    },
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
       const same = value && value === built; // also after the result, which shows the whole house in between
       run = value?.done ? value : null; on = !!run; group.visible = puffs.visible = on;
-      if (!on) return;
-      if (!same) { built = run; plan = planWreck(run, building); build(); }
+      if (!on) { turn++; return; }
+      if (!same) { built = run; plan = planWreck(run, building); turn++; atOnce(build()); }
       api.pose(0);
     },
     pose(tick) {

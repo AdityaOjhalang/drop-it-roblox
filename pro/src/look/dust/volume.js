@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
 import { AIR, LIGHT } from '../sky.js';
+import { once } from '../breath.js';
+import { compileAll } from '../warm.js';
 
 const KAPPA = 1.5; // how thick the dust is, per metre at density 1
 const MOST = 2048; // particles in one volume
@@ -23,32 +25,40 @@ const GRID = /* glsl */`
 `;
 
 /** 64 x 64 x 64, repeating: r = billows (round lumps), g b a = soft noise for bending */
-function noiseBlock() {
-  const S = 64, r = seeded(23), data = new Uint8Array(S * S * S * 4);
-  const worley = (cells) => {
+export const dustNoise = once(function* () {
+  const S = 64, r = seeded(23), data = new Uint8Array(S * S * S * 4), near = new Float64Array(81);
+  const worley = function* (cells) {
     const pts = Array.from({ length: cells ** 3 * 3 }, () => r()), w = S / cells, out = new Float32Array(S * S * S);
-    for (let z = 0, o = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
-      const px = x / w, py = y / w, pz = z / w, ix = px | 0, iy = py | 0, iz = pz | 0;
-      let best = 9;
+    for (let iz = 0; iz < cells; iz++) for (let iy = 0; iy < cells; iy++) { for (let ix = 0; ix < cells; ix++) {
+      let n = 0; // the 27 points round this cell, the same for every place in it
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
         const i = (((ix + a + cells) % cells) + (((iy + b + cells) % cells) + ((iz + c + cells) % cells) * cells) * cells) * 3;
-        const dx = ix + a + pts[i] - px, dy = iy + b + pts[i + 1] - py, dz = iz + c + pts[i + 2] - pz, d = dx * dx + dy * dy + dz * dz;
-        if (d < best) best = d;
+        near[n++] = ix + a + pts[i]; near[n++] = iy + b + pts[i + 1]; near[n++] = iz + c + pts[i + 2];
       }
-      out[o] = Math.max(0, 1 - Math.sqrt(best));
-    }
+      for (let z = iz * w; z < (iz + 1) * w; z++) for (let y = iy * w; y < (iy + 1) * w; y++) for (let x = ix * w; x < (ix + 1) * w; x++) {
+        const px = x / w, py = y / w, pz = z / w;
+        let best = 9;
+        for (let k = 0; k < 81; k += 3) { const dx = near[k] - px, dy = near[k + 1] - py, dz = near[k + 2] - pz, d = dx * dx + dy * dy + dz * dz; if (d < best) best = d; }
+        out[x + (y + z * S) * S] = Math.max(0, 1 - Math.sqrt(best));
+      }
+    } yield; }
     return out;
   };
-  const a = worley(4), b = worley(8), c = worley(16);
+  const a = yield* worley(4), b = yield* worley(8), c = yield* worley(16);
   for (let o = 0; o < S * S * S; o++) data[o * 4] = Math.min(255, (a[o] * 0.55 + b[o] * 0.3 + c[o] * 0.15) * 330);
+  yield;
   const n = S * S * S;
   for (let o = 0; o < n; o++) {
+    if (o % 65536 === 65535) yield;
     for (const [ch, off] of [[1, 0], [2, 21 + 37 * S + 11 * S * S], [3, 43 + 13 * S + 51 * S * S]]) {
       const q = (o + off) % n;
       data[o * 4 + ch] = Math.min(255, (a[q] * 0.7 + b[q] * 0.3) * 330);
     }
   }
-  const t = new THREE.Data3DTexture(data, S, S, S);
+  return data;
+});
+function noiseBlock() {
+  const S = 64, t = new THREE.Data3DTexture(dustNoise(), S, S, S);
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
@@ -347,6 +357,8 @@ export function createDustVolume({ overlay, camera, depth, sunDir, blastPos, bla
   return {
     build,
     noise,
+    /** the shaders behind the picture that lies in the scene */
+    async compile(renderer) { await Promise.all([[splatMesh, splatScene, poured], [lightMesh, lightScene, lit], [marchMesh, marchScene, target]].map(([m, scene, to]) => compileAll(renderer, [m], camera, scene, to))); },
     resize(v) { res.copy(v); },
     /** one parameter for the three steps: high (q 1), middle (0.6), low (0.35, a phone) */
     setQuality(q) {

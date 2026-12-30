@@ -13,11 +13,11 @@ import { arg } from './film-lib.mjs';
 
 const ID = arg('building') ?? 'pencil-office', OUT = ID === 'pencil-office' ? 'out/pencil22' : ID === 'harbour-house' ? 'out/harbour22' : 'out/odd22';
 mkdirSync(OUT, { recursive: true });
-await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: `${OUT}/check-lib.mjs`, loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
-const { harbourHouse, createConcrete, THREE } = await import(pathToFileURL(resolve(`${OUT}/check-lib.mjs`)).href);
+await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { atOnce } from './src/look/breath.js'; export { createConcrete } from './src/look/wreck/concrete/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: `${OUT}/check-lib.mjs`, loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
+const { harbourHouse, atOnce, createConcrete, THREE } = await import(pathToFileURL(resolve(`${OUT}/check-lib.mjs`)).href);
 await loadSim();
 const building = getBuilding(ID), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) }), scene = new THREE.Scene(), t0 = performance.now();
-const K = createConcrete({ scene, H, materials: M, building, before: new Map(), detail: 1 }), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover', 'block'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
+const K = atOnce(createConcrete({ scene, H, materials: M, building, before: new Map(), detail: 1 })), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover', 'block'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
 console.log(`${K.recs.length} pieces in ${(performance.now() - t0).toFixed(0)} ms`);
 
 /** the middle of piece id at this tick; null: not shown */

@@ -52,9 +52,9 @@ export function createAuto(storage, device) {
      * The measure behind the loading picture: `time()` gives the ms of one picture of the real scene with a test cloud at the
      * step it is told. It goes down as long as that is too slow, and up by one when there is much room.
      */
-    measured(time) {
-      let ms = time(step);
-      while (ms > limit.down && move(-1)) { ms = time(step); hold = 3; }
+    async measured(time) {
+      let ms = await time(step);
+      while (ms > limit.down && move(-1)) { ms = await time(step); hold = 3; }
       if (hold > 0) hold -= 1;
       else if (ms < limit.up) move(1);
       keep();

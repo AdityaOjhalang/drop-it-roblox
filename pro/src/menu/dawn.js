@@ -1,5 +1,6 @@
 // A clear sunny morning over the harbour: a blue sky with the sun on the left. Painted by a shader, and used once to light the city.
 import * as THREE from 'three';
+import { compileAll } from '../look/warm.js';
 import { SKY } from '../look/sky.js';
 
 export const LOW_SUN = new THREE.Vector3(-0.72, 0.5, 0.48).normalize();
@@ -48,11 +49,12 @@ export function dawnSky() {
 }
 
 /** the light of the sky as an environment map; belongs to this renderer */
-export function skyLight(renderer, sky) {
+export async function skyLight(renderer, sky) {
   const pm = new THREE.PMREMGenerator(renderer), scene = new THREE.Scene(), copy = sky.clone();
   copy.material = sky.material.clone();
   copy.material.uniforms.ibl.value = 1;
   scene.add(copy);
+  await compileAll(renderer, [copy], new THREE.PerspectiveCamera(), scene, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }));
   const target = pm.fromScene(scene, 0.02);
   copy.material.dispose();
   pm.dispose();

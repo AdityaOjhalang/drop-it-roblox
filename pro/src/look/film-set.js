@@ -36,6 +36,7 @@ export function createFilmSet({ sound, scene, H, M, sky, site, post, cameras, fi
   }
   return {
     ready(run, seen) { charges.ready(run, seen); },
+    prepare: charges.prepare,
     /** c: the camera of this moment, { shot, t, movie }, or null */
     update(c, tick, sharp) {
       const shot = c?.movie ? c.shot : null;

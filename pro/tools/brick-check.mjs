@@ -11,11 +11,11 @@ import { createRun, getBuilding, levelPlans, loadSim } from '../src/sim/index.js
 import { arg } from './film-lib.mjs';
 
 mkdirSync('out/brick22', { recursive: true });
-await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { createBrick } from './src/look/wreck/brick/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/brick22/check-lib.mjs', loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
-const { harbourHouse, createBrick, THREE } = await import(pathToFileURL(resolve('out/brick22/check-lib.mjs')).href);
+await build({ stdin: { contents: "export { harbourHouse } from './src/look/harbour.js'; export { atOnce } from './src/look/breath.js'; export { createBrick } from './src/look/wreck/brick/index.js'; export * as THREE from 'three';", resolveDir: process.cwd() }, bundle: true, format: 'esm', platform: 'node', outfile: 'out/brick22/check-lib.mjs', loader: { '.jpg': 'empty', '.webp': 'empty', '.png': 'empty' }, logLevel: 'error' });
+const { harbourHouse, atOnce, createBrick, THREE } = await import(pathToFileURL(resolve('out/brick22/check-lib.mjs')).href);
 await loadSim();
 const building = getBuilding('brick-house'), list = building.bodies, H = harbourHouse(building), M = new Proxy({}, { get: (o, k) => (o[k] ??= new THREE.MeshStandardMaterial()) }), scene = new THREE.Scene(), t0 = performance.now();
-const K = createBrick({ scene, H, materials: M, building, before: new Map(), detail: 1 }), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover', 'wall', 'block'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
+const K = atOnce(createBrick({ scene, H, materials: M, building, before: new Map(), detail: 1 })), BIG = ['slab', 'roof', 'core', 'column', 'band', 'beam', 'cover', 'wall', 'block'], a = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), P = new Float32Array(7);
 console.log(`${K.recs.length} pieces in ${(performance.now() - t0).toFixed(0)} ms`);
 
 /** the middle of piece id at this tick; null: not shown */

@@ -47,6 +47,8 @@ import { calm as reduced, setCalm } from './film/motion.js';
 import { playTape, stage } from './look/sound.js';
 import { lensOf } from './look/cameras.js';
 import { savedStep } from './look/quality.js';
+import { breath } from './look/breath.js';
+import { warmUp } from './look/warm.js';
 
 const $ = (s) => document.querySelector(s);
 await letteringReady(); // a canvas keeps the face it was painted with
@@ -1114,8 +1116,18 @@ function rehearseSheet() {
     <ul class="starlist">${row('ok', '✓')}${row('miss', '✗')}</ul><div class="row">${btn('', 'Money', 'on steel small')}${btn('', 'Show why', 'steel small')}</div><table>${line.repeat(4)}<tr class="total"><td>Your pay</td><td>1</td></tr></table><ul class="causes"><li><b>${abc}</b></li></ul>`;
   document.body.append(dry); award.rehearse(dry, r); setTimeout(() => dry.remove(), 1200);
 }
+/** the same in pieces, so that the countdown goes on */
+async function make(run) {
+  const mine = () => !dead && ui.run === run && ui.phase === 'count';
+  await view.prepare(run);
+  if (!mine()) return;
+  prepareView();
+  await breath(true);
+  if (mine()) prepareFilm();
+}
 /** everything that takes time, while the siren still sounds: the effects, the pieces and the film */
-function prepare() {
+function prepare() { prepareView(); prepareFilm(); }
+function prepareView() {
   const firstBlast = ui.run.events.find((e) => e.type === 'blast')?.tick ?? ui.run.fireTick ?? 0;
   ui.runDamage = {
     windows: SCHOOL ? 0 : brokenWindows(ui.fired.charges, protect()),
@@ -1131,6 +1143,8 @@ function prepare() {
   rigs.sync(null);
   view.setSiteDamage?.(ui.runDamage);
   ui.take = -1; // "Watch again" begins with the first film
+}
+function prepareFilm() {
   if (!drySheet && !reduced) rehearseSheet();
   ui.reel = { run: ui.run, film: wantsFilm() && !reduced ? makeFilm(ui.run, filmOf(ui.run)) : null };
 }
@@ -2076,7 +2090,7 @@ function frame(now) {
     // the plunger comes up only when everything is ready: on a slow machine the fall is computed later than the siren ends,
     // and getting ready then would stand in the picture at the very press
     if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run && !view.preparing) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
-    else if (ui.run?.done && ui.reel?.run !== ui.run && (c.skipped || left < c.seconds - 0.5)) prepare();
+    else if (ui.run?.done && ui.making !== ui.run && (c.skipped || left < c.seconds - 0.5)) make(ui.making = ui.run);
   }
   if (ui.phase === 'plunger') {
     press(dt);
@@ -2192,9 +2206,8 @@ const ready = view.ready.then(async () => {
   if (!SCHOOL) { ending = createEnding(view, rigs, { sounds, stage: () => stage.now, toScreen, bakery: level.neighbour === 'bakery' }); ending.warm(true); }
   hand = createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game: inHand });
   // the crew and the charges came after the house: their shaders too are made now, not in the first picture of the game
-  view.renderer.setRenderTarget(like);
-  await view.renderer.compileAsync(view.scene, view.camera);
-  view.renderer.setRenderTarget(null); like.dispose();
+  like.dispose();
+  await warmUp(view.renderer, view.scene, view.camera, () => !dead);
   ending?.warm(false);
   if (!dead && asleep) view.render(0);
 });

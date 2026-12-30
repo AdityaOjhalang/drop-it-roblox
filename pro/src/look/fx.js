@@ -503,6 +503,7 @@ export function createFx({ overlay, scene, camera, H, depth, sunDir, materials: 
         for (let i = 0; i < (isTower ? 110 : isTall ? 45 : 70) * amount; i++) paper.take({ x: x + rand(10, -10), y: y + rand(4, -2), z: z + rand(8, -8), vx: rand(4, -4), vy: rand(4, 0), vz: rand(6, -3), g: 0.9, life: rand(7.0, 3.8) });
       }
     },
+    async compile(renderer) { await Promise.all([volume, jetVolume].map((v) => v.compile(renderer))); },
     /** force WebGL to compile shaders and upload all particle/flash/dust GPU buffers before the first blast */
     warm(renderOnce) {
       const m0 = new THREE.Matrix4().makeTranslation(0, -200, 0).scale(new THREE.Vector3(0.001, 0.001, 0.001));

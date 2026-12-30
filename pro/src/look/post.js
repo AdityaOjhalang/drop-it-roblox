@@ -2,6 +2,7 @@
 // tone mapping, colour grade and, for photos only, depth of field.
 import * as THREE from 'three';
 import { AIR } from './sky.js';
+import { compileAll } from './warm.js';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -200,6 +201,12 @@ export function createPost(renderer, sunDir, low = 0) {
     setQuality({ aoOn, samples, contact = 8, bloomOn }) {
       useAO = aoOn; useBloom = bloomOn;
       if (aoOn && (ao.defines.SAMPLES !== samples || ao.defines.CONTACT !== contact)) { Object.assign(ao.defines, { SAMPLES: samples, CONTACT: contact }); ao.needsUpdate = true; }
+    },
+    /** every shader of it as it is set now, before it is drawn */
+    async compile() {
+      const mesh = (m) => Object.assign(new THREE.Mesh(tri, m), { frustumCulled: false }), scene = new THREE.Scene();
+      await compileAll(renderer, [ao, blur, combine, down].map(mesh), cam, scene, aoA);
+      await compileAll(renderer, [mesh(final)], cam, scene, null);
     },
     resize() {
       renderer.getDrawingBufferSize(size);

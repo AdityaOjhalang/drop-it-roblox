@@ -935,15 +935,18 @@ float gn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); 
     depth: null,
     uniforms,
     get wreck() { return K; },
-    attach(o) {
+    *attach(o) {
       ({ scene, H, materials: M, fx, floors } = o);
       scene.userData.bodyTex = tex;
       H.own?.start(ownRow, data, N, M);
       for (const w of H.windows) glazed.add(w.b);
-      if (gate) { W = createWreck({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
-      if (isConcrete(building) || isBrick(building)) { K = (isBrick(building) ? createBrick : createConcrete)({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
+      if (gate) { W = yield* createWreck({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
+      if (isConcrete(building) || isBrick(building)) { K = yield* (isBrick(building) ? createBrick : createConcrete)({ scene, H, materials: M, building, before: plain, detail }); fx.ownWreck = true; }
+      yield;
       if (N < 600 && !K) buildSlabRubble();
     },
+    /** what setRun would take long for, in pieces */
+    *prepare(value) { if (W) yield* W.prepare(value); if (K) yield* K.prepare(value); },
     setRun(value) {
       if (value && value !== built) { clearBroken(); built = null; drops = new Map(); land.fill(-1); roofLand.fill(-1); snaps.clear(); tear.clear(); endY.fill(-99); }
       run = value;

@@ -1,28 +1,32 @@
 // The light of the fireballs on everything round them: front, street, near houses, dust and the floor behind the glass. A function of the moment.
 import * as THREE from 'three';
 import { seeded } from '../geo.js';
+import { once } from '../breath.js';
 
 const LAMPS = 8;
 
 /** 64 x 64 x 64, repeating: grit, noise of five sizes laid over each other, no round lumps in it */
-function gritBlock() {
+export const grit = once(function* () {
   const S = 64, r = seeded(91), sum = new Float32Array(S * S * S);
   let weight = 0.42;
   for (const cells of [4, 8, 16, 32]) {
     const grid = Float32Array.from({ length: cells ** 3 }, () => r()), w = S / cells, m = cells - 1;
     const at = (x, y, z) => grid[(x & m) + ((y & m) + (z & m) * cells) * cells];
-    for (let z = 0, o = 0; z < S; z++) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
+    for (let z = 0, o = 0; z < S; z++) { yield; for (let y = 0; y < S; y++) for (let x = 0; x < S; x++, o++) {
       const ix = (x / w) | 0, iy = (y / w) | 0, iz = (z / w) | 0;
       let a = x / w - ix, b = y / w - iy, c = z / w - iz;
       a *= a * (3 - 2 * a); b *= b * (3 - 2 * b); c *= c * (3 - 2 * c);
       const low = (at(ix, iy, iz) * (1 - a) + at(ix + 1, iy, iz) * a) * (1 - b) + (at(ix, iy + 1, iz) * (1 - a) + at(ix + 1, iy + 1, iz) * a) * b;
       const high = (at(ix, iy, iz + 1) * (1 - a) + at(ix + 1, iy, iz + 1) * a) * (1 - b) + (at(ix, iy + 1, iz + 1) * (1 - a) + at(ix + 1, iy + 1, iz + 1) * a) * b;
       sum[o] += (low * (1 - c) + high * c) * weight;
-    }
+    } }
     weight *= 0.68;
   }
   const mean = sum.reduce((a, b) => a + b, 0) / sum.length;
-  const t = new THREE.Data3DTexture(Uint8Array.from(sum, (v) => Math.max(0, Math.min(255, 127 + (v - mean) * 420))), S, S, S);
+  return Uint8Array.from(sum, (v) => Math.max(0, Math.min(255, 127 + (v - mean) * 420)));
+});
+function gritBlock() {
+  const S = 64, t = new THREE.Data3DTexture(grit(), S, S, S);
   t.format = THREE.RedFormat;
   t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
   t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;

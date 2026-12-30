@@ -2,7 +2,7 @@
 // downpipes. Every house gets its own style (never the one of the house built before it), drawn with four
 // materials for a whole town: wall (brick, plaster, stone by shader, with rain dirt), trim, glass and shop signs.
 import * as THREE from 'three';
-import { seeded } from '../geo.js';
+import { QuadList, seeded } from '../geo.js';
 import { PANE_GLSL, SHAKE } from '../shake.js';
 import { keep } from '../shared.js';
 
@@ -17,29 +17,20 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float fbm(vec2 p){ return vn(p) * 0.55 + vn(p * 2.13 + 7.7) * 0.30 + vn(p * 4.5 + 19.3) * 0.15; }
 `;
 
-class Mesh4 {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.a = []; this.i = []; }
+class Mesh4 extends QuadList {
   /** four corners, counter-clockwise seen from outside */
   quad(v, uv, c, a) {
-    const [p0, p1, , p3] = v;
+    const [p0, p1, q, p3] = v;
     const ex = p1[0] - p0[0], ey = p1[1] - p0[1], ez = p1[2] - p0[2], fx = p3[0] - p0[0], fy = p3[1] - p0[1], fz = p3[2] - p0[2];
     let nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
     if (!nx && !ny && !nz) { // a triangle whose first edge is empty
-      const q = v[2], gx = q[0] - p0[0], gy = q[1] - p0[1], gz = q[2] - p0[2];
+      const gx = q[0] - p0[0], gy = q[1] - p0[1], gz = q[2] - p0[2];
       nx = gy * fz - gz * fy; ny = gz * fx - gx * fz; nz = gx * fy - gy * fx;
     }
-    const l = Math.hypot(nx, ny, nz) || 1, k = this.p.length / 3;
-    for (let j = 0; j < 4; j++) {
-      this.p.push(...v[j]); this.n.push(nx / l, ny / l, nz / l); this.u.push(...uv[j]);
-      this.c.push(c.r, c.g, c.b); this.a.push(...(Array.isArray(a[0]) ? a[j] : a));
-    }
-    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    this.put(p0, p1, q, p3, nx, ny, nz, uv, c, a);
   }
   mesh(mat, cast) {
-    const g = new THREE.BufferGeometry();
-    for (const [name, list, size] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3], ['aF', this.a, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    g.setIndex(this.i);
-    const m = new THREE.Mesh(g, mat);
+    const m = new THREE.Mesh(this.geometry('aF'), mat);
     m.castShadow = cast; m.receiveShadow = true; m.matrixAutoUpdate = false;
     return m;
   }

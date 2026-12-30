@@ -17,6 +17,11 @@ import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
+import { breath, slowly } from './breath.js';
+import { compileScene, quiet, warmUp } from './warm.js';
+import { dustNoise } from './dust/volume.js';
+import { grit } from './blast/light.js';
+import { sprayTexture } from './world/trees.js';
 import { createAntics, hideAntics } from './antics.js';
 import { createFaces, hideFace } from './faces.js';
 import { calm } from '../film/motion.js';
@@ -33,6 +38,7 @@ export function createView(canvas, building, options = {}) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
+  quiet(renderer);
 
   const scene = new THREE.Scene(), overlay = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.25, 1400);
@@ -67,7 +73,7 @@ export function createView(canvas, building, options = {}) {
   scene.add(house);
 
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null, faces = null, antics = null;
-  let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false;
+  let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false, used = [];
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
   let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.96, photo = false, shown = 0, leapt = false, air = 0;
@@ -184,17 +190,18 @@ export function createView(canvas, building, options = {}) {
     return mesh;
   }
 
-  const pause = () => new Promise((ok) => setTimeout(ok, 0));
   const ready = (async () => {
     M = await loadMaterials(renderer);
-    await pause();
+    await breath();
     for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(burns(m));
     for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
       ghost[k] = bodies.patch(new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }));
     }
-    const sky = createSky(renderer, scene);
+    const sky = await createSky(renderer, scene);
+    await breath();
     H = harbourHouse(building);
     hideFace(building, H); hideAntics(building, H);
+    await breath();
     H.ring = building.ring; // a round house: burns.js unrolls it
     if (H.own) for (const p of H.parts) if (p.own !== undefined) p.bd = bodies.ownRow + p.own;
     const ghostBox = new THREE.LineSegments(
@@ -221,32 +228,41 @@ export function createView(canvas, building, options = {}) {
     chunks = [...map.values()];
     for (let i = 0; i < chunks.length; i++) {
       rebuild(chunks[i]);
-      if (i % 14 === 13) await pause();
+      await breath();
     }
     dirtyShadow = true;
     floors.forEach((g, f) => { const lm = labelMesh(f); if (lm) g.add((g.userData.labels = lm)); });
-    await pause();
-    site = buildSite(M, { detail: built.detail ? 1 : 0.35, trees: built.trees, building, goal });
+    await breath();
+    await sprayTexture.slowly();
+    site = await slowly(buildSite(M, { detail: built.detail ? 1 : 0.35, trees: built.trees, building, goal }));
     scene.add(site);
-    await pause();
+    await breath();
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
+    await dustNoise.slowly();
+    await grit.slowly();
+    await breath();
     fx = createFx({ overlay, scene, camera, H, depth: post.depth, sunDir: SUN_DIR, materials: M });
     if (LIGHT.low || ['pencil-office', 'brick-house', 'harbour-house'].includes(building.id)) set = createFilmSet({ sound, scene, camera, H, M, sky, site, post, cameras, fx, far: building.id === 'glass-tower', fitSun: (dir) => { fitLowSun(H.size.h, dir); dirtyShadow = true; } });
     listen();
-    bodies.attach({ scene, H, materials: M, fx, floors });
+    await breath();
+    await slowly(bodies.attach({ scene, H, materials: M, fx, floors }));
     faces = createFaces({ building, H, floors, wreck: bodies.wreck, uniforms: bodies.uniforms, camera, canvas });
     antics = createAntics({ building, H, floors, wreck: bodies.wreck, uniforms: bodies.uniforms, sway: bodies.sway });
     showBought();
     applyQuality();
     fit();
-    await pause();
+    await breath();
     // every shader and GPU buffer (including broken slabs, dust, flashes, rubble pools) is warmed up before the first collapse
-    await renderer.compileAsync(scene, camera);
-    await renderer.compileAsync(overlay, camera);
+    await Promise.all([post.compile(), fx.compile(renderer)]);
+    used = materials();
+    await warmUp(renderer, scene, camera);
+    await warmUp(renderer, overlay, camera);
     fx.warm(() => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); });
+    await breath();
     drawAll();
-    if (chooser) measure();
+    await breath();
+    if (chooser) await measure();
     else post.render(scene, camera, overlay);
     renderer.setAnimationLoop(loop);
     return api;
@@ -263,6 +279,7 @@ export function createView(canvas, building, options = {}) {
   const ratioOf = (q, w, h) => Math.min(window.devicePixelRatio || 1, q.ratio, Math.sqrt(q.most / Math.max(1, w * h))) * px;
 
   /** the step's parts that may change in a standing town. soft: the size of the picture follows in small steps */
+  const materials = () => { const all = new Set(); for (const s of [scene, overlay]) s.traverse((o) => { for (const m of [].concat(o.material ?? [], o.customDepthMaterial ?? [])) all.add(m); }); return all; };
   function applyQuality(soft = false) {
     const q = QUALITY[level];
     stats.level = level;
@@ -408,15 +425,17 @@ export function createView(canvas, building, options = {}) {
    * Behind the loading picture: the real scene with a test cloud, each picture waited for on the card. It also makes the
    * shaders of the lower steps, so that a step down in the game costs no stop.
    */
-  function measure() {
+  async function measure() {
     const gl = renderer.getContext(), one = new Uint8Array(4);
     const draw = () => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); };
     const use = (step) => { level = step; applyQuality(); width = 0; fit(); fx.cloud(true); };
-    const time = (step) => {
+    const time = async (step) => {
       use(step);
-      for (let i = 0; i < 3; i++) draw();
+      for (let i = 0; i < 3; i++) { await breath(true); draw(); }
       const times = [];
       for (let start = performance.now(); times.length < 12 && (times.length < 5 || performance.now() - start < 250);) {
+        await breath(true);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); // what the city behind it draws is not counted
         const t0 = performance.now();
         draw();
         times.push(performance.now() - t0);
@@ -424,8 +443,13 @@ export function createView(canvas, building, options = {}) {
       return times.sort((a, b) => a - b)[times.length >> 1];
     };
     cameras.update(0);
-    for (const step of STEPS) if (STEPS.indexOf(step) < STEPS.indexOf(level)) { use(step); draw(); }
-    stats.measured = chooser.measured(time);
+    for (const step of STEPS) if (STEPS.indexOf(step) < STEPS.indexOf(level)) {
+      use(step);
+      await Promise.all([post.compile(), fx.compile(renderer), compileScene(renderer, overlay, camera)]);
+      await breath(true);
+      draw();
+    }
+    stats.measured = await chooser.measured(time);
     level = chooser.step;
     applyQuality();
     width = 0; fit();
@@ -626,6 +650,12 @@ export function createView(canvas, building, options = {}) {
     setCamera(position, target) { cameras.set(position, target); },
 
     /** a run from src/sim (createRun), already computed or computing. null: back to the untouched building */
+    /** the long part of setRun for a finished run, in pieces, while the siren sounds */
+    async prepare(next) {
+      await slowly(bodies.prepare(next));
+      if (set) await slowly(set.prepare(next, shownAt(next.events)));
+      await breath(true);
+    },
     setRun(next) {
       sound.toysOff();
       run = next;
@@ -720,7 +750,15 @@ export function createView(canvas, building, options = {}) {
     get preparing() { return later.length > 0; }, // not everything of this run has been drawn once: the first picture of it would stand still
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
-    dispose() { faces?.dispose(); antics?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose(); release(); renderer.dispose(); },
+    dispose() {
+      faces?.dispose(); antics?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose();
+      // some materials and pictures are shared by all houses: what is not given back here keeps this whole house in memory
+      const seen = new Set(), drop = (o) => { if (o?.dispose && !seen.has(o)) { seen.add(o); o.dispose(); } };
+      for (const s of [scene, overlay]) s.traverse((o) => drop(o.geometry));
+      for (const m of [...used, ...materials()]) { for (const v of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u.value)]) if (v?.isTexture) drop(v); drop(m); }
+      release();
+      renderer.dispose();
+    },
   };
 
   if (options.controls !== false) {

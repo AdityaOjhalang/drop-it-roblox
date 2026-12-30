@@ -15,7 +15,7 @@ import { createKnocks, drumDamage, panesOf } from './drum-damage.js';
 
 const TAU = Math.PI * 2, ROAD = 41; // the four streets round the block begin here
 
-export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
+export function* drumSite(M, { detail = 1, trees = detail, building, goal }) {
   setFrontDetail(detail);
   const r = seeded(29), parts = [], group = new THREE.Group(), byGoal = { down: [], vault: [] }, taken = [], roads = [], lawns = [], forGoals = [], R = building.ring.radius;
   const shade = (k = 0.1) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
@@ -95,7 +95,7 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   const houses = [];
   for (const n of building.neighbours) {
     const list = [], fronts = row(n, list), g = mesh(list);
-    g.add(...fronts.meshes());
+    g.add(...fronts.meshes()); yield;
     houses.push({ ...n, panes: panesOf(fronts, []) });
     only(g, n.goals);
     byGoal[n.goals[0]].push({ x0: n.x0, x1: n.x1, z0: n.z0, z1: n.z1 });
@@ -144,28 +144,32 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   const blocks = [[-30, O, 14, O + 36], [-O - 42, O, -O, O + 36], [-ROAD + 4, -O - 36, ROAD - 4, -O], [-O - 42, -O - 36, -O, -O], [O, -O - 36, O + 42, -O], [-O - 40, -34, -O, 34], [O, -34, O + 40, 14], [-30, O + 48, 60, O + 84], [O + 24, O + 6, O + 64, O + 46], [-O - 42, O + 48, -O, O + 84], [-ROAD + 4, -O - 86, ROAD - 4, -O - 48], [O, -O - 86, O + 42, -O - 48], [-O - 42, -O - 86, -O, -O - 48]];
   for (const [x0, z0, x1, z1] of blocks) {
     slab(x0 - 1.5, z0 - 1.5, x1 + 1.5, z1 + 1.5, 0.1, 'paving', { t: 0xcbc6bc });
-    emitPerimeterBlock(walls, roofs, r, x0, z0, x1, z1, { minH: 9, maxH: 13.8, wingDepth: 11, officeChance: 0.1, bldgBoxes: taken, yardTrees: yard, aerials, acUnits, shopSpots });
+    yield* emitPerimeterBlock(walls, roofs, r, x0, z0, x1, z1, { minH: 9, maxH: 13.8, wingDepth: 11, officeChance: 0.1, bldgBoxes: taken, yardTrees: yard, aerials, acUnits, shopSpots });
   }
   slab(O - 34, O - 3, O + 22, O + 34, 0.04, 'grass', { t: 0xa3b975 }); lawns.push({ x0: O - 34, x1: O + 22, z0: O - 3, z1: O + 34, y: 0.04 });
   slab(-200, O - 3.4, 200, O - 1.6, 0.09, 'paving'); slab(O - 3.4, -200, O - 1.6, 200, 0.095, 'paving');
   for (let x = -92; x <= 92; x += 7.4) if (Math.abs(Math.abs(x) - ROAD - 4) > 9) { if (r() < 0.55 && (x < 12 || x > 60)) cars.push([x, ROAD + 7.6, r() < 0.5 ? 0 : Math.PI]); if (r() < 0.55) cars.push([x, -ROAD - 7.6, r() < 0.5 ? 0 : Math.PI]); }
   for (let z = -34; z <= 34; z += 7.4) { if (r() < 0.55) cars.push([-ROAD - 7.6, z, Math.PI / 2]); if (r() < 0.45 && z < 10) cars.push([ROAD + 7.6, z, -Math.PI / 2]); }
+  yield;
   group.add(buildHorizon(r, [-215, -215, 215, 215]), buildSkyline(), mesh(parts), finalizeTownQuads(walls, roofs, { key: 'drum-town' }));
   const lamps = [[-36, ROAD - 1.4, 0, 1.4], [-12, ROAD - 1.4, 0, 1.4], [ROAD - 1.4, 6, 1.4, 0], [ROAD - 1.4, -20, 1.4, 0], [-ROAD + 1.4, 20, -1.4, 0], [-ROAD + 1.4, -12, -1.4, 0], [-20, -ROAD + 1.4, 0, -1.4], [16, -ROAD + 1.4, 0, -1.4]];
+  yield;
   group.add(buildStreetProps(M, r, { detail, carSpots: cars, lampSpots: lamps, benchSpots: [[-26, 38, Math.PI], [38, 26, -Math.PI / 2]], binSpots: [[-22, 38.6], [38.6, 20], [-38.6, -20]], bikeSpots: [[-38, 26, Math.PI / 2]], shopSpots, aerials, acUnits, excludeBoxes: [...taken, ...byGoal.down] }));
 
   // ---------------- trees: on the corners of the block and in the square; the park has its own
   const sightlines = buildSightlines(building), zones = Object.values(building.zones).map(({ x0, x1, z0, z1 }) => ({ x0, x1, z0, z1 })), growing = [];
-  const plant = (spots, shrubSpots, goals, buildings) => {
-    const t = buildTrees(M, r, { detail: trees, spots, shrubSpots, obstacles: { buildings, roads, zones: goals ? [] : [{ x0: -21, x1: 21, z0: -21, z1: 21 }], sightlines } });
+  const plant = function* (spots, shrubSpots, goals, buildings) {
+    const t = yield* buildTrees(M, r, { detail: trees, spots, shrubSpots, obstacles: { buildings, roads, zones: goals ? [] : [{ x0: -21, x1: 21, z0: -21, z1: 21 }], sightlines } });
     growing.push(t); goals ? only(t.group, goals) : group.add(t.group);
   };
   const far = [...yard]; for (let k = 0; k < 60; k++) { const a = r(TAU), d = r(170, 100); far.push([Math.cos(a) * d, Math.sin(a) * d, r(1.5, 0.95)]); }
   const shrubs = []; for (let k = 0; k < 16; k++) shrubs.push([O - 30 + r(48), O + 1 + r(28), r(1.2, 0.7)]);
-  plant([[-30, 29, 1.1, 'broad'], [-35, 21, 0.95, 'young'], [-24, 35, 1, 'broad'], [-30, -29, 1.15, 'tall'], [-22, -36, 1, 'broad'], [30, -29, 1.05, 'broad'], [36, -36, 1, 'conifer'], [O + 14, O + 4, 1.1, 'broad'], [O - 28, O + 20, 1.2, 'broad'], [O - 12, O + 30, 1.15, 'tall'], [O + 16, O + 26, 1.2, 'broad'], ...far], shrubs, null, [...taken, ...byGoal.down, ...byGoal.vault]);
-  plant([[36, -28, 1.15, 'broad'], [31, -31, 0.95, 'young'], [37, -15, 1, 'conifer'], [36.8, 9, 1, 'broad'], [26, -32, 1.05, 'tall']], [[25, -24, 1], [30, -26, 1.1], [38, -4, 0.9]], ['vault'], byGoal.vault);
+  yield* plant([[-30, 29, 1.1, 'broad'], [-35, 21, 0.95, 'young'], [-24, 35, 1, 'broad'], [-30, -29, 1.15, 'tall'], [-22, -36, 1, 'broad'], [30, -29, 1.05, 'broad'], [36, -36, 1, 'conifer'], [O + 14, O + 4, 1.1, 'broad'], [O - 28, O + 20, 1.2, 'broad'], [O - 12, O + 30, 1.15, 'tall'], [O + 16, O + 26, 1.2, 'broad'], ...far], shrubs, null, [...taken, ...byGoal.down, ...byGoal.vault]);
+  yield* plant([[36, -28, 1.15, 'broad'], [31, -31, 0.95, 'young'], [37, -15, 1, 'conifer'], [36.8, 9, 1, 'broad'], [26, -32, 1.05, 'tall']], [[25, -24, 1], [30, -26, 1.1], [38, -4, 0.9]], ['vault'], byGoal.vault);
+  yield;
   group.add(buildGroundDetails(M, r, { detail, roads, lawns: lawns.filter((l) => l.x0 > 21.5 || l.x1 > 50), treeBases: growing.flatMap((t) => t.placed), excludeBoxes: [...taken, ...roads, ...byGoal.down] }));
 
+  yield;
   const damage = drumDamage(M, houses), knocks = createKnocks(building, things);
   group.add(damage.group);
   const dust = createDust();
@@ -180,5 +184,6 @@ export function drumSite(M, { detail = 1, trees = detail, building, goal }) {
   group.userData.knocks = knocks;
   group.userData.setGoal = (g) => { damage.setGoal(g); for (const o of forGoals) o.visible = !o.userData.goals || o.userData.goals.includes(g); };
   group.userData.setGoal(goal);
+  yield* damage.prepare();
   return group;
 }

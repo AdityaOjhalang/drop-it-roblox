@@ -250,6 +250,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     const flight = live && !reduced ? Promise.race([wait(far ? 1550 : 720), new Promise((ok) => { skip = ok; })]) : null;
     await flight;
     skip = null;
+    if (live) city.hold(true); // softly to a stop, then the house gets all the time
     const note = setTimeout(() => { $('#wait', root).hidden = false; }, 150);
     await game.ready;
     clearTimeout(note);

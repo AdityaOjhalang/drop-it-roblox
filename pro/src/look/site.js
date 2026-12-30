@@ -21,8 +21,8 @@ import { centreOf, hurtMeshes, makeHurt, prepareHurt, wallAt, warmers } from './
 import { createBites } from './bite.js';
 import harbourHouse from '../sim/buildings/harbour-house.js';
 
-export function buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
-  if (building?.ring) return drumSite(M, { detail, trees, building, goal });
+export function* buildSite(M, { detail = 1, trees = detail, building = null, goal = 'footprint' } = {}) {
+  if (building?.ring) return yield* drumSite(M, { detail, trees, building, goal });
   const isHarbour = !building || building.id === 'harbour-house';
   const towerHeight = building?.grid?.levels?.at(-1) ?? (building?.grid?.storeys ?? 6) * (building?.grid?.height ?? 3.2);
   const isSkyscraper = !!building && (!!building.belts || towerHeight >= 110);
@@ -49,11 +49,11 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     if (meta) roadDetails.push({ x0, x1, z0, z1, ...meta });
   };
   const regLawn = (x0, z0, x1, z1, y = 0) => lawnPatches.push({ x0, x1, z0, z1, y });
-  const makeTrees = (spots, shrubSpots = [], extraSkip = null, activeGoal = null) => {
+  const makeTrees = function* (spots, shrubSpots = [], extraSkip = null, activeGoal = null) {
     const bList = activeGoal
       ? allBuildings.filter((b) => !b.goals || b.goals.includes(activeGoal))
       : allBuildings;
-    const ctrl = buildTrees(M, r, {
+    const ctrl = yield* buildTrees(M, r, {
       detail: trees,
       spots,
       shrubSpots,
@@ -107,7 +107,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     add(raw(g, m, { t }), into);
   };
-  const mergeGroup = (list) => {
+  const mergeGroup = function* (list) {
     const g = new THREE.Group(), byMat = new Map();
     for (const p of list) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
     for (const [name, arr] of byMat) {
@@ -119,6 +119,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       g.add(mesh);
+      yield;
     }
     return g;
   };
@@ -298,23 +299,27 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     }
 
     // Surrounding varied menu-city civic & residential district (zero identical boxes!)
-    const { group: cityBlocks, treeSpots: outerTrees, bldgBoxes: skyBoxes, carSpots: skyCars, shopSpots: skyShops, aerials: skyAerials, acUnits: skyAC, flats } = buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
+    const { group: cityBlocks, treeSpots: outerTrees, bldgBoxes: skyBoxes, carSpots: skyCars, shopSpots: skyShops, aerials: skyAerials, acUnits: skyAC, flats } = yield* buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade });
     for (const b of skyBoxes) regBuilding(b.x0, b.z0, b.x1, b.z1);
     if (detail >= 1) {
       const rr = seeded(1501);
       for (const f of flats) furnishRoof(add, rr, f.x0, f.z0, f.x1, f.z1, f.y, f.hole);
       tank(add, HIGH.x0 + 4.5, HIGH.h, HIGH.z1 - 5, 1); tank(add, HIGH.x0 + 9.5, HIGH.h, HIGH.z1 - 4.2, 0.8);
+      yield;
       group.add(buildWatchers(M), buildClosures(M, [[-138.6, -48, -Math.PI / 2, 11], [138.6, -48, Math.PI / 2, 11], [-70, 146.4, 0, 11], [70, 146.4, 0, 11], [-138.6, 138, -Math.PI / 2, 11], [138.6, 138, Math.PI / 2, 11], [-70, -120.4, Math.PI, 11], [70, -120.4, Math.PI, 11]]));
       // the streets further out are lit too
       for (const [xa, xb] of nsAves) for (let z = -196; z < 206; z += 26) if (Math.abs(xa) > 90 || z < -58 || z > 146) { if (!ewAves.some(([a, b]) => z > a - 2 && z < b + 2)) lampPost(xb + 1.1, z, -1.3, 0); }
       for (const [za, zb] of ewAves) for (let x = -206; x < 214; x += 26) if (!nsAves.some(([a, b]) => x > a - 2 && x < b + 2)) lampPost(x, zb + 1.1, 0, -1.3);
     }
-    group.add(mergeGroup(parts));
+    group.add(yield* mergeGroup(parts));
     group.add(cityBlocks);
+    yield;
     group.add(buildHorizon(r));
     // Skyline strictly lower than the 150 m skyscraper so the target tower dominates the city
+    yield;
     group.add(buildSkyline(towerHeight * 0.70));
-    group.add(makeTrees(outerTrees));
+    group.add(yield* makeTrees(outerTrees));
+    yield;
     group.add(buildGroundDetails(M, r, {
       detail,
       roads: roadDetails,
@@ -329,6 +334,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     }
     skyBikes.push([-61.8, 12, Math.PI / 2], [61.8, 12, Math.PI / 2], [29.5, 42, 0], [-29.5, -32, 0]);
     skyBollards.push([-62.5, -36, -62.5, 126, 5.0], [62.5, -36, 62.5, 126, 5.0]);
+    yield;
     group.add(buildStreetProps(M, r, {
       detail,
       carSpots: skyCars,
@@ -408,12 +414,12 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       }
       for (const x of [-18, 18]) lampPost(x, -31.5, 0, 0, sp);
 
-      const sg = mergeGroup(sp);
+      const sg = yield* mergeGroup(sp);
       const sqShrubs = [];
       for (const z of [-26, -12, 12, 26, 46, 66, 86, 106, 122]) {
         sqShrubs.push([31.2, z, 1.05], [-31.2, z, 1.05]);
       }
-      sg.add(makeTrees(sqTrees, sqShrubs, null, squareGoal));
+      sg.add(yield* makeTrees(sqTrees, sqShrubs, null, squareGoal));
       sg.userData.goals = [squareGoal];
       group.add(sg);
       goalGroups.push(sg);
@@ -484,14 +490,14 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
         if (Math.abs(x) > 16) pkTrees.push([x + r(3, -3), 124 + r(3, -2), r(1.55, 1.1)]);
       }
 
-      const pg = mergeGroup(pp);
+      const pg = yield* mergeGroup(pp);
       const pkShrubs = [];
       for (let z = -24; z <= 116; z += 14) {
         pkShrubs.push([33.5, z + r(4, -4), r(1.3, 0.8)], [-33.5, z + r(4, -4), r(1.3, 0.8)]);
         pkShrubs.push([46 + r(6, -6), z + r(5, -5), r(1.4, 0.85)], [-46 + r(6, -6), z + r(5, -5), r(1.4, 0.85)]);
       }
       const inPond = (x, z, rad) => x > -36 - rad && x < 36 + rad && z > 87 - rad && z < 106.5 + rad;
-      pg.add(makeTrees(pkTrees, pkShrubs, inPond, parkGoal));
+      pg.add(yield* makeTrees(pkTrees, pkShrubs, inPond, parkGoal));
       pg.add(buildGroundDetails(M, r, {
         detail,
         roads: [],
@@ -556,17 +562,19 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
         add(box(xm - 3.6, 6.75, z0 - 0.18, xm + 3.6, 7.65, z0 - 0.04, 'boathouseSign', { fit: 'u' }), np);
         add(box(xm - 3.6, 6.75, z1 + 0.04, xm + 3.6, 7.65, z1 + 0.18, 'boathouseSign', { fit: 'u' }), np);
       }
-      const ng = mergeGroup(np);
+      const ng = yield* mergeGroup(np);
       if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
       goalGroups.push(ng);
     }
 
+    yield;
     const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
+    if (building?.neighbours?.length) yield* damage.prepare();
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -683,15 +691,17 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     }
 
     // Build dense menu-city district (closed perimeter townhouse blocks, parks, yards, parking, 4-shape parked cars, props)
-    const { group: townGroup, treeSpots, shrubSpots: townShrubs, bldgBoxes: townBoxes, carSpots: townCars, shopSpots: townShops, aerials: townAerials, acUnits: townAC } = buildPencilDistrict(M, r, detail, {
+    const { group: townGroup, treeSpots, shrubSpots: townShrubs, bldgBoxes: townBoxes, carSpots: townCars, shopSpots: townShops, aerials: townAerials, acUnits: townAC } = yield* buildPencilDistrict(M, r, detail, {
       nsStreets, ewStreets, slab, pave, shade, add,
     });
     for (const b of townBoxes) regBuilding(b.x0, b.z0, b.x1, b.z1);
     regRoad(-16, -16, 16, 84);
 
-    group.add(mergeGroup(parts));
+    group.add(yield* mergeGroup(parts));
     group.add(townGroup);
+    yield;
     group.add(buildHorizon(r, [-258, -258, 258, 258]));
+    yield;
     group.add(buildSkyline());
 
     // Detailed data-driven neighbours: left-row, right-row (5 attached varied townhouses each), and tram-depot (goal: sections)
@@ -740,14 +750,15 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
         add(box(x0, 0, z0, x1, h, z1, 'brick', { t: 0xcab09c }), np);
         gable(x0, z0, x1, z1, h, h + 2.2, 'slate', (x1 - x0) >= (z1 - z0) ? 'x' : 'z', np);
       }
-      const ng = mergeGroup(np);
+      const ng = yield* mergeGroup(np);
       if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
       goalGroups.push(ng);
     }
 
-    group.add(makeTrees(treeSpots, townShrubs, inClear));
+    group.add(yield* makeTrees(treeSpots, townShrubs, inClear));
+    yield;
     group.add(buildGroundDetails(M, r, {
       detail,
       lot: { x0: -14.2, z0: 12, x1: 14.2, z1: 80.5, gate: [-4, 4, 80.5], drains: [[9.4, 40], [-9.8, 63]] },
@@ -756,6 +767,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
       excludeBoxes: [...allBuildings, ...allRoads],
     }));
+    yield;
     group.add(buildStreetProps(M, r, {
       detail,
       carSpots: townCars,
@@ -768,10 +780,12 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       acUnits: townAC,
       excludeBoxes: [...allBuildings, ...allZones, { x0: -16, x1: 16, z0: -16, z1: 84 }],
     }));
+    yield;
     const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
+    if (building?.neighbours?.length) yield* damage.prepare();
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -824,7 +838,9 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       slab(x - 2.4, -160, x, frontRoadZ - 3.4, 0.09, 'paving'); slab(x + 8, -160, x + 10.4, frontRoadZ - 3.4, 0.09, 'paving');
       for (let z = -150; z < frontRoadZ - 6; z += 6) slab(x + 3.9, z, x + 4.1, z + 2.6, 0.012, 'line', { t: shade(0.2) });
     }
+    yield;
     group.add(buildHorizon(r, [-205, -165, 205, 100]));
+    yield;
     group.add(buildSkyline());
 
     // loose gravel stones around building base
@@ -875,14 +891,14 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     // Back street continuous rowhouses (z = -92..-51) with sheltered interior yards
     for (const [bx0, bx1] of [[-128, -62], [-50, -4], [2, 48], [62, 128]]) {
       slab(bx0 - 1, -92, bx1 + 1, -50, 0.06, 'paving', { t: 0xcbc6bc });
-      emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -90, bx1, -51.5, {
+      yield* emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -90, bx1, -51.5, {
         minH: 9.2, maxH: 15.5, wingDepth: 11.0, officeChance: 0.08,
         bldgBoxes: allBuildings, yardTrees: bhYardTrees, aerials: bhAerials, acUnits: bhAC, shopSpots: bhShops,
       });
     }
     // Second depth ring behind (-150..-104)
     for (const [bx0, bx1] of [[-128, -62], [-50, 48], [62, 128]]) {
-      emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -144, bx1, -102, {
+      yield* emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -144, bx1, -102, {
         minH: 12.2, maxH: 18.5, wingDepth: 12.0, officeChance: 0.16,
         bldgBoxes: allBuildings, yardTrees: bhYardTrees, aerials: bhAerials, acUnits: bhAC,
       });
@@ -890,7 +906,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     // Front street closed townhouse blocks south of frontRoadZ + 14 (facing back toward Brick House)
     for (const [bx0, bx1] of [[-128, -62], [-50, -2], [4, 48], [62, 128]]) {
       slab(bx0 - 1, frontRoadZ + 13.2, bx1 + 1, frontRoadZ + 56, 0.06, 'paving', { t: 0xcbc6bc });
-      emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, frontRoadZ + 15.5, bx1, frontRoadZ + 52, {
+      yield* emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, frontRoadZ + 15.5, bx1, frontRoadZ + 52, {
         minH: 8.8, maxH: 13.0, wingDepth: 10.8, officeChance: 0.05,
         bldgBoxes: allBuildings, yardTrees: bhYardTrees, aerials: bhAerials, acUnits: bhAC, shopSpots: bhShops,
       });
@@ -898,7 +914,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     // Flanking west (x = -128..-62) & east (x = 62..128) closed European city blocks
     for (const [bx0, bx1] of [[-128, -62], [62, 128]]) {
       slab(bx0 - 1, -38, bx1 + 1, frontRoadZ - 3.4, 0.06, 'paving', { t: 0xcbc6bc });
-      emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -37, bx1, frontRoadZ - 5.5, {
+      yield* emitPerimeterBlock(bhWalls, bhRoofs, r, bx0, -37, bx1, frontRoadZ - 5.5, {
         minH: 9.0, maxH: 14.5, wingDepth: 11.2, officeChance: 0.08,
         bldgBoxes: allBuildings, yardTrees: bhYardTrees, aerials: bhAerials, acUnits: bhAC, shopSpots: bhShops,
       });
@@ -922,8 +938,10 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       if (r() < 0.58) bhCars.push([58.4, z, -Math.PI / 2]);
     }
 
-    group.add(mergeGroup(parts));
+    group.add(yield* mergeGroup(parts));
+    yield;
     group.add(finalizeTownQuads(bhWalls, bhRoofs, { key: 'brick-town' }));
+    yield;
     group.add(buildStreetProps(M, r, {
       detail,
       carSpots: bhCars,
@@ -986,7 +1004,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
           for (const x of [xm - 1.8, xm + 1.8]) add(box(x - 0.07, 0, z1 + 1.28, x + 0.07, 2.9, z1 + 1.4, 'wood'), np);
         }
       }
-      const ng = mergeGroup(np);
+      const ng = yield* mergeGroup(np);
       if (fronted.length) ng.add(...fronted);
       ng.userData.goals = n.goals ?? null;
       group.add(ng);
@@ -1006,7 +1024,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
         add({ k: 'box', c: [x, s * 0.28, z], s: [s * 1.5, s * 0.6, s], ry: r(7), m: i % 3 ? 'gravel' : 'grass', t: shade(0.3) }, ep);
       }
       fence(20, -14, 46, -14, ep); fence(46, -14, 46, 14, ep); fence(20, 14, 46, 14, ep); fence(20, 14, 20, 33, ep);
-      const eg = mergeGroup(ep);
+      const eg = yield* mergeGroup(ep);
       eg.userData.goals = ['away'];
       group.add(eg);
       goalGroups.push(eg);
@@ -1029,7 +1047,8 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       brickShrubs.push([side ? r(49, 45) : r(-38, -46), r(30, -34), r(1.25, 0.75)]);
     }
     for (let x = -42; x <= 42; x += 8) brickShrubs.push([x + r(2, -2), -20 + r(3, -3), r(1.2, 0.7)]);
-    group.add(makeTrees(brickTrees, brickShrubs, inClear));
+    group.add(yield* makeTrees(brickTrees, brickShrubs, inClear));
+    yield;
     group.add(buildGroundDetails(M, r, {
       detail,
       lot: { x0: L, z0: 12, x1: R, z1: 33, gate: [4, 11, 33], drains: [[-4.5, 21.4], [R - 5, 25]] },
@@ -1038,10 +1057,12 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
       treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
       excludeBoxes: [...allBuildings, ...allRoads],
     }));
+    yield;
     const damage = buildSiteDamage(M, [], building);
     group.add(damage.group);
     group.userData.damage = damage;
     attachTreeApi(group, damage);
+    if (building?.neighbours?.length) yield* damage.prepare();
     group.userData.setGoal = (g) => {
       for (const gg of goalGroups) gg.visible = !gg.userData.goals || gg.userData.goals.includes(g);
     };
@@ -1088,7 +1109,9 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     harbourShrubs.push([x, z, r(1.3, 0.72)]);
   }
   for (let x = 14; x <= 40; x += 6) harbourShrubs.push([x + r(1.5, -1.5), -24 + r(3, -3), r(1.25, 0.75)]);
+  yield;
   group.add(buildHorizon(r, [-205, -165, 205, 100]));
+  yield;
   group.add(buildSkyline());
   // loose stones on the site
   for (let i = 0; i < 800 * (detail < 1 ? 0.15 : 1); i++) {
@@ -1240,13 +1263,13 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   // Back street closed townhouse blocks (z = -92..-51) + second row behind (-144..-102)
   for (const [bx0, bx1] of [[-128, -62], [-50, -4], [2, 48], [62, 128]]) {
     slab(bx0 - 1, -92, bx1 + 1, -50, 0.06, 'paving', { t: 0xcbc6bc });
-    emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -90, bx1, -51.5, {
+    yield* emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -90, bx1, -51.5, {
       minH: 9.0, maxH: 15.2, wingDepth: 11.0, officeChance: 0.08,
       bldgBoxes: allBuildings, yardTrees: hhYardTrees, aerials: hhAerials, acUnits: hhAC, shopSpots: hhShops,
     });
   }
   for (const [bx0, bx1] of [[-128, -62], [-50, 48], [62, 128]]) {
-    emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -144, bx1, -102, {
+    yield* emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -144, bx1, -102, {
       minH: 12.0, maxH: 18.2, wingDepth: 12.0, officeChance: 0.16,
       bldgBoxes: allBuildings, yardTrees: hhYardTrees, aerials: hhAerials, acUnits: hhAC,
     });
@@ -1254,7 +1277,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   // Across the front street (z = 52..92)
   for (const [bx0, bx1] of [[-128, -62], [-50, -2], [4, 48], [62, 128]]) {
     slab(bx0 - 1, 50.2, bx1 + 1, 92, 0.06, 'paving', { t: 0xcbc6bc });
-    emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, 52.5, bx1, 89, {
+    yield* emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, 52.5, bx1, 89, {
       minH: 8.8, maxH: 12.8, wingDepth: 10.6, officeChance: 0.05,
       bldgBoxes: allBuildings, yardTrees: hhYardTrees, aerials: hhAerials, acUnits: hhAC, shopSpots: hhShops,
     });
@@ -1262,7 +1285,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   // West (x = -128..-62) & East (x = 62..128) flanking closed blocks
   for (const [bx0, bx1] of [[-128, -62], [62, 128]]) {
     slab(bx0 - 1, -38, bx1 + 1, 33.5, 0.06, 'paving', { t: 0xcbc6bc });
-    emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -37, bx1, 31.5, {
+    yield* emitPerimeterBlock(hhWalls, hhRoofs, r, bx0, -37, bx1, 31.5, {
       minH: 9.0, maxH: 14.2, wingDepth: 11.0, officeChance: 0.08,
       bldgBoxes: allBuildings, yardTrees: hhYardTrees, aerials: hhAerials, acUnits: hhAC, shopSpots: hhShops,
     });
@@ -1282,6 +1305,7 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
   const byMat = new Map();
   for (const p of parts) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
   for (const [name, list] of byMat) {
+    yield;
     for (const p of list) if (p.fit) p.fitUV = true;
     const geo = merge(list, undefined, detail < 1);
     if (list[0].fit || name === 'stained') fitUVs(geo, list);
@@ -1291,7 +1315,9 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
+  yield;
   group.add(finalizeTownQuads(hhWalls, hhRoofs, { key: 'harbour-town' }));
+  yield;
   group.add(buildStreetProps(M, r, {
     detail,
     carSpots: hhCars,
@@ -1319,7 +1345,8 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     const a = r(6.283), d = r(160, 62);
     harbourTrees.push([Math.cos(a) * d, Math.sin(a) * d, r(1.65, 1.0)]);
   }
-  group.add(makeTrees(harbourTrees, harbourShrubs));
+  group.add(yield* makeTrees(harbourTrees, harbourShrubs));
+  yield;
   group.add(buildGroundDetails(M, r, {
     detail,
     lot: { x0: -22, z0: 10, x1: 24, z1: 33, gate: [4, 11, 33], rows: [[12.5, 17.7, -1], [25, 30.2, 1]], from: -20, pitch: 2.7, count: 15, drains: [[-5.2, 21.6], [17.5, 22.2]] },
@@ -1328,10 +1355,12 @@ export function buildSite(M, { detail = 1, trees = detail, building = null, goal
     treeBases: treeControllers.flatMap((tc) => tc.ctrl.placed),
     excludeBoxes: [...allBuildings, ...allRoads],
   }));
+  yield;
   const damage = buildSiteDamage(M, bakeryPanes, building ?? harbourHouse);
   group.add(damage.group);
   group.userData.damage = damage;
   attachTreeApi(group, damage);
+  if (building?.neighbours?.length) yield* damage.prepare();
   group.userData.setGoal = () => {};
   return group;
 }
@@ -1520,10 +1549,9 @@ function buildSiteDamage(M, panes, building) {
   const bites = createBites();
   warm.add(bites.warmer());
   root.add(warm);
-  // the triangles round each neighbour, collected once just after the site is built (the page is still loading), not at the hit
+  // the triangles round each neighbour, collected once at the end of the site (the page is still loading), not at the hit
   let prepared = false;
-  const prepare = () => { if (prepared || !root.parent) return; prepared = true; const t0 = performance.now(); prepareHurt(root.parent, root, building?.neighbours); const meshes = hurtMeshes(root.parent); for (const p of paneEntries) for (const g of [p.intact, p.broken]) g.traverse((o) => { if (o.isMesh) meshes.add(o); }); bites.ready(meshes); root.userData.prepMs = performance.now() - t0; };
-  if (building?.neighbours?.length) setTimeout(prepare, 0);
+  const prepare = function* () { if (prepared || !root.parent) return; prepared = true; yield* prepareHurt(root.parent, root, building?.neighbours); const meshes = hurtMeshes(root.parent); for (const p of paneEntries) for (const g of [p.intact, p.broken]) g.traverse((o) => { if (o.isMesh) meshes.add(o); }); bites.ready(meshes); };
   /** a light touch leaves cracks; what counts as damage tears the house open */
   function makeScar(hit) {
     const n = building?.neighbours?.find((x) => x.id === hit.id), torn = n && hit.hit > 0.1 && bites.open(n, wallAt(n, hit, centre, root.parent), hit.hit, hit.tick + n.id.length);
@@ -1533,7 +1561,7 @@ function buildSiteDamage(M, panes, building) {
 
   let brokenCount = 0;
   return {
-    group: root,
+    group: root, prepare,
     panes: paneEntries,
     setWindows(n) {
       const count = Math.max(0, Math.min(paneEntries.length, Math.round(n || 0)));
@@ -1548,7 +1576,7 @@ function buildSiteDamage(M, panes, building) {
       return newlyBroken;
     },
     setWallHits(hits) {
-      if (warm) { root.remove(warm); warm.traverse((o) => o.geometry?.dispose()); warm = null; prepare(); }
+      if (warm) { root.remove(warm); warm.traverse((o) => o.geometry?.dispose()); warm = null; }
       const wantIds = new Set((hits ?? []).map((h) => h.id));
       for (const [id, mesh] of activeScars) {
         if (!wantIds.has(id)) {
@@ -1600,7 +1628,7 @@ export function fitUVs(geo, list) {
 
 /** Instanced dense city district for Pencil Office: 3-8f town blocks, taller outer blocks, parks, yards, parking lots & cars (~7 draw calls). */
 /** Dense menu-city district for Pencil Office: varied closed perimeter blocks, pitched clay/slate roofs, dormers, yards & outer offices (2 draw calls!). */
-function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, shade }) {
+function* buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, shade }) {
   const out = new THREE.Group();
   const walls = new Quads(), roofs = new Quads();
   const treeSpots = [], shrubSpots = [], bldgBoxes = [], carSpots = [], shopSpots = [], aerials = [], acUnits = [];
@@ -1707,7 +1735,7 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
       const depth = Math.min(12.2, Math.min(bw, bd) * 0.28);
       slab(bx0 + depth, bz0 + depth, bx1 - depth, bz1 - depth, 0.08, 'grass', { t: shade(0.1) });
       pave(cx - 1.4, bz0 + depth, cx + 1.4, bz1 - depth, 0.105, 0xd4cfc4);
-      emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
+      yield* emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
         minH: 10.2, maxH: 20.5, wingDepth: depth, officeChance: 0.12,
         bldgBoxes, yardTrees: treeSpots, aerials, acUnits, shopSpots,
       });
@@ -1735,7 +1763,7 @@ function buildPencilDistrict(M, r, detail, { nsStreets, ewStreets, slab, pave, s
 const HIGH = { x0: 98, x1: 126, z0: 156, z1: 184, h: 92 };
 
 /** Varied menu-city civic & commercial district around Glass Tower (zero identical cream boxes — 2 draw calls!). */
-function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade }) {
+function* buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, shade }) {
   const out = new THREE.Group();
   const walls = new Quads(), roofs = new Quads();
   const treeSpots = [], bldgBoxes = [], carSpots = [], shopSpots = [], aerials = [], acUnits = [], flats = [];
@@ -1767,7 +1795,7 @@ function buildSkyscraperDistrict(M, r, detail, { nsAves, ewAves, slab, pave, sha
       // Mix of varied historic European perimeter blocks & stepped contemporary office/civic buildings
       if ((ix + iz) % 3 === 1 && dist < 195 && bw > 30 && bd > 30) {
         slab(bx0 + 11, bz0 + 11, bx1 - 11, bz1 - 11, 0.06, 'grass', { t: shade(0.1) });
-        emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
+        yield* emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
           minH: 13.5, maxH: 23.0, wingDepth: 11.5, officeChance: 0.25,
           bldgBoxes, yardTrees: treeSpots, aerials, acUnits, shopSpots,
         });

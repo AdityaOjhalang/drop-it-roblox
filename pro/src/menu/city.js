@@ -1,9 +1,11 @@
 // The harbour city: the contract board as a place. All buildings stand here, in the sun of the morning.
 // It has its own canvas and renderer, so closing the menu gives everything back to the graphics card.
 import * as THREE from 'three';
-import { loadMaterials } from '../look/materials.js';
+import { loadMaterials, loadPictures } from '../look/materials.js';
+import { atOnce, breath, slowly } from '../look/breath.js';
+import { quiet, warmUp } from '../look/warm.js';
 import { harbourHouse } from '../look/harbour.js';
-import { box, merge } from '../look/geo.js';
+import { box, merge, merging } from '../look/geo.js';
 import { createPost } from '../look/post.js';
 import { HASH, LOW_SUN, dawnSky, skyLight } from './dawn.js';
 import { HAZE } from '../look/sky.js';
@@ -46,13 +48,15 @@ function onePatina(M) {
     m.customProgramCacheKey = () => 'menu-patina';
   }
 }
-const breath = () => new Promise((ok) => setTimeout(ok, 0));
 
 /** only what one sees from outside, and dark rooms with a few lamps behind the glass */
-function shell(building, M, H = harbourHouse(building)) {
+function* shell(building, M, H) {
+  yield;
+  H ??= harbourHouse(building);
+  yield;
   if (building.houses) { // a street: every house has its own walls and rooms
     const group = new THREE.Group();
-    building.houses.forEach((h, k) => group.add(shell(h, M, H.houses[k]).group));
+    for (const [k, h] of building.houses.entries()) group.add((yield* shell(h, M, H.houses[k])).group);
     return { group, size: H.size };
   }
   const { w, d, h } = H.size, cx = (H.xs[0] + H.xs.at(-1)) / 2, x = w / 2 - 0.55, z = d / 2 - 0.55, by = new Map();
@@ -66,10 +70,11 @@ function shell(building, M, H = harbourHouse(building)) {
   }
   const g = new THREE.Group();
   for (const [name, list] of by) {
-    const mesh = new THREE.Mesh(merge(list, undefined, true), M[name]);
+    const mesh = new THREE.Mesh(yield* merging(list, undefined, true), M[name]);
     mesh.castShadow = !/glass/i.test(name);
     mesh.receiveShadow = true;
     g.add(mesh);
+    yield;
   }
   if (building.ring) return { group: g, size: H.size }; // no rooms: one looks through between its floors
   const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
@@ -92,8 +97,8 @@ function shell(building, M, H = harbourHouse(building)) {
 
 let kit = null; // the finished model stays in memory (not on the graphics card), so coming back to the city is quick
 
-function stand(k, lv) {
-  const { group, size } = shell(lv.building(), k.M), [x, z] = blockAt(...PLOTS[lv.id]), place = new THREE.Group();
+function* stand(k, lv) {
+  const { group, size } = yield* shell(lv.building(), k.M), [x, z] = blockAt(...PLOTS[lv.id]), place = new THREE.Group();
   place.position.set(x, 0.16, z);
   place.add(group);
   k.scene.add(place);
@@ -105,7 +110,7 @@ function receive(k, lv) {
   const old = k.houses.random;
   if ((old?.level ?? null) === lv) return;
   delete k.houses.random;
-  if (lv) stand(k, lv);
+  if (lv) atOnce(stand(k, lv));
   if (!old) return;
   const shared = new Set(Object.values(k.M));
   k.scene.remove(old.place);
@@ -124,11 +129,11 @@ async function build(levels, locked, guest, grade, renderer, alive) {
     const scene = new THREE.Scene(), sky = dawnSky(), k = { grade, M, scene, sky, houses: {}, tick: [] };
     scene.add(sky);
     scene.fog = new THREE.FogExp2(HAZE, 0.00034);
-    scene.add(buildTown(M, new Set(Object.values(PLOTS).map(([i, j]) => `${i},${j}`)), q.detail));
+    scene.add(await slowly(buildTown(M, new Set(Object.values(PLOTS).map(([i, j]) => `${i},${j}`)), q.detail)));
     await breath();
     for (const lv of levels) {
       if (!alive()) return null;
-      if (PLOTS[lv.id]) stand(k, lv);
+      if (PLOTS[lv.id]) await slowly(stand(k, lv));
       await breath();
     }
     if (!alive()) return null;
@@ -146,16 +151,17 @@ async function build(levels, locked, guest, grade, renderer, alive) {
         Object.assign(sun.shadow.camera, { left: -215, right: 215, bottom: -110, top: 150, near: 60, far: 900 });
     sun.shadow.camera.updateProjectionMatrix();
     kit = Object.assign(k, { sun, key, water });
-  }
+  } else await loadPictures(kit.M, renderer);
   kit.far = null;
   receive(kit, guest());
-  scaffolds(kit, locked);
+  await scaffolds(kit, locked);
   return kit;
 }
 /** scaffolding comes and goes with the stars */
-function scaffolds(k, locked) {
+async function scaffolds(k, locked) {
   for (const h of Object.values(k.houses)) {
     h.closed = locked(h.level);
+    await breath();
     if (h.closed && !h.scaffold) h.place.add((h.scaffold = createScaffold(k.M, h.size)));
     if (h.scaffold) h.scaffold.visible = h.closed;
   }
@@ -170,6 +176,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
+  quiet(renderer);
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
   let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
   let under = 0, free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
@@ -222,7 +229,10 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     offset = { ...free };
   }
 
+  let stirred = 0; // when something last moved the picture
+  const stir = () => { stirred = performance.now(); };
   function frame(time) {
+    if (still && move >= 1 && !shadow && performance.now() - stirred > 1500) { last = 0; return; } // it stands still: the work behind it gets all the time
     const dt = Math.min(0.05, last ? (time - last) / 1000 : 0.016);
     if (last && time - last < 250) slow.push(time - last);
     last = time;
@@ -271,7 +281,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     k = await build(levels, locked, guest, grade, renderer, () => !over);
     if (!k || over) return false;
     const q = GRADES[grade];
-    env = skyLight(renderer, k.sky);
+    env = await skyLight(renderer, k.sky);
     k.scene.environment = env.texture;
     k.scene.environmentIntensity = 0.62;
     k.sun.shadow.mapSize.setScalar(q.shadow);
@@ -279,13 +289,9 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     post.final.bloom.value = 0.05;
     resize();
     place(0);
-    // compiled for the picture it will be drawn into; without this every program would be made twice
-    const like = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
-    renderer.setRenderTarget(like);
-    await renderer.compileAsync(k.scene, camera);
+    await post.compile();
+    if (!over) await warmUp(renderer, k.scene, camera, () => !over);
     if (over) return false;
-    renderer.setRenderTarget(null);
-    like.dispose();
     draw(0.016);
     renderer.setAnimationLoop(frame);
     return true;
@@ -296,12 +302,12 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     ready, stats, renderer, camera,
     get houses() { return k?.houses ?? {}; },
     /** 'start', 'board', 'odd' (the board of the odd quarter) or { house: id } */
-    fly(to, time = 1.5) { from = now; goal = to; turnTo = 0; move = from && !reduced ? 0 : 1; seconds = time; },
+    fly(to, time = 1.5) { from = now; goal = to; turnTo = 0; move = from && !reduced ? 0 : 1; seconds = time; stir(); },
     get flying() { return move < 1; },
     /** lift and light one building; null: none */
-    hover(id) { hover = id; },
+    hover(id) { if (id !== hover) stir(); hover = id; },
     /** what is closed has changed */
-    relock() { if (k) { scaffolds(k, locked); shadow = true; } },
+    relock() { if (k) scaffolds(k, locked).then(() => { shadow = true; }); },
     /** the new surprise building comes down on its plot */
     receive() { if (!k) return; receive(k, guest()); const h = k.houses.random; if (h && !reduced) h.lift = 14; shadow = true; },
     pick(x, y) {
@@ -323,10 +329,10 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
       const v = hitAt.set(h.x, h.size.h + (h.size.h > 100 ? 18 : 4) + h.lift, h.z).project(camera);
       return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
     },
-    look(x, y) { lookX = x; lookY = y; },
-    turn(by) { turnTo = Math.max(-0.5, Math.min(0.5, turnTo + by)); },
+    look(x, y) { lookX = x; lookY = y; stir(); },
+    turn(by) { stir(); turnTo = Math.max(-0.5, Math.min(0.5, turnTo + by)); },
     /** the picture's middle moves by this much, away from the paper that covers a part of it */
-    setFree(x, y) { free = { x, y }; },
+    setFree(x, y) { free = { x, y }; stir(); },
     /** the buttons cover the picture down to here */
     setTop(y) { under = y; },
     /** where the camera stands in front of a building, as the building sees it: the game takes over at exactly this place */
@@ -335,7 +341,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
       return { target: [0, y, 0], position: [Math.sin(p.yaw) * cp * p.dist, y + Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * cp * p.dist] };
     },
     /** time runs out softly and comes back softly: while something else is built, nobody sees that the picture stands still */
-    hold(on) { still = on; },
+    hold(on) { still = on; stir(); },
     /** false: this needs another city (other textures and shadows) */
     setQuality(q) {
       if (gradeOf(q) !== grade) return false;

@@ -4,6 +4,7 @@
 // pitched clay & slate roofs with chimneys & dormers, and flat parapet modern/civic blocks in just 2 draw calls.
 import * as THREE from 'three';
 import { Fronts } from './fronts.js';
+export { Quads } from '../geo.js';
 import { HAZE } from '../sky.js';
 import { PANE_GLSL, SHAKE } from '../shake.js';
 
@@ -15,28 +16,6 @@ float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p){ return vn(p) * 0.55 + vn(p * 2.13 + 7.7) * 0.30 + vn(p * 4.5 + 19.3) * 0.15; }
 `;
-
-export class Quads {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.h = []; this.i = []; }
-  quad(a, b, c, d, uv, color, h) {
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...n) || 1;
-    const k = this.p.length / 3;
-    [a, b, c, d].forEach((v, j) => {
-      this.p.push(...v); this.n.push(n[0] / l, n[1] / l, n[2] / l);
-      this.u.push(...uv[j]); this.c.push(color.r, color.g, color.b); this.h.push(...h);
-    });
-    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    for (const [name, list, size] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3], ['aHouse', this.h, 4]]) {
-      g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    }
-    g.setIndex(this.i);
-    return g;
-  }
-}
 
 /**
  * Daylight procedural town facade shader: true-metre windows, stone sills/lintels, dark sky-reflecting glass (no teal!),
@@ -351,7 +330,7 @@ export function addTownHouse(walls, roofs, r, x0, z0, x1, z1, h, {
  * Emit a closed menu-city perimeter block (rowhouses around a sheltered inner courtyard) inside [bx0..bx1, bz0..bz1].
  * Returns { bldgBoxes, yardTrees, carSpots, shopSpots }.
  */
-export function emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
+export function* emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
   minH = 8.8, maxH = 14.5, wingDepth = 11.2, officeChance = 0.08,
   bldgBoxes = [], yardTrees = [], aerials = [], acUnits = [], shopSpots = [],
 } = {}) {
@@ -368,6 +347,7 @@ export function emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
       const h = pickH();
       const arch = r() < officeChance ? 5 : ((r() * 5) | 0);
       addTownHouse(walls, roofs, r, x, az, x + w, bz, h, { archetype: arch, along: 'x', aerials, acUnits });
+      yield;
       bldgBoxes.push({ x0: x, z0: az, x1: x + w, z1: bz });
       x += w;
     }
@@ -381,6 +361,7 @@ export function emitPerimeterBlock(walls, roofs, r, bx0, bz0, bx1, bz1, {
         const h = pickH();
         const arch = r() < officeChance ? 5 : ((r() * 5) | 0);
         addTownHouse(walls, roofs, r, ax, z, bx, z + l, h, { archetype: arch, along: 'z', aerials, acUnits });
+        yield;
         bldgBoxes.push({ x0: ax, z0: z, x1: bx, z1: z + l });
         z += l;
       }

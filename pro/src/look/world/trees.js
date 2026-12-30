@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../geo.js';
+import { once } from '../breath.js';
 import { SUN_DIR } from '../sky.js';
 import { SHAKE, SHAKE_GLSL } from '../shake.js';
 import { keep } from '../shared.js';
@@ -35,9 +36,7 @@ const SPECIES = {
 };
 /** four sprays of leaves on their twigs, drawn here: the tone of each leaf only, the tree gives the colour. Smaller pictures keep
  * as much leaf as the big one, so that a tree does not get thin far away. */
-let sprays = null;
-function sprayTexture() {
-  if (sprays) return sprays;
+export const sprayTexture = once(function* () {
   const S = 1024, C = S / 2, c = document.createElement('canvas'), r = seeded(404);
   c.width = c.height = S;
   const g = c.getContext('2d', { willReadFrequently: true });
@@ -67,6 +66,7 @@ function sprayTexture() {
       g.restore();
     }
     g.restore();
+    yield;
   }
   // the pictures for the distance
   const cut_ = 0.44 * 255, mipmaps = [];
@@ -74,31 +74,32 @@ function sprayTexture() {
   const cover = (d, m) => { let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] * m > cut_) n++; return n / (d.length / 4); };
   goal = cover(data, 1);
   for (;;) {
+    yield;
     mipmaps.push({ data: new Uint8Array(data.buffer), width: size, height: size });
     if (size === 1) break;
     const half = size >> 1, next = new Uint8ClampedArray(half * half * 4);
-    for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) {
+    for (let y = 0; y < half; y++) { if (y % 64 === 63) yield; for (let x = 0; x < half; x++) {
       let a = 0, cr = 0, cg = 0, cb = 0;
       for (const o of [0, 4, size * 4, size * 4 + 4]) { const i = (y * 2 * size + x * 2) * 4 + o, w = data[i + 3] + 0.5; a += data[i + 3]; cr += data[i] * w; cg += data[i + 1] * w; cb += data[i + 2] * w; }
       next.set([cr / (a + 2), cg / (a + 2), cb / (a + 2), a / 4], (y * half + x) * 4);
-    }
+    } }
     data = next; size = half;
     if (size >= 8) {
       let lo = 0.5, hi = 4;
-      for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; if (cover(data, m) < goal) lo = m; else hi = m; }
+      for (let k = 0; k < 9; k++) { const m = (lo + hi) / 2; if (cover(data, m) < goal) lo = m; else hi = m; if (size > 200) yield; }
       const shown = new Uint8ClampedArray(data);
       for (let i = 3; i < shown.length; i += 4) shown[i] = data[i] * hi;
       data = shown;
     }
   }
-  sprays = keep(new THREE.DataTexture(mipmaps[0].data, S, S));
+  const sprays = keep(new THREE.DataTexture(mipmaps[0].data, S, S));
   sprays.mipmaps = mipmaps;
   sprays.colorSpace = THREE.SRGBColorSpace;
   sprays.minFilter = THREE.LinearMipmapLinearFilter; sprays.magFilter = THREE.LinearFilter;
   sprays.anisotropy = 4;
   sprays.needsUpdate = true;
   return sprays;
-}
+});
 // what the old names of the site mean now
 const KINDS = { broad: ['lime', 'plane', 'maple', 'birch'], tall: ['poplar', 'birch'], conifer: ['spruce', 'pine'], young: ['young'], shrub: ['shrub'] };
 const ANY = ['lime', 'plane', 'maple', 'birch', 'lime', 'poplar', 'spruce', 'pine', 'young'];
@@ -334,7 +335,7 @@ varying float vOuter;`)
  * Builds realistic multi-species trees and shrubs with full closed volumetric summer crowns,
  * warm grey-brown bark, distance LOD, wind sway, radial blast shock & strict obstacle/sightline avoidance.
  */
-export function buildTrees(M, rSite, {
+export function* buildTrees(M, rSite, {
   detail = 1,
   spots = [],
   shrubSpots = [],
@@ -488,10 +489,12 @@ export function buildTrees(M, rSite, {
   for (const spot of spots) {
     const [x, z, s = 1, kind = null, force = false] = spot;
     emitTree(x, z, s, kind, force);
+    yield;
   }
   for (const sh of shrubSpots) {
     const [x, z, s = 1] = sh;
     emitTree(x, z, s, 'shrub', false);
+    yield;
   }
 
   // all the wood of all trees is one mesh: the bark picture under each tree's own colour
@@ -539,7 +542,7 @@ export function buildTrees(M, rSite, {
     return g;
   };
 
-  const buildFoliageInst = (cards, tex, key, attachTick, atlas = false) => {
+  const buildFoliageInst = function* (cards, tex, key, attachTick, atlas = false) {
     if (!cards.length) return;
     const geo = makeSpray();
     const mat = makeFoliageMaterial(tex, uniforms, key, atlas);
@@ -549,6 +552,7 @@ export function buildTrees(M, rSite, {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Quaternion(), pos = new THREE.Vector3(), sc = new THREE.Vector3();
 
     for (let i = 0; i < cards.length; i++) {
+      if (i % 2000 === 1999) yield;
       const c = cards[i];
       q.setFromUnitVectors(UP, c.grow).multiply(turn.setFromAxisAngle(UP, c.roll));
       mesh.setMatrixAt(i, m4.compose(pos.set(c.x, c.y, c.z), q, sc.setScalar(c.scale)));
@@ -602,8 +606,8 @@ export function buildTrees(M, rSite, {
     out.add(mesh);
   };
 
-  buildFoliageInst(broadCards, sprayTexture(), 'broad', true, true);
-  buildFoliageInst(coniferCards, M.leafConiferTex, 'conifer', !broadCards.length);
+  yield* buildFoliageInst(broadCards, sprayTexture(), 'broad', true, true);
+  yield* buildFoliageInst(coniferCards, M.leafConiferTex, 'conifer', !broadCards.length);
 
   return { group: out, shock, reset, placed };
 }

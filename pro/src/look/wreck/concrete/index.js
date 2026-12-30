@@ -3,10 +3,11 @@
 // shader.js moves them on the card). In the fall only the tick and the heights of the pile are sent. The pile is what fell.
 import { aim, keep } from '../truth.js';
 import * as THREE from 'three';
+import { atOnce } from '../../breath.js';
 import { merge, seeded } from '../../geo.js';
 import { windowBreaks } from '../../real.js';
 import { bars, rock } from '../../pieces.js';
-import { cutHouse } from './pieces.js';
+import { cuttingHouse } from './pieces.js';
 import { isConcrete, mul, planConcrete, soft, spin } from './plan.js';
 import { MOVE, TEXELS, WIDE } from './shader.js';
 import { HARBOUR, PENCIL } from './harbour.js';
@@ -18,15 +19,16 @@ const NEVER = 1e7, { abs, exp, floor, hypot, max, min, sign } = Math;
 
 /** before: material -> { make, key }, its shader before bodies.js changed it. detail: 1 all, 0.35 a phone.
  *  kind: another material (wreck/brick): rules for cutting, its stones, how its broken faces and its heap look, how many floors hang */
-export function createConcrete({ scene, H, materials: M, building, before, detail = 1, kind = null }) {
+export function* createConcrete({ scene, H, materials: M, building, before, detail = 1, kind = null }) {
   kind ??= ['harbour-house', 'training-house'].includes(building.id) ? HARBOUR : building.shape ? odd(H) : PENCIL;
   redDust(kind?.red ?? 0); // the light dust gets some brick red, or none
   const list = building.bodies, own = { cTick: { value: 0 }, cTab: { value: null }, bodyTex: { value: scene.userData.bodyTex } }, W = building.grid.x.at(-1), D = building.grid.z.at(-1);
   const group = new THREE.Group(); group.visible = false; scene.add(group);
   H.concrete = building; // the dust asks for the same plan (dust/plan.js)
-  let on = false, plan = null, run = null, built = null;
+  let on = false, plan = null, run = null, built = null, turn = 0;
   const landed = []; // per piece: where and when it comes down, [x, y, z, tick]
-  const { recs, groups } = cutHouse(H, building, detail, kind?.rules);
+  const { recs, groups } = yield* cuttingHouse(H, building, detail, kind?.rules);
+  yield;
   // the window frames are drawn here all the time, like the panes: a charge blows them out of a floor that still stands. In the house they count as glass, which bodies.js hides
   scene.traverse((m) => { const a = m.material === M.alu && m.geometry?.attributes.aBody; if (a) for (let i = 0; i < a.count; i++) if (a.getX(i) >= 0 && a.getX(i) % 1 < 0.05) a.setX(i, a.getX(i) + 0.25); });
 
@@ -68,6 +70,7 @@ export function createConcrete({ scene, H, materials: M, building, before, detai
     show(g, moved(k.steel ? M.rust : M.broken, 'C_LOOSE', k.steel ? 'steel' : 'stone', k.steel ? null : stone), 'C_LOOSE', !k.steel);
   }
 
+  yield;
   // ---------------- the crushed stuff between and under the pieces that lie: a hill as high as the floors that came to rest
   const hill = (() => {
     const N = 64, cell = 1.8, q = detail < 0.5 ? 1 : 3, r = seeded(4418), g = new THREE.PlaneGeometry(N * cell, N * cell, N * q, N * q); g.rotateX(-Math.PI / 2);
@@ -117,11 +120,11 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     table.set(l > 1e-4 ? [dq.x / l, dq.y / l, dq.z / l] : [1, 0, 0], o + 16); table[o + 19] = an + rounds * Math.PI * 2;
   }
 
-  function build() {
+  function* build() {
     const rr = seeded(9021), { hit, swap, cut, near } = plan, last = run.ticks, p = [0, 0, 0], p0 = [0, 0, 0], blasts = run.events.filter((e) => e.type === 'blast'), done = new Map(), away = new Set((run.plan?.prep ?? []).filter((o) => o.action === 'remove').map((o) => o.id));
     table.fill(0); landed.length = 0;
     const patch = (c) => 0.5 + 0.3 * Math.sin((c[0] + c[2]) * 0.5 + c[1] * 0.21 + 1) + 0.2 * Math.sin((c[0] - c[2]) * 0.37 - c[1] * 0.33 + 4);
-    recs.forEach((o, id) => {
+    const each = (o, id) => {
       const i = o.body, b = list[i], t = o.type, shows = t === 'pane' ? 0 : swap[i], dusty = plan.near0[i]?.[1] ?? 0, k = T(id, 0);
       table.set([...(o.gmid ?? o.mid), NEVER], k); table[k + 7] = NEVER; table.set([shows, i, NEVER, t === 'pane' ? -1 : dusty], k + 20);
       if (o.own && !away.has(o.id) && !plan.removed[i]) {
@@ -185,10 +188,12 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
       if (kind && table[k + 7] > last - 2 && landed[id]) { // it would still fly in the last picture: it comes down sooner, steeper
         const d = table[k + 11], b = max(0.1, (last - 2 - loose) / 60), e = 1 - exp(-b / d), g = 9.81 * d; table[k + 7] = loose + b * 60; table[k + 9] = (landed[id][1] - p[1] + g * b) / (d * e) - g; table[k + 30] = 0;
       }
-    });
+    };
+    for (let id = 0; id < recs.length; id++) { each(recs[id], id); if (id % 16 === 15) yield; }
 
     const order = slabs.filter((i) => hit[i] < last - 4);
     for (const kind of KINDS) for (let n = 0, spots = kind.on && recs.map((_, j) => j).filter((j) => kind.on.includes(recs[j].type) && landed[j]?.[3] < last - 4 && (recs[j].group < 0 || recs[j].group === j)); n < kind.count; n++) {
+      if (n % 16 === 15) yield;
       const id = kind.first + n, k = T(id, 0); table[k + 20] = NEVER; table[k + 3] = NEVER; if (!order.length) continue;
       if (spots) { // it bursts where a piece of wall lands: lumps and single bricks jump out of it
         if (!spots.length) continue;
@@ -211,12 +216,20 @@ float hn(vec2 p) { return fract(sin(dot(floor(p), vec2(127.1, 311.7))) * 43758.5
     get plan() { return plan; },
     own, // faces.js
     recs, table, // tools/concrete-check.mjs
+    /** the same work before setRun, in pieces: the page goes on meanwhile */
+    *prepare(value) {
+      if (!value?.done || value === built || on) return;
+      const mine = ++turn; built = null; run = value; plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz);
+      yield;
+      for (const _ of build()) { yield; if (mine !== turn) return; }
+      built = value;
+    },
     /** a finished run: the plan is made and the table filled. null or an unfinished one: the house as it was */
     setRun(value) {
       const same = value && value === built; // also after the result, which shows the whole house in between
       run = value?.done ? value : null; on = group.visible = !!run;
-      if (!on) return;
-      if (!same) { built = run; plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); build(); }
+      if (!on) { turn++; return; }
+      if (!same) { built = run; plan = planConcrete(run, building); if (kind?.replan && !plan.swap0) kind.replan(plan, run, building); hill.mesh.position.set(plan.cx, 0, plan.cz); turn++; atOnce(build()); }
       api.pose(0);
     },
     pose(tick) {

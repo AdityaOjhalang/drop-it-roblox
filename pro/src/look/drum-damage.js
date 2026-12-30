@@ -47,7 +47,7 @@ function wallSheet() {
 
 /** the glass of fronts.js as a list of panes that look at the middle of the block: { u, n: directions, c: middle, w, h } */
 export function panesOf(fronts, into) {
-  const { p, n } = fronts.glass;
+  const [p, n] = ['p', 'n'].map((k) => [...fronts.glass[k].a.subarray(0, fronts.glass[k].length)]);
   for (let k = 0; k < p.length; k += 12) {
     const at = (i) => p.slice(k + i * 3, k + i * 3 + 3), [a, b, , d] = [0, 1, 2, 3].map(at), N = n.slice(k, k + 3), c = a.map((v, i) => (b[i] + d[i]) / 2), w = hypot(b[0] - a[0], b[2] - a[2]), h = d[1] - a[1], far = hypot(c[0], c[2]);
     if (-(N[0] * c[0] + N[2] * c[2]) / far > 0.45) into.push({ c, n: N, u: [(b[0] - a[0]) / w, 0, (b[2] - a[2]) / w], w, h, far: far + c[1] * 0.4 });
@@ -117,11 +117,11 @@ export function drumDamage(M, houses) {
   // a real hit tears the house open (bite.js); its meshes are made ready once, while the page still loads
   const seen = new Map(), bites = createBites(), warm = bites.warmer();
   root.add(warm);
-  setTimeout(() => { if (!root.parent) return; prepareHurt(root.parent, root, houses); bites.ready([...hurtMeshes(root.parent), ...houses.map((h) => h.glass)]); }, 0);
+  function* prepare() { yield* prepareHurt(root.parent, root, houses); bites.ready([...hurtMeshes(root.parent), ...houses.map((h) => h.glass)]); }
   const torn = (h, hit) => { const g = (hit.body ?? 0) >= 0 && hit.hit > 0.1 && bites.open(h, wallAt(h, hit, [0, 0], root.parent), hit.hit, hit.tick + h.id.length); if (g) g.userData.tick = hit.tick; return g; };
   for (const h of houses) show(h);
   return {
-    group: root,
+    group: root, prepare,
     /** n broken windows in all, the nearest ones first, shared among the houses of this job */
     setWindows(n) {
       const now = houses.filter((h) => h.on), fresh = [], order = now.flatMap((h) => h.panes.map((o, k) => ({ h, k, o }))).sort((a, b) => a.o.far + (a.k * 5 % 7) * 1.3 - b.o.far - (b.k * 5 % 7) * 1.3).slice(0, max(0, round(n || 0)));

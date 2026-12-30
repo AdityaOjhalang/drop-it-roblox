@@ -148,10 +148,10 @@ const V = new THREE.Vector3(), W = new THREE.Vector3();
 const near = new WeakMap(); // site -> Map(neighbour id -> its triangles)
 /** the triangles of the site's meshes (merged groups; instanced trees and cars left out) round box n, in world space, 9 numbers each,
  * one list per mesh: a mesh that is hidden now (a house of another job) may be shown at the hit */
-function trianglesOn(site, skip, n) {
+function* trianglesOn(site, skip, n) {
   const lo = [n.x0 - 3, 0.3, n.z0 - 3], hi = [n.x1 + 3, n.height + 12, n.z1 + 3], runs = [], b = new THREE.Box3(), box = new THREE.Box3(new THREE.Vector3(...lo), new THREE.Vector3(...hi));
   site.updateMatrixWorld(true);
-  const look = (o) => {
+  const look = function* (o) {
     if (o === skip) return;
     if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.geometry?.attributes?.position) {
       const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox();
@@ -159,14 +159,16 @@ function trianglesOn(site, skip, n) {
       if (b.intersectsBox(box)) {
         const pos = g.attributes.position, idx = g.index, m = o.matrixWorld.elements, same = o.matrixWorld.equals(I), t = [0, 0, 0, 0, 0, 0, 0, 0, 0];
         const count = idx ? idx.count : pos.count, out = [];
+        const at = pos.array, ids = idx?.array; // straight from the lists: there are a million corners
         for (let i = 0; i < count; i += 3) {
+          if (i % 12288 === 0) yield;
           let inside = true, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
           for (let k = 0; k < 3; k++) {
-            const j = idx ? idx.getX(i + k) : i + k;
-            let x = pos.getX(j), y = pos.getY(j), z = pos.getZ(j);
+            const j = (ids ? ids[i + k] : i + k) * 3;
+            let x = at[j], y = at[j + 1], z = at[j + 2];
             if (!same) { const X = m[0] * x + m[4] * y + m[8] * z + m[12], Y = m[1] * x + m[5] * y + m[9] * z + m[13], Z = m[2] * x + m[6] * y + m[10] * z + m[14]; x = X; y = Y; z = Z; }
             t[k * 3] = x; t[k * 3 + 1] = y; t[k * 3 + 2] = z;
-            minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+            if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
           }
           inside = maxX >= lo[0] && minX <= hi[0] && maxY >= lo[1] && minY <= hi[1] && maxZ >= lo[2] && minZ <= hi[2];
           if (inside) out.push(...t);
@@ -174,18 +176,18 @@ function trianglesOn(site, skip, n) {
         if (out.length) runs.push({ o, tris: new Float32Array(out) });
       }
     }
-    for (const c of o.children) look(c);
+    for (const c of o.children) yield* look(c);
   };
-  look(site);
+  yield* look(site);
   return { site, runs };
 }
 const shown = (o, site) => { for (; o && o !== site; o = o.parent) if (!o.visible) return false; return true; };
 const I = new THREE.Matrix4();
 /** once, while the page loads: the triangles round every neighbour, so that a hit needs no search through the whole site */
-export function prepareHurt(site, skip, neighbours) {
+export function* prepareHurt(site, skip, neighbours) {
   if (!site) return;
   const map = new Map();
-  for (const n of neighbours ?? []) map.set(n.id, trianglesOn(site, skip, n));
+  for (const n of neighbours ?? []) map.set(n.id, yield* trianglesOn(site, skip, n));
   near.set(site, map);
 }
 /** the meshes that show the neighbours of this site */

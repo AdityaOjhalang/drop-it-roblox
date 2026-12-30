@@ -2,8 +2,9 @@
 // core walls into slabs, windows into frames and panes. Together the pieces fill the house exactly, so nobody sees when it is swapped for them.
 //   recs     per piece: mid, body, type, floor, side of the front, group (pieces of one group fly as one), what holds it (pivot)
 //   groups   material -> geometry; the attribute aBody is the number of the piece
+import { atOnce } from '../../breath.js';
 import * as THREE from 'three';
-import { merge, seeded } from '../../geo.js';
+import { Floats, merge, seeded } from '../../geo.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), a = V(), b = V(), n = V(), color = new THREE.Color();
 const BROKEN = 'broken', RUST = 'rust';
@@ -15,18 +16,18 @@ function bag() {
     all,
     /** corners in order against the clock, seen from outside; toward: a direction it has to look at */
     tri(m, id, A, B, C, tint, shade, toward = null) {
-      let o = all.get(m); if (!o) all.set(m, (o = { p: [], n: [], u: [], c: [], b: [] }));
+      let o = all.get(m); if (!o) all.set(m, (o = { p: new Floats(), n: new Floats(), u: new Floats(), c: new Floats(), b: new Floats() }));
       a.subVectors(B, A); b.subVectors(C, A); n.crossVectors(a, b); if (n.lengthSq() < 1e-12) return; n.normalize();
       const turn = toward && n.dot(toward) < 0; if (turn) n.negate();
       const flat = Math.abs(n.y) > 0.6, side = Math.abs(n.x) > Math.abs(n.z);
-      for (const q of turn ? [A, C, B] : [A, B, C]) { o.p.push(q.x, q.y, q.z); o.n.push(n.x, n.y, n.z); o.u.push(flat || !side ? q.x : q.z, flat ? q.z : q.y); o.c.push(tint.r * shade, tint.g * shade, tint.b * shade); o.b.push(id); }
+      for (const q of turn ? [A, C, B] : [A, B, C]) { const k = o.u.room(2); o.u.a[k] = flat || !side ? q.x : q.z; o.u.a[k + 1] = flat ? q.z : q.y; o.p.three(q.x, q.y, q.z); o.n.three(n.x, n.y, n.z); o.c.three(tint.r * shade, tint.g * shade, tint.b * shade); const j = o.b.room(1); o.b.a[j] = id; }
     },
   };
 }
 const WHITE = new THREE.Color(1, 1, 1);
 
 /** H: the house (harbour.js). bodies: of the building. detail: 1 all, 0.35 a phone. rules: another material asks first (wreck/brick) */
-export function cutHouse(H, building, detail, rules = null) {
+export function* cuttingHouse(H, building, detail, rules = null) {
   const bodies = building.bodies, { levels } = building.grid, r = seeded(2207), out = bag(), recs = [], rest = new Map(), few = detail < 0.5, W = building.grid.x.at(-1), D = building.grid.z.at(-1), one = building.grid.height, shaped = !!building.shape;
   let part = null;
   const rec = (type, mid, more = {}) => { recs.push({ type, mid, body: part.bd, id: part.id, group: -1, ...more }); return recs.length - 1; };
@@ -97,6 +98,7 @@ export function cutHouse(H, building, detail, rules = null) {
   const fronts = new Map(); // body, side, real floor -> pieces of the front there
   for (const p of H.parts) {
     if (p.bd < 0 || p.bd >= bodies.length || p.k === 'raw') continue;
+    yield;
     part = p;
     const o = bodies[p.bd], c = p.k === 'cyl' ? p.a.map((q, k) => (q + p.b[k]) / 2) : p.c, s = p.s ?? [0.3, 0.3, 0.3], thin = s.indexOf(Math.min(...s)), long = s.indexOf(Math.max(...s)), sub = Math.max(0, Math.min((o.floors ?? 1) - 1, Math.floor((c[1] - levels[o.storey] - 0.25) / one)));
     const u = shaped && o.kind === 'slab' ? [0, 2].map((k) => (c[k] - o.pos[k]) / (o.size[k] / 2 + 0.05)) : null, far = u && (Math.abs(u[0]) > Math.abs(u[1]) ? 0 : 1); // outside its own bay: the front of a building whose storeys differ
@@ -126,9 +128,11 @@ export function cutHouse(H, building, detail, rules = null) {
   }
   const groups = new Map();
   for (const [m, o] of out.all) {
-    const g = new THREE.BufferGeometry(); for (const [name, arr, w] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3], ['aBody', o.b, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(arr, w));
+    const g = new THREE.BufferGeometry(); for (const [name, arr, w] of [['position', o.p, 3], ['normal', o.n, 3], ['uv', o.u, 2], ['color', o.c, 3], ['aBody', o.b, 1]]) g.setAttribute(name, arr.attribute(w));
     groups.set(m, [g]);
   }
-  for (const [m, parts] of rest) (groups.get(m) ?? groups.set(m, []).get(m)).push(merge(parts, undefined, few));
+  for (const [m, parts] of rest) { yield; (groups.get(m) ?? groups.set(m, []).get(m)).push(merge(parts, undefined, few)); }
   return { recs, groups };
 }
+/** the same in one go */
+export const cutHouse = (...a) => atOnce(cuttingHouse(...a));

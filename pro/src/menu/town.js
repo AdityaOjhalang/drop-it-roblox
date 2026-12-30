@@ -2,7 +2,7 @@
 // handful of quads, its windows, frames, shops and curtains are drawn by the shader in true metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { bar, box, merge, seeded } from '../look/geo.js';
+import { Quads, bar, box, merge, merging, seeded } from '../look/geo.js';
 import { KINDS, buildTower } from '../look/world/towers.js';
 import { HASH } from './dawn.js';
 
@@ -10,24 +10,6 @@ export const QUAY = 40; // z of the quay's edge; the water lies in front of it
 const BLOCK_W = 48, PITCH_X = 62, BLOCK_D = 44, PITCH_Z = 58;
 /** middle of the block in row k (0: at the quay), column i. Every second row is moved by half a block */
 export const blockAt = (i, k) => [i * PITCH_X + (k % 2 ? PITCH_X / 2 : 0), -4 - k * PITCH_Z];
-
-// ---------------- quads
-class Quads {
-  constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.h = []; this.i = []; }
-  quad(a, b, c, d, uv, color, h) {
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
-    const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], l = Math.hypot(...n) || 1;
-    const k = this.p.length / 3;
-    [a, b, c, d].forEach((v, j) => { this.p.push(...v); this.n.push(n[0] / l, n[1] / l, n[2] / l); this.u.push(...uv[j]); this.c.push(color.r, color.g, color.b); this.h.push(...h); });
-    this.i.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  geometry() {
-    const g = new THREE.BufferGeometry();
-    for (const [name, list, size] of [['position', this.p, 3], ['normal', this.n, 3], ['uv', this.u, 2], ['color', this.c, 3], ['aHouse', this.h, 4]]) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
-    g.setIndex(this.i);
-    return g;
-  }
-}
 
 /** walls with windows. aHouse: seed, metres per window, metres per floor, height (negative: an office tower) */
 function facadeMaterial() {
@@ -220,7 +202,7 @@ export const carMaterial = () => new THREE.MeshStandardMaterial({ vertexColors: 
 const PAINTS = ['#7a1f1a', '#d9d6cf', '#2b3a4a', '#8d9296', '#1f2326', '#a68a4c', '#3f5a4c', '#c8c2b4'];
 
 /** plots: Map of 'i,k' -> anything; those blocks stay free. detail: 1 or less */
-export function buildTown(M, plots, detail = 1) {
+export function* buildTown(M, plots, detail = 1) {
   const r = seeded(1931), out = new THREE.Group(), walls = new Quads(), roofs = new Quads(), ground = [], trees = [], cars = [];
   const slab = (x0, z0, x1, z1, y, m, t) => ground.push(box(x0, y - 0.35, z0, x1, y, z1, m, { skip: [3], ...(t && { t }) }));
   const line = (x0, z0, x1, z1, y = 0.012) => ground.push(box(x0, y - 0.02, z0, x1, y, z1, 'line', { skip: [0, 1, 3, 4, 5] }));
@@ -245,6 +227,7 @@ export function buildTown(M, plots, detail = 1) {
     const zs = blockAt(0, k)[1] + BLOCK_D / 2 + 7;
     if (k < 5) for (let x = -260; x < 580; x += 6) line(x, zs - 0.07, x + 2.6, zs + 0.07);
     for (let i = -span; i <= span + (k < 6 ? 5 : 2); i++) {
+      yield;
       const [cx, cz] = blockAt(i, k), x0 = cx - BLOCK_W / 2, x1 = cx + BLOCK_W / 2, z0 = cz - BLOCK_D / 2, z1 = cz + BLOCK_D / 2;
       if (k < 5 && cx > -220 && cx < 580) for (let z = z0; z < z1; z += 6) line(x1 + 7 - 0.07, z, x1 + 7 + 0.07, z + 2.6);
       if (plots.has(`${i},${k}`)) { // a building site: worn ground, the pavement round it, a fence
@@ -290,16 +273,19 @@ export function buildTown(M, plots, detail = 1) {
       }
     }
   }
+  yield;
   const wallMesh = new THREE.Mesh(walls.geometry(), facadeMaterial()), roofMesh = new THREE.Mesh(roofs.geometry(), roofMaterial());
   for (const m of [wallMesh, roofMesh]) { m.castShadow = m.receiveShadow = true; out.add(m); }
+  yield;
 
   const byMat = new Map();
   for (const p of ground) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
   for (const [name, list] of byMat) {
-    const mesh = new THREE.Mesh(merge(list, undefined, true), M[name]);
+    const mesh = new THREE.Mesh(yield* merging(list, undefined, true), M[name]);
     mesh.receiveShadow = true;
     mesh.castShadow = !['lot', 'paving', 'gravel', 'grass', 'line', 'mesh'].includes(name);
     out.add(mesh);
+    yield;
   }
 
   const kit = treeKit(), n = trees.length, at = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), hue = new THREE.Color();

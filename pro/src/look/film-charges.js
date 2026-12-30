@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { seeded } from './geo.js';
+import { atOnce } from './breath.js';
 
 export function createFilmCharges(scene, H) {
   const U = { uTick: { value: 0 }, uTime: { value: 0 } };
@@ -17,7 +18,7 @@ export function createFilmCharges(scene, H) {
   const speck = new THREE.BoxGeometry(0.01, 0.01, 0.01); speck.deleteAttribute('uv'); for (const k of ['color', 'aGo']) speck.setAttribute(k, new THREE.BufferAttribute(new Float32Array(72), 3));
   let mesh = new THREE.Mesh(speck, mat), of = null;
   mesh.visible = false; mesh.receiveShadow = true; scene.add(mesh);
-  function build(run, seen) {
+  function* build(run, seen) {
     of = run; mesh?.geometry.dispose(); mesh?.removeFromParent(); mesh = null;
     const blasts = run.events.filter((e) => e.type === 'blast'), out = [], r = seeded(77);
     if (!blasts.length) return;
@@ -29,6 +30,7 @@ export function createFilmCharges(scene, H) {
     const tube = (pts, rad, hex, go) => { const way = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))); way.arcLengthDivisions = 24; put(new THREE.TubeGeometry(way, pts.length * 5, rad, 5), hex, go); };
     const feet = new Map();
     for (const e of blasts) {
+      yield;
       const b = H.bodies[H.members.get(e.member)?.body ?? e.body]; if (!b) continue;
       const go = seen.get(e) ?? e.tick, y = H.levels[e.storey] + 1.32, hx = b.size[0] / 2, hz = b.size[2] / 2, [x, , z] = b.pos, big = Math.max(hx, hz) > 1.2;
       for (const [k, [dx, dz]] of [[1, 0], [0, 1], [-1, 0], [0, -1]].entries()) {
@@ -56,7 +58,8 @@ export function createFilmCharges(scene, H) {
     mesh.frustumCulled = false; mesh.visible = false; mesh.receiveShadow = true; scene.add(mesh);
   }
   return {
-    ready(run, seen) { if (run !== of) build(run, seen); },
+    ready(run, seen) { if (run !== of) atOnce(build(run, seen)); },
+    *prepare(run, seen) { if (run !== of) yield* build(run, seen); },
     show(on, tick, t) { if (mesh) mesh.visible = on; U.uTick.value = tick; U.uTime.value = t; },
   };
 }
