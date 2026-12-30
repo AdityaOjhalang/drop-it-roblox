@@ -142,13 +142,13 @@ export function createGulls(n) {
 
 export function createTraffic(n) {
   const r = seeded(44), mesh = new THREE.InstancedMesh(carGeometry(), carMaterial(), n), m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3();
-  const list = Array.from({ length: n }, (_, i) => ({ x: r(520, 0), v: r(12, 8), dir: i % 2 ? 1 : -1 }));
+  const list = Array.from({ length: n }, (_, i) => ({ x: r(760, 0), v: r(12, 8), dir: i % 2 ? 1 : -1 }));
   list.forEach((_, i) => mesh.setColorAt(i, new THREE.Color(['#d8d4cb', '#7a1f1a', '#26323e', '#8d9296', '#d6a63a'][i % 5])));
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.userData.tick = (t) => {
     list.forEach((c, i) => {
-      const x = (((c.x + c.dir * c.v * t) % 520) + 520) % 520 - 200;
+      const x = (((c.x + c.dir * c.v * t) % 760) + 760) % 760 - 200;
       mesh.setMatrixAt(i, m.compose(p.set(x, 0, c.dir > 0 ? 28.2 : 24.4), q.setFromAxisAngle(up, c.dir > 0 ? 0 : Math.PI), one));
     });
     mesh.instanceMatrix.needsUpdate = true;

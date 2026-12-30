@@ -87,7 +87,8 @@ export function createPlan(canvas, building, front) {
     g.setLineDash([]);
     g.fillText(`▼  ${front.toUpperCase()}  ▼`, px((left + right) / 2), pz(fore + (wall ? wall.z - fore + 1.9 : bal?.side === 'z+' ? bal.depth + 1.0 : 1.6)));
     g.strokeStyle = 'rgba(235,245,255,0.85)'; g.lineWidth = 2;
-    g.strokeRect(px(left - 0.4), pz(back - 0.4), (right - left + 0.8) * scale, (fore - back + 0.8) * scale);
+    const { x: gx, z: gz } = building.grid, parts = building.shape?.findLast((p) => p.from <= s.floor)?.parts; // legs: an outline for each
+    for (const [a, b, c, d] of parts?.map((p) => [gx[p.x[0]], gz[p.z[0]], gx[p.x[1]], gz[p.z[1]]]) ?? [[left, back, right, fore]]) g.strokeRect(px(a - 0.4), pz(b - 0.4), (c - a + 0.8) * scale, (d - b + 0.8) * scale);
 
     if (wall) { const wide = wall.width * wall.strips.length; g.fillStyle = '#f1e4c8'; g.fillRect(px(-wide / 2), pz(wall.z - wall.thick / 2), wide * scale, wall.thick * scale); }
 

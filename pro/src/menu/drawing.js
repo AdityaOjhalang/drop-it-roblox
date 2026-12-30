@@ -63,7 +63,7 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
     return house + frame(x0, top, x1, ground, 3) + (b.vault?.goals.includes(job.goal) ? (() => { const a0 = X(b.vault.x0), a1 = X(b.vault.x1), y = ground + 12; return `<path d="M${a0} ${ground + 28}V${y + 8}Q${n((a0 + a1) / 2)} ${ground - 4} ${a1} ${y + 8}V${ground + 28}" stroke="#a5552f" stroke-width="2.4" fill="#e9cdb4"/><text x="${n(a0 - 5)}" y="${ground + 26}" text-anchor="end" fill="#a5552f" stroke="none">VAULT</text>`; })() : '');
   };
   // a house whose storeys differ in width: one box for each width
-  const boxes = b.shape?.map(({ from, [axis]: [i, j] }, k) => { const to = b.shape[k + 1]?.from ?? floors; return elevation(X(u[i]), X(u[j]), Y(b.grid.levels[to]), u[j] - u[i], Y(b.grid.levels[from]), to - from); });
+  const boxes = b.shape?.flatMap((o, k) => [...new Map((o.parts ?? [o]).map((p) => [`${p[axis]}`, p[axis]])).values()].map(([i, j]) => { const { from } = o; const to = b.shape[k + 1]?.from ?? floors; return elevation(X(u[i]), X(u[j]), Y(b.grid.levels[to]), u[j] - u[i], Y(b.grid.levels[from]), to - from); }));
   const spans = (b.houses ?? [b]).map(({ grid }) => [X(grid.x[0]), X(grid.x.at(-1)), Y(grid.levels.at(-1)), grid.x.at(-1) - grid.x[0]]);
   // a wall that must stay is seen from the side: the hall is lower than the stage tower, and the wall stands on its own before them
   const house = b.ring ? round() : boxes ? boxes.join('') : !front ? spans.map((o) => elevation(...o)).join('')

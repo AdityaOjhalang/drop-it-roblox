@@ -81,6 +81,19 @@ const ODD = { ...STYLES['office-tower'], bandHeight: 1.1, roof: { ...STYLES['off
 STYLES['the-mushroom'] = { ...ODD, tints: [[0, 0xf3ead8], [5, 0xd9402c]] };
 STYLES['the-pyramid'] = { ...ODD, tints: [[0, 0xe9c07a]] };
 STYLES['the-t'] = { ...ODD, tints: [[0, 0xf2f5f7], [9, 0x2f7fb8]] };
+const WOOD = 0xa8703c, STEEL = 0xaebdc8, RAINBOW = [0xe0483a, 0xf0922e, 0xf2c838, 0x4fae5a, 0x3c86cf, 0x8a5cc0];
+STYLES['the-chair'] = { ...ODD, tints: [[0, WOOD], [4, 0xc93434], [6, WOOD]] };
+STYLES['the-arch'] = { ...ODD, tints: [[0, 0xf2f5f7], [5, 0x38a08a]] };
+STYLES['the-zigzag'] = { ...ODD, tints: RAINBOW.map((c, i) => [i * 2, c]) };
+STYLES['the-hourglass'] = { ...ODD, tints: [[0, 0x7a4a8c], [2, 0xf0d9a0], [6, 0x7a4a8c]] };
+// extras: what is bolted to a floor: [storey, bay, box, material, tint]
+STYLES['the-robot'] = { ...ODD, tints: [[0, 0x5f7280], [4, STEEL], [8, 0xe08a2c], [10, STEEL]], extras: [
+  ...[-1, 1].flatMap((s) => { const j = 1, i = s < 0 ? 3 : 4, eye = (w, h, z, m, t) => [11, [i, j], [s * 2.25 - w, 38.6 - h, 5.2, s * 2.25 + w, 38.6 + h, z], m, t]; return [eye(1.75, 1.75, 5.62, 'paintflat', 0x20272c), eye(1.45, 1.45, 5.74, 'lobbyGlow'), eye(0.55, 0.55, 5.86, 'paintflat', 0x15191c)]; }),
+  ...[3, 4].map((i) => [10, [i, 1], [i === 3 ? -3 : 0, 33.4, 5.2, i === 3 ? 0 : 3, 35, 5.62], 'paintflat', 0x20272c]),
+  ...[-2.4, -1.2, 0.05, 1.25, 2.45].map((x) => [10, [x < 0 ? 3 : 4, 1], [x - 0.45, 33.6, 5.6, x + 0.45, 34.8, 5.74], 'paintflat', 0xf4f1e6]),
+  ...[[-3, 0xd8402f], [0.1, 0xf2c838], [3, 0x4fae5a]].map(([x, c]) => [5, [x < 0 ? 3 : 4, 1], [x - 0.9, 18, 5.2, x + 0.9, 19.8, 5.75], 'paintflat', c]),
+  [13, [4, 0], [0.4, 44.8, -0.9, 0.6, 49.2, -0.7], 'galv'], [13, [4, 0], [-0.1, 49.2, -1.4, 1.1, 50.4, -0.2], 'paintflat', 0xd8402f],
+] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {
@@ -99,7 +112,7 @@ export function harbourHouse(building) {
   const beltSet = new Set(building.belts?.storeys ?? []);
   const hasColumns = building.members.some((m) => m.kind === 'column');
   const parts = [], windows = [], labels = [], members = new Map();
-  let id = null, f = 0, b = -1, skin = 0, loose = 0, onRoof = false;
+  let id = null, f = 0, b = -1, skin = 0, loose = 0, onRoof = false, face = false;
   // the front goes in ragged patches, a few pieces stay behind: neighbours have nearly the same place in the order
   const patchy = (p) => {
     const [x, y, z] = p.c ?? p.a ?? [0, 0, 0], n = 0.5 + 0.3 * Math.sin(x * 0.83 + y * 0.41 + 1.7) * Math.cos(z * 0.71 - y * 0.29) + 0.2 * Math.sin((x + z) * 1.9 + y * 1.3);
@@ -109,7 +122,7 @@ export function harbourHouse(building) {
     const rawSkin = p.skin !== undefined ? p.skin : (skin ? loose || patchy(p) : 0);
     // roof pieces sit in [0.84, 0.99] so they stay bolted to the roof until it lands; non-roof skin on the top storey stays <= 0.74
     const s = !rawSkin ? 0 : onRoof ? 0.84 + rawSkin * 0.15 : (f === F - 1 ? Math.min(0.74, rawSkin * 0.75) : rawSkin);
-    parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: s, ...(onRoof && { roof: 1 }) });
+    parts.push({ ...p, id: p.id !== undefined ? p.id : id, f: p.f ?? f, bd: p.bd ?? b, skin: s, ...(onRoof && { roof: 1 }), ...(face && { face: 1 }) });
     return p;
   };
   const shade = (k = 0.08) => { const c = 1 - r(k); return new THREE.Color(c, c, c).getHex(); };
@@ -298,10 +311,13 @@ export function harbourHouse(building) {
       }
 
       skin = 0.3;
+      face = true;
       for (const sk of o.facade) facade(o, sk, ax, bx, az, bz, fy0, subH, i, j, k === 0 && f === 0, k, nSub);
-      skin = 0;
+      skin = 0; face = false;
     }
   }
+
+  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1], m, t] of style.extras ?? []) { use(slabId(i, j, s)); f = s; add(box(x0, y0, z0, x1, y1, z1, m, { ...(t !== undefined && { t }), skin: 0.6, face: 1 })); }
 
   // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
   if (beltSet.size) {

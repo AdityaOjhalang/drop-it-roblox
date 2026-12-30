@@ -9,6 +9,11 @@ import theDrum from './buildings/the-drum.js';
 import theMushroom from './buildings/the-mushroom.js';
 import thePyramid from './buildings/the-pyramid.js';
 import theT from './buildings/the-t.js';
+import theChair from './buildings/the-chair.js';
+import theArch from './buildings/the-arch.js';
+import theRobot from './buildings/the-robot.js';
+import theZigzag from './buildings/the-zigzag.js';
+import theHourglass from './buildings/the-hourglass.js';
 import trainingHouse from './buildings/training-house.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
@@ -40,8 +45,9 @@ export function expand(table) {
   const addBody = (b) => bodies.push({ parts: [{ pos: [0, 0, 0], size: b.size }], rebar: b.material === 'concrete', facade: [], beams: [], member: null, ...b }) - 1;
   const add = (m, b) => { m.body = addBody({ ...b, id: m.id, member: m.id, kind: m.kind, storey: m.storey, pos: m.pos, nodes: m.nodes }); members.push(m); };
   const inside = (i, j) => i >= 0 && i < nx - 1 && j >= 0 && j < nz - 1;
-  // shape: from a storey on, only these bays are built (x and z: first bay, and the one after the last). A house may so get wider upwards
-  const has = (i, j, s) => { if (!inside(i, j) || s >= S) return false; const o = table.shape?.findLast((p) => p.from <= s); return !o || i >= o.x[0] && i < o.x[1] && j >= o.z[0] && j < o.z[1]; };
+  // shape: from a storey on, only these bays are built (x and z: first bay, and the one after the last). A house may so get wider upwards.
+  // parts: legs, arms: only these pieces of x and z are built
+  const has = (i, j, s) => { if (!inside(i, j) || s >= S) return false; const o = table.shape?.findLast((p) => p.from <= s); return !o || (o.parts ?? [o]).some((p) => i >= p.x[0] && i < p.x[1] && j >= p.z[0] && j < p.z[1]); };
   const bare = table.shape && new Uint8Array(S * nx * nz); // crossings where no column was ever planned
 
   for (let s = 0; s < S; s++) {
@@ -56,7 +62,7 @@ export function expand(table) {
       if (inCore.has(node(i, j))) continue;
       const around = [[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]].filter(([a, b]) => has(a, b, s)).length;
       if (!around) { bare[s * nx * nz + node(i, j)] = 1; continue; }
-      const sides = { 4: 0, 2: 1, 1: 2 }[around], c = table.columns[['inner', 'edge', 'corner'][sides]];
+      const sides = { 4: 0, 3: 0, 2: 1, 1: 2 }[around], c = table.columns[['inner', 'edge', 'corner'][sides]];
       add({ id: `${LX[i]}${LZ[j]}-${s}`, kind: 'column', name: `${LX[i]}${LZ[j]}, ${names[s]}`, storey: s, nodes: [node(i, j)], strength: c.strength * down, prep: ['weaken'], charges: 1, pos: [X[i], mid, Z[j]] },
         { size: [c.size, tall, c.size], mass: table.columns.mass * n, material: 'concrete', rooms: roomsAt([[i - 1, j - 1], [i, j - 1], [i - 1, j], [i, j]]) });
     }
@@ -192,3 +198,8 @@ addBuilding(theDrum);
 addBuilding(theMushroom);
 addBuilding(thePyramid);
 addBuilding(theT);
+addBuilding(theChair);
+addBuilding(theArch);
+addBuilding(theRobot);
+addBuilding(theZigzag);
+addBuilding(theHourglass);

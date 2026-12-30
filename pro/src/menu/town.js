@@ -229,24 +229,24 @@ export function buildTown(M, plots, detail = 1) {
   slab(-640, -760, 760, QUAY - 9, 0, 'lot', 0xd9cbb8);
   slab(-640, QUAY - 9, 760, QUAY, 0.14, 'paving', 0xffeeda);
   ground.push(box(-640, -4, QUAY - 0.02, 760, 0.1, QUAY + 0.25, 'frame', { t: 0x9a958c }), box(-640, 0.1, QUAY - 0.7, 760, 0.34, QUAY + 0.32, 'stone', { t: 0xd8d2c4 }));
-  for (let x = -300; x < 420; x += 7) { ground.push(bar([x, 0.3, QUAY - 0.2], [x, 0.85, QUAY - 0.2], 0.16, 'dark'), box(x - 0.24, 0.8, QUAY - 0.44, x + 0.24, 0.92, QUAY + 0.04, 'dark')); }
-  for (let x = -250; x < 330; x += 22) for (const s of [-0.9, 0.9]) ground.push(bar([x + 3, -3, QUAY + 0.7], [x + 3, 1.3, QUAY + 0.7], 0.2, 'wood'), box(x + s - 0.05 + 8, -2, QUAY + 0.25, x + s + 0.05 + 8, 0.3, QUAY + 0.4, 'rust'));
+  for (let x = -300; x < 600; x += 7) { ground.push(bar([x, 0.3, QUAY - 0.2], [x, 0.85, QUAY - 0.2], 0.16, 'dark'), box(x - 0.24, 0.8, QUAY - 0.44, x + 0.24, 0.92, QUAY + 0.04, 'dark')); }
+  for (let x = -250; x < 560; x += 22) for (const s of [-0.9, 0.9]) ground.push(bar([x + 3, -3, QUAY + 0.7], [x + 3, 1.3, QUAY + 0.7], 0.2, 'wood'), box(x + s - 0.05 + 8, -2, QUAY + 0.25, x + s + 0.05 + 8, 0.3, QUAY + 0.4, 'rust'));
 
   const lamp = (x, z) => { ground.push(bar([x, 0.1, z], [x, 6.2, z], 0.07, 'dark'), box(x - 0.9, 6.15, z - 0.05, x + 0.9, 6.25, z + 0.05, 'dark'), box(x - 0.95, 6.02, z - 0.13, x - 0.5, 6.16, z + 0.13, 'lamp'), box(x + 0.5, 6.02, z - 0.13, x + 0.95, 6.16, z + 0.13, 'lamp')); };
-  for (let x = -196; x < 300; x += 18) { lamp(x, QUAY - 2.2); if (Math.abs(x) < 210) trees.push([x + 9, QUAY - 6.6, 0.78 + r(0.25)]); }
+  for (let x = -196; x < 560; x += 18) { lamp(x, QUAY - 2.2); if (Math.abs(x) < 210 || x > 300) trees.push([x + 9, QUAY - 6.6, 0.78 + r(0.25)]); }
 
   // the towers stand in two groups, left and right of the four contracts, with low town and sky between them
   const group = (x, z) => Math.exp(-(((x + 175) / 85) ** 2) - ((z + 420) / 260) ** 2) * 0.8 + Math.exp(-(((x - 265) / 95) ** 2) - ((z + 430) / 260) ** 2);
   let kinds = 0;
-  const ROWS = 11, near = (x, k) => Math.abs(x - 40) < 170 && k < 4;
+  const ROWS = 11, near = (x, k) => (Math.abs(x - 40) < 170 || Math.abs(x - 402) < 150) && k < 4;
   for (let k = 0; k < ROWS; k++) {
     const span = 6 + k * 0.6 | 0;
     // the street in front of this row, with its worn marks
     const zs = blockAt(0, k)[1] + BLOCK_D / 2 + 7;
-    if (k < 5) for (let x = -260; x < 340; x += 6) line(x, zs - 0.07, x + 2.6, zs + 0.07);
-    for (let i = -span; i <= span + 2; i++) {
+    if (k < 5) for (let x = -260; x < 580; x += 6) line(x, zs - 0.07, x + 2.6, zs + 0.07);
+    for (let i = -span; i <= span + (k < 6 ? 5 : 2); i++) {
       const [cx, cz] = blockAt(i, k), x0 = cx - BLOCK_W / 2, x1 = cx + BLOCK_W / 2, z0 = cz - BLOCK_D / 2, z1 = cz + BLOCK_D / 2;
-      if (k < 5 && Math.abs(cx - 40) < 260) for (let z = z0; z < z1; z += 6) line(x1 + 7 - 0.07, z, x1 + 7 + 0.07, z + 2.6);
+      if (k < 5 && cx > -220 && cx < 580) for (let z = z0; z < z1; z += 6) line(x1 + 7 - 0.07, z, x1 + 7 + 0.07, z + 2.6);
       if (plots.has(`${i},${k}`)) { // a building site: worn ground, the pavement round it, a fence
         slab(x0, z0, x1, z1, 0.14, 'paving', 0xd2ccc0);
         slab(x0 + 2, z0 + 2, x1 - 2, z1 - 2, 0.16, 'gravel', 0xffe2b8);

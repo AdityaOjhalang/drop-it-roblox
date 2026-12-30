@@ -11,7 +11,9 @@ import { blockAt, buildTown } from './town.js';
 import { createBoat, createCrane, createDust, createGulls, createLamps, createScaffold, createTraffic, createWater } from './life.js';
 import { calm as reduced } from '../film/motion.js';
 
-const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1], mushroom: [3, 0], pyramid: [-2, 1], bigt: [2, 1] };
+const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
+  // the odd quarter, further along the quay: a board of its own
+  mushroom: [5, 0], hourglass: [6, 0], pyramid: [7, 0], chair: [8, 0], zigzag: [4, 1], robot: [5, 1], arch: [6, 1], bigt: [7, 1] };
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
@@ -55,11 +57,10 @@ function shell(building, M, H = harbourHouse(building)) {
   const { w, d, h } = H.size, cx = (H.xs[0] + H.xs.at(-1)) / 2, x = w / 2 - 0.55, z = d / 2 - 0.55, by = new Map();
   const reach = (p) => (p.k === 'box' ? [Math.abs(p.c[0] - cx) + p.s[0] / 2, p.c[1] + p.s[1] / 2, Math.abs(p.c[2]) + p.s[2] / 2]
     : p.k === 'cyl' ? [Math.max(Math.abs(p.a[0] - cx), Math.abs(p.b[0] - cx)), Math.max(p.a[1], p.b[1]), Math.max(Math.abs(p.a[2]), Math.abs(p.b[2]))] : null);
-  // a house whose storeys differ in width: how far each one reaches from the middle
-  const wide = building.shape && H.levels.slice(0, -1).map((_, s) => { const l = building.rooms.filter((o) => o.storey === s); return [Math.max(...l.map((o) => o.x1)), Math.max(...l.map((o) => o.z1))]; });
+  // a house whose storeys differ in width: its fronts carry a mark
   for (const p of H.parts) {
     const o = p.k === 'raw' && p.roof ? [0, h, 0] : reach(p); // the gables of the old street
-    if (building.ring ? p.d : !o || p.d || (!p.roof && !(wide && p.st === 'slab') && o[0] < (wide ? wide[p.f][0] - 0.4 : x) && o[2] < (wide ? wide[p.f][1] - 0.4 : z) && o[1] < h - 0.1)) continue;
+    if (building.ring ? p.d : !o || p.d || (!p.roof && (building.shape ? !p.face && !p.st : o[0] < x && o[2] < z && o[1] < h - 0.1))) continue;
     (by.get(p.m) ?? by.set(p.m, []).get(p.m)).push(p);
   }
   const g = new THREE.Group();
@@ -73,8 +74,9 @@ function shell(building, M, H = harbourHouse(building)) {
   const rooms = [], ix = w / 2 - 1.5, iz = d / 2 - 1.5, storey = building.grid.height;
   const low = building.front ? building.front.storeys * storey : h; // the theatre: over the hall only the stage tower goes on
   for (let y = 0; y < h - 0.5; y += storey) {
-    const [a, b] = wide ? wide[Math.round(y / storey)].map((v) => v - 1.35) : [ix, iz];
-    rooms.push(box(cx - a, y + 0.05, -b, cx + a, y + storey - 0.3, y < low - 0.1 ? b : building.grid.z[1], 'x', { skip: [2, 3] }));
+    const s = Math.round(y / storey), part = building.shape?.findLast((o) => o.from <= s), gx = building.grid.x, gz = building.grid.z;
+    for (const o of part ? part.parts ?? [part] : []) rooms.push(box(gx[o.x[0]] + 1.35, y + 0.05, gz[o.z[0]] + 1.35, gx[o.x[1]] - 1.35, y + storey - 0.3, gz[o.z[1]] - 1.35, 'x', { skip: [2, 3] }));
+    if (!part) rooms.push(box(cx - ix, y + 0.05, -iz, cx + ix, y + storey - 0.3, y < low - 0.1 ? iz : building.grid.z[1], 'x', { skip: [2, 3] }));
   }
   const dark = new THREE.MeshStandardMaterial({ color: '#4b4640', roughness: 0.95, envMapIntensity: 0.25 });
   dark.onBeforeCompile = (s) => {
@@ -122,19 +124,17 @@ async function build(levels, locked, grade, renderer, alive) {
     const lamps = [{ at: crane.userData.lamp, follow: crane.userData.turn }];
     for (const h of [glass, pencil]) if (h) lamps.push({ at: [h.x, h.size.roofTop + 0.6, h.z] });
     const water = createWater(q.mirror), few = q.detail < 1;
-    for (const o of [water, crane, createGulls(few ? 7 : 15), createTraffic(few ? 6 : 12), createBoat(M), createLamps(lamps), createDust(few ? 160 : 420)]) { scene.add(o); k.tick.push(o); }
+    for (const o of [water, crane, createGulls(few ? 7 : 15), createTraffic(few ? 8 : 18), createBoat(M), createLamps(lamps), createDust(few ? 160 : 420)]) { scene.add(o); k.tick.push(o); }
     const sun = new THREE.DirectionalLight('#ffe8c6', 8.6), key = new THREE.SpotLight('#ffdcae', 0, 0, 0.35, 0.8, 0);
     sun.castShadow = true;
     sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.14; sun.shadow.radius = 1.8;
     scene.add(sun, sun.target, new THREE.HemisphereLight('#a9cbff', '#a39684', 0.34), key, key.target);
-    // the picture of the shadows covers the four plots, their long shadows and the streets round them
-    const centre = new THREE.Vector3(58, 30, -40);
-    sun.target.position.copy(centre);
-    sun.position.copy(LOW_SUN).multiplyScalar(420).add(centre);
-    Object.assign(sun.shadow.camera, { left: -215, right: 215, bottom: -110, top: 150, near: 60, far: 900 });
+    // the picture of the shadows covers the plots, their long shadows and the streets round them; it goes along to the odd quarter
+        Object.assign(sun.shadow.camera, { left: -215, right: 215, bottom: -110, top: 150, near: 60, far: 900 });
     sun.shadow.camera.updateProjectionMatrix();
     kit = Object.assign(k, { sun, key, water });
   }
+  kit.far = null;
   // scaffolding comes and goes with the stars
   for (const h of Object.values(kit.houses)) {
     h.closed = locked(h.level);
@@ -162,13 +162,14 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
   const fit = (w, h, fx, fy) => Math.max(h / (TAN * fy), w / (TAN * shape() * fx));
   function pose(to) {
     const tall = shape() < 1;
+    if (to === 'odd') { const low = innerHeight <= 520; return low ? { target: [402, 34, -30], yaw: -0.36, pitch: 0.16, dist: fit(118, 56, 0.9, 0.9) } : tall ? { target: [372, 10, -34], yaw: -1.2, pitch: 0.62, dist: fit(78, 80, 0.92, 0.9) } : { target: [396, 38, -30], yaw: -0.36, pitch: 0.18, dist: fit(130, 62, 0.9, 0.8) }; }
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };
     if (!h) return tall ? { target: [33, 64, -30], yaw: -0.30, pitch: 0.20, dist: fit(102, 95, 0.9, 0.9) } : { target: [46, 71, -30], yaw: -0.36, pitch: 0.17, dist: fit(95, 94, 0.9, 0.8) };
     const top = h.size.roofTop > h.size.h + 20 ? h.size.roofTop - 8 : h.size.h + 5, small = innerWidth <= 820 || innerHeight <= 520;
     const fx = low ? 0.4 : small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
-    return { target: [h.x, top * 0.49, h.z], yaw: h.id === 'drum' ? -0.03 : -0.52, pitch: h.id === 'bigt' || h.id === 'pyramid' ? 0.36 : h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
+    return { target: [h.x, top * 0.49, h.z], yaw: h.id === 'drum' || (h.level.odd && PLOTS[h.id][1]) ? -0.03 : -0.52, pitch: h.id === 'pyramid' ? 0.36 : h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
   }
   let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0;
   const mix = (a, b, t) => a + (b - a) * t;
@@ -178,6 +179,12 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
     const e = move < 0.5 ? 4 * move ** 3 : 1 - (-2 * move + 2) ** 3 / 2;
     turn += (turnTo - turn) * Math.min(1, dt * 5);
     now = !from || move >= 1 ? to : { target: to.target.map((v, i) => mix(from.target[i], v, e)), yaw: mix(from.yaw, to.yaw, e), pitch: mix(from.pitch, to.pitch, e), dist: Math.exp(mix(Math.log(from.dist), Math.log(to.dist), e)) };
+    const far = now.target[0] > 240;
+    if (far !== k.far) { // the shadows belong to the part of the town one looks at
+      k.far = far; shadow = true;
+      k.sun.target.position.set(far ? 402 : 58, 30, -40);
+      k.sun.position.copy(LOW_SUN).multiplyScalar(420).add(k.sun.target.position);
+    }
     const drift = reduced ? 0 : 1;
     const yaw = now.yaw + turn + drift * (Math.sin(clock * 0.07) * 0.045 + lookX * 0.03), pitch = now.pitch + drift * (Math.sin(clock * 0.05 + 1) * 0.008 - lookY * 0.012);
     camera.position.set(now.target[0] + Math.sin(yaw) * Math.cos(pitch) * now.dist, Math.max(2.2, now.target[1] + Math.sin(pitch) * now.dist), now.target[2] + Math.cos(yaw) * Math.cos(pitch) * now.dist);
@@ -270,7 +277,7 @@ export function createCity(canvas, { levels, locked, quality = 'auto', step }) {
   return {
     ready, stats, renderer, camera,
     get houses() { return k?.houses ?? {}; },
-    /** 'start', 'board' or { house: id } */
+    /** 'start', 'board', 'odd' (the board of the odd quarter) or { house: id } */
     fly(to, time = 1.5) { from = now; goal = to; turnTo = 0; move = from && !reduced ? 0 : 1; seconds = time; },
     get flying() { return move < 1; },
     /** lift and light one building; null: none */
