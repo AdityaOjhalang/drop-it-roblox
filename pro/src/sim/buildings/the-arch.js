@@ -12,8 +12,8 @@ export default {
     { id: 'station', name: 'Station', x0: -41, x1: -29, z0: -9, z1: 7, height: 9 },
     { id: 'post', name: 'Post office', x0: 29, x1: 41, z0: -9, z1: 7, height: 9 },
   ],
-  zones: { footprint: { x0: -21, x1: 21, z0: -10, z1: 10 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 } },
+  zones: { footprint: { x0: -21, x1: 21, z0: -10, z1: 10 }, front: { x0: -23, x1: 23, z0: 0, z1: 38 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 }, front: { two: 75, three: 85, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

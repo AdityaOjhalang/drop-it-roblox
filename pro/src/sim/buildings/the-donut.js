@@ -13,8 +13,8 @@ export default {
     { id: 'coffee-bar', name: 'Coffee bar', x0: -44, x1: -32, z0: -12, z1: 45, height: 9 },
     { id: 'gym', name: 'Gym', x0: 32, x1: 44, z0: -12, z1: 45, height: 9 },
   ],
-  zones: { front: { x0: -24, x1: 24, z0: 0, z1: 48 } },
-  goals: { front: { two: 70, three: 75, block: 0.6, pile: 0.5, shock: 90 } },
+  zones: { front: { x0: -24, x1: 24, z0: 0, z1: 48 }, down: { x0: -23, x1: 23, z0: -10, z1: 10 } },
+  goals: { front: { two: 70, three: 75, block: 0.6, pile: 0.5, shock: 90 }, down: { two: 88, three: 92, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

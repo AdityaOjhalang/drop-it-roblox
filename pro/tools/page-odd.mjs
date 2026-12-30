@@ -1,5 +1,5 @@
 // The odd buildings (mushroom, pyramid, giant T) as a player meets them: board, desk, plan, charges, blast, result. Pictures in out/odd.
-//   node tools/turn.mjs node tools/page-odd.mjs pc|phone|side page.html [level]
+//   node tools/turn.mjs node tools/page-odd.mjs pc|phone|side page.html [level] [2: the second job]
 import { chromium } from 'playwright-core';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -7,20 +7,21 @@ import { pathToFileURL } from 'node:url';
 import { LEVELS } from '../src/game/levels.js';
 import { ODD } from '../src/game/odd.js';
 
-const [mode = 'pc', file = 'out/train/try.html', only] = process.argv.slice(2), touch = mode !== 'pc';
+const [mode = 'pc', file = 'out/train/try.html', only, second] = process.argv.slice(2), touch = mode !== 'pc';
 const [width, height] = { pc: [1600, 900], phone: [390, 796], side: [796, 390] }[mode];
 mkdirSync('out/odd', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let bad = 0;
 const right = (ok, ...a) => { if (!ok) bad++; console.log(ok ? '  ok' : '  WRONG', ...a); };
 const stars = Object.fromEntries(LEVELS.flatMap((l) => l.jobs.map((j) => [`${l.id}:${j.id}`, 3])));
-for (const { id: lv, jobs: [job] } of ODD) {
+for (const { id: lv, jobs } of ODD) {
+  const job = jobs[second ? 1 : 0];
   if (only && lv !== only) continue;
   const page = await (await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') right(false, 'console', m.text().slice(0, 300)); });
   page.on('pageerror', (e) => right(false, 'page', e.stack.slice(0, 400)));
   await page.addInitScript((s) => localStorage.setItem('dropit-pro-1', JSON.stringify(s)), { level: lv, job: job.id, plans: {}, protect: {}, stars, trained: true });
-  const shot = (name) => page.screenshot({ path: `out/odd/${mode}-${lv}-${name}.jpg`, type: 'jpeg', quality: 86 });
+  const shot = (name) => page.screenshot({ path: `out/odd/${mode}-${lv}${second ? '-job2' : ''}-${name}.jpg`, type: 'jpeg', quality: 86 });
   await page.goto(pathToFileURL(resolve(file)).href);
   await page.waitForFunction(() => document.querySelector('.city.seen') && !window.menu.busy, null, { timeout: 60000 }); await page.waitForTimeout(1200);
   await page.locator('#menu [data-go="board"]').first().click(); await page.waitForTimeout(3000); if (lv === 'mushroom') await shot('0-board');

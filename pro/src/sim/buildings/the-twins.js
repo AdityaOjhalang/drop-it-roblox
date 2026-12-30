@@ -11,9 +11,10 @@ export default {
   facade: { ground: 'glass', upper: 'brick' },
   neighbours: [
     { id: 'ice-bar', name: 'Ice bar', x0: -41, x1: -29, z0: -9, z1: 7, height: 9 },
+    { id: 'juice-bar', name: 'Juice bar', x0: 29, x1: 41, z0: -9, z1: 7, height: 8, goals: ['meet'] }, // built before the second job
   ],
-  zones: { right: { x0: 0, x1: 60, z0: -11, z1: 11 } },
-  goals: { right: { two: 60, three: 70, block: 0.6, pile: 0.5, shock: 90 } },
+  zones: { right: { x0: 0, x1: 60, z0: -11, z1: 11 }, meet: { x0: -22, x1: 22, z0: -11, z1: 11 } },
+  goals: { right: { two: 60, three: 70, block: 0.6, pile: 0.5, shock: 90 }, meet: { two: 90, three: 93, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

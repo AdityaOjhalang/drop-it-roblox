@@ -1110,7 +1110,7 @@ function rehearseSheet() {
   dry.id = 'tray'; dry.inert = true; dry.className = 'paper inspect landed fresh';
   dry.style.cssText = 'position:fixed;opacity:.004;pointer-events:none;left:0;top:0;width:460px;z-index:9';
   const r = { stars: 1, pay: 1000000, goal: true, down: true, wish: true, clean: false }, row = (ok, i) => `<li class="${ok}"><i>${i}</i><b>Goal</b><span>${abc}</span></li>`, line = `<tr><td>${abc.slice(0, 30)}</td><td>−1</td></tr>`;
-  dry.innerHTML = `<p class="verdict">The front wall stands.</p>${award.html(r, level.neighbour)}<p class="tryline"><b>Try this:</b> ${abc}</p><div class="row keys">${btn('', 'Change', 'red big')}${btn('', 'Jobs', 'steel')}${btn('', 'Next: the one after')}</div>
+  dry.innerHTML = `<p class="verdict">The front wall stands.</p>${award.html(r, (state.job.neighbour ?? level.neighbour))}<p class="tryline"><b>Try this:</b> ${abc}</p><div class="row keys">${btn('', 'Change', 'red big')}${btn('', 'Jobs', 'steel')}${btn('', 'Next: the one after')}</div>
     <ul class="starlist">${row('ok', '✓')}${row('miss', '✗')}</ul><div class="row">${btn('', 'Money', 'on steel small')}${btn('', 'Show why', 'steel small')}</div><table>${line.repeat(4)}<tr class="total"><td>Your pay</td><td>1</td></tr></table><ul class="causes"><li><b>${abc}</b></li></ul>`;
   document.body.append(dry); award.rehearse(dry, r); setTimeout(() => dry.remove(), 1200);
 }
@@ -1197,7 +1197,7 @@ function finish(dt) {
   if (chaos() && !reduced && replay(bestShot(), () => { view.cutTo(ui.run.ticks); inspect(); })) { ui.playing = false; ui.replay = true; $('#cams').hidden = $('#tray').hidden = true; return; }
   if (SCHOOL || chaos() || !ending) { inspect(); return; }
   if (!ending.on) {
-    const { result: r, run } = judge(), kind = endingOf(miss(r, level.neighbour), r);
+    const { result: r, run } = judge(), kind = endingOf(miss(r, (state.job.neighbour ?? level.neighbour)), r);
     if (!kind) { inspect(); return; }
     const W = innerWidth, H = innerHeight, side = sideways(), tall = phone() && !side, near = building.neighbours.find((n) => n.id === r.neighbourHits?.find((o) => o.hit > 0.1)?.id);
     ending.start(kind, { building, pose: run.pose(run.ticks), ground: groundNow(), zone: building.zones[state.job.goal], near: kind === 'next' ? near : null, at: [0, 0], middle: [0, TALL * 0.55, 0],
@@ -1626,7 +1626,7 @@ function trayProtect() {
   const wraps = new Set(plan().charges.map((c) => c.id)).size;
   return `<h2>Protect the street</h2><div class="row">
     ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
-    ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${level.neighbour}`)}
+    ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${(state.job.neighbour ?? level.neighbour)}`)}
     ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
     <div class="row">${btn('bet', ui.betting ? 'Drag on the ground…' : protect().bet ? 'Draw the bet again' : 'Bet: draw where it lands', ui.betting ? 'on' : '')}
     ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
@@ -1668,12 +1668,12 @@ function trayInspect() {
   else {
     if (!r.down) cleanReasons.push(HOUSES ? `not every house is down` : 'building still stands');
     for (const h of (r.neighbourHits ?? []).filter((x) => x.hit > 0.1)) cleanReasons.push(h.what);
-    if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${level.neighbour}`);
+    if (r.windows > 0) cleanReasons.push(`${r.windows} window${r.windows > 1 ? 's' : ''} broken at the ${(state.job.neighbour ?? level.neighbour)}`);
   }
   // the Street line: one short sentence with the worst thing only (the money table has the rest)
   const broke = r.windows > 0 ? `${r.windows} window${r.windows > 1 ? 's' : ''} broken` : '';
   const worst = r.early ? cleanReasons[0] : !r.down ? cleanReasons[0] : (r.neighbourHits ?? []).find((x) => x.hit > 0.1)?.what.replace(/^A piece of (?:the )?(.)/, (_, c) => `The ${c}`).replace(/^The turn/, 'Turn');
-  const short = !worst ? (broke && `${broke} at the ${level.neighbour}`) : broke && `${worst}; ${broke}`.length <= 62 ? `${worst}; ${broke}` : worst;
+  const short = !worst ? (broke && `${broke} at the ${(state.job.neighbour ?? level.neighbour)}`) : broke && `${worst}; ${broke}`.length <= 62 ? `${worst}; ${broke}` : worst;
   const street = short && `${short[0].toUpperCase()}${short.slice(1).replace(/\.$/, '')}.`;
   const why = (r.front ?? r.spiral)?.why;
   const goalDetail = FRONT
@@ -1693,7 +1693,7 @@ function trayInspect() {
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
-    ${award.html(r, level.neighbour)}
+    ${award.html(r, (state.job.neighbour ?? level.neighbour))}
     ${sideways() ? '' : picture}
     ${won && r.wish && plan().charges.length < ringCharges() ? `<p class="tryline"><b>Only ${plan().charges.length} charge${plan().charges.length > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
     ${tipBlock}

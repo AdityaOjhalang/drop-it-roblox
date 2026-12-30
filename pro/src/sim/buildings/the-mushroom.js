@@ -11,9 +11,10 @@ export default {
   neighbours: [
     { id: 'hotel', name: 'Hotel', x0: -38, x1: -26, z0: -9, z1: 7, height: 9 },
     { id: 'bank', name: 'Bank', x0: -9, x1: 11, z0: -39, z1: -27, height: 7 },
+    { id: 'kiosk', name: 'Kiosk', x0: -7, x1: 7, z0: 16, z1: 23, height: 4, goals: ['kiosk'] }, // it opened before the second job
   ],
-  zones: { footprint: { x0: -17, x1: 17, z0: -17, z1: 17 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 70 } },
+  zones: { footprint: { x0: -17, x1: 17, z0: -17, z1: 17 }, kiosk: { x0: -17, x1: 17, z0: -20, z1: 15.5 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 70 }, kiosk: { two: 85, three: 92, block: 0.6, pile: 0.5, shock: 70 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

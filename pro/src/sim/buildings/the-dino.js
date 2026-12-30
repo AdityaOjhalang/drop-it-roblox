@@ -13,8 +13,8 @@ export default {
     { id: 'museum', name: 'Museum', x0: -43, x1: -31, z0: -9, z1: 7, height: 9 },
     { id: 'flower-shop', name: 'Flower shop', x0: 28, x1: 40, z0: -9, z1: 7, height: 8 },
   ],
-  zones: { footprint: { x0: -23, x1: 23, z0: -10, z1: 10 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 } },
+  zones: { footprint: { x0: -23, x1: 23, z0: -10, z1: 10 }, front: { x0: -26, x1: 26, z0: -1, z1: 28 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 }, front: { two: 75, three: 84, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

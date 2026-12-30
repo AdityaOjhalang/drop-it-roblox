@@ -12,8 +12,8 @@ export default {
     { id: 'left-row', name: 'Left row of houses', x0: -46, x1: -33, z0: -12, z1: 60, height: 9 },
     { id: 'right-row', name: 'Right row of houses', x0: 33, x1: 46, z0: -12, z1: 60, height: 9 },
   ],
-  zones: { front: { x0: -24, x1: 24, z0: 0, z1: 60 } },
-  goals: { front: { two: 65, three: 75, block: 0.5, pile: 0.5, shock: 90 } },
+  zones: { front: { x0: -24, x1: 24, z0: 0, z1: 60 }, down: { x0: -25, x1: 25, z0: -12, z1: 12 } },
+  goals: { front: { two: 65, three: 75, block: 0.5, pile: 0.5, shock: 90 }, down: { two: 85, three: 90, block: 0.5, pile: 0.5, shock: 95 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

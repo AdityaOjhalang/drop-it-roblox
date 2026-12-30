@@ -12,8 +12,8 @@ export default {
     { id: 'pool', name: 'Pool', x0: -37, x1: -25, z0: -9, z1: 7, height: 8 },
     { id: 'library', name: 'Library', x0: 25, x1: 37, z0: -9, z1: 7, height: 9 },
   ],
-  zones: { footprint: { x0: -15, x1: 15, z0: -11, z1: 11 } },
-  goals: { footprint: { two: 80, three: 88, block: 0.6, pile: 0.5, shock: 75 } },
+  zones: { footprint: { x0: -15, x1: 15, z0: -11, z1: 11 }, front: { x0: -17, x1: 17, z0: 0, z1: 44 } },
+  goals: { footprint: { two: 80, three: 88, block: 0.6, pile: 0.5, shock: 75 }, front: { two: 74, three: 80, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

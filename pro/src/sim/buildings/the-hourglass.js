@@ -9,11 +9,11 @@ export default {
   rooms: ['Office', 'Archive', 'Meeting room', 'Kitchen', 'Store'], hall: 'Lobby',
   facade: { ground: 'glass', upper: 'brick' },
   neighbours: [
-    { id: 'clock-shop', name: 'Clock shop', x0: -34, x1: -22, z0: -9, z1: 7, height: 9 },
+    { id: 'clock-shop', name: 'Clock shop', x0: -34, x1: -22, z0: -9, z1: 7, height: 9, goals: ['footprint'] }, // gone in the second job
     { id: 'tea-house', name: 'Tea house', x0: 22, x1: 34, z0: -9, z1: 7, height: 8 },
   ],
-  zones: { footprint: { x0: -14, x1: 14, z0: -14, z1: 14 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 } },
+  zones: { footprint: { x0: -14, x1: 14, z0: -14, z1: 14 }, left: { x0: -46, x1: 0, z0: -14, z1: 14 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 }, left: { two: 73, three: 79, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

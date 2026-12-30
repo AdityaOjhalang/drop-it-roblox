@@ -12,8 +12,8 @@ export default {
     { id: 'toy-shop', name: 'Toy shop', x0: -42, x1: -30, z0: -12, z1: 45, height: 9 },
     { id: 'arcade', name: 'Arcade', x0: 30, x1: 42, z0: -12, z1: 45, height: 9 },
   ],
-  zones: { front: { x0: -22, x1: 22, z0: 0, z1: 50 } },
-  goals: { front: { two: 58, three: 72, block: 0.6, pile: 0.5, shock: 90 } },
+  zones: { front: { x0: -22, x1: 22, z0: 0, z1: 50 }, sit: { x0: -21, x1: 21, z0: -11, z1: 11 } },
+  goals: { front: { two: 58, three: 72, block: 0.6, pile: 0.5, shock: 90 }, sit: { two: 92, three: 93, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

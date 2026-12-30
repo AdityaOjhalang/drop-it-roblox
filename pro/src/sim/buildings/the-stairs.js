@@ -11,10 +11,10 @@ export default {
   facade: { ground: 'glass', upper: 'brick' },
   neighbours: [
     { id: 'shoe-shop', name: 'Shoe shop', x0: -43, x1: -31, z0: -9, z1: 7, height: 8 },
-    { id: 'lift-shop', name: 'Lift shop', x0: 31, x1: 43, z0: -9, z1: 7, height: 9 },
+    { id: 'lift-shop', name: 'Lift shop', x0: 31, x1: 43, z0: -9, z1: 7, height: 9, goals: ['footprint'] }, // gone in the second job
   ],
-  zones: { footprint: { x0: -23, x1: 23, z0: -10, z1: 10 } },
-  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 } },
+  zones: { footprint: { x0: -23, x1: 23, z0: -10, z1: 10 }, right: { x0: 6, x1: 52, z0: -11, z1: 11 } },
+  goals: { footprint: { two: 80, three: 90, block: 0.6, pile: 0.5, shock: 75 }, right: { two: 57, three: 62, block: 0.6, pile: 0.5, shock: 75 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

@@ -74,5 +74,22 @@ export const twinsPlans = { right: {
   good: [['The right twin first, then the left one', lines(W, 'right', ['HI', 'BC'])]], second: [['Line by line from the right', lines(W, 'right', ['I', 'H', 'C', 'B'])]],
   obvious: obvious(W, 'right'), wrong: [['The left twin first', lines(W, 'right', ['BC', 'HI'])]], few: [['Too few: only the right twin', lines(W, 'right', ['HI'])]],
 } };
-export const example = (p, goal) => ({ [goal]: { bad: p[goal].obvious[0][1], good: p[goal].good[0][1] } });
-export const mushroomExamples = example(mushroomPlans, 'footprint'), pyramidExamples = example(pyramidPlans, 'footprint'), tExamples = example(tPlans, 'front');
+// The second jobs. 'CG12' is C1 C2 G1 G2, '4' the whole row 4, 'A' the whole line A. Each time the good plan of the first job is the bad one.
+const ground = (id) => { const { members, grid } = getBuilding(id), on = new Set(members.filter((m) => m.storey === 0).map((m) => m.id)); return (text) => { const l = text.match(/[A-K]/g) ?? grid.letters, n = text.match(/\d/g) ?? grid.numbers; return l.flatMap((a) => n.map((k) => a + k)).filter((c) => on.has(`${c}-0`)).join(' '); }; };
+const second = (id, plans, first, goal, good, wrong, few) => {
+  const names = ground(id), by = (text) => list(id, goal, text.split(' / ').map((g) => [0, g.split(' ').map(names).join(' ')]));
+  plans[goal] = { good: [[good[0], by(good[1])]], obvious: [['The good plan of the first job', { ...plans[first].good[0][1], goal }]], wrong: [[wrong[0], by(wrong[1])], ['Everything at the same moment', once(id, goal)]], few: few ? [[few[0], by(few[1])]] : [] };
+};
+second(M, mushroomPlans, 'footprint', 'kiosk', ['Row by row from the back', '3 / 4 / 5'], ['The left side first', 'C / D / E'], ['The front row stays', '3 / 4']);
+second(C, chairPlans, 'front', 'right', ['From the right to the left', 'E / D / B / A'], ['The left side first', 'A / B / D'], ['Too few: only the right legs', 'E / D']);
+second(P, pyramidPlans, 'footprint', 'popcorn', ['From right to left', 'F / E / D'], ['The left side first', 'D / E'], ['Too few: only the front row', '5']);
+second(A, archPlans, 'footprint', 'front', ['The front row, the outer lines, then the inner ones', '3 / BH12 / CG1'], ['From the back', '1 / 2 / 3'], ['Two rows', '3 / 2']);
+second(R, robotPlans, 'front', 'sit', ['The inner sides of the legs first', 'DF / CG23'], ['The outer sides first', 'CG / DF'], ['Only the inner sides', 'DF']);
+second(Z, zigzagPlans, 'footprint', 'front', ['Row by row from the front', '4 / 3 / 2 / 1'], ['From the back', '1 / 2 / 3 / 4'], ['Two rows', '4 / 3']);
+second(T, tPlans, 'front', 'down', ['The middle of two rows, then their ends', 'E23 / DF23'], ['The sides first', 'DF / E'], ['Too few: only the middle line', 'E']);
+second(H, hourglassPlans, 'footprint', 'left', ['Line by line from the left', 'A / B / C / D'], ['From the right', 'E / D / C / B'], ['Three lines', 'A / B / C']);
+second(S, stairsPlans, 'footprint', 'right', ['From the high end down', 'KJI / HGF / ED'], ['The low end first', 'ABC / DEFG / HIJ']); // only the high end, K J I: 2 stars
+second(D, dinoPlans, 'footprint', 'front', ['Row by row from the front', '3 / 2 / 1'], ['From the back', '1 / 2 / 3'], ['Two rows', '3 / 2']);
+second(O, donutPlans, 'front', 'down', ['From the middle to the sides', 'F / EG / DH13'], ['Row by row from the back', '1 / 2 / 3'], ['Too few: the ends stay', 'EFG']);
+second(W, twinsPlans, 'right', 'meet', ['The inner lines first, then the middle ones', 'CG / BH13'], ['The left twin first', 'BC / GH'], ['Too few: only the inner lines', 'CG']);
+export const examplesOf = (plans) => Object.fromEntries(Object.entries(plans).map(([goal, { obvious, good }]) => [goal, { bad: obvious[0][1], good: good[0][1] }]));

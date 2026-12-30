@@ -10,10 +10,10 @@ export default {
   facade: { ground: 'glass', upper: 'brick' },
   neighbours: [
     { id: 'bakery', name: 'Bakery', x0: -34, x1: -22, z0: -9, z1: 7, height: 8 },
-    { id: 'museum', name: 'Museum', x0: 22, x1: 34, z0: -9, z1: 7, height: 9 },
+    { id: 'museum', name: 'Museum', x0: 22, x1: 34, z0: -9, z1: 7, height: 9, goals: ['front'] }, // gone in the second job
   ],
-  zones: { front: { x0: -17, x1: 17, z0: 0, z1: 38 } },
-  goals: { front: { two: 60, three: 70, block: 0.6, pile: 0.5, shock: 90 } },
+  zones: { front: { x0: -17, x1: 17, z0: 0, z1: 38 }, right: { x0: 0, x1: 38, z0: -17, z1: 17 } },
+  goals: { front: { two: 60, three: 70, block: 0.6, pile: 0.5, shock: 90 }, right: { two: 62, three: 70, block: 0.6, pile: 0.5, shock: 90 } },
   sides: { 'z+': 'to the front' },
   prices: { remove: { stair: 600 }, weaken: { column: 250 }, cut: 1000, push: 1300 },
 };

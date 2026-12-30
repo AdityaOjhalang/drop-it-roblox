@@ -5,11 +5,11 @@ export const prices = { wrap: 100, screen: 1500, water: 800, window: 600, dust: 
 const on = (ids, storey = 0) => ids.split(' ').map((id) => `${id}-${storey}`), first = (l) => on(l);
 /** a plan of the simulation as the game keeps it (as fromSim of levels.js, which imports this file) */
 const desk = ({ goal, prep, charges }, storeys) => ({ goal, prep: prep.map((o) => ({ ...o })), charges: charges.map((c) => ({ id: c.id, type: c.type, base: c.delay })), floorExtra: Array(storeys).fill(0) });
-function odd(id, { job, ...level }) {
-  const building = () => getBuilding(level.house), b = building(), goal = b.goals[job.goal];
-  const { house, ...rest } = level;
-  return { id, odd: true, building, floors: b.grid.names, front: 'front', mentor: 'Marta', prices, ...rest,
-    jobs: [{ need: goal.two, maxHeightPct: goal.pile * 100, start: () => desk(levelExamples[house][job.goal].bad, b.grid.storeys), waveMode: 'along', ...job }] };
+/** a level of the Odd Quarter */
+function odd(id, { house, jobs, ...level }) {
+  const building = () => getBuilding(house), b = building();
+  return { id, odd: true, building, floors: b.grid.names, front: 'front', mentor: 'Marta', prices, ...level,
+    jobs: jobs.map((job) => ({ need: b.goals[job.goal].two, maxHeightPct: b.goals[job.goal].pile * 100, start: () => desk(levelExamples[house][job.goal].bad, b.grid.storeys), waveMode: 'along', ...job })) };
 }
 
 export const ODD = [
@@ -18,7 +18,7 @@ export const ODD = [
     blurb: 'A wide red cap on a thin stem, nine floors high. Nine columns at the foot carry all of it.',
     neighbour: 'hotel',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Pick the mushroom',
       client: 'Mr. Fungi, who had it built in 1971', place: 'The Mushroom, between a hotel and a bank',
       brief: 'Bring it down on its own shadow. The hotel and the bank stay whole.',
@@ -31,14 +31,27 @@ export const ODD = [
         'All nine at the same moment: the cap slams down flat and bursts to all sides.',
         'Take the front row first, then the middle row. The back row breaks by itself, a moment later.',
       ],
-    },
+    }, {
+      id: 'kiosk', goal: 'kiosk', title: 'Not on the soup',
+      client: 'Mrs. Broth, soup kiosk', place: 'The Mushroom, a soup kiosk under the front of its cap',
+      brief: 'Same mushroom, but a soup kiosk opened right in front. Nothing may fall on it.',
+      wish: 'Use at most 9 charges.', wishMaxCharges: 9, wishMet: (m) => m.charges <= 9,
+      budget: 19000, fee: 24000,
+      spots: ['C3 D3 E3', 'C4 D4 E4', 'C5 D5 E5'].map(first),
+      intro: 'They sell mushroom soup. In front of a mushroom. I did not ask.',
+      hintNotes: [
+        'Last time the front went first. This time the kiosk stands there.',
+        'The cap leans to the side that goes first. The bank at the back is further away.',
+        'Row by row from the back, all nine. If the front row stays, the cap hangs on it and drops on the soup.',
+      ],
+    }],
   }),
   odd('chair', {
     house: 'the-chair', name: 'The Giant Chair',
     blurb: 'A furniture shop in the shape of its best chair. Four legs, a red seat, a high back.',
     neighbour: 'bakery',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'front', goal: 'front', title: 'Do not lean back',
       client: 'Mr. Stool, furniture', place: 'The Giant Chair, between a bakery and a museum',
       brief: 'Tip the chair over to the front, away from its own back.',
@@ -51,14 +64,27 @@ export const ODD = [
         'Both front legs go first, each with both its rows. Then the front of the back legs.',
         'The last row stays. It is the hinge the chair turns on.',
       ],
-    },
+    }, {
+      id: 'right', goal: 'right', title: 'Tip it like a schoolboy',
+      client: 'Mr. Stool again', place: 'The same chair, the museum on the right has moved out',
+      brief: 'Tip the chair over to the right, onto the empty lot. The bakery stays open.',
+      wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
+      budget: 21000, fee: 26000,
+      spots: ['E1 E2 E4 E5', 'D1 D2 D4 D5', 'B1 B2 B4 B5'].map(first),
+      intro: 'Every teacher says: do not rock on your chair. Now you know why.',
+      hintNotes: [
+        'The right legs give way first, then the chair goes to the right.',
+        'Take a leg line by line, from the right to the left. Only the two right legs: too much lands at the foot.',
+        'The last line on the left stays. It is the hinge.',
+      ],
+    }],
   }),
   odd('pyramid', {
     house: 'the-pyramid', name: 'Upside-down Pyramid',
     blurb: 'A library that stands on its tip. Every floor is wider than the one under it.',
     neighbour: 'cinema',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'On its tip',
       client: 'Mrs. Pham, city library', place: 'The old library, between a cinema and a school',
       brief: 'Bring it down on its own ground. Almost nothing may roll out of the yellow zone.',
@@ -71,14 +97,27 @@ export const ODD = [
         'If it drops flat, the wide floors burst at their edges.',
         'Start at one end of the tip, then the middle. The other end breaks by itself, and the long floors fold down one side after the other.',
       ],
-    },
+    }, {
+      id: 'popcorn', goal: 'popcorn', title: 'Mind the popcorn',
+      client: 'Mr. Kernel, popcorn', place: 'The old library, a popcorn stand close on the left',
+      brief: 'Same pyramid, but a popcorn stand opened under its left edge. Keep it whole.',
+      wish: 'Use at most 6 charges.', wishMaxCharges: 6, wishMet: (m) => m.charges <= 6,
+      budget: 17000, fee: 28000,
+      spots: ['F3 F4 F5', 'E3 E4 E5'].map(first),
+      intro: 'He put his stand under twenty thousand tonnes of library. For the shade, he says.',
+      hintNotes: [
+        'The nine columns of the tip still carry everything.',
+        'The side that goes first comes down first and pulls the rest along.',
+        'So start at the right end of the tip, then the middle. The left end breaks by itself.',
+      ],
+    }],
   }),
   odd('arch', {
     house: 'the-arch', name: 'The Arch',
     blurb: 'A gate for a road that was never built. The bridge in the middle hangs from both sides.',
     neighbour: 'station',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Both legs at once',
       client: 'Ms. Gates, road office', place: 'The Arch, between a station and a post office',
       brief: 'Bring the arch down on its own ground. If one leg goes first, it falls on the neighbour.',
@@ -91,14 +130,27 @@ export const ODD = [
         'The columns beside the gap go first. Then both legs lean towards each other.',
         'The outer columns can stay. The falling bridge pulls them in.',
       ],
-    },
+    }, {
+      id: 'front', goal: 'front', title: 'Close the gate',
+      client: 'Ms. Gates again', place: 'The same arch, an empty road in front of it',
+      brief: 'Lay the whole arch flat to the front, onto the empty road.',
+      wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
+      budget: 21000, fee: 30000,
+      spots: ['B3 C3 G3 H3 A3 I3', 'B1 B2 H1 H2', 'C1 G1'].map(first),
+      intro: 'A gate that nobody ever opened. We can at least close it.',
+      hintNotes: [
+        'Both legs again at the same time. But now the front row goes first.',
+        'With only two rows it sinks down where it stands. It needs a longer push.',
+        'Front row, then the second lines from outside, then the two columns at the back beside the gap. The outer ones are the hinge.',
+      ],
+    }],
   }),
   odd('robot', {
     house: 'the-robot', name: 'The Robot',
     blurb: 'A toy factory with a face. It has looked down on the town for forty years.',
     neighbour: 'toy shop',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'front', goal: 'front', title: 'Face down',
       client: 'Dr. Bolt, toy factory', place: 'The Robot, a toy shop and an arcade beside it',
       brief: 'Lay the robot on its face, to the front, between the toy shop and the arcade.',
@@ -111,14 +163,27 @@ export const ODD = [
         'Front of both legs first, then the middle. The back of the legs stays and bends like knees.',
         'One leg first: it falls sideways into the toy shop.',
       ],
-    },
+    }, {
+      id: 'sit', goal: 'sit', title: 'Sit down, robot',
+      client: 'Dr. Bolt again', place: 'The same robot, no room in front any more',
+      brief: 'This time it must sink down on its own feet. Not on its face, and not into the shops.',
+      wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
+      budget: 19000, fee: 34000,
+      spots: ['D1 D2 D3 F1 F2 F3', 'C2 C3 G2 G3'].map(first),
+      intro: 'Forty years on its feet. I would like to sit down too.',
+      hintNotes: [
+        'The front first, and it lies on its face again. Think of left and right, not of front and back.',
+        'The inner side of both legs goes first. Then the legs fold towards each other.',
+        'A moment later the outer side. Its two columns at the back can stay.',
+      ],
+    }],
   }),
   odd('zigzag', {
     house: 'the-zigzag', name: 'The Zigzag',
     blurb: 'Six blocks in six colours, each one pushed to the other side. Nobody knows why it stands.',
     neighbour: 'pool',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Which way now?',
       client: 'Mr. Wobble, architect', place: 'The Zigzag, between a pool and a library',
       brief: 'Bring it down on its own ground. It would love to fall into the library.',
@@ -131,14 +196,27 @@ export const ODD = [
         'Start on the left. Then the lean to the left and the weight on the right cancel each other.',
         'The last row on the right can stay.',
       ],
-    },
+    }, {
+      id: 'front', goal: 'front', title: 'Roll out the rainbow',
+      client: 'Mr. Wobble again', place: 'The same zigzag, a long empty lawn in front',
+      brief: 'Lay all six colours to the front, on the lawn. The pool and the library stay whole.',
+      wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
+      budget: 21000, fee: 34000,
+      spots: ['A4 B4 C4 D4', 'A3 B3 C3 D3', 'A2 B2 C2 D2'].map(first),
+      intro: 'From the side it is a mess. From the front it is just a tower. Use that.',
+      hintNotes: [
+        'Left and right cancel each other now. Only front and back count.',
+        'Row by row from the front. Two rows are not enough: then too much stays at the foot.',
+        'The back row stays. It is the hinge.',
+      ],
+    }],
   }),
   odd('bigt', {
     house: 'the-t', name: 'The Big T',
     blurb: 'A slim tower with a long bar on top, thirteen floors. The arms hang ten metres out over nothing.',
     neighbour: 'left row of houses',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'front', goal: 'front', title: 'Dot the T',
       client: 'Tanaka and Tern, architects', place: 'The Big T, between two rows of houses',
       brief: 'Lay it down to the front, between the two rows of houses. The arms must not touch them.',
@@ -151,14 +229,27 @@ export const ODD = [
         'Take the front row first, then row by row to the back. Give left and right the same number, or it turns.',
         'The back row can stay: it bends like a hinge.',
       ],
-    },
+    }, {
+      id: 'down', goal: 'down', title: 'A small t',
+      client: 'Tanaka and Tern again', place: 'The same tower, a new road in front of it',
+      brief: 'Same tower, but no room in front. Bring it straight down on its own ground.',
+      wish: 'Use at most 6 charges.', wishMaxCharges: 6, wishMet: (m) => m.charges <= 6,
+      budget: 16000, fee: 34000,
+      spots: ['E2 E3', 'D2 D3 F2 F3'].map(first),
+      intro: 'Six charges for thirteen floors. My first boss would have used sixty.',
+      hintNotes: [
+        'The front must not go first any more. And all at once shakes the houses until they crack.',
+        'Only the two rows in the middle count. The front row and the back row then hold each other in line.',
+        'Of these two rows the middle first, then left and right.',
+      ],
+    }],
   }),
   odd('hourglass', {
     house: 'the-hourglass', name: 'The Hourglass',
     blurb: 'Wide at the bottom, wide at the top, and almost nothing in between.',
     neighbour: 'clock shop',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Time is up',
       client: 'Mrs. Sands, clock maker', place: 'The Hourglass, between a clock shop and a tea house',
       brief: 'Bring down all of it on its own ground. The top half alone does not count.',
@@ -171,14 +262,27 @@ export const ODD = [
         'Only the waist: the top falls, and the bottom half stays. You need the ground floor too.',
         'The waist first. A second later the middle of the ground floor, while the top is on its way down.',
       ],
-    },
+    }, {
+      id: 'left', goal: 'left', title: 'Tip the sand out', neighbour: 'tea house',
+      client: 'Mrs. Sands again', place: 'The same hourglass, the clock shop on the left has moved out',
+      brief: 'Lay it over to the left, where the clock shop was. The tea house stays whole.',
+      wish: 'Use at most 20 charges.', wishMaxCharges: 20, wishMet: (m) => m.charges <= 20,
+      budget: 28000, fee: 42000,
+      spots: ['A1 A2 A3 A4 A5', 'B1 B2 B3 B4 B5', 'C1 C2 C3 C4 C5', 'D1 D2 D3 D4 D5'].map(first),
+      intro: 'The clock shop moved out in time. Of course it did.',
+      hintNotes: [
+        'Forget the waist. Only the ground floor decides where it goes.',
+        'Line by line from the left to the right, each line with its own number.',
+        'Three lines are not enough. Take four, and leave the last one on the right as the hinge.',
+      ],
+    }],
   }),
   odd('stairs', {
     house: 'the-stairs', name: 'The Staircase',
     blurb: 'Five giant steps, ten floors high, and no door at the top. Built for the view.',
     neighbour: 'lift shop',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Mind the step',
       client: 'Mr. Lifton, who sells lifts', place: 'The Staircase, between a shoe shop and a lift shop',
       brief: 'Bring the stairs down on their own ground. The lift shop stands right behind the high end.',
@@ -191,14 +295,27 @@ export const ODD = [
         'Pull the high end down over its own steps. So the ground under the steps goes first.',
         'Start in the middle of the stairs and walk up to the right. The low steps on the left and the last lines on the right can stay.',
       ],
-    },
+    }, {
+      id: 'right', goal: 'right', title: 'Fall down the back', neighbour: 'shoe shop',
+      client: 'Mr. Lifton again', place: 'The same stairs, his lift shop has moved out',
+      brief: 'The lift shop has moved. Now tip the high end over backwards, to the right.',
+      wish: 'Use at most 24 charges.', wishMaxCharges: 24, wishMet: (m) => m.charges <= 24,
+      budget: 28000, fee: 36000,
+      spots: ['I1 I2 I3 J1 J2 J3 K1 K2 K3', 'F1 F2 F3 G1 G2 G3 H1 H2 H3', 'D1 D2 D3 E1 E2 E3'].map(first),
+      intro: 'Remember what went wrong last time? Today they pay us for it.',
+      hintNotes: [
+        'Last time the high end had to stay until the end. Now it goes first.',
+        'Big bites: three lines at a time, from the high end down.',
+        'Two bites leave the low steps standing. Take two more lines, D and E. The last three on the left can stay.',
+      ],
+    }],
   }),
   odd('dino', {
     house: 'the-dino', name: 'The Dinosaur',
     blurb: 'A museum in the shape of its oldest guest. The head hangs out over nothing.',
     neighbour: 'flower shop',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'footprint', goal: 'footprint', title: 'Sit!',
       client: 'Prof. Digger, museum', place: 'The Dinosaur, between a museum and a flower shop',
       brief: 'Make it sit down on its own ground. Its head must not land in the flower shop.',
@@ -211,14 +328,27 @@ export const ODD = [
         'How does a dog sit down? The back goes first.',
         'All of the hind legs at once, then the front legs. The back row of the front legs can stay.',
       ],
-    },
+    }, {
+      id: 'front', goal: 'front', title: 'Lie down!',
+      client: 'Prof. Digger again', place: 'The same dinosaur, a sandpit in front of it',
+      brief: 'Lay it down on its side, to the front, into the sandpit.',
+      wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
+      budget: 18000, fee: 32000,
+      spots: ['C3 D3 F3 G3', 'C2 D2 F2 G2', 'C1 G1'].map(first),
+      intro: 'First it had to sit. Now it has to lie down. After this we try the paw.',
+      hintNotes: [
+        'Hind legs and front legs do the same thing now, at the same moment.',
+        'The front row of all four legs first, then the middle row.',
+        'Two rows alone: it only kneels. At the back take the first and the last line too.',
+      ],
+    }],
   }),
   odd('donut', {
     house: 'the-donut', name: 'The Donut',
     blurb: 'A bakery school, twelve floors high, with a hole where the lift should be.',
     neighbour: 'coffee bar',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'front', goal: 'front', title: 'Icing side down',
       client: 'Mrs. Glaze, bakery school', place: 'The Donut, between a coffee bar and a gym',
       brief: 'Lay it flat to the front, between the coffee bar and the gym. Like on a plate.',
@@ -231,14 +361,27 @@ export const ODD = [
         'Row by row from the front. If the whole back row stays, the ring breaks and a part of it drops behind.',
         'The back row goes last. Its two outer columns can stay: they hold the ring straight.',
       ],
-    },
+    }, {
+      id: 'down', goal: 'down', title: 'Dunk it',
+      client: 'Mrs. Glaze again', place: 'The same donut, tables in front of it',
+      brief: 'Same donut, but no room in front. Drop it straight down, like into a cup.',
+      wish: 'Use at most 13 charges.', wishMaxCharges: 13, wishMet: (m) => m.charges <= 13,
+      budget: 18000, fee: 36000,
+      spots: ['F1 F2 F3', 'E1 E2 E3 G1 G2 G3', 'D1 D3 H1 H3'].map(first),
+      intro: 'There is a right way to dunk. Straight down, and do not let go too late.',
+      hintNotes: [
+        'From the front to the back it rolls out onto the tables again.',
+        'The middle of the foot first. Then both halves of the ring lean into the hole.',
+        'Then the lines beside it, then both ends. In the end lines the middle column can stay.',
+      ],
+    }],
   }),
   odd('twins', {
     house: 'the-twins', name: 'The Twins',
     blurb: 'Two thin towers that hold hands on the ninth floor. They do everything together.',
     neighbour: 'ice bar',
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
-    job: {
+    jobs: [{
       id: 'right', goal: 'right', title: 'You go first',
       client: 'Ada and Ida, twins', place: 'The Twins, an empty field on the right, an ice bar on the left',
       brief: 'Lay both twins down to the right, into the empty field.',
@@ -251,6 +394,19 @@ export const ODD = [
         'The right twin goes first. Take its two right lines; the left line bends like a hinge.',
         'Then the same for the left twin, a moment later. The other way round, both fall on the ice bar.',
       ],
-    },
+    }, {
+      id: 'meet', goal: 'meet', title: 'A last hug',
+      client: 'Ada and Ida again', place: 'The same twins, a juice bar on the field on the right',
+      brief: 'The field is taken. Let the twins fall towards each other, between the two bars.',
+      wish: 'Use at most 10 charges.', wishMaxCharges: 10, wishMet: (m) => m.charges <= 10,
+      budget: 19000, fee: 40000,
+      spots: ['C1 C2 C3 G1 G2 G3', 'B1 B3 H1 H3'].map(first),
+      intro: 'They never fell out. So they should fall in.',
+      hintNotes: [
+        'One twin first pulls the other one along, into a bar. Today both go at the same moment.',
+        'Each twin leans to the side that goes first. So take the lines that look at each other.',
+        'Then the line in the middle of each twin, its front and back column. The outer lines can stay.',
+      ],
+    }],
   }),
 ];
