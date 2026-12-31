@@ -186,8 +186,8 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   const fit = (w, h, fx, fy) => Math.max(h / (TAN * fy), w / (TAN * shape() * fx));
   function pose(to) {
     const tall = shape() < 1;
-    if (to === 'odd') { const low = innerHeight <= 520, more = k?.houses.random ? 1 : 0, rows = Math.max(0, (under - 112) / 56); // room for the surprise building at the far end, and on a phone for more rows of buttons
-      return low ? { target: [360, 20, -90], yaw: -0.2, pitch: 0.6 + 0.2 * more, dist: fit(251, 66, 0.9, 0.9) } : tall ? { target: [380 + 20 * more + 40 * rows, 20, -60], yaw: -1.5, pitch: Math.min(1.25, 0.9 + 0.1 * more + 0.25 * rows), dist: fit(108.5 + 14.5 * more + 20.5 * rows, 40, 0.92, 0.9) } : { target: [326 + 6 * more, 20, 0], yaw: -0.3, pitch: 0.42 + 0.08 * more, dist: fit(198, 74, 0.9, 0.84) }; }
+    if (to === 'odd') { const low = innerHeight <= 520, more = tall ? 3 : 1, rows = Math.max(0, (under - 112) / 56); // room for the last column and the surprise building, and on a phone for more rows of buttons
+      return low ? { target: [388, 20, -90], yaw: -0.2, pitch: 0.6 + 0.2 * more, dist: fit(292, 66, 0.9, 0.9) } : tall ? { target: [380 + 20 * more + 40 * rows, 20, -60], yaw: -1.5, pitch: Math.min(1.25, 0.9 + 0.1 * more + 0.25 * rows), dist: fit(108.5 + 14.5 * more + 20.5 * rows, 40, 0.92, 0.9) } : { target: [350, 20, 0], yaw: -0.3, pitch: 0.42 + 0.08 * more, dist: fit(226, 74, 0.9, 0.84) }; }
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };
