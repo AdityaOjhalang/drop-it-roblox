@@ -35,6 +35,7 @@ test('duck: at is continuous, squash in range, ends beside the house', () => {
     const end = o.at(o.end);
     assert.ok(end[0] < gx[0] - o.radius * 0.5, `${level.id} left of the house`);
     assert.ok(Math.abs(end[1] - o.radius) < 1e-9, `${level.id} on the ground`);
+    for (const n of b.neighbours) assert.ok(n.x1 <= end[0] - o.radius || n.x0 >= end[0] + o.radius || n.z0 >= end[2] + o.radius || n.z1 <= end[2] - o.radius, `${level.id} not in ${n.id}`);
     assert.ok(end[2] < gz[0], `${level.id} behind the house`);
     assert.ok(Math.abs(o.turn(o.end) - 0.35) < 1e-9, `${level.id} turn ends at 0.35`);
   }

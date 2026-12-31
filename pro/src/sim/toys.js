@@ -49,12 +49,12 @@ export function plot(kind, building) {
     return { kind, radius, at, end, over: [cross * 0.8, cross + over], high: max(34, H * 1.12) };
   }
   if (kind === 'cat') { // it sits behind the house and looks over the roof; the paw comes round the right corner
-    const radius = max(3.5, min(9, H * 0.15)), big = max(9, min(34, H * 0.36)), y = min(max(radius + 0.5, H * 0.45), H - radius * 0.5), xRight = x1 + radius * 1.3, xLeft = max(x0 - radius * 1.3, xRight - 66), zc = cz - d * 0.18, back = z0 - big * 1.25; // at most 66 m in the swipe: 2 m a tick at the most
+    const radius = max(3.5, min(9, H * 0.15)), big = max(9, min(34, H * 0.36)), y = min(max(radius + 0.5, H * 0.45), H - radius * 0.5), xRight = x1 + radius * 1.3, xLeft = max(x0 - radius * 1.3, xRight - 66), zc = cz - d * 0.18, back = z0 - big * 1.25, wall = min(...(building.neighbours ?? []).filter((n) => n.x0 > cx && n.z0 < zc + radius && n.z1 > zc - radius).map((n) => n.x0)), near = max(0, xRight + radius - wall); // near: so much closer it lies in the end, not in the house next door. The swipe: at most 66 m in the swipe: 2 m a tick at the most
     const flat = (u) => { const k = max(0, min(1, u)), s = 0.04, F = (x) => x + 0.6 * s * exp(-x / s) - 0.6 * s * exp(-(1 - x) / s); return (F(k) - F(0)) / (F(1) - F(0)); }; // slow at the ends, even in the middle
     const at = (t) => {
       const come = soft(t / 0.9), home = soft((t - 4) / 1.4);
       if (t < 2.8) return [xRight - radius * 2.6 * (1 - come) - radius * 1.1 * flat((t - 1.5) / 0.2) * (1 - flat((t - 1.7) / 0.2)), y, zc + (z0 - radius * 1.3 - zc) * (1 - come)];
-      return [xRight + (xLeft - xRight) * flat((t - 2.8) / 0.6) * (1 - home), y + sin(home * PI) * radius * 1.5 - (y - radius * 0.8) * home, zc]; // and in the end it lies beside the house
+      return [xRight + (xLeft - xRight) * flat((t - 2.8) / 0.6) * (1 - home) - near * home, y + sin(home * PI) * radius * 1.5 - (y - radius * 0.8) * home, zc]; // and in the end it lies beside the house
     };
     const head = (t) => [x1 * 0.42, H + big * (0.62 - 1.75 * (1 - soft(t / 0.95))), back];
     return { kind, radius, big, y, depth: d, at, head, shoulder: [x1 * 0.42 + big * 0.85, 0, back + big * 0.35], tall: H + big * 0.2, pat: [1.5, 1.9], swipe: [2.8, 3.4], end: 5.4 };
@@ -62,6 +62,7 @@ export function plot(kind, building) {
   if (kind === 'duck') { // as big as a house: down from the sky, three bounces, then it sits beside the rubble
     const radius = max(7, min(15, max(H * 0.26, short * 0.42))), y0 = H + 60, y1 = max(radius, H * 0.55, min(H * 0.72, H - radius * 0.6)), y2 = max(radius, H * 0.2);
     const P1 = [x0 + w * 0.35, y1, cz], P2 = [x0 + w * 0.7, y2, cz], P3 = [cx, radius, cz], P4 = [x0 - radius * 1.5, radius, z0 - radius * 0.3];
+    for (const n of building.neighbours ?? []) if (n.x0 < P4[0] + radius && n.x1 > P4[0] - radius && n.z0 < P4[2] + radius * 1.3) P4[2] = min(P4[2], n.z0 - radius * 1.3 - 0.5); // not into the house next door: behind it
     const from = [P1[0] - 14, y0, P1[2] - 14];
     const dist = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const t1 = 0.3 + (y0 - y1) / 34, t2 = t1 + max(1.1, dist(P1, P2) / 30), t3 = t2 + max(0.9, dist(P2, P3) / 30), t4 = t3 + max(0.8, dist(P3, P4) / 30), end = t4 + 0.9;

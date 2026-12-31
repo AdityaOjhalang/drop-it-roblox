@@ -17,6 +17,7 @@ import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
+import { SHAPES } from './toys.js';
 import { breath, slowly } from './breath.js';
 import { compileScene, quiet, warmUp } from './warm.js';
 import { dustNoise } from './dust/volume.js';
@@ -653,6 +654,7 @@ export function createView(canvas, building, options = {}) {
     /** the long part of setRun for a finished run, in pieces, while the siren sounds */
     async prepare(next) {
       await slowly(bodies.prepare(next));
+      for (const { kind } of next.rocks ?? []) await SHAPES[kind]?.slowly();
       if (set) await slowly(set.prepare(next, shownAt(next.events)));
       await breath(true);
     },

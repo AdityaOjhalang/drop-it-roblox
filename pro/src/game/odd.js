@@ -489,7 +489,7 @@ export const ODD = [
     unlock: { key: 'harbour:footprint', minStars: 1, text: 'Win the goal star of Harbour House job 1 to open.' },
     jobs: [{
       id: 'down', goal: 'footprint', title: 'Cut the cake',
-      client: 'Mrs. Icing, wedding planner', place: 'The Wedding Cake, between a flower shop and a church',
+      client: 'Mrs. Icing, wedding planner', place: 'The Wedding Cake, a flower shop on the left',
       brief: 'Cut the cake straight down, on its own ground. The guests do not mind.',
       wish: 'Use at most 12 charges.', wishMaxCharges: 12, wishMet: (m) => m.charges <= 12,
       budget: 24000, fee: 28000,

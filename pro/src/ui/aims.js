@@ -84,7 +84,7 @@ export function createAims(view, building, still) {
     frame(rocks, now) {
       const next = JSON.stringify(rocks ?? []);
       if (next !== key) {
-        root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+        root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); });
         root.clear(); moves = []; key = next;
         for (const o of rocks ?? []) show[o.kind](o);
       } else if (still()) return;

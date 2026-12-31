@@ -1,6 +1,7 @@
 // The big toys of the chaos mode (src/sim/toys.js says where they are): crane with a wrecking ball, UFO, tornado, giant foot. All of it built here.
 // Each maker gives { group, pose(t, tick) }: t in seconds after the start of the toy. No state: slow motion and going back show the same.
 import * as THREE from 'three';
+import { once } from './breath.js';
 
 const UP = new THREE.Vector3(0, 1, 0), { sin, cos, min, max, PI, sqrt, abs } = Math;
 const mat = (color, more = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...more });
@@ -124,10 +125,10 @@ function tornado(r, H, renderer) {
 
 // ---------------- the foot
 /** a smooth body from a distance function (surface nets): one point in every cell that the surface crosses, the normal from the slope */
-function sculpt(dist, lo, hi, step) {
+function* sculpt(dist, lo, hi, step) {
   const [nx, ny, nz] = lo.map((v, i) => Math.ceil((hi[i] - v) / step) + 1), val = new Float32Array(nx * ny * nz), at = (i, j, k) => i + nx * (j + ny * k), id = new Int32Array(val.length).fill(-1), pos = [], nor = [], tri = [];
-  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) val[at(i, j, k)] = dist(lo[0] + i * step, lo[1] + j * step, lo[2] + k * step);
-  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+  for (let k = 0; k < nz; k++, yield) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) val[at(i, j, k)] = dist(lo[0] + i * step, lo[1] + j * step, lo[2] + k * step);
+  for (let k = 0; k < nz - 1; k++, yield) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     let n = 0, x = 0, y = 0, z = 0;
     for (let e = 0; e < 12; e++) {
       const ax = e >> 2, s = e & 1, u = e >> 1 & 1, a = ax === 0 ? [0, s, u] : ax === 1 ? [s, 0, u] : [s, u, 0], b = [...a]; b[ax] = 1;
@@ -152,8 +153,7 @@ function sculpt(dist, lo, hi, step) {
 }
 // ten units long, the sole on y = 0, the toes to +x, the big one at +z
 const TOES = [[4.35, 1.32, 0.72], [4.5, 0.25, 0.5], [4.2, -0.52, 0.46], [3.8, -1.17, 0.42], [3.3, -1.72, 0.4]]; // tip x, z, thickness
-let flesh = null;
-function footShape() {
+const flesh = once(function* () {
   const ball = (x, y, z, c, s) => { const a = (x - c[0]) / s[0], b = (y - c[1]) / s[1], d = (z - c[2]) / s[2], l = sqrt(a * a + b * b + d * d); return (l - 1) * min(...s) ; };
   const bone = (x, y, z, a, b, ra, rb) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], k = max(0, min(1, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]))); return Math.hypot(x - a[0] - d[0] * k, y - a[1] - d[1] * k, z - a[2] - d[2] * k) - ra - (rb - ra) * k; };
   const melt = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k / 4; };
@@ -168,15 +168,14 @@ function footShape() {
     for (const [tx, tz, t] of TOES) { const toe = melt(bone(x, y, z, [2.4, t * 1.1, tz * 0.92], [tx - t * 0.2, t * 0.92, tz], t * 0.82, t * 0.8), ball(x, y, z, [tx, t * 0.95, tz], [t * 0.98, t * 0.95, t]), 0.3); toes = melt(toes, toe, 0.09); }
     return max(melt(d, toes, 0.32), -y);
   };
-  const geo = sculpt(dist, [-5.4, -0.25, -2.6], [5.5, 6.2, 2.6], 0.125), p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), rosy = new THREE.Color('#b8503a'), skin = new THREE.Color('#c98460'), dirty = new THREE.Color('#8d6a52');
+  const geo = yield* sculpt(dist, [-5.4, -0.25, -2.6], [5.5, 6.2, 2.6], 0.125), p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), rosy = new THREE.Color('#b8503a'), skin = new THREE.Color('#c98460'), dirty = new THREE.Color('#8d6a52');
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); c.copy(skin).lerp(rosy, 0.55 * max(soft(3.1, 4.9, x), soft(-4.3, -5, x) * 0.8, 0.5 * soft(0.5, 0.1, Math.hypot(x + 2.95, y - 2.75, abs(z) - 1.3)))).lerp(dirty, 0.75 * (1 - soft(0, 0.35, y))); col.set([c.r, c.g, c.b], i * 3); }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return geo;
-}
+});
 function foot(r) {
   const group = new THREE.Group(), body = new THREE.Group(), k = r.length / 10; group.add(body); body.scale.set(k, k, -k); /* the small toes to the player: one sees all five */ body.rotation.y = r.along ? -PI / 2 : 0;
-  flesh ??= footShape();
-  add(body, flesh.clone(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, sheen: 0.4, sheenColor: new THREE.Color('#ff9d80'), sheenRoughness: 0.5 }));
+  add(body, flesh().clone(), new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.62, sheen: 0.4, sheenColor: new THREE.Color('#ff9d80'), sheenRoughness: 0.5 }));
   const nail = mat('#f6d3c4', { roughness: 0.25 });
   for (const [x, z, t] of TOES) { const o = add(body, new THREE.SphereGeometry(1, 20, 14), nail, x + t * 0.42, t * 1.62, z); o.scale.set(t * 0.46, t * 0.13, t * 0.56); o.rotation.z = -0.62; }
   // the leg goes on for ever: a trouser leg with a turn-up
@@ -193,14 +192,13 @@ function foot(r) {
 }
 
 // ---------------- the giant cat: it sits behind the house and looks over the roof. It stays: somebody has to look at the mess
-let catBits = null;
 /** paints a body made by sculpt(): tint(x, y, z, color) */
 const painted = (geo, tint) => { const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) { tint(p.getX(i), p.getY(i), p.getZ(i), c); col.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); return geo; };
-function catShapes() {
+const catShapes = once(function* () {
   const ball = (x, y, z, c, s) => { const l = Math.hypot((x - c[0]) / s[0], (y - c[1]) / s[1], (z - c[2]) / s[2]); return (l - 1) * min(...s); }, melt = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k / 4; };
   const ginger = new THREE.Color('#d9782a'), dark = new THREE.Color('#8f4312'), cream = new THREE.Color('#f8ead2'), line = (v, w) => max(0, 1 - abs(v) / w), wave = (v) => soft(0.35, 0.75, sin(v));
   // the head, about one unit in each direction, looking to +z
-  const head = painted(sculpt((x, y, z) => {
+  const head = painted(yield* sculpt((x, y, z) => {
     let d = ball(x, y, z, [0, 0, 0], [1.08, 0.9, 0.88]);
     for (const s of [-1, 1]) { d = melt(d, ball(x, y, z, [s * 0.58, -0.3, 0.3], [0.5, 0.44, 0.48]), 0.35); d = melt(d, ball(x, y, z, [s * 0.19, -0.34, 0.86], [0.27, 0.21, 0.22]), 0.12); } // cheeks, and the two cushions of the muzzle
     d = melt(d, ball(x, y, z, [0, -0.08, 0.84], [0.17, 0.2, 0.2]), 0.2);
@@ -210,7 +208,7 @@ function catShapes() {
     c.copy(ginger).lerp(dark, 0.9 * min(1, max(soft(0.2, 0.7, brow), cheek, z < 0 ? wave(z * 9) * 0.8 : 0))).lerp(cream, max(soft(0.62, 0.8, z) * soft(-0.1, -0.24, y), soft(-0.55, -0.75, y)));
   });
   // a paw, one unit thick, the toes to +z
-  const paw = painted(sculpt((x, y, z) => { let d = ball(x, y, z, [0, 0.02, -0.1], [0.92, 0.74, 1.0]); for (const [tx, tz] of [[-0.63, 0.62], [-0.22, 0.8], [0.22, 0.8], [0.63, 0.62]]) d = melt(d, ball(x, y, z, [tx, -0.1, tz], [0.27, 0.42, 0.42]), 0.12); return d; }, [-1.15, -0.95, -1.3], [1.15, 0.95, 1.4], 0.06), (x, y, z, c) => {
+  const paw = painted(yield* sculpt((x, y, z) => { let d = ball(x, y, z, [0, 0.02, -0.1], [0.92, 0.74, 1.0]); for (const [tx, tz] of [[-0.63, 0.62], [-0.22, 0.8], [0.22, 0.8], [0.63, 0.62]]) d = melt(d, ball(x, y, z, [tx, -0.1, tz], [0.27, 0.42, 0.42]), 0.12); return d; }, [-1.15, -0.95, -1.3], [1.15, 0.95, 1.4], 0.06), (x, y, z, c) => {
     c.copy(cream).lerp(ginger, soft(0.05, -0.35, z)).lerp(dark, z > 0.6 ? 0.75 * max(...[-0.43, 0, 0.43].map((l) => line(x - l, 0.05))) : 0);
   });
   // what sits below the head: one unit high, the chest to +z
@@ -222,9 +220,9 @@ function catShapes() {
   const leg = fur(new THREE.CylinderGeometry(0.74, 1.05, 1, 32, 40, true).translate(0, 0.5, 0), 30);
   const tail = fur(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -1.6, 0], [-0.7, -0.9, 0], [-1.05, 0, 0], [-0.8, 0.8, 0], [-0.95, 1.5, 0], [-1.45, 1.75, 0]].map((p) => new THREE.Vector3(...p))), 60, 0.2, 18), 7);
   return { head, paw, body, leg, tail };
-}
+});
 function cat(r) {
-  catBits ??= catShapes();
+  const catBits = catShapes();
   const group = new THREE.Group(), head = new THREE.Group(), paw = new THREE.Group(), big = r.big, S = new THREE.SphereGeometry(1, 36, 26), HALF = new THREE.SphereGeometry(1, 36, 14, 0, PI * 2, 0, PI / 2);
   const fur = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.78, sheen: 0.5, sheenColor: new THREE.Color('#ffb070'), sheenRoughness: 0.5 }), ginger = mat('#d9782a', { roughness: 0.78 }), pink = mat('#ef8f8a', { roughness: 0.5 }), ink = mat('#1c120c', { roughness: 0.3 });
   const body = add(group, catBits.body.clone(), fur), tail = add(group, catBits.tail.clone(), fur), leg = add(group, catBits.leg.clone(), fur), joint = add(group, S, ginger); add(tail, S, ginger, -1.45, 1.75, 0).scale.setScalar(0.2);
@@ -266,11 +264,10 @@ function cat(r) {
 }
 
 // ---------------- the rubber duck: one unit is its radius, it stands on y = -1 and looks to +z
-let duckBits = null;
-function duckShapes() {
+const duckShapes = once(function* () {
   const ball = (x, y, z, c, s) => { const l = Math.hypot((x - c[0]) / s[0], (y - c[1]) / s[1], (z - c[2]) / s[2]); return (l - 1) * min(...s); }, melt = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k / 4; };
   const yellow = new THREE.Color('#ffb400'), deep = new THREE.Color('#f09a00'), orange = new THREE.Color('#ff6a14'), red = new THREE.Color('#b8380c');
-  const body = painted(sculpt((x, y, z) => {
+  const body = painted(yield* sculpt((x, y, z) => {
     let d = ball(x, y, z, [0, -0.3, -0.1], [0.98, 0.72, 1.2]);
     d = melt(d, ball(x, y, z, [0, 0.12, -1.18], [0.34, 0.3, 0.42]), 0.45); // the tail, up
     d = melt(d, ball(x, y, z, [0, 0.42, -1.42], [0.16, 0.22, 0.2]), 0.25);
@@ -278,14 +275,14 @@ function duckShapes() {
     for (const s of [-1, 1]) { d = melt(d, ball(x, y, z, [s * 0.92, -0.2, -0.2], [0.17, 0.4, 0.66]), 0.09); d = melt(d, ball(x, y, z, [s * 0.98, 0.06, -0.78], [0.12, 0.2, 0.3]), 0.12); }
     return max(d, -0.985 - y); // flat below
   }, [-1.3, -1.05, -1.75], [1.3, 1.7, 1.35], 0.06), (x, y, z, c) => c.copy(yellow).lerp(deep, 0.55 * max(soft(-0.45, -1, y), 0.7 * soft(0.3, 0, abs(y - 0.28)) * soft(-0.2, 0.3, z))));
-  const beak = painted(sculpt((x, y, z) => {
+  const beak = painted(yield* sculpt((x, y, z) => {
     const up = ball(x, y, z, [0, 0.05 + max(0, z - 0.1) * 0.35, 0.12], [0.36, 0.1, 0.4]), low = ball(x, y, z, [0, -0.1, 0.06], [0.27, 0.07, 0.3]);
     return melt(min(up, low), ball(x, y, z, [0, 0, -0.15], [0.3, 0.17, 0.2]), 0.1);
   }, [-0.5, -0.32, -0.45], [0.5, 0.45, 0.7], 0.03), (x, y, z, c) => c.copy(orange).lerp(red, 0.8 * soft(0.05, 0, abs(y + 0.035 - max(0, z - 0.1) * 0.12)) * soft(0, 0.15, z)));
   return { body, beak };
-}
+});
 function duck(r) {
-  duckBits ??= duckShapes();
+  const duckBits = duckShapes();
   const group = new THREE.Group(), S = new THREE.SphereGeometry(1, 32, 24), rubber = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.22 }), ink = mat('#0a0a0a', { roughness: 0.05 }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
   add(group, duckBits.body.clone(), rubber); const beak = add(group, duckBits.beak.clone(), rubber, 0, 0.76, 1.1);
   const eyes = [-1, 1].map((s) => { const e = new THREE.Group(); e.position.set(s * 0.33, 1.04, 0.955); e.rotation.set(-0.2, s * 0.5, 0); group.add(e); add(e, S, mat('#fffdf5', { roughness: 0.2 })).scale.set(0.155, 0.19, 0.07); add(e, S, ink, -s * 0.03, 0, 0.035).scale.set(0.105, 0.135, 0.06); add(e, S, white, -0.02, 0.065, 0.088).scale.setScalar(0.034); return e; });
@@ -299,4 +296,6 @@ function duck(r) {
   } };
 }
 
+/** the bodies that take long to make, in pieces, before their toy comes */
+export const SHAPES = { foot: flesh, cat: catShapes, duck: duckShapes };
 export const MAKERS = { wrecker, ufo, tornado, foot, cat, duck };

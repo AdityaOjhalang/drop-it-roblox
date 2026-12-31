@@ -18,8 +18,9 @@ const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], s
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
   dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1], cake: [10, 0], throne: [10, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
-export const GRADES = {
-  high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
+let kept = 1; // how far a slow screen went down: the next city begins there
+export const GRADES = { // most: pixels, for screens with very many
+  high: { ratio: 2, most: 4.5e6, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
   middle: { ratio: 1.6, shadow: 2048, ao: 10, bloom: true, mirror: true, detail: 1 },
   light: { ratio: 1, shadow: 2048, ao: 0, bloom: false, mirror: false, detail: 0.5 },
 };
@@ -177,7 +178,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
   quiet(renderer);
-  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: 1 };
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: kept };
   let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
   let under = 0, free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
 
@@ -220,7 +221,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h || (w === width && h === height)) return;
     width = w; height = h;
-    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, GRADES[grade].ratio) * stats.scale);
+    renderer.setPixelRatio(Math.min(devicePixelRatio || 1, GRADES[grade].ratio, Math.sqrt((GRADES[grade].most ?? 9e9) / (w * h))) * stats.scale);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -236,10 +237,10 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     const dt = Math.min(0.05, last ? (time - last) / 1000 : 0.016);
     if (last && time - last < 250) slow.push(time - last);
     last = time;
-    if (slow.length >= 60) {
+    if (slow.length >= 24) {
       stats.frameMs = slow.reduce((a, b) => a + b, 0) / slow.length;
       slow = [];
-      if (quality === 'auto' && stats.frameMs > 19 && stats.scale > 0.6) { stats.scale -= 0.15; width = 0; } // too slow: fewer pixels
+      if (quality === 'auto' && stats.frameMs > 19 && stats.scale > 0.6) { kept = stats.scale -= 0.15; width = 0; } // too slow: fewer pixels
     }
     draw(dt);
   }
@@ -345,7 +346,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     /** false: this needs another city (other textures and shadows) */
     setQuality(q) {
       if (gradeOf(q) !== grade) return false;
-      quality = q; stats.scale = 1; width = 0; slow = [];
+      quality = q; kept = stats.scale = 1; width = 0; slow = [];
       return true;
     },
     pause(on) { renderer.setAnimationLoop(on || !k || over ? null : frame); last = 0; slow = []; },
