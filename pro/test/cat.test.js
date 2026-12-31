@@ -14,7 +14,7 @@ const run = (level, rocks) => { const r = sim.createRun({ building: level.buildi
 test('cat: the same plan twice, bit for bit', () => {
   const level = LEVELS.find((l) => l.id === 'harbour');
   assert.equal(run(level, [{ kind: 'cat' }]).hash, run(level, [{ kind: 'cat' }]).hash);
-  assert.deepEqual(TOYS, ['wrecker', 'cat', 'ufo', 'tornado', 'foot']);
+  assert.deepEqual(TOYS, ['wrecker', 'cat', 'ufo', 'tornado', 'foot', 'duck']);
 });
 
 test('cat: at and head are continuous', () => {

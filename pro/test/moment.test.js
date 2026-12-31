@@ -16,7 +16,7 @@ const inside = ({ pos, at, fov }, p, aspect) => {
 };
 test('a word for every pair of toys', () => {
   const kinds = TOYS.map(([k]) => k), pairs = kinds.flatMap((a, i) => kinds.slice(i + 1).map((b) => [a, b])), all = [...kinds.filter((k) => k !== 'ball').map((k) => [k]), ...pairs, kinds.slice(0, 3), kinds.slice(0, 4), kinds].map(named);
-  assert.equal(pairs.length, 21); assert.equal(new Set(all).size, all.length, 'each has its own');
+  assert.equal(pairs.length, 28); assert.equal(new Set(all).size, all.length, 'each has its own');
   for (const w of all) assert.match(w, /^[A-Z' ]{3,16}$/);
   assert.equal(named(['foot', 'ball']), named(['ball', 'foot']));
 });

@@ -265,4 +265,38 @@ function cat(r) {
   } };
 }
 
-export const MAKERS = { wrecker, ufo, tornado, foot, cat };
+// ---------------- the rubber duck: one unit is its radius, it stands on y = -1 and looks to +z
+let duckBits = null;
+function duckShapes() {
+  const ball = (x, y, z, c, s) => { const l = Math.hypot((x - c[0]) / s[0], (y - c[1]) / s[1], (z - c[2]) / s[2]); return (l - 1) * min(...s); }, melt = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k / 4; };
+  const yellow = new THREE.Color('#ffb400'), deep = new THREE.Color('#f09a00'), orange = new THREE.Color('#ff6a14'), red = new THREE.Color('#b8380c');
+  const body = painted(sculpt((x, y, z) => {
+    let d = ball(x, y, z, [0, -0.3, -0.1], [0.98, 0.72, 1.2]);
+    d = melt(d, ball(x, y, z, [0, 0.12, -1.18], [0.34, 0.3, 0.42]), 0.45); // the tail, up
+    d = melt(d, ball(x, y, z, [0, 0.42, -1.42], [0.16, 0.22, 0.2]), 0.25);
+    d = melt(d, ball(x, y, z, [0, 0.86, 0.42], [0.7, 0.68, 0.68]), 0.32);
+    for (const s of [-1, 1]) { d = melt(d, ball(x, y, z, [s * 0.92, -0.2, -0.2], [0.17, 0.4, 0.66]), 0.09); d = melt(d, ball(x, y, z, [s * 0.98, 0.06, -0.78], [0.12, 0.2, 0.3]), 0.12); }
+    return max(d, -0.985 - y); // flat below
+  }, [-1.3, -1.05, -1.75], [1.3, 1.7, 1.35], 0.06), (x, y, z, c) => c.copy(yellow).lerp(deep, 0.55 * max(soft(-0.45, -1, y), 0.7 * soft(0.3, 0, abs(y - 0.28)) * soft(-0.2, 0.3, z))));
+  const beak = painted(sculpt((x, y, z) => {
+    const up = ball(x, y, z, [0, 0.05 + max(0, z - 0.1) * 0.35, 0.12], [0.36, 0.1, 0.4]), low = ball(x, y, z, [0, -0.1, 0.06], [0.27, 0.07, 0.3]);
+    return melt(min(up, low), ball(x, y, z, [0, 0, -0.15], [0.3, 0.17, 0.2]), 0.1);
+  }, [-0.5, -0.32, -0.45], [0.5, 0.45, 0.7], 0.03), (x, y, z, c) => c.copy(orange).lerp(red, 0.8 * soft(0.05, 0, abs(y + 0.035 - max(0, z - 0.1) * 0.12)) * soft(0, 0.15, z)));
+  return { body, beak };
+}
+function duck(r) {
+  duckBits ??= duckShapes();
+  const group = new THREE.Group(), S = new THREE.SphereGeometry(1, 32, 24), rubber = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.22 }), ink = mat('#0a0a0a', { roughness: 0.05 }), white = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  add(group, duckBits.body.clone(), rubber); const beak = add(group, duckBits.beak.clone(), rubber, 0, 0.76, 1.1);
+  const eyes = [-1, 1].map((s) => { const e = new THREE.Group(); e.position.set(s * 0.33, 1.04, 0.955); e.rotation.set(-0.2, s * 0.5, 0); group.add(e); add(e, S, mat('#fffdf5', { roughness: 0.2 })).scale.set(0.155, 0.19, 0.07); add(e, S, ink, -s * 0.03, 0, 0.035).scale.set(0.105, 0.135, 0.06); add(e, S, white, -0.02, 0.065, 0.088).scale.setScalar(0.034); return e; });
+  return { group: solid(group), pose(t) {
+    group.visible = t > 0;
+    t = max(0, t); const p = r.at(t), k = r.squash(t), R = r.radius, late = t > r.end ? t - r.end : 0, last = r.lands.findLast((l) => l <= t), since = last === undefined ? 9 : t - last;
+    group.position.set(p[0], p[1] - R * k, p[2]); group.scale.set(R * (1 + k * 0.55), R * (1 - k), R * (1 + k * 0.55)); // the foot stays on what it hits
+    group.rotation.set(0, r.turn(t), sin(late * 1.7) * 0.05 * min(1, late) + (t < r.end ? sin(t * 5) * 0.12 * (1 - soft(r.lands.at(-1) - 0.2, r.end, t)) : 0));
+    beak.scale.y = 1 + 0.7 * soft(0.3, 0.05, since); // it squeaks
+    const blink = max(0, 1 - abs(late % 3.4 - 1.6) / 0.1); for (const e of eyes) e.scale.y = 1 - 0.92 * blink;
+  } };
+}
+
+export const MAKERS = { wrecker, ufo, tornado, foot, cat, duck };

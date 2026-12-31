@@ -2,9 +2,9 @@
 // All of it depends only on the tick, the building and the place of the pieces: the same plan falls the same way. They are no charges: no fire.
 import { TICK_HZ } from '../contract.js';
 
-const { abs, min, max, sin, cos, sqrt, PI, exp, round } = Math;
-export const TOYS = ['wrecker', 'cat', 'ufo', 'tornado', 'foot'];
-const GAP = { meteor: 1.4, wrecker: 3.4, cat: 3.8, ufo: 4.2, tornado: 3.6 }; // s until the next toy comes
+const { abs, min, max, sin, cos, sqrt, PI, exp, round, hypot, floor } = Math;
+export const TOYS = ['wrecker', 'cat', 'ufo', 'tornado', 'foot', 'duck'];
+const GAP = { meteor: 1.4, wrecker: 3.4, cat: 3.8, ufo: 4.2, tornado: 3.6, foot: 5.8 }; // s until the next toy comes: the foot is gone by then
 const soft = (t) => { const k = max(0, min(1, t)); return k * k * (3 - 2 * k); };
 const towards = (now, want, most) => now + max(-most, min(most, want - now));
 
@@ -58,6 +58,30 @@ export function plot(kind, building) {
     };
     const head = (t) => [x1 * 0.42, H + big * (0.62 - 1.75 * (1 - soft(t / 0.95))), back];
     return { kind, radius, big, y, depth: d, at, head, shoulder: [x1 * 0.42 + big * 0.85, 0, back + big * 0.35], tall: H + big * 0.2, pat: [1.5, 1.9], swipe: [2.8, 3.4], end: 5.4 };
+  }
+  if (kind === 'duck') { // as big as a house: down from the sky, three bounces, then it sits beside the rubble
+    const radius = max(7, min(15, max(H * 0.26, short * 0.42))), y0 = H + 60, y1 = max(radius, H * 0.55, min(H * 0.72, H - radius * 0.6)), y2 = max(radius, H * 0.2);
+    const P1 = [x0 + w * 0.35, y1, cz], P2 = [x0 + w * 0.7, y2, cz], P3 = [cx, radius, cz], P4 = [x0 - radius * 1.5, radius, z0 - radius * 0.3];
+    const from = [x0 - w * 0.7 - radius * 2, y0, z0 - d * 0.7 - radius * 2];
+    const dist = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    const t1 = 0.3 + (y0 - y1) / 34, t2 = t1 + max(1.1, dist(P1, P2) / 30), t3 = t2 + max(0.9, dist(P2, P3) / 30), t4 = t3 + max(0.8, dist(P3, P4) / 30), end = t4 + 0.9;
+    const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+    const bez = (a, c, b, u) => a * (1 - u) * (1 - u) + 2 * u * (1 - u) * c + u * u * b;
+    const bezY = (a, b, dur) => min(max(a, b) + max(radius * 0.6, (max(a, b) - min(a, b)) * 0.5), min(a, b) + 27 * dur); // a bounce, but never faster than 54 m/s
+    const at = (t) => {
+      t = max(0, t);
+      if (t < 0.3) { const m = mix(from, P1, soft(t / t1)); return [m[0], y0, m[2]]; }
+      if (t <= t1) { const s = (t - 0.3) / (t1 - 0.3), m = mix(from, P1, soft(t / t1)); return [m[0], y0 + (y1 - y0) * (28 * s + 6 * s * s) / 34, m[2]]; }
+      if (t <= t2) { const u = (t - t1) / (t2 - t1), k = soft(u); return [mix(P1, P2, k)[0], bez(y1, bezY(y1, y2, t2 - t1), y2, u), mix(P1, P2, k)[2]]; }
+      if (t <= t3) { const u = (t - t2) / (t3 - t2), k = soft(u); return [mix(P2, P3, k)[0], bez(y2, bezY(y2, radius, t3 - t2), radius, u), mix(P2, P3, k)[2]]; }
+      if (t <= t4) { const u = (t - t3) / (t4 - t3), k = soft(u); return [mix(P3, P4, k)[0], radius + 4 * u * (1 - u) * min(radius * 0.9, 9 * (t4 - t3)), mix(P3, P4, k)[2]]; }
+      if (t < end) { const ph = (t - t4) / 0.45; return [P4[0], radius + radius * 0.35 * sin(PI * (ph - floor(ph))), P4[2]]; }
+      return P4;
+    };
+    const lands = [t1, t2, t3, t4];
+    const squash = (t) => lands.reduce((k, l) => { const dt = t - l; return dt >= 0 && dt < 0.35 ? max(k, 0.35 * sin(PI * dt / 0.35)) : k; }, 0);
+    const turn = (t) => 0.35 - 2 * PI + 2 * PI * soft((t - t1) / (t4 - t1));
+    return { kind, radius, at, lands, squash, turn, end, tall: H + 20 };
   }
   // foot: as long as the house, its side to the player where the house is wide
   const length = max(26, min(54, max(long * 1.1, short * 2))), wide = length * 0.42, along = w >= d ? 0 : 1, top = H + 15, fast = 28, a = 62, t1 = fast / a, s1 = fast * t1 / 2, down = top - s1 > 0 ? t1 + (top - s1) / fast : sqrt(2 * top / a), hang = 1.15, land = hang + down, off = land + 1.25;
@@ -157,6 +181,26 @@ export function createToys(plans, { RAPIER, world, act, events, BUILDING, ticks,
           if (act.bang(inside, 1, 0) && tick - last > 20) { last = tick; say(tick, 'impact', p, 0.9); }
           act.drive((c, v, piece) => inside(c, piece.size) ? [towards(v.x, -20, 3), towards(v.y, 2.5, 1), towards(v.z, 0, 0.6)] : null);
         }
+      },
+      duck(tick, t, p) {
+        const [l1, l2, l3, l4] = o.lands;
+        if (once(tick, 0.05)) cue(tick, 'come', p);
+        for (const l of o.lands) if (once(tick, l)) {
+          cue(tick, 'squeak', p); first(tick);
+          for (let k = 0; k < 8; k++) say(tick, 'impact', [p[0] + cos(k * PI / 4) * radius, 0.6, p[2] + sin(k * PI / 4) * radius], k % 4 ? 0.6 : 1);
+          if (l === l3 || l === l4) act.drive((c, u) => { const dx = c[0] - p[0], dz = c[2] - p[2], far = max(1, sqrt(dx * dx + dz * dz)), k = max(0, 1 - far / (radius * 2.4)); return k ? [u.x + dx / far * 5 * k, u.y + 5 * k, u.z + dz / far * 5 * k] : null; });
+        }
+        const down = (t >= 0.3 && t < l1) || (t >= (l1 + l2) / 2 && t < l2) || (t >= (l2 + l3) / 2 && t < l3) || (t >= l3 && t < l4);
+        if (!down) return;
+        const ball = (c, s, reach = radius) => (max(0, abs(c[0] - p[0]) - s[0] / 2) ** 2 + max(0, abs(c[1] - p[1]) - s[1] / 2) ** 2 + max(0, abs(c[2] - p[2]) - s[2] / 2) ** 2 < reach * reach ? 0 : Infinity);
+        if (act.bang((c, s) => ball(c, s, radius * 0.8), 1, 0)) first(tick);
+        const near = o.lands.some((l) => t < l && l - t < 0.5); // the drive only at the end of the way down
+        if (!near) return;
+        act.drive((c, v, piece) => {
+          if (ball(c, piece.size) !== 0) return null;
+          const dx = c[0] - p[0], dz = c[2] - p[2], far = max(1, sqrt(dx * dx + dz * dz));
+          return [towards(v.x, dx / far * 9, 3), towards(v.y, -12, 3), towards(v.z, dz / far * 9, 3)];
+        });
       },
       foot(tick, t, p) {
         const half = o.along ? [o.wide / 2, o.length / 2] : [o.length / 2, o.wide / 2], v = o.fast;

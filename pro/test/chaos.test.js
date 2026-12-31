@@ -29,11 +29,11 @@ function reach(b, run) {
   for (let t = 0; t <= run.ticks; t += 3) { const p = run.pose(t); for (let i = 0; i < b.bodies.length; i++) { assert.ok(Number.isFinite(p[i * 7])); far = Math.max(far, Math.hypot(p[i * 7], p[i * 7 + 2])); top = Math.max(top, p[i * 7 + 1]); low = Math.min(low, p[i * 7 + 1]); } }
   return { far, top, low };
 }
-const five = ['wrecker', 'cat', 'ufo', 'tornado', 'foot'];
+const five = ['wrecker', 'cat', 'ufo', 'tornado', 'foot', 'duck'];
 for (const level of LEVELS) test(`toys: ${level.name}`, () => {
   const b = level.building(), H = b.grid.levels.at(-1), rocks = (kinds) => ({ rocks: kinds.map((kind) => ({ kind })) }), gold = medalsOf(b);
   for (const kind of [...five, null]) {
-    const kinds = kind ? [kind] : TOYS.map((t) => t[0]), { run, total } = wreck(level, [], rocks(kinds)), r = reach(b, run), what = `${kind ?? 'all seven'}: ${JSON.stringify(r)}, ${run.ticks} ticks, ${total}, hits ${run.rocks.map((o) => `${o.kind} ${o.hit}`)}`;
+    const kinds = kind ? [kind] : TOYS.map((t) => t[0]), { run, total } = wreck(level, [], rocks(kinds)), r = reach(b, run), what = `${kind ?? 'all eight'}: ${JSON.stringify(r)}, ${run.ticks} ticks, ${total}, hits ${run.rocks.map((o) => `${o.kind} ${o.hit}`)}`;
     assert.ok(run.rocks.length === kinds.length && run.rocks.every((o) => o.hit > 0), `it hits. ${what}`);
     assert.ok(total > 0, `it costs something. ${what}`);
     assert.ok(r.far < 135 && r.top < H + 60 && r.low > -4, `the pieces stay in this town. ${what}`);

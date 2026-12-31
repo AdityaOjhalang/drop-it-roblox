@@ -24,12 +24,12 @@ try {
   await page.waitForTimeout(900);
   await page.locator('#mainkeys [data-go="chaos"]').click(); await page.waitForTimeout(2600);
   right(await page.locator('#bar [data-go="stamps"]').count() === 1, mode, 'the Stamps button is on the chaos board');
-  right((await page.locator('#bar [data-go="stamps"]').innerText()).includes('Stamps 8/41'), mode, 'the button says Stamps 8/41', await page.locator('#bar [data-go="stamps"]').innerText());
+  right((await page.locator('#bar [data-go="stamps"]').innerText()).includes('Stamps 8/49'), mode, 'the button says Stamps 8/49', await page.locator('#bar [data-go="stamps"]').innerText());
   await page.locator('#bar [data-go="stamps"]').click();
   await page.waitForFunction(() => !document.querySelector('#book').hidden, null, { timeout: 30000 });
   await page.waitForTimeout(400);
   right(await page.locator('#book .cell.found').count() === 8, mode, '8 found in the book');
-  right(await page.locator('#book .cell.miss small').count() === 33, mode, '33 hints in the book');
+  right(await page.locator('#book .cell.miss small').count() === 41, mode, '41 hints in the book');
   right(await page.evaluate(() => [...document.querySelectorAll('#book .cell')].every((e) => e.scrollWidth <= e.clientWidth)), mode, 'no cell text is cut off');
   await shot('book');
   await page.keyboard.press('Escape');

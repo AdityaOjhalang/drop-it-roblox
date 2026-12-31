@@ -352,6 +352,19 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
         for (const k of [1, 1.007]) voice({ type: 'sawtooth', points: points.map(([s, f]) => [s, f * k]), gains, at: t + d(0.45), to: shut });
       },
     },
+    duck: {
+      come(t, r, near) { // a falling whistle, soft
+        pitchTone({ freq: 1400 * r, to: 500 * r, gain: 0.25 * near, at: t, attack: 0.1 / r, decay: 0.9 / r });
+      },
+      squeak(t, r, near) { // 'eee' up, 'ooo' down, through a bandpass, plus a soft thud
+        const mix = ctx.createGain(), bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass'; bp.Q.value = 3; bp.frequency.value = 1100 * r; mix.gain.value = 0.9 * near;
+        bp.connect(mix).connect(scene);
+        voice({ type: 'triangle', points: [[0, 700 * r], [0.09 / r, 1500 * r]], gains: [[0.01 / r, 0.9 * near], [0.09 / r, 0.9 * near], [0.1 / r, 0]], at: t, to: bp });
+        voice({ type: 'square', points: [[0, 1300 * r], [0.16 / r, 600 * r]], gains: [[0.01 / r, 0.6 * near], [0.16 / r, 0.6 * near], [0.17 / r, 0]], at: t + 0.09 / r, to: bp });
+        pitchTone({ freq: 72 * r, to: 30, gain: 0.4 * near, at: t, attack: 0.008, decay: 0.15 / r, lp: 300 });
+      },
+    },
     wrecker: {
       // the crane creaks as the ball turns, then the ball goes by: forth, and fainter back
       swing(t, r, near) {
