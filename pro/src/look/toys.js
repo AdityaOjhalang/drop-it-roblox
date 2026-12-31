@@ -192,4 +192,77 @@ function foot(r) {
   } };
 }
 
-export const MAKERS = { wrecker, ufo, tornado, foot };
+// ---------------- the giant cat: it sits behind the house and looks over the roof. It stays: somebody has to look at the mess
+let catBits = null;
+/** paints a body made by sculpt(): tint(x, y, z, color) */
+const painted = (geo, tint) => { const p = geo.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(); for (let i = 0; i < p.count; i++) { tint(p.getX(i), p.getY(i), p.getZ(i), c); col.set([c.r, c.g, c.b], i * 3); } geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); return geo; };
+function catShapes() {
+  const ball = (x, y, z, c, s) => { const l = Math.hypot((x - c[0]) / s[0], (y - c[1]) / s[1], (z - c[2]) / s[2]); return (l - 1) * min(...s); }, melt = (a, b, k) => { const h = max(0, k - abs(a - b)) / k; return min(a, b) - h * h * k / 4; };
+  const ginger = new THREE.Color('#d9782a'), dark = new THREE.Color('#8f4312'), cream = new THREE.Color('#f8ead2'), line = (v, w) => max(0, 1 - abs(v) / w), wave = (v) => soft(0.35, 0.75, sin(v));
+  // the head, about one unit in each direction, looking to +z
+  const head = painted(sculpt((x, y, z) => {
+    let d = ball(x, y, z, [0, 0, 0], [1.08, 0.9, 0.88]);
+    for (const s of [-1, 1]) { d = melt(d, ball(x, y, z, [s * 0.58, -0.3, 0.3], [0.5, 0.44, 0.48]), 0.35); d = melt(d, ball(x, y, z, [s * 0.19, -0.34, 0.86], [0.27, 0.21, 0.22]), 0.12); } // cheeks, and the two cushions of the muzzle
+    d = melt(d, ball(x, y, z, [0, -0.08, 0.84], [0.17, 0.2, 0.2]), 0.2);
+    return melt(d, ball(x, y, z, [0, -0.58, 0.68], [0.25, 0.17, 0.2]), 0.14);
+  }, [-1.35, -1.1, -1.05], [1.35, 1.1, 1.3], 0.055), (x, y, z, c) => {
+    const brow = y > 0.32 ? max(line(x, 0.07), line(abs(x) - 0.27 - (y - 0.32) * 0.12, 0.065)) * soft(0.32, 0.45, y) : 0, cheek = abs(x) > 0.72 ? wave(y * 15 + abs(x) * 3) * soft(0.72, 0.85, abs(x)) : 0;
+    c.copy(ginger).lerp(dark, 0.9 * min(1, max(soft(0.2, 0.7, brow), cheek, z < 0 ? wave(z * 9) * 0.8 : 0))).lerp(cream, max(soft(0.62, 0.8, z) * soft(-0.1, -0.24, y), soft(-0.55, -0.75, y)));
+  });
+  // a paw, one unit thick, the toes to +z
+  const paw = painted(sculpt((x, y, z) => { let d = ball(x, y, z, [0, 0.02, -0.1], [0.92, 0.74, 1.0]); for (const [tx, tz] of [[-0.63, 0.62], [-0.22, 0.8], [0.22, 0.8], [0.63, 0.62]]) d = melt(d, ball(x, y, z, [tx, -0.1, tz], [0.27, 0.42, 0.42]), 0.12); return d; }, [-1.15, -0.95, -1.3], [1.15, 0.95, 1.4], 0.06), (x, y, z, c) => {
+    c.copy(cream).lerp(ginger, soft(0.05, -0.35, z)).lerp(dark, z > 0.6 ? 0.75 * max(...[-0.43, 0, 0.43].map((l) => line(x - l, 0.05))) : 0);
+  });
+  // what sits below the head: one unit high, the chest to +z
+  const body = painted(new THREE.LatheGeometry([[0, 0], [1.25, 0], [1.34, 0.12], [1.28, 0.35], [1.05, 0.62], [0.82, 0.85], [0.62, 1]].map(([x, y]) => new THREE.Vector2(x, y)), 56), (x, y, z, c) => {
+    c.copy(ginger).lerp(dark, 0.85 * wave(y * 44 + abs(x) * 2) * soft(0.35, 0.6, abs(x))).lerp(cream, soft(0.52, 0.36, abs(x)) * soft(0.2, 0.4, z));
+  });
+  // the leg: from the shoulder (0) to the paw (1), standing up; the tail likewise
+  const fur = (geo, n) => painted(geo, (x, y, z, c) => c.copy(ginger).lerp(dark, 0.85 * wave(y * n)));
+  const leg = fur(new THREE.CylinderGeometry(0.74, 1.05, 1, 32, 40, true).translate(0, 0.5, 0), 30);
+  const tail = fur(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, -1.6, 0], [-0.7, -0.9, 0], [-1.05, 0, 0], [-0.8, 0.8, 0], [-0.95, 1.5, 0], [-1.45, 1.75, 0]].map((p) => new THREE.Vector3(...p))), 60, 0.2, 18), 7);
+  return { head, paw, body, leg, tail };
+}
+function cat(r) {
+  catBits ??= catShapes();
+  const group = new THREE.Group(), head = new THREE.Group(), paw = new THREE.Group(), big = r.big, S = new THREE.SphereGeometry(1, 36, 26), HALF = new THREE.SphereGeometry(1, 36, 14, 0, PI * 2, 0, PI / 2);
+  const fur = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.78, sheen: 0.5, sheenColor: new THREE.Color('#ffb070'), sheenRoughness: 0.5 }), ginger = mat('#d9782a', { roughness: 0.78 }), pink = mat('#ef8f8a', { roughness: 0.5 }), ink = mat('#1c120c', { roughness: 0.3 });
+  const body = add(group, catBits.body.clone(), fur), tail = add(group, catBits.tail.clone(), fur), leg = add(group, catBits.leg.clone(), fur), joint = add(group, S, ginger); add(tail, S, ginger, -1.45, 1.75, 0).scale.setScalar(0.2);
+  add(head, catBits.head.clone(), fur); group.add(head, paw);
+  for (const s of [-1, 1]) for (const [m, k, z] of [[ginger, 1, 0], [pink, 0.66, 0.13]]) { const ear = add(head, new THREE.ConeGeometry(0.4 * k, 0.82 * k, 28), m, s * 0.66, 0.92 - (1 - k) * 0.2, 0.02 + z); ear.scale.z = 0.45; ear.rotation.set(-0.08, s * 0.25, s * -0.36); }
+  const nose = add(head, S, pink, 0, -0.15, 1.05); nose.scale.set(0.115, 0.075, 0.07);
+  for (const s of [-1, 1]) { const smile = add(head, new THREE.TorusGeometry(0.13, 0.017, 8, 20, PI), ink, s * 0.13, -0.33, 1.085); smile.rotation.set(0.1, s * 0.3, PI); for (let i = -1; i <= 1; i++) { const w = add(head, new THREE.CylinderGeometry(0.004, 0.013, 1.15, 6).translate(0, 0.575, 0), mat('#ffffff'), s * 0.34, -0.3 + i * 0.06, 1.0); w.rotation.set(0.35, 0, s * (-PI / 2 + i * -0.2 * 1)); } }
+  const eyes = [-1, 1].map((s) => {
+    const eye = new THREE.Group(); eye.position.set(s * 0.43, 0.14, 0.7); eye.rotation.y = s * 0.26; eye.scale.setScalar(0.27); head.add(eye);
+    const look = new THREE.Group(); eye.add(look); add(look, S, mat('#8fd12c', { roughness: 0.08, emissive: '#3c6a08', emissiveIntensity: 0.35 }));
+    const pupil = add(look, S, mat('#050505', { roughness: 0.05 }), 0, 0, 0.62), shine = add(eye, S, new THREE.MeshBasicMaterial({ color: '#ffffff' }), -0.3, 0.38, 0.9); shine.scale.setScalar(0.13);
+    const upper = add(eye, HALF, ginger), lower = add(eye, HALF, ginger); upper.scale.setScalar(1.07); lower.scale.setScalar(1.06);
+    const arc = add(eye, new THREE.TorusGeometry(0.72, 0.09, 8, 28, PI), ink, 0, -0.35, 1.0); // shut, and glad
+    return { look, pupil, shine, upper, lower, arc };
+  });
+  add(paw, catBits.paw.clone(), fur);
+  const claws = [-0.63, -0.22, 0.22, 0.63].map((x, i) => { const o = add(paw, new THREE.ConeGeometry(0.075, 0.5, 12), mat('#f3ead9', { roughness: 0.25 }), x, -0.16, i % 3 ? 1.3 : 1.12); o.rotation.x = PI / 2 + 0.25; return o; });
+  const p = new THREE.Vector3(), h = new THREE.Vector3(), a = new THREE.Vector3(), d = new THREE.Vector3(), z = new THREE.Vector3(0, 0, 1);
+  leg.frustumCulled = body.frustumCulled = false;
+  return { group: solid(group), paw, head, pose(t) {
+    group.visible = t > 0;
+    t = max(0, t); p.set(...r.at(t)); h.set(...r.head(t));
+    const [s0, s1] = r.swipe, swipe = soft(s0 - 0.15, s0 + 0.05, t) * (1 - soft(s1 + 0.2, s1 + 0.7, t)), down = soft(0.7, 1, t) * (1 - soft(1.9, 2.15, t)) + soft(s1 + 0.05, s1 + 0.4, t) * (1 - soft(r.end, r.end + 0.5, t)), glad = soft(s1 + 0.3, s1 + 0.45, t) * (1 - soft(r.end - 0.3, r.end, t));
+    head.position.copy(h); head.scale.setScalar(big);
+    head.rotation.set(0.08 + 0.34 * down, 0.22 * (soft(0.9, 1.2, t) * (1 - soft(1.9, 2.2, t))), 0.2 * soft(1.95, 2.3, t) * (1 - soft(s1, s1 + 0.4, t)) - 0.14 * soft(0.95, 1.2, t) * (1 - soft(1.9, 2.2, t))); // it tilts the head when it plays innocent
+    const wide = 0.2 + 0.55 * soft(1.95, 2.35, t) * (1 - soft(s1, s1 + 0.3, t)), late = t > r.end ? (t - r.end) % 3.2 : 9, blink = max(0, 1 - abs(t - 2.45) / 0.16, 1 - abs(late - 1.5) / 0.12), shut = max(blink, glad);
+    for (const e of eyes) {
+      e.look.rotation.set(0.5 * down, 0, 0); e.pupil.scale.set(wide, 0.78, 0.42); e.shine.visible = shut < 0.5; e.look.visible = shut < 0.93; e.arc.visible = glad > 0.6;
+      e.upper.rotation.x = -0.75 + 0.35 * down + shut * (1.75 - 0.35 * down); e.lower.rotation.x = PI + 0.75 - shut * 0.6;
+    }
+    paw.position.copy(p); paw.scale.setScalar(r.radius);
+    a.set(r.shoulder[0], h.y - big * 1.15, r.shoulder[2]); d.subVectors(p, a); const long = d.length(); d.normalize();
+    leg.position.copy(a); leg.quaternion.setFromUnitVectors(UP, d); leg.scale.set(r.radius * 0.8, long, r.radius * 0.8); joint.position.copy(a); joint.scale.setScalar(r.radius * 0.86);
+    d.y *= 0.4; d.x -= swipe * 1.6; d.normalize(); paw.quaternion.setFromUnitVectors(z, d); // in the swipe the toes go first
+    for (const c of claws) c.visible = swipe > 0.5;
+    body.position.set(h.x, h.y - big * 0.5 - r.tall, h.z - big * 0.25); body.scale.set(big, r.tall, big * 0.9);
+    tail.position.set(h.x - big * 1.15, h.y - big * 0.55, h.z - big * 0.5); tail.scale.setScalar(big * 0.95); tail.rotation.z = 0.16 * sin(t * 2.1);
+  } };
+}
+
+export const MAKERS = { wrecker, ufo, tornado, foot, cat };

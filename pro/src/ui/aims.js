@@ -57,6 +57,11 @@ export function createAims(view, building, still) {
       band(o.storey, GREEN);
     },
     tornado() { const o = plot('tornado', building); dots(way(0, o.end, (t) => ground(o.at(t))), WHITE, 0.9); },
+    cat() {
+      const o = plot('cat', building), p = o.at(1.7);
+      dots(way(2.8, 3.4, o.at), WHITE, 0.6, false);
+      target([p[0], p[1], z1 + 0.5], size);
+    },
     foot() { // an arrow from above, and the print it will leave
       const o = plot('foot', building), r = size * 0.75, [x, , z] = o.at(9), g = new THREE.Group(), print = new THREE.Group(), sole = new THREE.Shape();
       sole.moveTo(-5, 0); sole.bezierCurveTo(-5, 2.2, -2.4, 1.5, -0.6, 1.5); sole.bezierCurveTo(1, 1.6, 2.9, 2.6, 3, 0.4); sole.bezierCurveTo(3, -1.4, 2.6, -2.3, 1.2, -2.1); sole.bezierCurveTo(-1, -1.7, -5, -2.2, -5, 0);

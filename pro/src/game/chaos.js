@@ -10,7 +10,7 @@ export const chaosJob = (level) => (level.chaos ??= {
 export const TITLES = [[0, 'Nothing happened.'], [0.01, 'Only a scratch.'], [0.15, 'That tickled.'], [0.5, 'A good start.'], [0.95, 'A proper mess.'], [1.5, 'Total chaos.'], [2.3, 'Absolute legend.']];
 
 /** what comes from outside and what it is called on the button */
-export const TOYS = [['meteor', 'Meteor'], ['ball', 'Bowling ball'], ['wrecker', 'Wrecking ball'], ['ufo', 'UFO'], ['tornado', 'Tornado'], ['foot', 'Giant foot']];
+export const TOYS = [['meteor', 'Meteor'], ['ball', 'Bowling ball'], ['wrecker', 'Wrecking ball'], ['ufo', 'UFO'], ['tornado', 'Tornado'], ['foot', 'Giant foot'], ['cat', 'Giant cat']];
 const worthOf = (building) => Math.round(building.bodies.reduce((s, b) => s + b.mass, 0) * 1.2) * 1000;
 // How many times its own worth a building can cost when all toys come (measured: tools/chaos-best.mjs). A slim tower throws its rubble further than
 // a row of houses, so each has its own medals, equally hard to get.

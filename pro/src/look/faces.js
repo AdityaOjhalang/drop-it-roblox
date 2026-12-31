@@ -41,7 +41,7 @@ export function factsOf(run, bodies) {
   const moved = (t) => { const p = run.pose(t); return bodies.some((b) => hypot(p[b * 7] - p0[b * 7], p[b * 7 + 1] - p0[b * 7 + 1], p[b * 7 + 2] - p0[b * 7 + 2]) > 0.5); };
   let fall = Infinity;
   for (let t = 0; t <= run.ticks; t += 3) if (moved(t)) { fall = t; break; }
-  const toys = run.rocks.map((r) => ({ kind: r.kind, track: r.track, from: r.start ?? run.fireTick, to: r.gone || (r.start !== undefined ? r.start + r.end * 60 : run.fireTick + 360), up: { tornado: 18, foot: 5 }[r.kind] ?? 0 })).sort((a, b) => a.from - b.from);
+  const toys = run.rocks.map((r) => ({ kind: r.kind, track: r.track, from: r.start ?? run.fireTick, to: r.gone || (r.start !== undefined ? r.start + r.end * 60 : run.fireTick + 360), up: { tornado: 18, foot: 5, cat: 6 }[r.kind] ?? 0 })).sort((a, b) => a.from - b.from);
   return { bangs, fall, toys, blast: blast ? [blast.x, blast.y, blast.z] : null, safe: min(run.ticks - 14, max(0, ...bangs, ...toys.map((o) => o.to)) + 50), /* a house that stands is soon at its end */ ticks: run.ticks };
 }
 /** the face at a tick, written into out. late: ticks this head is slower than the other, still: less motion, who: characterOf */

@@ -3,8 +3,8 @@
 import { TICK_HZ } from '../contract.js';
 
 const { abs, min, max, sin, cos, sqrt, PI, exp, round } = Math;
-export const TOYS = ['wrecker', 'ufo', 'tornado', 'foot'];
-const GAP = { meteor: 1.4, wrecker: 3.4, ufo: 4.2, tornado: 3.6 }; // s until the next toy comes
+export const TOYS = ['wrecker', 'cat', 'ufo', 'tornado', 'foot'];
+const GAP = { meteor: 1.4, wrecker: 3.4, cat: 3.8, ufo: 4.2, tornado: 3.6 }; // s until the next toy comes
 const soft = (t) => { const k = max(0, min(1, t)); return k * k * (3 - 2 * k); };
 const towards = (now, want, most) => now + max(-most, min(most, want - now));
 
@@ -47,6 +47,17 @@ export function plot(kind, building) {
       return [cx + k, 0, cz - k * 0.3 + sin(t * 2.1) * d * 0.16];
     };
     return { kind, radius, at, end, over: [cross * 0.8, cross + over], high: max(34, H * 1.12) };
+  }
+  if (kind === 'cat') { // it sits behind the house and looks over the roof; the paw comes round the right corner
+    const radius = max(3.5, min(9, H * 0.15)), big = max(9, min(34, H * 0.36)), y = min(max(radius + 0.5, H * 0.45), H - radius * 0.5), xRight = x1 + radius * 1.3, xLeft = max(x0 - radius * 1.3, xRight - 66), zc = cz - d * 0.18, back = z0 - big * 1.25; // at most 66 m in the swipe: 2 m a tick at the most
+    const flat = (u) => { const k = max(0, min(1, u)), s = 0.04, F = (x) => x + 0.6 * s * exp(-x / s) - 0.6 * s * exp(-(1 - x) / s); return (F(k) - F(0)) / (F(1) - F(0)); }; // slow at the ends, even in the middle
+    const at = (t) => {
+      const come = soft(t / 0.9), home = soft((t - 4) / 1.4);
+      if (t < 2.8) return [xRight - radius * 2.6 * (1 - come) - radius * 1.1 * flat((t - 1.5) / 0.2) * (1 - flat((t - 1.7) / 0.2)), y, zc + (z0 - radius * 1.3 - zc) * (1 - come)];
+      return [xRight + (xLeft - xRight) * flat((t - 2.8) / 0.6) * (1 - home), y + sin(home * PI) * radius * 1.5 - (y - radius * 0.8) * home, zc]; // and in the end it lies beside the house
+    };
+    const head = (t) => [x1 * 0.42, H + big * (0.62 - 1.75 * (1 - soft(t / 0.95))), back];
+    return { kind, radius, big, y, depth: d, at, head, shoulder: [x1 * 0.42 + big * 0.85, 0, back + big * 0.35], tall: H + big * 0.2, pat: [1.5, 1.9], swipe: [2.8, 3.4], end: 5.4 };
   }
   // foot: as long as the house, its side to the player where the house is wide
   const length = max(26, min(54, max(long * 1.1, short * 2))), wide = length * 0.42, along = w >= d ? 0 : 1, top = H + 15, fast = 28, a = 62, t1 = fast / a, s1 = fast * t1 / 2, down = top - s1 > 0 ? t1 + (top - s1) / fast : sqrt(2 * top / a), hang = 1.15, land = hang + down, off = land + 1.25;
@@ -132,6 +143,20 @@ export function createToys(plans, { RAPIER, world, act, events, BUILDING, ticks,
           return [towards(v.x, (-dz * spin - dx * inward) / far, 0.5), towards(v.y, up, 0.42), towards(v.z, (dx * spin - dz * inward) / far, 0.5)];
         });
         if (once(tick, o.end - 0.1)) cue(tick, 'leave', p);
+      },
+      cat(tick, t, p) {
+        if (once(tick, 0.05)) cue(tick, 'come', p);
+        if (once(tick, 1.7)) { cue(tick, 'pat', p); if (act.bang(p, radius * 0.7, 1.5)) { first(tick); say(tick, 'impact', p, 0.4); } }
+        if (once(tick, 2.8)) cue(tick, 'swipe', p);
+        if (once(tick, 4.2)) cue(tick, 'leave', p);
+        const [a, b] = o.swipe;
+        if (t >= a && t <= b) {
+          const zHalf = max(radius, o.depth / 2);
+          const inside = (c, s) => (max(0, abs(c[0] - p[0]) - s[0] / 2) ** 2 + max(0, abs(c[1] - p[1]) - s[1] / 2) ** 2 < radius * radius && abs(c[2] - p[2]) - s[2] / 2 < zHalf ? 0 : Infinity);
+          first(tick); // the drive works on pieces the wrecking ball has already loosened, even when the bang finds nothing new
+          if (act.bang(inside, 1, 0) && tick - last > 20) { last = tick; say(tick, 'impact', p, 0.9); }
+          act.drive((c, v, piece) => inside(c, piece.size) ? [towards(v.x, -20, 3), towards(v.y, 2.5, 1), towards(v.z, 0, 0.6)] : null);
+        }
       },
       foot(tick, t, p) {
         const half = o.along ? [o.wide / 2, o.length / 2] : [o.length / 2, o.wide / 2], v = o.fast;

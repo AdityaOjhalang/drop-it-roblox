@@ -272,8 +272,8 @@ function camera(name, seconds = 0.9) {
   const floorScale = own ? 0.2 + Math.max((xs[own.x[1]] - xs[own.x[0]]) / 30, (zs[own.z[1]] - zs[own.z[0]]) / 20) : Math.max(flat, (zs.at(-1) - zs[0]) > 18 ? (zs.at(-1) - zs[0]) / 20 : 0);
   const roofTop = TALL > 100 ? Math.min(TALL + 28, (view.building?.size?.roofTop ?? TALL + 28)) : TALL + 3;
   if (name === 'toys') { // chaos: the house with all that comes at it
-    const kinds = (wild().rocks ?? []).map((r) => r.kind), of = (kind) => kinds.includes(kind) && plot(kind, building), rock = kinds.includes('meteor'), ship = of('ufo'), crane = of('wrecker'), wind = of('tornado');
-    const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 26), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
+    const kinds = (wild().rocks ?? []).map((r) => r.kind), of = (kind) => kinds.includes(kind) && plot(kind, building), rock = kinds.includes('meteor'), ship = of('ufo'), crane = of('wrecker'), wind = of('tornado'), kitty = of('cat');
+    const top = Math.max(TALL * 1.12, ship && TALL + ship.lift + 13 + ship.radius * 0.7, crane && crane.pivot(0)[1] + 3, wind && Math.min(wind.high, TALL + 26), kinds.includes('foot') && TALL + 27, rock && TALL + 26, kitty && kitty.head(1.7)[1] + kitty.big), half = Math.max(WIDE * 0.62, (zs.at(-1) - zs[0]) * 0.7, ship && ship.radius * 1.3) + 6;
     const yaw = TALL > 100 ? -0.5 : 0.62, pitch = TALL > 60 ? 0.09 : 0.2, tan = Math.tan(lensOf(pitch, innerWidth / innerHeight, TALL) * Math.PI / 360), dist = Math.max(top * 0.54 / (tan * (!portrait ? 0.9 : ui.step === 'charges' ? 0.55 : 0.62)), half / (tan * innerWidth / innerHeight * 0.9)) + 8, y = top * 0.47;
     jump({ position: [Math.sin(yaw) * Math.cos(pitch) * dist, y + Math.sin(pitch) * dist, Math.cos(yaw) * Math.cos(pitch) * dist], target: [0, y, 0] }, seconds);
     return;
@@ -1630,7 +1630,7 @@ const medalDot = (o, off) => `<i class="medal ${off ? 'off' : o.id}"></i>`;
 const ICONS = {
   meteor: '<path d="M30 2 15 11M30 9 19 16M23 1 11 9"/><circle cx="11" cy="20" r="8" class="f"/>', ball: '<circle cx="16" cy="16" r="12" class="f"/><g class="h"><circle cx="13" cy="10" r="1.8"/><circle cx="19" cy="10" r="1.8"/><circle cx="16" cy="15" r="1.8"/></g>',
   wrecker: '<path d="M3 30 21 3M9 30 21 3M21 3v14M5 27h5M9 21h4M13 15h3"/><circle cx="21" cy="22" r="6.5" class="f"/>', ufo: '<path d="M9 11a7 7 0 0 1 14 0M10 19 5 30M22 19l5 11M16 21v8"/><ellipse cx="16" cy="14.5" rx="13.5" ry="4.5" class="f"/>',
-  tornado: '<path d="M4 5h24M7 11h19M11 17h12M13 23h7M15 29h3" class="t"/>', foot: '<path d="M8 1v13c0 4-3 6-3 10 0 4 3 5 7 5h13c4 0 5-5 1-7-6-2-10-5-10-10V1z" class="f"/>',
+  tornado: '<path d="M4 5h24M7 11h19M11 17h12M13 23h7M15 29h3" class="t"/>', foot: '<path d="M8 1v13c0 4-3 6-3 10 0 4 3 5 7 5h13c4 0 5-5 1-7-6-2-10-5-10-10V1z" class="f"/>', cat: '<path d="M4 3l7 5h10l7-5v13c0 8-5 13-12 13S4 24 4 16z" class="f"/><g class="h"><circle cx="11" cy="16" r="2.4"/><circle cx="21" cy="16" r="2.4"/><path d="M14 21h4l-2 2.5z"/></g>',
   moon: '<path d="M21 3a13 13 0 1 0 8 19A11 11 0 0 1 21 3z" class="f"/>', bombs: '<path d="M10 7q0-4 4-5M24 7q0-4 4-5M17 20q0-4 4-5"/><g class="f"><circle cx="9" cy="11" r="5"/><circle cx="23" cy="11" r="5"/><circle cx="16" cy="25" r="5.5"/></g>',
 };
 const toyIcon = (id) => `<svg viewBox="0 0 32 32" aria-hidden="true">${ICONS[id]}</svg>`;

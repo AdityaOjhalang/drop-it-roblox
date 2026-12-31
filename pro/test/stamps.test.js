@@ -8,9 +8,9 @@ import { createState, KEY } from '../src/game/state.js';
 
 const memory = (start = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), m }; };
 
-test('34 different words, each with a hint of at most 34 characters', () => {
-  assert.equal(STAMPS.length, 34);
-  assert.equal(new Set(STAMPS.map((s) => s.word)).size, 34);
+test('41 different words, each with a hint of at most 34 characters', () => {
+  assert.equal(STAMPS.length, 41);
+  assert.equal(new Set(STAMPS.map((s) => s.word)).size, 41);
   for (const s of STAMPS) {
     assert.equal(typeof s.word, 'string');
     assert.ok(s.word.length > 0, s);
@@ -21,7 +21,7 @@ test('34 different words, each with a hint of at most 34 characters', () => {
 test('every word named() can return is in the book', () => {
   const kinds = TOYS.map(([k]) => k), pairs = kinds.flatMap((a, i) => kinds.slice(i + 1).map((b) => [a, b]));
   const all = [...kinds.filter((k) => k !== 'ball').map((k) => [k]), ...pairs, kinds.slice(0, 3), kinds.slice(0, 4), kinds].map(named);
-  assert.equal(pairs.length, 15);
+  assert.equal(pairs.length, 21);
   const book = new Set(STAMPS.map((s) => s.word));
   for (const w of all) assert.ok(book.has(w), w);
 });

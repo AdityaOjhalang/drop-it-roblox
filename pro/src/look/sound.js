@@ -322,7 +322,36 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
     o.start(at); o.stop(at + gains.at(-1)[0] + 0.05);
     return o;
   }
+  /** a deep purr: a low sawtooth, on and off at 25 Hz, through a lowpass */
+  function purr(t, r, near, seconds = 1) {
+    const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(), lfo = ctx.createOscillator(), depth = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 52 * r; f.type = 'lowpass'; f.frequency.value = 220;
+    lfo.frequency.value = 25 * r; depth.gain.value = 0.5 * near; g.gain.value = 0.5 * near;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * near, t + 0.08 / r); g.gain.setValueAtTime(0.5 * near, t + seconds / r - 0.08 / r); g.gain.linearRampToValueAtTime(0, t + seconds / r);
+    lfo.connect(depth).connect(g.gain); o.connect(f).connect(g).connect(scene);
+    o.start(t); lfo.start(t); o.stop(t + seconds / r + 0.05); lfo.stop(t + seconds / r + 0.05);
+  }
   const CUES = {
+    cat: {
+      come(t, r, near) { purr(t, r, near, 1); },
+      leave(t, r, near) { purr(t, r, near, 0.4); },
+      pat(t, r, near) {
+        pitchTone({ freq: 72 * r, to: 32, gain: 0.55 * near, at: t, attack: 0.008, decay: 0.18 / r, lp: 300 });
+        noiseBurst({ buf: brown, type: 'lowpass', freq: 220 * r, to: 60, gain: 0.4 * near, at: t, attack: 0.008, decay: 0.15 / r });
+      },
+      swipe(t, r, near) {
+        // the whoosh of the wrecking ball, then a proud "mrow"
+        noiseBurst({ buf: pink, type: 'bandpass', freq: 170 * r, to: 950 * r, q: 1.6, gain: 1.0 * near, at: t, attack: 0.35 / r, decay: 0.12 / r });
+        noiseBurst({ buf: pink, type: 'bandpass', freq: 950 * r, to: 190 * r, q: 1.6, gain: 1.0 * near, at: t + 0.35 / r, attack: 0.03, decay: 0.45 / r });
+        const mix = ctx.createGain(), mouth = ctx.createBiquadFilter(), shut = ctx.createBiquadFilter(), d = (s) => s / r;
+        mouth.type = 'bandpass'; mouth.Q.value = 5; shut.type = 'lowpass';
+        mouth.frequency.setValueAtTime(500 * r, t + d(0.45)); mouth.frequency.linearRampToValueAtTime(900 * r, t + d(0.65)); mouth.frequency.linearRampToValueAtTime(600 * r, t + d(1.1));
+        shut.frequency.setValueAtTime(240, t + d(0.45)); shut.frequency.setValueAtTime(240, t + d(0.55)); shut.frequency.linearRampToValueAtTime(2400, t + d(0.65)); shut.frequency.linearRampToValueAtTime(500, t + d(1.1));
+        mix.gain.value = 0.7 * near; shut.connect(mouth).connect(mix); mix.connect(scene);
+        const points = [[0, 420 * r], [d(0.2), 620 * r], [d(0.55), 420 * r], [d(0.85), 380 * r]], gains = [[d(0.1), 0.5], [d(0.55), 1], [d(0.85), 0.7], [d(1.1), 0]];
+        for (const k of [1, 1.007]) voice({ type: 'sawtooth', points: points.map(([s, f]) => [s, f * k]), gains, at: t + d(0.45), to: shut });
+      },
+    },
     wrecker: {
       // the crane creaks as the ball turns, then the ball goes by: forth, and fainter back
       swing(t, r, near) {

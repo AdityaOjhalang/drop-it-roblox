@@ -18,7 +18,7 @@ function under(run, r) {
   for (let i = 0; i < p.length; i += 7) if (p[i + 1] > -20 && abs(p[i] - x) < w && abs(p[i + 2] - z) < d) return true;
   return false;
 }
-const SHOW = { foot: 1, ufo: 1, meteor: 1, tornado: 0.9, wrecker: 0.8, ball: 0.7 }; // what one would rather see
+const SHOW = { foot: 1, ufo: 1, meteor: 1, tornado: 0.9, wrecker: 0.8, ball: 0.7, cat: 1 }; // what one would rather see
 
 /** @returns {{ tick: number, kind: string, toy?: object, with?: object[], at?: number[], from?: number[] }} the tick to see, and what is there. kind: a toy, 'blast', 'hit' (a neighbour) or 'fall' */
 export function best(building, run, hits = []) {
@@ -36,7 +36,7 @@ export function best(building, run, hits = []) {
     const front = building.grid.z.at(-1);
     let top = null;
     for (const r of toys) {
-      let tick = { meteor: r.hit + 14, foot: r.hit + (H > 100 && spot(r, r.hit)[1] > H - 4 ? -18 : 7), ufo: r.start + 216, tornado: r.start + 200 }[r.kind]; // a tower has machines on its roof: the foot meets them first
+      let tick = { meteor: r.hit + 14, foot: r.hit + (H > 100 && spot(r, r.hit)[1] > H - 4 ? -18 : 7), ufo: r.start + 216, tornado: r.start + 200, cat: r.start + 186 }[r.kind]; // a tower has machines on its roof: the foot meets them first; the cat in the middle of the swipe (3.1 s)
       if (!tick) { // a ball: it is still at the house, and the house gives way
         let most = -1;
         for (let t = r.hit + 8; t < min(last, r.hit + 460); t += 4) { const p = spot(r, t), k = (1.05 - exp(-fall(t) / max(5, H / 16))) * (r.kind === 'ball' ? 1 + 0.4 * near(building, p) : p[2] < front - 1 ? 0.7 : max(0, 1 - max(0, p[2] - front - r.radius) / 12)) * home(t); if (k > most) { most = k; tick = t; } }
@@ -63,20 +63,21 @@ export function best(building, run, hits = []) {
 /** 1: at the house, 0: far away */
 const near = ({ grid: { x, z } }, p) => max(0, 1 - max(0, x[0] - p[0], p[0] - x.at(-1), z[0] - p[2], p[2] - z.at(-1)) / 30);
 
-const ONE = { meteor: 'DIRECT HIT', wrecker: 'KNOCK KNOCK', ufo: 'TAKEAWAY', tornado: 'WINDY', foot: 'SQUISH' };
+const ONE = { meteor: 'DIRECT HIT', wrecker: 'KNOCK KNOCK', ufo: 'TAKEAWAY', tornado: 'WINDY', foot: 'SQUISH', cat: 'BAD KITTY' };
 const TWO = { // for collectors: the kinds in the order of the alphabet
-  'ball meteor': 'ROCK AND ROLL', 'ball wrecker': 'HAVING A BALL', 'ball ufo': 'BOWLING ALIEN', 'ball tornado': 'SPIN BOWLING', 'ball foot': 'FOOTBALL',
+  'ball meteor': 'ROCK AND ROLL', 'ball wrecker': 'HAVING A BALL', 'ball ufo': 'BOWLING ALIEN', 'ball tornado': 'SPIN BOWLING', 'ball foot': 'FOOTBALL', 'ball cat': 'PLAYTIME',
   'meteor wrecker': 'HEAVY METAL', 'meteor ufo': 'SPACE JUNK', 'meteor tornado': 'BAD WEATHER', 'foot meteor': 'ROCK BOTTOM', 'ufo wrecker': 'TOW AWAY ZONE',
   'tornado wrecker': 'MOOD SWINGS', 'foot wrecker': 'SWING DANCE', 'tornado ufo': 'GOING UP', 'foot ufo': 'UPS AND DOWNS', 'foot tornado': 'TOENADO',
+  'cat foot': 'PAWS AND TOES', 'cat meteor': 'CATASTROPHE', 'cat tornado': 'HAIRBALL', 'cat ufo': 'CATNAPPED', 'cat wrecker': 'BALL OF YARN',
 };
 /** the word for these toys, or nothing */
-export const named = (kinds) => (kinds.length > 5 ? 'WHOLE TOY BOX' : kinds.length > 3 ? 'OVERKILL' : kinds.length > 2 ? "THREE'S A CROWD" : TWO[[...kinds].sort().join(' ')] ?? ONE[kinds[0]]);
+export const named = (kinds) => (kinds.length > 6 ? 'WHOLE TOY BOX' : kinds.length > 3 ? 'OVERKILL' : kinds.length > 2 ? "THREE'S A CROWD" : TWO[[...kinds].sort().join(' ')] ?? ONE[kinds[0]]);
 const toyName = (k) => TOYS.find(([id]) => id === k)?.[1] ?? k;
-/** all 34 words, in order, with how to get each. From ONE and TWO, plus the fixed ones of word() */
+/** all 41 words, in order, with how to get each. From ONE and TWO, plus the fixed ones of word() */
 export const STAMPS = [
   ...Object.entries(ONE).map(([k, word]) => ({ word, hint: `${toyName(k)} alone` })),
   ...Object.entries(TWO).map(([k, word]) => ({ word, hint: k.split(' ').map(toyName).join(' + ') })),
-  { word: 'OVERKILL', hint: 'Four or five toys' },
+  { word: 'OVERKILL', hint: 'Four to six toys' },
   { word: 'WHOLE TOY BOX', hint: 'All the toys' },
   { word: "THREE'S A CROWD", hint: 'Three toys' },
   { word: 'OOPS', hint: 'Break the house next door' },
@@ -118,10 +119,11 @@ function focus(building, run, o, tick) {
     const box = { ...house };
     for (const r of [o.toy, ...o.with]) if (near(building, r === o.toy ? o.at : spot(r, tick)) > 0.5) {
       const [a, b, c] = r === o.toy ? o.at : spot(r, tick), long = r.along ? [r.wide / 2, r.length / 2] : [r.length / 2, r.wide / 2];
-      const [w, d, low, high] = { foot: [...long, 0, r.length * 0.46], ufo: [r.radius, r.radius, 0, r.radius * 0.5], tornado: [r.radius * 0.9, r.radius * 0.5, b, min(r.high, H + 10)], meteor: [8, 4, 8, 8] }[r.kind] ?? [r.radius + 1, r.radius + 1, r.radius, r.radius * 2];
+      const [w, d, low, high] = { foot: [...long, 0, r.length * 0.46], ufo: [r.radius, r.radius, 0, r.radius * 0.5], tornado: [r.radius * 0.9, r.radius * 0.5, b, min(r.high, H + 10)], meteor: [8, 4, 8, 8], cat: [r.radius + 1, r.radius + 1, r.radius, r.radius] }[r.kind] ?? [r.radius + 1, r.radius + 1, r.radius, r.radius * 2];
       if (r === o.toy && (r.kind === 'foot' || r.kind === 'ufo')) box.y0 = max(0, (r.kind === 'foot' ? b - max(20, r.length * 0.65) : building.grid.levels[r.storey] - 5)); // of a tower only the top
       if (r === o.toy && r.kind === 'meteor') box.y0 = max(0, b - max(20, H * 0.25));
       grow(box, a - w, b - low, c - d); grow(box, a + w, b + high, c + d);
+      if (r.kind === 'cat' && r.head) { const h = r.head(second(r, tick)); grow(box, h[0] - r.big, h[1] - r.big, h[2] - r.big); grow(box, h[0] + r.big, h[1] + r.big, h[2] + r.big); } // the paw and the head
     }
     return { house, box };
   }
@@ -153,7 +155,7 @@ function frame(pos, box, aspect, low, turns = 2) {
   return { at: pos.map((v, k) => v + f[k] * l), fov: atan(half) * 360 / PI };
 }
 
-const HIGH = { foot: 0.7, ufo: 0.35, tornado: 0.25, meteor: 0.2 }; // how high in the box the camera likes to be
+const HIGH = { foot: 0.7, ufo: 0.35, tornado: 0.25, meteor: 0.2, cat: 0.5 }; // how high in the box the camera likes to be
 /** A camera close by that really sees it: ground is the table of film/ground.js. @returns (k 0..1) => { pos, at, fov } */
 export function shotOf(building, run, o, ground, aspect) {
   const { box, house } = focus(building, run, o, o.tick), at = middle(box), size = max(hypot(box.x1 - box.x0, box.z1 - box.z0) / 2, (box.y1 - box.y0) * 0.6), low = o.toy ? 0.42 : 0.5, tall = box.y1 - box.y0;
