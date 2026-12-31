@@ -1346,6 +1346,10 @@ function placesOf(run) {
     rest.fov = Math.max(38, Math.atan(Math.tan((rest.fov * Math.PI) / 360) * (far / 150)) * 360 / Math.PI);
     rest.pos = rest.pos.map((v, i) => rest.at[i] + (v - rest.at[i]) * (150 / far));
   }
+  if (building.towers) { // several towers: from higher up, over the roofs across the street, else these hide the pile
+    const [x, , z] = rest.pos.map((v, i) => v - rest.at[i]), k = Math.hypot(x, z), r = Math.max(far, 95), up = Math.max(0.66, Math.asin((rest.pos[1] - rest.at[1]) / far));
+    rest.at[1] = Math.min(rest.at[1], TALL * 0.2); rest.pos = [rest.at[0] + x / k * r * Math.cos(up), rest.at[1] + r * Math.sin(up), rest.at[2] + z / k * r * Math.cos(up)];
+  }
   ui.step = 'fire';
   const spots = [where('street').pos, where('home').pos]; // the views of today: they are known to be free
   [ui.step, ui.result, ui.run] = was;
