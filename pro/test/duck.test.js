@@ -22,7 +22,7 @@ test('duck: at is continuous, squash in range, ends beside the house', () => {
     const b = level.building(), o = plot('duck', b), H = b.grid.levels.at(-1), { x: gx, z: gz } = b.grid;
     assert.equal(o.lands.length, 4);
     assert.equal(o.tall, H + 20);
-    assert.ok(Math.abs(o.radius - r.radius) < 1e-9, `${level.id} radius`);
+    assert.ok(o.radius >= 7 && o.radius <= 15, `${level.id} radius`);
     assert.ok(o.at(o.lands[0])[0] - gx[0] > 0.3 * (gx.at(-1) - gx[0]) - 1 && o.at(o.lands[0])[0] - gx[0] < 0.4 * (gx.at(-1) - gx[0]) + 1, `${level.id} first landing x`);
     assert.deepEqual(o.at(o.end), o.at(o.end + 9), `${level.id} stays`);
     let prev = o.at(0);

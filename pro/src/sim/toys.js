@@ -62,7 +62,7 @@ export function plot(kind, building) {
   if (kind === 'duck') { // as big as a house: down from the sky, three bounces, then it sits beside the rubble
     const radius = max(7, min(15, max(H * 0.26, short * 0.42))), y0 = H + 60, y1 = max(radius, H * 0.55, min(H * 0.72, H - radius * 0.6)), y2 = max(radius, H * 0.2);
     const P1 = [x0 + w * 0.35, y1, cz], P2 = [x0 + w * 0.7, y2, cz], P3 = [cx, radius, cz], P4 = [x0 - radius * 1.5, radius, z0 - radius * 0.3];
-    const from = [x0 - w * 0.7 - radius * 2, y0, z0 - d * 0.7 - radius * 2];
+    const from = [P1[0] - 14, y0, P1[2] - 14];
     const dist = (a, b) => hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
     const t1 = 0.3 + (y0 - y1) / 34, t2 = t1 + max(1.1, dist(P1, P2) / 30), t3 = t2 + max(0.9, dist(P2, P3) / 30), t4 = t3 + max(0.8, dist(P3, P4) / 30), end = t4 + 0.9;
     const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
