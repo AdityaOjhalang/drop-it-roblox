@@ -7,7 +7,7 @@ export const chaosJob = (level) => (level.chaos ??= {
   wish: '', wishMet: () => true, budget: Infinity, fee: 0, spots: [], intro: '', hintNotes: [], pace: { gap: 0.2, most: 1.2 },
 });
 
-export const TITLES = [[0, 'Nothing happened.'], [0.01, 'Only a scratch.'], [0.15, 'That tickled.'], [0.5, 'A good start.'], [0.95, 'A proper mess.'], [1.5, 'Total chaos.'], [2.3, 'Absolute legend.']];
+export const TITLES = [[0, 'Nothing happened.'], [0.01, 'Only a scratch.'], [0.15, 'That tickled.'], [0.5, 'A good start.'], [0.95, 'A proper mess.'], [1.5, 'Total chaos.'], [2.3, 'Utter mayhem.']];
 
 /** what comes from outside and what it is called on the button */
 export const TOYS = [['meteor', 'Meteor'], ['ball', 'Bowling ball'], ['wrecker', 'Wrecking ball'], ['ufo', 'UFO'], ['tornado', 'Tornado'], ['foot', 'Giant foot'], ['cat', 'Giant cat']];

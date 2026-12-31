@@ -40,7 +40,7 @@ for (const lv of only.length ? only : Object.keys(TRIES)) {
   }
   const inside = () => page.evaluate(() => window.game.state.plan.chaos.rocks.map((r) => r.kind).join());
   for (const a of TOYS) await press(a);
-  right(await inside() === 'meteor,ball,wrecker,ufo,tornado,foot', lv, 'one tap puts each toy in'); await shot('3-toys');
+  right(await inside() === TOYS.map((a) => a.slice(5)).join(), lv, 'one tap puts each toy in'); await shot('3-toys');
   for (const a of TOYS) await press(a);
   await press('rock meteor'); await page.waitForTimeout(300);
   const aim = () => page.evaluate(() => [window.game.state.plan.chaos.rocks[0].storey, window.game.state.plan.charges.length]), was = await aim();

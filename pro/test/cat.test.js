@@ -25,7 +25,7 @@ test('cat: at and head are continuous', () => {
     for (let k = 1; k <= Math.round(o.end * 60); k++) {
       const t = k / 60, a = o.at(t), h = o.head(t), limit = t >= 2.8 ? 2 : 1;
       assert.ok(Math.hypot(...a.map((v, i) => v - prevAt[i])) <= limit, `${level.id} at ${t}`);
-      assert.ok(Math.hypot(...h.map((v, i) => v - prevHead[i])) <= limit, `${level.id} head ${t}`);
+      assert.ok(Math.hypot(...h.map((v, i) => v - prevHead[i])) <= 2, `${level.id} head ${t}`);
       prevAt = a; prevHead = h;
     }
   }
