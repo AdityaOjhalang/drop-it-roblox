@@ -2,7 +2,7 @@
 export default {
   id: 'the-throne', name: 'The Throne',
   grid: { x: [-12, -8, -4, 0, 4, 8, 12], z: [-12, -8, -4, 0, 4, 8, 12], letters: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], numbers: ['1', '2', '3', '4', '5', '6', '7'], storeys: 11, height: 3.2, plate: 0.42 },
-  shape: [{ from: 0, parts: [{ x: [1, 2], z: [1, 2] }, { x: [4, 5], z: [1, 2] }, { x: [1, 2], z: [4, 5] }, { x: [4, 5], z: [4, 5] }] }, { from: 3, x: [1, 5], z: [1, 6] }, { from: 5, x: [0, 6], z: [0, 6] }, { from: 6, x: [0, 6], z: [0, 1] }],
+  shape: [{ from: 0, x: [1, 5], z: [1, 5], parts: [{ x: [1, 2], z: [1, 2] }, { x: [4, 5], z: [1, 2] }, { x: [1, 2], z: [4, 5] }, { x: [4, 5], z: [4, 5] }] }, { from: 3, x: [1, 5], z: [1, 6] }, { from: 5, x: [0, 6], z: [0, 6] }, { from: 6, x: [0, 6], z: [0, 1] }],
   floorMass: 0.968,
   taper: 1,
   columns: { inner: { strength: 1, size: 0.7 }, edge: { strength: 1, size: 0.6 }, corner: { strength: 1, size: 0.6 }, mass: 4, use: 0.4, least: 60 },

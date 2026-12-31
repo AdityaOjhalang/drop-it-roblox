@@ -97,11 +97,11 @@ export const thronePlans = { front: {
   obvious: obvious(TH, 'front'), few: [['Too few: only the front row', list(TH, 'front', [[0, 'B6 C6 E6 F6']])]],
 } };
 export const cakePlans = { footprint: {
-  good: [['The middle first, then the lines beside it, then the ends', list(CA, 'footprint', [[0, 'C3 D3 C4 D4'], [0, 'B3 B4 E3 E4'], [0, 'A3 A4 F3 F4']])]],
+  good: [['The middle first, then left and right of it, then front and back', list(CA, 'footprint', [[0, 'C3 D3 C4 D4'], [0, 'B3 B4 E3 E4'], [0, 'C2 D2 C5 D5']])]],
   obvious: obvious(CA, 'footprint'), few: [['Too few: only the middle', list(CA, 'footprint', [[0, 'C3 D3 C4 D4']])]],
 } };
 second(TH, thronePlans, 'front', 'footprint', ['The middle rows first, then the front row', 'B5 C5 E5 F5 B3 C3 E3 F3 / B6 C6 E6 F6'], ['The front legs first', 'B5 C5 B6 C6 E5 F5 E6 F6'], ['Too few: only the front row', 'B6 C6 E6 F6']);
-second(CA, cakePlans, 'footprint', 'left', ['Line by line from the left, then the middle', 'A / B / C23'], ['From the right', 'F / E / D'], ['Too few: only the left line', 'A']);
+second(CA, cakePlans, 'footprint', 'left', ['Three lines from the left, the corners stay', 'A2 A3 A4 A5 / B2 B3 B4 B5 / C2 C3 C4 C5'], ['From the right', 'F / E / D'], ['Too few: only the left line', 'A']);
 export const examplesOf = (plans) => Object.fromEntries(Object.entries(plans).map(([goal, { obvious, good }]) => [goal, { bad: obvious[0][1], good: good[0][1] }]));
 export const dominoPlans = { right: {
   good: [['The first domino: the side next to the row, then the far side', list(N, 'right', [[0, 'B1 B2 B3'], [0, 'A1 A2 A3']])]],

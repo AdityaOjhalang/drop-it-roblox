@@ -42,7 +42,7 @@ export const DARES = {
   dominoes: { text: 'Four down, one keeps standing. No toys.', asks: [most(Infinity, 0), (f) => (f.fallen > 90 ? 'All five came down.' : f.fallen > 70 ? '' : f.fallen < 3 ? 'All five still stand.' : 'Not enough of them came down.')] },
   pins: { text: 'Strike with one MEGA. No toys.', asks: [mega, down] },
   throne: { text: 'The top of the cistern goes. The seat stays.', asks: [height(50, 65, 'top of the cistern', 'seat')] },
-  cake: { text: 'Top tier off. The rest stays.', asks: [height(75, 90, 'top tier', 'rest')] },
+  cake: { text: 'Top tier off. The rest stays.', asks: [height(65, 80, 'top tier', 'rest')] },
 };
 
 /** the dares of the surprise buildings: no names, they fit any house. Picked by the number (not by no % 7: that chooses the kind of house). */

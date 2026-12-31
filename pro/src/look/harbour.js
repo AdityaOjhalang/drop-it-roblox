@@ -124,19 +124,31 @@ STYLES['the-dominoes'] = { ...ODD, bandHeight: 2.3, tints: [[0, IVORY]], extras:
 }) };
 // bowling pins are round. round: how wide at the foot of each storey, and at the top
 STYLES['the-pins'] = { ...ODD, round: [2.85, 3.2, 3.95, 4.55, 4.75, 4.5, 3.8, 3.15, 2.8, 2.85, 3.2, 3.3, 2.85], tints: [[0, IVORY], [7, CARPET], [8, IVORY], [9, CARPET], [10, IVORY]] };
-// a giant toilet: white with light-blue bands, a seat in warm wood, a chrome flush button on the cistern roof
-STYLES['the-throne'] = { ...ODD, tints: [[0, 0xf2f5f7], [1, 0xa8d4e8], [4, WOOD], [5, 0xf2f5f7]], extras: [
-  [10, [3, 0], [-1, 35.2, -9.5, 1, 36.6, -8.5], 'galv'],
+// a giant toilet: porcelain, a wooden seat around the water, the lid up against the cistern, a lever, a button and the paper
+const CHINA = 0xf2f5f7;
+STYLES['the-throne'] = { ...ODD, bandHeight: 1.7, tints: [[0, CHINA], [4, 0xa8d4e8], [5, CHINA]], extras: [
+  ...[0, 1, 2, 3, 4, 5].map((i) => [10, [i, 0], [-12 + i * 4 - (i ? 0 : 0.8), 35.2, -12.8, -8 + i * 4 + (i < 5 ? 0 : 0.8), 36.7, -3.2], 'paintflat', CHINA]),
+  [10, [3, 0], [0, 36.7, -8, 0, 37.5, -8, 1.9], 'galv'], [9, [0, 0], [-10.4, 33.4, -3.6, -10.4, 33.4, -2.7, 0.7], 'galv'], [9, [0, 0], [-10.4, 33.4, -2.8, -6.6, 32.6, -2.8, 0.36], 'galv'],
+  [7, [3, 0], [0, 26.6, -3.6, 0, 26.6, -2.7, 6.6], 'paintflat', WOOD], [7, [3, 0], [0, 26.6, -2.8, 0, 26.6, -2.5, 5.6], 'paintflat', 0xbd8450],
+  [5, [3, 3], [0, 19.2, 4.4, 0, 19.75, 4.4, 5.9], 'paintflat', 0x3fa9dc],
+  ...Array.from({ length: 20 }, (_, k) => { const p = (n) => [Math.cos(n / 10 * Math.PI) * 8.6, 20.2, 4.4 + Math.sin(n / 10 * Math.PI) * 6.5], u = p(k), w = p(k + 1), at = (v) => Math.floor(((u[v] + w[v]) / 2 + 12) / 4); return [5, [at(0), at(2)], [...u, ...w, 1.15], 'paintflat', WOOD]; }),
+  [8, [5, 0], [12.3, 29, -8, 15.6, 29, -8, 2.3], 'paintflat', 0xffffff], [8, [5, 0], [15.5, 29, -8, 15.8, 29, -8, 0.8], 'paintflat', 0xb08a5a], [8, [5, 0], [12.5, 20.5, -5.85, 15.4, 29, -5.65], 'paintflat', 0xffffff],
 ] };
-// a wedding cake: pink, cream and white tiers, a chocolate band at the foot of each, two figures on the roof
-const CHOC = 0x4a2c14;
-STYLES['the-cake'] = { ...ODD, tints: [[0, 0xf2a8c0], [3, 0xf6e3c8], [6, 0xf6f1e4], [9, 0xf2a8c0]], extras: [
-  [0, [2, 5], [-12.5, 0, 12, 12.5, 1.2, 12.5], 'paintflat', CHOC],
-  [3, [2, 4], [-7.5, 9.6, 7, 7.5, 10.8, 7.5], 'paintflat', CHOC],
-  [6, [2, 3], [-7.5, 19.2, 2, 2.5, 20.4, 2.5], 'paintflat', CHOC],
-  [9, [2, 3], [-2.5, 28.8, 2, 2.5, 30, 2.5], 'paintflat', CHOC],
-  [10, [2, 2], [-2, 35.2, -0.5, -0.5, 37, 1.5], 'paintflat', INK],
-  [10, [2, 2], [0.5, 35.2, -0.5, 2, 37, 1.5], 'paintflat', 0xf6f1e4],
+// a wedding cake: three tiers with icing that runs over the edge, strawberries and candles on the steps, the couple on top
+const ICING = 0xfffaf0;
+STYLES['the-cake'] = { ...ODD, bandHeight: 1.9, tints: [[0, 0xf2a0bc], [4, 0xf6dfae], [8, 0xf2a0bc]], extras: [
+  ...[[3, 0, 5, 12.8], [7, 1, 4, 25.6], [10, 2, 3, 35.2]].flatMap(([s, lo, hi, y]) => [0, 1, 2, 3].flatMap((side) => Array.from({ length: hi - lo }, (_, n) => lo + n).flatMap((k) => {
+    const e = hi * 5 - 12.5, sign = side % 2 ? 1 : -1, j = sign > 0 ? hi - 1 : lo, bay = side < 2 ? [k, j] : [j, k], u = k * 5 - 12.5, on = (x, d) => (side < 2 ? [x, d * sign] : [d * sign, x]);
+    const [ax, az] = on(u - (k === lo ? 0.75 : 0), e - 0.35), [bx, bz] = on(u + 5 + (k === hi - 1 ? 0.75 : 0), e + 0.75);
+    return [[s, bay, [ax, y - 0.5, az, bx, y + 1.3, bz], 'paintflat', ICING], ...[0.7, 1.9, 3.1, 4.3].map((d, n) => { const [x, z] = on(u + d, e + 0.3), l = [1.3, 2.6, 1.7, 3.1, 1.1, 2.2, 2.9][(k * 4 + n + side * 3) % 7]; return [s, bay, [x, y - 0.4 - l, z, x, y - 0.4, z, [0.42, 0.62]], 'paintflat', ICING]; })];
+  }))),
+  ...[[3, 0, 5, 12.8], [7, 1, 4, 25.6]].flatMap(([s, lo, hi, y]) => Array.from({ length: (hi - lo) ** 2 }, (_, n) => [lo + n % (hi - lo), lo + Math.floor(n / (hi - lo))]).filter(([i, j]) => i === lo || j === lo || i === hi - 1 || j === hi - 1).flatMap(([i, j]) => {
+    const x = i * 5 - 10, z = j * 5 - 10, b = [i, j];
+    return (i + j) % 2 ? [[s, b, [x, y, z, x, y + 4, z, 0.38], 'paintflat', 0x7cc4e8], [s, b, [x, y + 4.1, z, x, y + 5.3, z, [0.36, 0.05]], 'lobbyGlow']]
+      : [[s, b, [x, y, z, x, y + 0.7, z, [1.3, 1.5]], 'paintflat', ICING], [s, b, [x, y + 0.7, z, x, y + 2.7, z, [1.15, 0.2]], 'paintflat', 0xd8263a]];
+  })),
+  ...[[-1.15, INK, [0.75, 0.6]], [1.15, 0xffffff, [1.35, 0.4]]].flatMap(([x, c, r]) => [[10, [2, 2], [x, 35.2, 0, x, 39, 0, r], 'paintflat', c], [10, [2, 2], [x, 39, 0, x, 40.3, 0, 0.62], 'paintflat', 0xf0bd8c]]),
+  [10, [2, 2], [-1.15, 40.2, 0, -1.15, 40.4, 0, 0.95], 'paintflat', INK], [10, [2, 2], [-1.15, 40.4, 0, -1.15, 41.5, 0, 0.6], 'paintflat', INK], [10, [2, 2], [1.15, 40.2, -0.1, 1.15, 40.7, -0.1, [0.75, 0.3]], 'paintflat', 0xffffff],
 ] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
@@ -362,7 +374,7 @@ export function harbourHouse(building) {
     }
   }
 
-  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1, round], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; const more = { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) }; add(round ? bar([x0, y0, z0], [x1, y1, z1], round, m, { ...more, seg: 20 }) : box(x0, y0, z0, x1, y1, z1, m, more)); }
+  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1, round], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; const more = { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) }; add(round ? bar([x0, y0, z0], [x1, y1, z1], round[0] ?? round, m, { ...more, r1: round[1], seg: round < 1 || round[0] < 1 ? 10 : 20 }) : box(x0, y0, z0, x1, y1, z1, m, more)); }
 
   // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
   if (beltSet.size) {

@@ -1,8 +1,8 @@
-// Pure data. A wedding cake hotel: four tiers, each stepped in from the one below. shape: which bays each storey has (see expand).
+// Pure data. A wedding cake hotel: three tiers, each stepped in from the one below. shape: which bays each storey has (see expand).
 export default {
   id: 'the-cake', name: 'The Wedding Cake',
   grid: { x: [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5], z: [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5], letters: ['A', 'B', 'C', 'D', 'E', 'F'], numbers: ['1', '2', '3', '4', '5', '6'], storeys: 11, height: 3.2, plate: 0.42 },
-  shape: [{ from: 0, x: [0, 5], z: [0, 5] }, { from: 3, x: [1, 4], z: [1, 4] }, { from: 6, x: [1, 3], z: [1, 3] }, { from: 9, x: [2, 3], z: [2, 3] }],
+  shape: [{ from: 0, x: [0, 5], z: [0, 5] }, { from: 4, x: [1, 4], z: [1, 4] }, { from: 8, x: [2, 3], z: [2, 3] }],
   floorMass: 0.968,
   taper: 1,
   columns: { inner: { strength: 1, size: 0.7 }, edge: { strength: 1, size: 0.6 }, corner: { strength: 1, size: 0.6 }, mass: 4, use: 0.4, least: 60 },
