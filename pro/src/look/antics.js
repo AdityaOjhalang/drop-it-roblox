@@ -11,6 +11,8 @@ const SWAY = {
   'the-chair'(f, s, a, out) { const u = s * 2.3, foot = floor(u) % 2 ? 1 : -1; out[0] = -foot * sin(u % 1 * PI) * 0.075 * a; out[1] = foot * 10; },
   'the-t'(f, s, a, out) { if (f < 9) return; out[0] = sin(s * 3.1) * 0.065 * a; out[2] = 28.8; },
   'the-zigzag'(f, s, a, out) { const b = floor(f / 2); if (b) out[3] = sin(s * 11 - b * 1.7) * 0.65 * a; },
+  'the-throne'(f, s, a, out) { if (f < 4) return; const u = s * 1.4 % 2, k = u < 1 ? u : u - 1, hop = 4 * k * (1 - k); out[4] = hop * 1.6 * a; },
+  'the-cake'(f, s, a, out) { const k = f / 10 + 0.3; out[3] = sin(s * 4 - f * 0.9) * 0.5 * k * a; out[4] = cos(s * 3.3 - f) * 0.3 * k * a; },
 };
 export function swayAt(id, f, s, a, out) { out.fill(0); if (a > 0) SWAY[id]?.(f, s, a, out); return out; }
 /** how much it minds at a tick: the toy comes, and it holds still before anything breaks */

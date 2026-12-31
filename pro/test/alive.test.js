@@ -47,8 +47,8 @@ test('the jokes: still before anything breaks, and back to where they were', () 
   const o = { x: 1, y: 20, z: 5, vx: 1, vz: 4, turns: 1, w: 0.5, h: 1.4 }; assert.equal(dropAt(o, 100, 99, []), null);
   let y = 20; for (let t = 100; t < 300; t++) { const p = dropAt(o, 100, t, []); assert.ok(p[1] >= 0.29 && p[1] <= 20 && p[2] >= 5); y = p[1]; } assert.ok(Math.abs(y - 0.3) < 1e-6);
 });
-const LEVELS = ['the-mushroom', 'the-chair', 'the-t', 'the-zigzag', 'the-pyramid', 'the-hourglass', 'the-donut'];
-test('seven of the odd buildings have a joke', () => assert.deepEqual([...ANTICS].sort(), [...LEVELS].sort()));
+const LEVELS = ['the-mushroom', 'the-chair', 'the-t', 'the-zigzag', 'the-pyramid', 'the-hourglass', 'the-donut', 'the-throne', 'the-cake'];
+test('nine of the odd buildings have a joke', () => assert.deepEqual([...ANTICS].sort(), [...LEVELS].sort()));
 for (const id of LEVELS) test(`${id}: the plunger, a run, and then it stands as it stood; the same tick gives the same picture`, () => {
   const b = getBuilding(id), { H, house, floors, wreck } = stage(b), antics = createAntics({ building: b, H, floors, wreck, uniforms: {}, sway: (at) => { poses = b.bodies.map((o) => [...at(o.storey)]); } });
   let poses = b.bodies.map(() => [0, 0, 0, 0, 0]);

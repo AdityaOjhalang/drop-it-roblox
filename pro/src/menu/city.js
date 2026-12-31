@@ -16,7 +16,7 @@ import { calm as reduced } from '../film/motion.js';
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
   // the odd quarter, further along the quay: a board of its own
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
-  dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1] }; // random: the surprise building of the chaos mode, when there is one
+  dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1], cake: [10, 0], throne: [10, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 export const GRADES = {
   high: { ratio: 2, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },

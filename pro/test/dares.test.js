@@ -29,6 +29,7 @@ const DONE = {
   mushroom: [[], [{ kind: 'tornado' }]], chair: [mega('A1-8')], pyramid: [mega('D4-1', 'E4-1', 'F4-1')], arch: [mega('C3-4')], robot: [mega('D2-10')], zigzag: [mega('F2-6'), [{ kind: 'foot' }]], bigt: [mega('E4-9')],
   hourglass: [mega('A3-0', 'C3-0', 'E3-0')], stairs: [fill(8)], dino: [mega('H2-9')], donut: [fill(6)], twins: [fill(0)],
   dominoes: [['D1-0', 'D2-0', 'D3-0'].map((id) => ({ id, type: 'cut', no: 1 })).concat(['C1-0', 'C2-0', 'C3-0'].map((id) => ({ id, type: 'cut', no: 3 })))], pins: [mega('B2-0')],
+  throne: [mega('C1-8')], cake: [mega('C3-9')],
 };
 /** it only grows, begins with nothing and ends with the bill */
 function runs({ b, run, m, d }, what) {

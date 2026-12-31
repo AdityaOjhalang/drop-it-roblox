@@ -124,6 +124,20 @@ STYLES['the-dominoes'] = { ...ODD, bandHeight: 2.3, tints: [[0, IVORY]], extras:
 }) };
 // bowling pins are round. round: how wide at the foot of each storey, and at the top
 STYLES['the-pins'] = { ...ODD, round: [2.85, 3.2, 3.95, 4.55, 4.75, 4.5, 3.8, 3.15, 2.8, 2.85, 3.2, 3.3, 2.85], tints: [[0, IVORY], [7, CARPET], [8, IVORY], [9, CARPET], [10, IVORY]] };
+// a giant toilet: white with light-blue bands, a seat in warm wood, a chrome flush button on the cistern roof
+STYLES['the-throne'] = { ...ODD, tints: [[0, 0xf2f5f7], [1, 0xa8d4e8], [4, WOOD], [5, 0xf2f5f7]], extras: [
+  [10, [3, 0], [-1, 35.2, -9.5, 1, 36.6, -8.5], 'galv'],
+] };
+// a wedding cake: pink, cream and white tiers, a chocolate band at the foot of each, two figures on the roof
+const CHOC = 0x4a2c14;
+STYLES['the-cake'] = { ...ODD, tints: [[0, 0xf2a8c0], [3, 0xf6e3c8], [6, 0xf6f1e4], [9, 0xf2a8c0]], extras: [
+  [0, [2, 5], [-12.5, 0, 12, 12.5, 1.2, 12.5], 'paintflat', CHOC],
+  [3, [2, 4], [-7.5, 9.6, 7, 7.5, 10.8, 7.5], 'paintflat', CHOC],
+  [6, [2, 3], [-7.5, 19.2, 2, 2.5, 20.4, 2.5], 'paintflat', CHOC],
+  [9, [2, 3], [-2.5, 28.8, 2, 2.5, 30, 2.5], 'paintflat', CHOC],
+  [10, [2, 2], [-2, 35.2, -0.5, -0.5, 37, 1.5], 'paintflat', INK],
+  [10, [2, 2], [0.5, 35.2, -0.5, 2, 37, 1.5], 'paintflat', 0xf6f1e4],
+] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
 export function harbourHouse(building) {

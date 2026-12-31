@@ -13,7 +13,7 @@ const middle = (id, goal, step) => cut(id, goal, 0, (x, z) => Math.max(Math.abs(
 /** Plans of several floors: lists of names, one after the other, half a second apart; the next floor a second later. */
 const list = (building, goal, groups, step = 0.5) => { let t = -step; return { building, goal, prep: [], charges: groups.flatMap(([storey, names], i) => { t += i && groups[i - 1][0] !== storey ? 1 : step; return names.split(' ').map((n) => ({ id: `${n}-${storey}`, type: 'cut', delay: r(t) })); }) }; };
 
-const M = 'the-mushroom', P = 'the-pyramid', T = 'the-t', C = 'the-chair', A = 'the-arch', R = 'the-robot', Z = 'the-zigzag', H = 'the-hourglass', O = 'the-donut', S = 'the-stairs', D = 'the-dino', W = 'the-twins', N = 'the-dominoes', K = 'the-pins';
+const M = 'the-mushroom', P = 'the-pyramid', T = 'the-t', C = 'the-chair', A = 'the-arch', R = 'the-robot', Z = 'the-zigzag', H = 'the-hourglass', O = 'the-donut', S = 'the-stairs', D = 'the-dino', W = 'the-twins', N = 'the-dominoes', K = 'the-pins', TH = 'the-throne', CA = 'the-cake';
 export const mushroomPlans = { footprint: {
   good: [['Row by row from the front', rows(M, 'footprint', 4.5, 4.5, 0.5)]],
   second: [['Two rows, the back one stays', rows(M, 'footprint', 4.5, 4.5, 0.5, 2)]],
@@ -92,6 +92,16 @@ second(S, stairsPlans, 'footprint', 'right', ['From the high end down', 'KJI / H
 second(D, dinoPlans, 'footprint', 'front', ['Row by row from the front', '3 / 2 / 1'], ['From the back', '1 / 2 / 3'], ['Two rows', '3 / 2']);
 second(O, donutPlans, 'front', 'down', ['From the middle to the sides', 'F / EG / DH13'], ['Row by row from the back', '1 / 2 / 3'], ['Too few: the ends stay', 'EFG']);
 second(W, twinsPlans, 'right', 'meet', ['The inner lines first, then the middle ones', 'CG / BH13'], ['The left twin first', 'BC / GH'], ['Too few: only the inner lines', 'CG']);
+export const thronePlans = { front: {
+  good: [['The front legs first, then the back ones, the last two hold', list(TH, 'front', [[0, 'B6 C6 E6 F6'], [0, 'B5 C5 E5 F5'], [0, 'B3 C3 E3 F3'], [0, 'B2 C2']])]],
+  obvious: obvious(TH, 'front'), few: [['Too few: only the front row', list(TH, 'front', [[0, 'B6 C6 E6 F6']])]],
+} };
+export const cakePlans = { footprint: {
+  good: [['The middle first, then the lines beside it, then the ends', list(CA, 'footprint', [[0, 'C3 D3 C4 D4'], [0, 'B3 B4 E3 E4'], [0, 'A3 A4 F3 F4']])]],
+  obvious: obvious(CA, 'footprint'), few: [['Too few: only the middle', list(CA, 'footprint', [[0, 'C3 D3 C4 D4']])]],
+} };
+second(TH, thronePlans, 'front', 'footprint', ['The middle rows first, then the front row', 'B5 C5 E5 F5 B3 C3 E3 F3 / B6 C6 E6 F6'], ['The front legs first', 'B5 C5 B6 C6 E5 F5 E6 F6'], ['Too few: only the front row', 'B6 C6 E6 F6']);
+second(CA, cakePlans, 'footprint', 'left', ['Line by line from the left, then the middle', 'A / B / C23'], ['From the right', 'F / E / D'], ['Too few: only the left line', 'A']);
 export const examplesOf = (plans) => Object.fromEntries(Object.entries(plans).map(([goal, { obvious, good }]) => [goal, { bad: obvious[0][1], good: good[0][1] }]));
 export const dominoPlans = { right: {
   good: [['The first domino: the side next to the row, then the far side', list(N, 'right', [[0, 'B1 B2 B3'], [0, 'A1 A2 A3']])]],
