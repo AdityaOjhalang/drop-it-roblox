@@ -15,6 +15,7 @@ export function createState(storage, opts = {}) {
   let data = null;
   try { data = JSON.parse(storage.getItem(KEY)); } catch { /* blocked or broken */ }
   if (!data?.plans) data = blank();
+  data = { ...blank(), ...data }; // a damaged save may lack a part
   if (!data.surcharge) data.surcharge = {};
   if (!data.best) data.best = {};
   if (!data.misses) data.misses = {};
@@ -29,6 +30,12 @@ export function createState(storage, opts = {}) {
   }
   const openAll = !!opts.openAll;
   const dareKey = (id) => (id === 'random' ? `random:${guest().no}` : id);
+  /** what a second open tab has won since: never lost, never written over */
+  const gather = (kept) => {
+    for (const [k, n] of Object.entries(kept?.stars ?? {})) if (n > (data.stars[k] ?? 0)) data.stars[k] = n;
+    for (const what of ['dares', 'stamps', 'secrets']) data[what] = { ...kept?.[what], ...data[what] };
+    for (const [k, o] of Object.entries(kept?.best ?? {})) { const now = data.best[k]; if (!now || (o.damage ?? 0) > (now.damage ?? 0) || (o.stars ?? 0) > (now.stars ?? 0) || (o.stars === now.stars && (o.pay ?? 0) > (now.pay ?? 0))) data.best[k] = o; }
+  };
   const unlocked = (lv) => !lv.unlock || openAll || (data.stars[lv.unlock.key] ?? 0) >= (lv.unlock.minStars ?? 1);
   if (opts.level && unlocked(findLevel(opts.level))) {
     const picked = findLevel(opts.level);
@@ -104,7 +111,7 @@ export function createState(storage, opts = {}) {
     /** nothing played yet: the start screen says Play and not Continue */
     get fresh() { return !data.job && !Object.keys(data.plans).length && !Object.keys(data.stars).length; },
     /** all plans, stars and results away; the settings stay */
-    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, dares: {}, stamps: {}, settings }; api.save(); },
+    wipe() { undo.length = 0; invite(null); const { settings } = data; data = { ...blank(), best: {}, misses: {}, secrets: {}, dares: {}, stamps: {}, settings }; api.save(true); },
     /** call before every change of plan or protection */
     push() {
       undo.push(JSON.stringify([api.plan, api.protect]));
@@ -120,7 +127,7 @@ export function createState(storage, opts = {}) {
       return true;
     },
     reset() { undo.length = 0; data.plans[api.key] = api.start(); data.protect[api.key] = newProtect(); data.surcharge[api.key] = 0; api.save(); },
-    save() { try { storage.setItem(KEY, JSON.stringify(data)); } catch { /* no storage: the game still runs */ } },
+    save(all = false) { try { if (!all) gather(JSON.parse(storage.getItem(KEY))); } catch { /* nothing to read */ } try { storage.setItem(KEY, JSON.stringify(data)); } catch { /* no storage: the game still runs */ } },
     snapshot: () => clone(data),
   };
   return api;

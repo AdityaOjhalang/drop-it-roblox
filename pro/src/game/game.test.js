@@ -501,3 +501,11 @@ test('Brick House job 1, with a stricter pile: the core on the upper floors wins
   assert.equal(all.tip.kind, 'wish_keep_core');
   assert.equal((await fire(weakCore(b, () => true).filter((p) => !all.tip.meta.cores.includes(p.id)))).stars, 3);
 });
+test('state: two open tabs keep what each has won, and a damaged save still opens', () => {
+  const kept = {}, storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } }, a = createState(storage), b = createState(storage);
+  b.stamp('QUACK'); b.record('harbour:chaos', 9000); a.stamp('WINDY'); a.record('harbour:chaos', 100);
+  const c = createState(storage);
+  assert.ok(c.stamped('QUACK') && c.stamped('WINDY')); assert.equal(c.best('harbour:chaos').damage, 9000);
+  c.wipe(); assert.equal(createState(storage).stampCount, 0);
+  kept[Object.keys(kept)[0]] = '{"plans":{}}'; assert.equal(createState(storage).stars('harbour:footprint'), 0);
+});

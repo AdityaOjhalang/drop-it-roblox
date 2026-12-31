@@ -946,7 +946,7 @@ const actions = {
     render();
   },
   ball: () => { ui.result.pay = Math.min(ui.result.pay, 0) - prices.ball; ui.result.ball = true; sound.thunder(); ui.shake = 1; render(); },
-  emergency: () => { state.addSurcharge(prices.extraRound); go('charges'); say(`An extra round costs ${money(prices.extraRound)}. The plan is still there.`); },
+  emergency: () => { if (!state.surcharge) state.addSurcharge(prices.extraRound); go('charges'); say(`An extra round costs ${money(prices.extraRound)}. The plan is still there.`); },
 };
 addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
@@ -1195,7 +1195,7 @@ function judge() {
   const MORE = ['more_charges', 'charge_supports', 'charge_ground', 'charge_standing', 'charge_carrying_walls', 'charge_core', 'charge_upper', 'charge_outer', 'charge_front'];
   const again = !s.goal && !m.early && rings().length && !ringsLeft().length && MORE.includes(rep.tip?.kind) ? { kind: 'order_again', step: 'order', text: `Same charges, new order: ${laySideOf(building, job.goal) ? 'the side where it should land first, the far side last' : 'the middle first, the sides last'}.` } : null;
   const empty = s.goal || m.early || help() !== 'easy' ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : again ?? rep.tip;
-  const result = { ...s, ...m, title: rep.title, summary: rep.summary, tryThis: empty || again ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
+  const result = { ...s, ...m, used: plan().charges.length, title: rep.title, summary: rep.summary, tryThis: empty || again ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
   result.moment = moment(building, run, result, { fired: p.charges, empty: empty ? ringsLeft() : [], goal: job.goal });
   result.moment.img = sketch(run, result.moment);
   return judged = { run, s, m, result };
@@ -1274,7 +1274,7 @@ function wrecked() {
   const m = measure(building, ui.run, state.job.goal, FLOOR), d = damage(building, ui.run, m, ui.runDamage.windows), top = state.best(state.key)?.damage ?? 0, before = level.no ? state.here : top;
   shots[state.key] = (shots[state.key] ?? 0) + 1;
   const w = stampCache?.run === ui.run ? stampCache.word : word(m, ui.run, best(building, ui.run, m.neighbourHits));
-  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(top, d.total), stamp: { word: w, fresh: state.stamp(w) } };
+  ui.result = { ...m, ...d, chaos: true, medal: medal(building, d.total), had: medal(building, before).got, stars: 0, causes: [], rubble: rubbleBox(building, ui.run.pose(ui.run.ticks)), record: state.record(state.key, d.total) && top > 0, best: Math.max(before, d.total), stamp: { word: w, fresh: state.stamp(w) } };
   if (level.no) state.hurt(d.total);
   if (dareFor(level)) { ui.result.dare = dareOf(level, building, ui.fired, ui.run, m, d); if (!ui.result.dare) state.dare(level.id); }
   stage.now?.hush(0); ui.settled = true; stage.now?.town(1, 3);
@@ -1718,7 +1718,7 @@ function trayInspect() {
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, (state.job.neighbour ?? level.neighbour))}
     ${sideways() ? '' : picture}
-    ${won && r.wish && plan().charges.length < ringCharges() ? `<p class="tryline"><b>Only ${plan().charges.length} charge${plan().charges.length > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
+    ${won && r.wish && r.used < ringCharges() ? `<p class="tryline"><b>Only ${r.used} charge${r.used > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
     ${tipBlock}
     <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${wrap}${sideways() ? picture : ''}${stuck}
     <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}${o ? btn('picture', 'Save picture', 'steel small') : ''}</div>
