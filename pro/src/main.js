@@ -1513,7 +1513,7 @@ function trayJob() {
   const first = teaching() && !state.stars(state.key), floors = help() === 'hard' ? '' : bombFloors(job, building, FLOOR);
   // the jobs of this house; the other houses stand in the city
   const jobs = first ? '' : `<div class="jobs">${level.jobs.map((j, i) => `<button class="card ${j === job ? 'now' : ''}" data-act="job ${level.id} ${j.id}" aria-pressed="${j === job}"><b>Job ${i + 1}</b>${starText(state.stars(`${level.id}:${j.id}`))}</button>`).join('')}</div>`;
-  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend. You keep what is left.`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Stars', `★ It falls as asked<br>★ Nothing breaks next door<br>★ ${job.wish}`]];
+  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend, the rest is yours`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Stars', `★ It falls as asked<br>★ Nothing breaks next door<br>★ ${job.wish}`]];
   return `${jobs}<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
     <p class="brief">${job.brief}</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}
