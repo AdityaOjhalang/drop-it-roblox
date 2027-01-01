@@ -6,7 +6,7 @@ const X0 = -170, Z0 = -130, W = 340, H = 340, FINE = 4, TOP = 63.75; // metres; 
 
 export function readGround(renderer, scene) {
   const n = scene.children.findIndex((o) => o.userData.setGoal);
-  const stay = [scene.children[n], scene.children[n + 1]]; // the site, and the blast screens that the view puts right after it
+  const stay = [scene.children[n]]; // the site, without the blast screens: the view takes one away that stands before the camera
   const target = new THREE.WebGLRenderTarget(W * FINE, H * FINE, { depthBuffer: true });
   const eye = new THREE.OrthographicCamera(X0, X0 + W, -Z0, -(Z0 + H), 1, 900);
   eye.position.set(0, 500, 0); eye.up.set(0, 0, -1); eye.lookAt(0, 0, 0);

@@ -1370,7 +1370,7 @@ function placesOf(run) {
   return { rest, spots };
 }
 function groundNow() {
-  const key = `${state.job.goal} ${protect().screen}`;
+  const key = state.job.goal;
   if (!grounds.has(key)) grounds.set(key, readGround(view.renderer, view.scene));
   return grounds.get(key);
 }
@@ -1535,17 +1535,19 @@ const shortName = (id) => (member.get(id).kind === 'column' ? id.split('-')[0] :
 const coreUp = () => building.members.filter((m) => m.kind === 'core' && m.prep.includes('weaken') && m.storey >= planFloor());
 function prepButtons() {
   const f = planFloor(), out = [];
-  const opt = (id, action, text) => (prepOf(id) ? btn(`putback ${id}`, `Undo: ${text.toLowerCase()}`, 'on') : btn(`preview ${id}:${action}`, `${text} · ${money(building.prices[action][member.get(id).kind])}`, ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'));
+  const two = (title, text) => `<span>${title}<small>${text}</small></span>`, undo = `Done. ${isTouch() ? 'Tap' : 'Click'} to undo.`;
+  const DOES = { stair: 'The stairs hold the core walls upright. Without them these walls carry a fifth less.', wall: 'Its load moves to the supports beside it.', partition: 'It only divides rooms. Hardly anything changes.', core: 'It holds only half, and one bomb breaks it instead of two.', weaken: 'It holds only half. Its neighbours must help.' };
+  const opt = (id, action, text) => { const kind = member.get(id).kind, does = DOES[action === 'weaken' && kind !== 'core' ? 'weaken' : kind]; return prepOf(id) ? btn(`putback ${id}`, two(text, undo), 'on') : btn(`preview ${id}:${action}`, two(`${text} · ${money(building.prices[action][kind])}`, does), ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'); };
   const sel = member.get(ui.selected);
   const coreAll = coreUp(), where = f ? `from the ${FLOOR[f]} up` : 'on every floor';
   if (FLOORS > 6 && coreAll.length > 2) {
     const allWeak = coreAll.every((m) => prepOf(m.id) === 'weaken');
     const cost = coreAll.filter((m) => prepOf(m.id) !== 'weaken').length * (building.prices.weaken.core ?? 0);
-    out.push(btn('coreall', allWeak ? `Undo: core ${where}` : `Weaken core ${where} · ${money(cost)}`, allWeak ? 'on' : ''));
+    out.push(btn('coreall', allWeak ? two(`Weaken the core ${where}`, undo) : two(`Weaken the core ${where} · ${money(cost)}`, 'The core is the thick walls around the stairs, the strongest part. Thinned out, it holds only half.'), allWeak ? 'on' : ''));
   }
   if (HOUSES) {
     const list = open().members.filter((m) => m.storey === f && m.prep.includes('weaken')), left = list.filter((m) => !prepOf(m.id));
-    out.push(btn('weakenfloor', left.length ? `Weaken all ${NOUNS} here · ${money(left.reduce((s, m) => s + building.prices.weaken[m.kind], 0))}` : `Undo: weaken all ${NOUNS}`, left.length ? '' : 'on'));
+    out.push(btn('weakenfloor', left.length ? two(`Weaken all ${NOUNS} here · ${money(left.reduce((s, m) => s + building.prices.weaken[m.kind], 0))}`, 'They hold only half. A weak house falls when the next one leans on it.') : two(`Weaken all ${NOUNS} here`, undo), left.length ? '' : 'on'));
   }
   let core = 0;
   for (const m of building.members) {
@@ -1564,7 +1566,7 @@ function prepButtons() {
 function trayFront() {
   const { untie, prop } = building.prices;
   const bars = tipBars(building, plan()), first = phone(); // on a phone the bars stand over the ties: one sees them move
-  return `${first ? bars : ''}<div id="chargeBox">${strips(building, plan())}<div class="side">${first ? '' : `<h2>Prepare the front wall</h2>${bars}`}<div class="info">${tipWords(building, plan())}</div><p class="note">${isTouch() ? 'Tap' : 'Click'} a tie to cut it (${money(untie.tie)}), and the street side to set a prop (${money(prop.prop)}). Once more undoes it.</p></div></div>`;
+  return `${first ? bars : ''}<div id="chargeBox">${strips(building, plan())}<div class="side">${first ? '' : `<h2>Prepare the front wall</h2>${bars}`}<div class="info">${tipWords(building, plan())}</div><p class="note">${isTouch() ? 'Tap' : 'Click'} a tie to cut it (${money(untie.tie)}): the house can then fall without pulling the front wall along. ${isTouch() ? 'Tap' : 'Click'} the street side to set a prop (${money(prop.prop)}): it holds the wall up. Once more undoes it.</p></div></div>`;
 }
 /** the round house: its ramp unrolled, a tap cuts a turn. A column is chosen in the picture */
 function trayRamp() {
@@ -1584,7 +1586,7 @@ function trayRamp() {
 function trayPrepare() {
   if (FRONT) return trayFront();
   if (RING) return trayRamp();
-  let foot = `<p class="note">Loads move at once. Click any ${HAS_COLS ? 'part' : HOUSES ? 'wall' : 'wall or core'} to preview. ${HOUSES ? 'A weak house lets the push through, a firm one stops it.' : !building.members.some((m) => m.kind === 'core') ? 'A weakened column carries only half as much.' : 'The core (the thick walls around the stairs) is the strongest part.'}</p>`;
+  let foot = `<p class="note"><b>${isTouch() ? 'Tap' : 'Click'} any ${HAS_COLS ? 'part' : HOUSES ? 'wall' : 'wall or core'}</b> to see what would happen. Nothing is cut until you say so.</p>`;
   if (ui.preview) {
     const p = preview();
     const worst = Object.entries(p.moved).filter(([id, d]) => d > 0.005 && id[0] !== 'S').sort((a, b) => b[1] - a[1]).slice(0, 3)
@@ -1595,7 +1597,7 @@ function trayPrepare() {
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
-  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><div class="row">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
+  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><p class="note">You can skip this. It makes the house weaker before the blast, so it falls more easily. Too weak, and it falls too early: keep the needle out of the red.</p><div class="row does">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
 }
 /** so many charges, their numbers, and the red button */
 function trayCharges() {
@@ -1657,9 +1659,9 @@ function trayMess(r) {
 function trayProtect() {
   const wraps = new Set(plan().charges.map((c) => c.id)).size;
   return `<h2>Protect the street</h2><div class="row">
-    ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
-    ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${(state.job.neighbour ?? level.neighbour)}`)}
-    ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
+    ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'mats around the bombs: no flying bits, no broken windows from them')}
+    ${sw('screen', `Screen · ${money(prices.screen)}`, `a tall net beside the ${(state.job.neighbour ?? level.neighbour)}: the bang breaks no windows there`)}
+    ${sw('water', `Water · ${money(prices.water)}`, 'the cannon sprays the dust down: no cleaning bill')}</div>
     <div class="row">${btn('bet', ui.betting ? 'Done' : protect().bet ? 'Change the bet' : 'Bet where it lands', ui.betting ? 'on' : '')}
     ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
     <p class="note">${protect().bet ? 'The red box on the ground is your bet.' : 'A bet is extra money: put a red box where you think the rubble will lie.'} The better it fits, the more it pays, up to ${money(100 * prices.bet)}. Only for the first firing, and only if the goal is met.</p>

@@ -1405,13 +1405,14 @@ export function buildScreens(M, building) {
     }
     const g = new THREE.Group(), byMat = new Map();
     for (const p of parts) (byMat.get(p.m) ?? byMat.set(p.m, []).get(p.m)).push(p);
-    for (const [name, list] of byMat) g.add(new THREE.Mesh(merge(list, undefined, true), M[name]));
+    for (const [name, list] of byMat) g.add(new THREE.Mesh(merge(list, undefined, true), Object.assign(M[name].clone(), { alphaHash: true, onBeforeCompile: M[name].onBeforeCompile, customProgramCacheKey: M[name].customProgramCacheKey })));
     const net = new THREE.BufferGeometry();
     net.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     net.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     net.setIndex(idx);
     net.computeVertexNormals();
-    g.add(new THREE.Mesh(net, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.7 })));
+    g.add(new THREE.Mesh(net, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.7, alphaHash: true })));
+    g.userData.plane = { x, side, high }; // for the view: it fades a screen that stands before the camera
     for (const m of g.children) m.castShadow = m.receiveShadow = true;
     g.userData.goals = n.goals ?? null;
     root.add(g);

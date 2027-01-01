@@ -269,6 +269,18 @@ export function createView(canvas, building, options = {}) {
     return api;
   })();
 
+  const eye = new THREE.Vector3();
+  /** a blast screen between the camera and the fall goes away softly, at a cut at once: nobody bought it to hide the blast */
+  function clearScreens(dt) {
+    const cut = eye.distanceTo(camera.position) > 6; eye.copy(camera.position);
+    for (const g of screens.children) {
+      if (!g.visible) continue;
+      const { x, side, high } = g.userData.plane, d = (eye.x - x) * side, k = d / Math.max(0.01, Math.abs(eye.x)); // d: metres behind it. k: where the look to the middle of the house meets it
+      const goal = run && d > -2.5 && eye.y + (4 - eye.y) * k < high + 3 ? 0 : 1, was = g.userData.seen ?? 1, seen = cut ? goal : was + Math.sign(goal - was) * Math.min(Math.abs(goal - was), dt / 0.3);
+      if (seen === was) continue;
+      g.userData.seen = seen; for (const m of g.children) m.material.opacity = seen;
+    }
+  }
   function showBought() {
     if (!fx) return;
     for (const g of screens.children) g.visible = bought.screen && (!g.userData.goals || g.userData.goals.includes(goal));
@@ -478,6 +490,7 @@ export function createView(canvas, building, options = {}) {
       g.visible = !(away && g.position.y > 22);
     }
     if (antics?.update(dt, tick, calm, cut === null && !xray && !betGhost)) dirtyShadow = true; // it hops, sweats, shivers
+    clearScreens(dt);
     marks.update(clock, floors);
     faces?.update(dt, tick, calm, cut, xray || betGhost);
     // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
