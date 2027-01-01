@@ -386,7 +386,7 @@ export function createView(canvas, building, options = {}) {
     tick = next;
   }
   /** a long way forward, some of it in each picture: no effects on the way, as for any jump */
-  const LEAP = 120, STRIDE = 60;
+  const LEAP = 120, STRIDE = 32; // over 30: a jump. A tower takes 2 ms for each tick
   function leap() {
     if (goalTick === null) return;
     for (const t0 = performance.now(); goalTick !== null && performance.now() - t0 < 12;) {
@@ -441,6 +441,7 @@ export function createView(canvas, building, options = {}) {
    * Behind the loading picture: the real scene with a test cloud, each picture waited for on the card. It also makes the
    * shaders of the lower steps, so that a step down in the game costs no stop.
    */
+  const kept = new WeakSet();
   async function measure() {
     const gl = renderer.getContext(), one = new Uint8Array(4);
     const draw = () => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); };
@@ -448,6 +449,7 @@ export function createView(canvas, building, options = {}) {
     const time = async (step) => {
       use(step);
       for (let i = 0; i < 3; i++) { await breath(true); draw(); }
+      keep();
       const times = [];
       for (let start = performance.now(); times.length < 12 && (times.length < 5 || performance.now() - start < 250);) {
         await breath(true);
@@ -458,12 +460,16 @@ export function createView(canvas, building, options = {}) {
       }
       return times.sort((a, b) => a - b)[times.length >> 1];
     };
+    // kept: three throws away what nobody uses, and a step after a fall would build it again, a third of a second
+    const keep = () => { for (const p of renderer.info.programs) if (p.type === 'ShaderMaterial' && !kept.has(p)) { kept.add(p); p.usedTimes++; } };
     cameras.update(0);
-    for (const step of STEPS) if (STEPS.indexOf(step) < STEPS.indexOf(level)) {
+    const first = STEPS.indexOf(level); // use() changes the level
+    for (const step of STEPS) if (STEPS.indexOf(step) < first) {
       use(step);
       await Promise.all([post.compile(), fx.compile(renderer), compileScene(renderer, overlay, camera)]);
       await breath(true);
       draw();
+      keep();
     }
     stats.measured = await chooser.measured(time);
     level = chooser.step;
