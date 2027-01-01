@@ -36,7 +36,7 @@ export function explainWobble({ plan, check, BUILDING, log, poses, tick, stride,
     why = together > 8 ? 'once' : byFloor[full] > 5 ? 'floor' : lop > 1.2 || lowest > 4 ? 'lean' : 'low';
     text = { once: `${together} charges at once shook it too hard.`, floor: `The ${grid.names[full]} lost ${many(byFloor[full]).toLowerCase()} of its nine columns. The others gave up.`, lean: 'The holes were on one side. It leaned that way and did not stop.', low: 'The columns far down carry the most. They had no room for more.' }[why];
     tip = { once: 'Give them different numbers: a few at a time.', floor: 'Take fewer on one floor and use more floors.', lean: holes ? 'For every column on the left, take one on the right. Same with front and back.' : 'It was built a little crooked, to the right and to the front. So let it lean to the left, and not too far down.', low: 'Go higher up. The load view shows who has little to do.' }[why];
-    if (first) say(first.tick, `${members[first.member].name} gave way first${over ? `, with ${round(log.filter((l) => l.type === 'over' && l.member === first.member).at(-1)?.use * 100 || 100)} % on it` : ''}.`, [first.member]);
+    if (first) say(first.tick, `${members[first.member].name} gave way first${over ? `, with ${Math.min(200, round(log.filter((l) => l.type === 'over' && l.member === first.member).at(-1)?.use * 100 || 100))} % on it` : ''}.`, [first.member]);
     if (release) say(release.tick, `At ${sec(release.tick)} everything over the ${grid.names[release.storey]} came down.`);
   } else {
     text = n ? `${many(n)} column${n > 1 ? 's' : ''} gone, and it still stands.${lean > 0.4 ? ` It leaned ${lean.toFixed(1)} m and thought about it.` : ''}` : 'Nothing was fired, so nothing happened.';

@@ -237,7 +237,7 @@ try {
   // ------------------------------------------------------------ the direct ways stay
   await open('?level=glass&open=1');
   await until(() => window.game && !document.querySelector('#loading'));
-  note('a direct link skips the menu', await page.evaluate(() => window.menu.scene === 'off' && window.game.level.id === 'glass' && document.elementFromPoint(innerWidth * 0.3, 200).id === 'view'));
+  note('a direct link skips the menu', await page.evaluate(() => window.menu.scene === 'off' && window.game.level.id === 'glass' && document.elementFromPoint(innerWidth * 0.6, 300).id === 'view'));
 } catch (e) {
   errors.push(`stopped: ${e.message.slice(0, 600)}`);
   await page?.screenshot({ path: `${dir}/menu-${mode}-zz-stopped.jpg`, type: 'jpeg' }).catch(() => {});
