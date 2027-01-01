@@ -53,6 +53,8 @@ npm test                           # rules, load model and levels, takes a few m
 | `pro/src/film` | the cameras that film the fall |
 | `pro/src/menu`, `pro/src/ui` | city menu, panels, sounds of the buttons |
 | `pro/test` | tests |
+| `pro/tools` | checks in a real browser, recording, measuring |
+| `roblox` | an unfinished version for Roblox |
 
 ## Credits
 
