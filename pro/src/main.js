@@ -1722,8 +1722,8 @@ function trayInspect() {
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
   const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '★' : '☆'}</i><b>${name}</b><span>${text}</span></li>`;
-  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
-  const told = !r.ball && r.stars < 3 || ui.showWhy; // a star is missing: say at once what each one is for
+  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${/charges/.test(state.job.wish) ? ` You used ${r.used}.` : ''}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const told = !r.ball; // say at once what each star is for
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
