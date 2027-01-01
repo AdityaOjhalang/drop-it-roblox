@@ -158,6 +158,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     // and where the sky ends at the bar, down
     list.forEach((t, i) => {
       const free = (y) => list.slice(0, i).every((o) => Math.abs(o.x - t.x) >= (o.w + t.w) / 2 + 6 || Math.abs(o.y - y) >= t.h + 5);
+      if (list.every((o) => o.x <= t.x)) for (let n = 0; n < 9 && !free(t.y) && t.x + t.w / 2 + 12 <= innerWidth; n++) t.x += 4; // the outermost one has room beside it
       let up = t.y, down = t.y;
       while (up - t.h >= low && !free(up)) up -= 4;
       while (!free(down)) down += 4;

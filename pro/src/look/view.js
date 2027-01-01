@@ -18,6 +18,7 @@ import { createSound } from './sound.js';
 import { createFilmSet } from './film-set.js';
 import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
+import { createGolf } from './golf.js';
 import { SHAPES } from './toys.js';
 import { breath, slowly } from './breath.js';
 import { compileScene, quiet, warmUp } from './warm.js';
@@ -77,6 +78,7 @@ export function createView(canvas, building, options = {}) {
   let M = null, H = null, site = null, floors = [], chunks = [], marks = null, fx = null, faces = null, antics = null;
   let cut = null, xray = false, betGhost = false, width = 0, height = 0, dirtyShadow = true, lost = false, used = [];
   let goal = options.goal ?? Object.keys(building.goals ?? {})[0] ?? 'footprint';
+  const golf = building.golf ? createGolf(scene, building, goal, built.detail ? 1 : 0.35) : null;
   let siteDamage = null, screens = null, bought = { screen: false, water: false };
   let timeScale = 1, playing = false, run = null, tick = 0, clock = 0, last = 0, exposure = 0.96, photo = false, shown = 0, leapt = false, air = 0;
   const sound = createSound(options.sound !== false);
@@ -347,7 +349,7 @@ export function createView(canvas, building, options = {}) {
     const jumped = next - tick > 30 || rewound;
     if (next !== tick) leapt = jumped;
     if (jumped) { sound.toysOff(); shot = 0; while (shot < shots.length && shots[shot][1] <= next) shot++; }
-    rocks.pose(next);
+    rocks.pose(next); if (golf?.pose(next)) dirtyShadow = true;
     if (!jumped && next > tick) hearRocks(tick, next);
     if (next !== tick || next < run.ticks) fx.setRunTime(next / 60, rewound);
     site?.userData.pose?.(next); // what falls against the houses next door
@@ -498,6 +500,7 @@ export function createView(canvas, building, options = {}) {
     }
     if (antics?.update(dt, tick, calm, cut === null && !xray && !betGhost)) dirtyShadow = true; // it hops, sweats, shivers
     clearScreens(dt);
+    if (golf && !calm) golf.wave(clock);
     marks.update(clock, floors);
     faces?.update(dt, tick, calm, cut, xray || betGhost);
     // fire, smoke and pieces live in the time of the fall: slow motion slows them too, a pause holds them
@@ -548,6 +551,11 @@ export function createView(canvas, building, options = {}) {
       if (r.kind === 'meteor') sound.whistle({ k: near });
       else sound.roll({ amount: Math.min(1, speed / 0.3) * (0.2 + 0.8 * near * near) });
     }
+    if (golf) { const v = golf.rolling(to); if (v > 0.4) sound.roll({ amount: Math.min(1, v / 16) * 0.9 }); }
+    if (run.wobble && Math.floor(to / 66) > Math.floor(from / 66)) { // it leans: the wood groans, louder the faster it goes
+      const i = building.bodies.length - 1, a = run.pose(to), b = run.pose(Math.max(0, to - 30)), v = Math.hypot(a[i * 7] - b[i * 7], a[i * 7 + 2] - b[i * 7 + 2]) * 2;
+      if (v > 0.06) sound.groan({ dist: camera.position.distanceTo(at.set(0, H.size.h / 2, 0)), strength: Math.min(1, 0.35 + v) });
+    }
     for (const r of run.rocks ?? []) if (!r.goal) hearToy(r, from, to, camera.position.distanceTo(at.set(0, H.size.h / 2, 0))); // their loops
   }
   /** what of a big toy has no event of its own: its loops, the cow, the squeak of the twisting foot */
@@ -571,6 +579,7 @@ export function createView(canvas, building, options = {}) {
     else if (type === 'knock') { cameras.kickTremble(0.9, d, reach); sound.impact({ dist: d, strength: 1.3, pan }); sound.crack({ dist: d, strength: 1, pan }); }
     else if (type === 'crack' || type === 'fail' || type === 'tear') sound.crack({ dist: d, strength, pan });
     else if (type === 'creak') sound.groan({ dist: d, pan });
+    else if (type === 'ball') { if (what === 'plop') sound.plop({ dist: d, pan }); else if (strength > 0.12) { sound.impact({ dist: d, strength: 0.5 + strength, pan }); cameras.kickTremble(strength * 0.9, d, reach); if (y < 9) fx.burst(x, 0.4, z, 10 + strength * 16, 5, '#8f9a63', 1.2, 1.1); } }
     else if (type === 'toy') sound.toyCue({ toy, what, dist: d });
     else if (type === 'release') { sound.groan({ dist: d, strength: 1, pan }); sound.fallRoar({ dist: d, isTower }); }
   }
@@ -614,7 +623,7 @@ export function createView(canvas, building, options = {}) {
     setGoal(next) {
       if (!next || next === goal) return;
       goal = next;
-      site?.userData?.setGoal?.(goal);
+      site?.userData?.setGoal?.(goal); golf?.setGoal(goal);
       showBought();
       dirtyShadow = true;
     },
@@ -689,7 +698,7 @@ export function createView(canvas, building, options = {}) {
       shot = 0;
       if (set) { seen = next ? shownAt(next.events) : new Map(); shots = [...seen].sort((a, b) => a[1] - b[1]); }
       site?.userData.setRun?.(next);
-      rocks.setRun(next, building.grid.levels.at(-1));
+      rocks.setRun(next, building.grid.levels.at(-1)); golf?.setRun(next);
       fx.reset();
       fx.setRun(next, next?.plan);
       site?.userData?.damage?.reset();
@@ -773,7 +782,7 @@ export function createView(canvas, building, options = {}) {
     pause(on) { renderer.setAnimationLoop(on ? null : loop); last = 0; if (on) watching = false; },
     fx: { puff: (...a) => fx.event(...a) },
     dispose() {
-      faces?.dispose(); antics?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose();
+      faces?.dispose(); antics?.dispose(); golf?.dispose(); sound.dispose(); renderer.setAnimationLoop(null); cameras.dispose();
       // some materials and pictures are shared by all houses: what is not given back here keeps this whole house in memory
       const seen = new Set(), drop = (o) => { if (o?.dispose && !seen.has(o)) { seen.add(o); o.dispose(); } };
       for (const s of [scene, overlay]) s.traverse((o) => drop(o.geometry));

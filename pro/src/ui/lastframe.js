@@ -49,7 +49,7 @@ export function createLastFrame(canvas, building) {
     const right = norm(cross(fwd, [0, 1, 0]));
     const up = cross(right, fwd);
     // Include ground zone corners and the house's realistic settled/standing vertical envelope
-    const envH = longZ ? Math.min(tall * 0.52, 38) : tall * 0.92;
+    const envH = building.golf ? tall * 1.4 : longZ ? Math.min(tall * 0.52, 38) : tall * (building.wobble ? 1.1 : 0.92);
     const pts = [];
     for (const x of [x0, x1]) for (const z of [z0, z1]) pts.push([x, 0, z]);
     for (const x of [xs[0], xs[xs.length - 1]]) for (const z of [zs[0], zs[zs.length - 1]]) pts.push([x, envH, z]);
@@ -84,7 +84,8 @@ export function createLastFrame(canvas, building) {
     bg.addColorStop(0, '#cfd9e2'); bg.addColorStop(0.55, '#e5eaef'); bg.addColorStop(0.55, '#c8c4ba'); bg.addColorStop(1, '#b6b1a6');
     g.fillStyle = bg; g.fillRect(0, 0, w, h);
 
-    const { cam, fwd, right, up, scale } = fitCamera(zone, w, h, show?.near);
+    const c = run.ball?.green, green = c && { x0: c.x - c.r, x1: c.x + c.r, z0: c.z - c.r, z1: c.z + c.r }; // Hole in One: the green, the hole and the ball
+    const { cam, fwd, right, up, scale } = fitCamera(zone ?? green, w, h, show?.near);
     const proj = (pt) => {
       const d = sub(pt, cam), z = dot(d, fwd);
       if (z < 0.5) return null;
@@ -101,6 +102,8 @@ export function createLastFrame(canvas, building) {
       }
     }
 
+    const round = (x, y, z, r, color) => { const p = Array.from({ length: 28 }, (_, k) => proj([x + Math.cos(k / 14 * Math.PI) * r, y, z + Math.sin(k / 14 * Math.PI) * r])); if (!p.every(Boolean)) return; g.beginPath(); p.forEach(([a, b], i) => (i ? g.lineTo(a, b) : g.moveTo(a, b))); g.fillStyle = color; g.fill(); };
+    if (c) { round(c.x, 0, c.z, c.r, '#8fc46a'); round(c.x, 0, c.z, c.hole, '#22301c'); }
     const pose = run.pose(Math.max(0, Math.min(tick, run.ticks)));
     const quads = [], red = new Set(show?.ids.map((id) => building.members[building.index.get(id)]?.body)), over = [];
     if (show?.near) { // the neighbour, as a plain box
@@ -142,6 +145,11 @@ export function createLastFrame(canvas, building) {
       g.fillStyle = q.shade;
       g.fill();
       g.stroke();
+    }
+    if (c) {
+      const o = Math.floor(Math.max(0, Math.min(tick, run.ticks))) * 7, [x, y, z] = run.ball.track.subarray(o, o + 3), p = proj([x, y, z]), foot = proj([c.x, 0, c.z - c.hole - 1]), tip = proj([c.x, 15, c.z - c.hole - 1]);
+      if (foot && tip) { g.strokeStyle = '#33414e'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(foot[0], foot[1]); g.lineTo(tip[0], tip[1]); g.stroke(); g.fillStyle = '#d8282c'; g.beginPath(); g.moveTo(tip[0], tip[1]); g.lineTo(tip[0] + 13, tip[1] + 4); g.lineTo(tip[0], tip[1] + 8); g.fill(); }
+      if (p) { g.beginPath(); g.arc(p[0], p[1], run.ball.radius / p[2] * scale, 0, 7); g.fillStyle = '#fff'; g.fill(); g.strokeStyle = '#33414e'; g.lineWidth = 1.4; g.stroke(); }
     }
     if (!show) return;
     g.strokeStyle = '#c9260f'; g.lineWidth = 2.6;

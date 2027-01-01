@@ -43,6 +43,7 @@ import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
 import { plan as direct, poseAt, tickAt } from './film/director.js';
 import { plan as directStreet } from './film/street.js';
+import { plan as directIdeas } from './film/ideas.js';
 import { readGround } from './film/ground.js';
 import { calm as reduced, setCalm } from './film/motion.js';
 import { playTape, stage } from './look/sound.js';
@@ -286,6 +287,7 @@ function camera(name, seconds = name === 'floor' ? 0.55 : 0.7) {
   }
   if (name === 'home' && chaos() && ui.step !== 'inspect' && portrait && TALL > 100) { camera('toys', seconds); return; } // a tower on a phone: as near as at the plunger
   if (HOUSES && streetCamera(name, seconds, portrait)) return;
+  if ((building.golf || building.wobble) && ideaCamera(name, seconds, portrait)) return;
   if (FRONT && theatreCamera(name, seconds, portrait)) return;
   if (RING && ringCamera(name, seconds, portrait)) return;
   const at = (from, to, scale = size) => jump({ position: to.map((v, i) => v + from[i] * scale * k), target: to }, seconds);
@@ -523,6 +525,28 @@ function fitPoints(points, yaw, pitch, [fx, fy], target, seconds, aside = 0) {
   }
   right.forEach((v, i) => { target[i] -= v * aside * dist * tanH; });
   jump({ position: target.map((v, i) => v + back[i] * dist), target }, seconds);
+}
+/** the jobs where the fall is not what counts have no landing zone */
+const zoneNow = () => (chaos() || state.job.task ? null : building.zones[state.job.goal]);
+/** a ball and its green, or a tower that must stand: both in one picture, from the side */
+function ideaCamera(name, seconds, portrait) {
+  if (!['home', 'street', 'lay-result', 'both'].includes(name) || chaos()) return false;
+  const after = ui.step === 'inspect', wide = !['home', 'both'].includes(name) || after || ui.step === 'job', points = [], box = (x0, y0, z0, x1, y1, z1) => { for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) points.push([x, y, z]); };
+  const area = portrait ? [0.9, name === 'street' ? 0.8 : 0.5] : ui.step === 'job' ? [0.6, 0.86] : freeArea(name);
+  if (building.wobble) { // it leans to the left or to the right: seen from the front
+    const left = after ? ui.result?.heightLeftPct ?? 100 : 100;
+    const small = after && phone(); // there the head of the page and the buttons lie over the picture
+    box(xs[0] - 3, small ? -6 : 0, zs[0], xs.at(-1) + 3, Math.max(12, TALL * left / 100) + (small ? 16 : 3), zs.at(-1));
+    if (left < 60) box(-16, 0, -14, 16, 6, 14);
+    fitPoints(points, name === 'home' && !after ? 0.5 : 0.26, name === 'street' ? 0.14 : 0.24, area, [0, TALL / 2, 0], seconds);
+    return true;
+  }
+  const g = building.golf.greens[state.job.goal], R = building.golf.radius, ball = after ? ui.run?.ball.at : null;
+  if (!after) box(xs[0], 0, zs[0], xs.at(-1), TALL + R * 2 + (ui.step === 'job' ? 9 : 1), zs.at(-1));
+  if (wide) box(g.x - (g.x ? g.hole : 12), 0, g.z - (g.z ? g.hole : 12), g.x + (g.x ? g.hole : 12), after ? 16 : 2, g.z + (g.z ? g.hole + 4 : 12));
+  if (after) { box(xs[0], 0, zs[0], xs.at(-1), 7, zs.at(-1)); if (Math.hypot(ball[0], ball[2]) < 95) box(ball[0] - R, 0, ball[2] - R, ball[0] + R, R * 2, ball[2] + R); }
+  fitPoints(points, g.x ? 0.16 : 0.98, after ? 0.5 : name === 'street' ? 0.26 : 0.34, area, [g.x / 2, 8, g.z / 2], seconds);
+  return true;
 }
 /** a street: the whole row from the front, or the open house */
 function streetCamera(name, seconds, portrait) {
@@ -1220,7 +1244,7 @@ function judge() {
   // every ring is full: then it was the order, never the number
   const MORE = ['more_charges', 'charge_supports', 'charge_ground', 'charge_standing', 'charge_carrying_walls', 'charge_core', 'charge_upper', 'charge_outer', 'charge_front'];
   const again = !s.goal && !m.early && rings().length && !ringsLeft().length && MORE.includes(rep.tip?.kind) ? { kind: 'order_again', step: 'order', text: `Same charges, new order: ${laySideOf(building, job.goal) ? 'the side where it should land first, the far side last' : 'the middle first, the sides last'}.` } : null;
-  const empty = s.goal || m.early || help() !== 'easy' ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : again ?? rep.tip;
+  const empty = s.goal || m.early || job.task || help() !== 'easy' ? 0 : ringsLeft().length, tip = empty ? { kind: 'rings', step: 'charges', text: `${empty} yellow ring${empty > 1 ? 's were' : ' was'} still empty. Put a charge on every ring: those supports carry the house.` } : again ?? rep.tip;
   const result = { ...s, ...m, used: plan().charges.length, title: rep.title, summary: rep.summary, tryThis: empty || again ? tip.text : rep.tryThis, tip, causes: rep.causes, betPct, hasBet: !!protect().bet, first, rubble: rubbleBox(building, run.pose(run.ticks)) };
   result.moment = moment(building, run, result, { fired: p.charges, empty: empty ? ringsLeft() : [], goal: job.goal });
   result.moment.img = sketch(run, result.moment);
@@ -1229,7 +1253,7 @@ function judge() {
 /** the deciding moment as a small drawing */
 function sketch(run, o) {
   const c = document.createElement('canvas'), names = labels();
-  createLastFrame(c, building).draw(run, o.tick, o.zone ? building.zones[state.job.goal] : null, { w: 240, h: 190, ids: o.first ? [] : o.ids, marks: o.first ? o.ids : [], label: (id) => names.get(id), body: o.hit?.body ?? -1, near: building.neighbours.find((n) => n.id === o.hit?.id) });
+  createLastFrame(c, building).draw(run, o.tick, o.zone ? zoneNow() : null, { w: 240, h: 190, ids: o.first ? [] : o.ids, marks: o.first ? o.ids : [], label: (id) => names.get(id), body: o.hit?.body ?? -1, near: building.neighbours.find((n) => n.id === o.hit?.id) });
   return c.toDataURL('image/jpeg', 0.9);
 }
 /** the fall is over. A failed one plays its end first; then the sheet */
@@ -1240,7 +1264,7 @@ function finish(dt) {
     const { result: r, run } = judge(), kind = endingOf(miss(r, (state.job.neighbour ?? level.neighbour)), r);
     if (!kind) { inspect(); return; }
     const W = innerWidth, H = innerHeight, side = sideways(), tall = phone() && !side, near = building.neighbours.find((n) => n.id === r.neighbourHits?.find((o) => o.hit > 0.1)?.id);
-    ending.start(kind, { building, pose: run.pose(run.ticks), ground: groundNow(), zone: building.zones[state.job.goal], near: kind === 'next' ? near : null, at: [0, 0], middle: [0, TALL * 0.55, 0],
+    ending.start(kind, { building, pose: run.pose(run.ticks), ground: groundNow(), zone: zoneNow(), near: kind === 'next' ? near : null, at: [0, 0], middle: [0, TALL * 0.55, 0],
       box: tall ? { x0: 24, x1: W - 24, y0: 90, y1: H * 0.5 } : { x0: side ? Math.min(360, W * 0.44) + 20 : 520, x1: W - 40, y0: side ? 60 : 130, y1: H - (side ? 20 : 110) }, tall: phone() ? 62 : H * 0.13 });
     ui.ended = 0; ui.endTick = Math.min(ui.tick, run.ticks - 1);
   }
@@ -1387,7 +1411,7 @@ function groundNow() {
   return grounds.get(key);
 }
 function makeFilm(run, opts) {
-  return (HOUSES ? directStreet : direct)(run, building, { ground: groundNow(), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
+  return (HOUSES ? directStreet : building.golf || building.wobble ? directIdeas : direct)(run, building, { ground: groundNow(), aspect: innerWidth / innerHeight, free: phone() && !sideways() ? [0.86, 0.72] : [0.84, 0.82], ...placesOf(run), why: opts?.only ? [] : null }, opts);
 }
 function rollFilm(next, tick = 0) {
   film = next; filmT = 0;
@@ -1525,7 +1549,7 @@ function trayJob() {
   const first = teaching() && !state.stars(state.key), floors = help() === 'hard' ? '' : bombFloors(job, building, FLOOR);
   // the jobs of this house; the other houses stand in the city
   const jobs = first ? '' : `<div class="jobs">${level.jobs.map((j, i) => `<button class="card ${j === job ? 'now' : ''}" data-act="job ${level.id} ${j.id}" aria-pressed="${j === job}"><b>Job ${i + 1}</b>${starText(state.stars(`${level.id}:${j.id}`))}</button>`).join('')}</div>`;
-  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend, the rest is yours`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Stars', `★ It falls as asked<br>★ Nothing breaks next door<br>★ ${job.wish}`]];
+  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend, the rest is yours`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Stars', `★ ${job.task ? 'The goal' : 'It falls as asked'}<br>★ ${job.more ?? 'Nothing breaks next door'}<br>★ ${job.wish}`]];
   return `${jobs}<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
     <p class="brief">${job.brief}</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}
@@ -1628,7 +1652,7 @@ function trayCharges() {
   const body = order
     ? `<h2>Which one fires first?</h2><p class="note">${press} the charges one after the other: 1, 2, 3 …</p>
       <div class="row"><b>${ui.order.length} of ${groups}</b>${btn('type cut', 'Keep it like this', 'steel')}</div>${fire}`
-    : `<h2>${hard ? 'Bring it down your way' : want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few && !(easy && few >= ringCharges()) ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
+    : `<h2>${hard ? { stands: 'Where do the holes go?', lean: 'Which columns can go?', golf: 'Send the ball your way' }[state.job.task] ?? 'Bring it down your way' : state.job.ask ?? want.text}</h2><p class="note"><b>${easy ? 'Put one on every yellow ring. Fewer is cheaper, if you dare.' : hard ? 'Choose the floors and the spots yourself.' : `Choose the spots yourself. The ${phone() ? 'floor buttons show' : 'list at the right shows'} how many each floor needs.`}</b> They fire in the order you place them. Drag across several: they go off together. ${few && !(easy && few >= ringCharges()) ? `At most ${few} charges earn the wish star${twice ? '; a thick wall takes two' : ''}.` : ''}</p>${types}${next}
       ${RING && !first ? `<div class="info">${turnWords(building, plan())} The ramp always goes first.</div>` : ''}
       <div class="row"><b>${hard ? `${done} charged` : `${done} of ${want.count} ${easy ? 'rings filled' : 'placed'}`}</b>${btn('clearfloor', FLOORS > 1 && plan().charges.some((c) => !onFloor(c.id)) ? 'Clear this floor' : 'Clear', 'steel', n ? '' : 'disabled')}${btn('brush', 'Change the order', 'steel', n > 1 ? '' : 'disabled')}</div>${fire}`;
   const paper = RING ? `<div class="drumdesk"><div id="planslot"></div>${turns(building, plan(), 'charge')}</div>` : '<div id="planslot"></div>';
@@ -1674,9 +1698,9 @@ function trayProtect() {
     ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'mats around the bombs: no flying bits, no broken windows from them')}
     ${sw('screen', `Screen · ${money(prices.screen)}`, `a tall net beside the ${(state.job.neighbour ?? level.neighbour)}: the bang breaks no windows there`)}
     ${sw('water', `Water · ${money(prices.water)}`, 'the cannon sprays the dust down: no cleaning bill')}</div>
-    <div class="row">${btn('bet', ui.betting ? 'Done' : protect().bet ? 'Change the bet' : 'Bet where it lands', ui.betting ? 'on' : '')}
+    ${state.job.task ? '' : `<div class="row">${btn('bet', ui.betting ? 'Done' : protect().bet ? 'Change the bet' : 'Bet where it lands', ui.betting ? 'on' : '')}
     ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
-    <p class="note">${protect().bet ? 'The red box on the ground is your bet.' : 'A bet is extra money: put a red box where you think the rubble will lie.'} The better it fits, the more it pays, up to ${money(100 * prices.bet)}. Only for the first firing, and only if the goal is met.</p>
+    <p class="note">${protect().bet ? 'The red box on the ground is your bet.' : 'A bet is extra money: put a red box where you think the rubble will lie.'} The better it fits, the more it pays, up to ${money(100 * prices.bet)}. Only for the first firing, and only if the goal is met.</p>`}
     <div class="row keys">${btn('firenow', 'Fire!', wraps ? 'red big' : 'big', wraps ? '' : 'disabled')}</div>`;
 }
 function trayFire() {
@@ -1707,7 +1731,7 @@ function trayInspect() {
   const [toLevel, toJob] = after ? [level, after] : r.goal && nextLevel && state.isUnlocked(nextLevel) ? [nextLevel, nextLevel.jobs[0]] : [];
   const next = toJob && r.goal && !teaching() ? btn(`job ${toLevel.id} ${toJob.id}`, `Next: ${toLevel === level ? toJob.title : toLevel.name}`, 'red big') : '';
   const again = btn('change', 'Try again', won && next ? 'steel' : 'red big');
-  const stuck = !r.down && !r.ball ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
+  const stuck = !r.down && !r.ball && !r.task ? `<div class="row">${btn('emergency', `Emergency charges (+${money(prices.extraRound)})`)}${btn('ball', `Wrecking ball (−${money(prices.ball)}, no fee)`, 'steel')}</div>` : '';
   const wrap = r.tip?.kind === 'windows_wrap' && !protect().wrap ? `<div class="row">${btn('wrapagain', `Wrap and fire again · ${money(new Set(plan().charges.map((c) => c.id)).size * prices.wrap)}`)}</div>` : '';
   const cleanReasons = [];
   if (r.early) cleanReasons.push('nobody had closed the street yet');
@@ -1734,7 +1758,7 @@ function trayInspect() {
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
   const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '★' : '☆'}</i><b>${name}</b><span>${text}</span></li>`;
-  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${/charges/.test(state.job.wish) ? ` You used ${r.used}.` : ''}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const starNote = r.task ? `<ul class="starlist">${r.task.rows.map((o) => goalRow(...o)).join('')}</ul>` : `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${/charges/.test(state.job.wish) ? ` You used ${r.used}.` : ''}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
   const told = !r.ball; // say at once what each star is for
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
@@ -1866,7 +1890,7 @@ function render() {
   root.style.setProperty('--side', `${Math.round(Math.min(360, innerWidth * 0.44))}px`);
   if (ui.phase === 'idle' && step !== 'inspect') {
     syncLoads();
-    ground.zone(chaos() || (SCHOOL && !['see', 'order', 'again', 'done'].includes(school?.id)) ? null : building.zones[state.job.goal], 'landing zone');
+    ground.zone(chaos() || (SCHOOL && !['see', 'order', 'again', 'done'].includes(school?.id)) ? null : zoneNow(), 'landing zone');
     ground.bet(step === 'protect' ? protect().bet : null, 'your bet', ui.betting);
     ground.house(ui.betting ? { x0: xs[0] - 0.3, x1: xs[xs.length - 1] + 0.3, z0: zs[0] - 0.3, z1: zs[zs.length - 1] + 0.3 } : null, ui.betting ? 'house' : '');
     view.setCut(ui.floor);
@@ -2131,8 +2155,8 @@ function frame(now) {
     const cur = activeRun();
     const lit = !ui.showLast && ui.cause >= 0 ? new Set(ui.result.causes[ui.cause].members) : null;
     ground.loads(ui.loads ? cur : null, Math.min(ui.tick, cur.ticks), lit);
-    if (ui.last && ui.beside && !phone()) lastFrame.draw(ui.last, ui.tick, building.zones[state.job.goal]);
-    ground.zone(chaos() ? null : building.zones[state.job.goal], 'landing zone');
+    if (ui.last && ui.beside && !phone()) lastFrame.draw(ui.last, ui.tick, zoneNow());
+    ground.zone(zoneNow(), 'landing zone');
     ground.bet(protect().bet, `your bet: ${ui.result.betPct} %`);
   }
   // the order: flashes, never the fall

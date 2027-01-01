@@ -8,6 +8,9 @@ const LINES = { // what is said, one of them each time
   early: ['I didn’t press anything!', 'That was not me!'],
   hill: ['Nice. A new hill.', 'I ordered a hole, not a hill.'],
   walk: ['The yellow zone is over HERE!', 'So close. Well. Not close.'],
+  fell: ['It was fine a second ago!', 'Nobody breathe … too late.'],
+  more: ['That is it? It did not even notice.', 'I have seen cheese with more holes.'],
+  golf: ['FORE!', 'It was the wind.'],
   front: ['That was the bit we wanted to keep!', 'My beautiful front!'],
 };
 const CRY = { bakery: ['My bread!', 'My cakes!'], 'music school': ['My piano!', 'That was my drum kit!'], 'office block': ['My meeting!'], 'boat house': ['My boat!'], 'tram depot': ['My tram!'], workshop: ['My workshop!'], 'corner shop': ['My shop!'] };
@@ -15,7 +18,7 @@ const HOUSE = ['My flowers!', 'I was in the bath!', 'My window!'];
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 /** Which end a fall gets, or null for none. kind: what the sheet's drawing says (result.js miss) */
-export const endingOf = (kind, r) => (kind === 'early' ? kind : r.neighbourHits?.some((n) => n.hit > 0.1) ? 'next' : kind === 'next' || kind === 'wish' ? null : kind);
+export const endingOf = (kind, r) => (kind === 'early' ? kind : r.neighbourHits?.some((n) => n.hit > 0.1) ? 'next' : ['next', 'wish', 'putt'].includes(kind) ? null : kind);
 
 export function createEnding(view, rigs, { sounds, stage, toScreen, bakery }) {
   const workers = createCrew(view, rigs, { sounds, gone: () => false }), town = createCrew(view, rigs, { sounds, gone: () => false, town: bakery ? 'baker' : 'plain' });

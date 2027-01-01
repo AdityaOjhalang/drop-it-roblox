@@ -213,7 +213,7 @@ export function measure(building, run, goal, floors) {
     fallenPct: res.fallenPct ?? (slabs ? (fallen / slabs) * 100 : 0),
     top, heightLeftPct, dx: dx / slabs, dz: dz / slabs,
     neighbours: res.neighbours ? res.neighbours.filter((n) => n.hit > hurts(res)).length : neighbourHits.filter((n) => n.hit > 0.1).length,
-    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses, front: res.front, spiral: res.spiral,
+    neighbourHits, early: !!res.early, blow: !!res.blow, houses: res.houses, front: res.front, spiral: res.spiral, task: res.task,
   };
 }
 
@@ -252,6 +252,8 @@ function edgeSupports(building, floor, side) {
  */
 export function planTip({ building, job, plan, fired, protect, res = {}, m = {}, s, prices, misses }) {
   if (s.stars >= 3) return { text: '', step: null, kind: 'clean_job', cleanJob: true };
+
+  if (res.task) return { text: res.task.tip || 'Same plan, next star: the three lines above say what is missing.', step: 'charges', kind: 'task' };
 
   if (building.houses) {
     const tip = streetTip({ building, job, plan, fired, protect, res, s, prices, misses });

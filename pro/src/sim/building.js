@@ -22,6 +22,8 @@ import theDominoes from './buildings/the-dominoes.js';
 import thePins from './buildings/the-pins.js';
 import theThrone from './buildings/the-throne.js';
 import theCake from './buildings/the-cake.js';
+import theWobble from './buildings/the-wobble.js';
+import theTee from './buildings/the-tee.js';
 import trainingHouse from './buildings/training-house.js';
 import { frontBodies, propId, tieId } from './front-view.js';
 import { createLoad } from './load.js';
@@ -109,6 +111,7 @@ export function expand(table) {
       for (const h of table.heavy ?? []) if (h.bays.some(([a, b]) => a === i && b === j)) extra += h.mass * h.floors.filter((f) => f >= group[s].first && f < group[s].first + n).length;
       const bal = table.balconies, parts = [{ pos: [0, 0, 0], size: [w - 0.06, PLATE, d - 0.06] }], balcony = !!bal && facade.some((f) => f.side === bal.side);
       if (balcony) { const sign = bal.side[1] === '+' ? 1 : -1, alongX = bal.side[0] === 'z'; parts.push({ pos: alongX ? [0, 0, sign * (d + bal.depth) / 2] : [sign * (w + bal.depth) / 2, 0, 0], size: alongX ? [w - 0.4, 0.2, bal.depth] : [bal.depth, 0.2, d - 0.4] }); }
+      if (table.rim && s === S - 1) for (const { side } of facade) { const { high, thick } = table.rim, sign = side[1] === '+' ? 1 : -1, y = (PLATE + high) / 2; parts.push(side[0] === 'x' ? { pos: [sign * (w - thick) / 2, y, 0], size: [thick, high, d - 0.06] } : { pos: [0, y, sign * (d - thick) / 2], size: [w - 0.06, high, thick] }); } // the edge of a cup
       addBody({ id: `F${s + 1}-${LX[i]}${LZ[j]}`, kind: 'slab', storey: s, pos: [(X[i] + X[i + 1]) / 2, y0 + H - PLATE / 2, (Z[j] + Z[j + 1]) / 2], size: [w - 0.06, PLATE, d - 0.06], parts, ...(balcony && { balcony: bal }), ...(extra && { heavy: extra }), ...(wide && { swell: wide / 2 }),
         mass: Math.round((w - 0.06) * (d - 0.06) * table.floorMass * n) + extra, floors: n, material: 'concrete', rooms: [roomId(i, j, s)], facade, ...(table.shape && { room, open: !over, edges: [['x-', i - 1, j], ['x+', i + 1, j], ['z-', i, j - 1], ['z+', i, j + 1]].filter(([, a, b]) => !has(a, b, s) && !has(a, b, s + 1)).map(([side]) => side) }), beams: ['x-', 'x+', 'z-', 'z+'].map((side) => ({ side })), nodes: [node(i, j), node(i + 1, j), node(i, j + 1), node(i + 1, j + 1)] });
     }
@@ -119,10 +122,11 @@ export function expand(table) {
   const grid = { ...table.grid, floors, storeys: S, levels, names, height: one };
   for (const m of members) m.short = m.name.split(',')[0]; // to say or show without the floor
   const { id, name, neighbours, zones, goals, prices } = table;
-  const building = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, ...(table.look && { look: table.look }), ...(bare && { bare, shape: table.shape }), index: new Map(members.map((m, i) => [m.id, i])) };
+  const building = { id, name, grid, members, bodies, rooms, neighbours, zones, goals, prices, sides: table.sides ?? {}, ties: table.ties ?? {}, shockFull: table.shockFull, belts, ...(table.look && { look: table.look }), ...(table.golf && { golf: table.golf }), ...(table.wobble && { wobble: true }), ...(table.hinge && { hinge: table.hinge }), ...(table.sturdy && { sturdy: table.sturdy }), ...(bare && { bare, shape: table.shape }), index: new Map(members.map((m, i) => [m.id, i])) };
   if (!table.shape) return building;
   const load = createLoad(building).flow(); // every column is as strong as its load at rest asks for
-  members.forEach((m, i) => { m.strength = Math.max(table.columns.least, load.carries[i] / table.columns.use); });
+  const foot = new Map(members.map((m, i) => [m.nodes[0], load.carries[i]]).reverse()), { even = 0 } = table.columns; // even: this share of every column is as strong as the lowest one has to be. So the upper ones have less to do
+  members.forEach((m, i) => { m.strength = Math.max(table.columns.least, (even ? foot.get(m.nodes[0]) * even + load.carries[i] * (1 - even) : load.carries[i]) / table.columns.use); });
   return building;
 }
 
@@ -236,3 +240,5 @@ addBuilding(theDominoes);
 addBuilding(thePins);
 addBuilding(theThrone);
 addBuilding(theCake);
+addBuilding(theWobble);
+addBuilding(theTee);

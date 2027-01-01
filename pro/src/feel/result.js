@@ -13,11 +13,17 @@ const MISS = {
   hill: ['The town has a new hill.', `<path d="M4 54l13-20 6 5 11-25 10 17 6-4 16 27z"/><path ${RED} d="M34 14V2l13 5-13 4"/>`],
   walk: ['It is down. It just went for a walk.', `<path d="${HEAP}" transform="translate(4 -10)"/><path d="M28 44v10h6M46 44v10h6M31 34v2M41 34v2"/><path ${RED} d="M4 14h16M14 8l7 6-7 6"/>`],
   front: ['The front was meant to stay.', `<path d="M10 54V20h30v34z"/><path d="M16 27h6v7h-6zM28 27h6v7h-6zM16 41h6v7h-6zM28 41h6v7h-6z"/><path ${RED} d="M46 16q14 4 18 24M59 35l5 6 4-7M5 12l40 46"/>`],
+  fell: ['It lay down. It was tired.', `<path d="${HEAP}"/><path d="M24 46v3M36 46v3"/><path ${RED} d="M18 30l6-22 12 4-7 20M44 14q9 3 12 12M58 20l-2 7-6-4"/>`],
+  more: ['It did not even notice.', `<path d="${HOUSE}"/><path d="M26 29h6M41 29h6M29 42h14"/><path ${RED} d="M58 14q7-3 5-9M60 24q9-1 9-9"/>`],
+  golf: ['Fore! Mind your heads.', `<circle cx="44" cy="40" r="13"/><path d="M39 36v1M47 34v1M43 42v1M50 41v1M6 54h60"/><path ${RED} d="M28 40h-8M29 32l-7-5M30 48l-7 3M10 54V12l13 5-13 5"/>`],
+  putt: ['One putt away. He counts strokes.', `<circle cx="24" cy="43" r="11"/><path d="M20 39v1M27 38v1M24 45v1M4 54h38M56 54h12"/><path ${RED} d="M49 54V10l14 6-14 6"/>`],
   wish: ['So close. The client sighs.', `<circle cx="34" cy="32" r="21"/><path d="M22 27q4-4 8 0M38 27q4-4 8 0M27 43h14"/><path ${RED} d="M58 22q7-3 5-9M60 32q9-1 9-9"/>`],
 };
 export function miss(r, neighbour) {
   if (r.early) return 'early';
   if (r.ball) return 'ball';
+  if (r.task?.kind === 'golf') { if (r.task.why === 'neighbour') { MISS.next[0] = 'Next door felt that one.'; return 'next'; } return r.goal ? (r.wish ? null : 'putt') : r.task.why === 'stays' && !r.down ? 'up' : 'golf'; }
+  if (r.task) return r.goal ? null : r.task.why === 'more' || !r.task.count ? 'more' : 'fell';
   if (!r.down) return 'up';
   if (['hangs', 'stands'].includes(r.front?.why)) return 'up'; // the front wall is fine, the house is the one that stayed
   if (!r.goal && r.front && r.front.why !== 'neighbour') return 'front';

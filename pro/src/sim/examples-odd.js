@@ -13,7 +13,7 @@ const middle = (id, goal, step) => cut(id, goal, 0, (x, z) => Math.max(Math.abs(
 /** Plans of several floors: lists of names, one after the other, half a second apart; the next floor a second later. */
 const list = (building, goal, groups, step = 0.5) => { let t = -step; return { building, goal, prep: [], charges: groups.flatMap(([storey, names], i) => { t += i && groups[i - 1][0] !== storey ? 1 : step; return names.split(' ').map((n) => ({ id: `${n}-${storey}`, type: 'cut', delay: r(t) })); }) }; };
 
-const M = 'the-mushroom', P = 'the-pyramid', T = 'the-t', C = 'the-chair', A = 'the-arch', R = 'the-robot', Z = 'the-zigzag', H = 'the-hourglass', O = 'the-donut', S = 'the-stairs', D = 'the-dino', W = 'the-twins', N = 'the-dominoes', K = 'the-pins', TH = 'the-throne', CA = 'the-cake';
+const M = 'the-mushroom', P = 'the-pyramid', T = 'the-t', C = 'the-chair', A = 'the-arch', R = 'the-robot', Z = 'the-zigzag', H = 'the-hourglass', O = 'the-donut', S = 'the-stairs', D = 'the-dino', W = 'the-twins', N = 'the-dominoes', K = 'the-pins', TH = 'the-throne', CA = 'the-cake', WO = 'the-wobble', TE = 'the-tee';
 export const mushroomPlans = { footprint: {
   good: [['Row by row from the front', rows(M, 'footprint', 4.5, 4.5, 0.5)]],
   second: [['Two rows, the back one stays', rows(M, 'footprint', 4.5, 4.5, 0.5, 2)]],
@@ -102,6 +102,27 @@ export const cakePlans = { footprint: {
 } };
 second(TH, thronePlans, 'front', 'footprint', ['The middle rows first, then the front row', 'B5 C5 E5 F5 B3 C3 E3 F3 / B6 C6 E6 F6'], ['The front legs first', 'B5 C5 B6 C6 E5 F5 E6 F6'], ['Too few: only the front row', 'B6 C6 E6 F6']);
 second(CA, cakePlans, 'footprint', 'left', ['Three lines from the left, the corners stay', 'A2 A3 A4 A5 / B2 B3 B4 B5 / C2 C3 C4 C5'], ['From the right', 'F / E / D'], ['Too few: only the left line', 'A']);
+/** the same names on several floors, from the top down */
+const floors = (names, ...on) => on.map((s) => [s, names]);
+export const wobblePlans = { stands: {
+  good: [['The four corners of the five top floors', list(WO, 'stands', floors('A1 A3 C1 C3', 13, 12, 11, 10, 9))]],
+  second: [['The middles of the sides, top floors', list(WO, 'stands', [...floors('A2 C2 B1 B3', 13, 12, 11), [10, 'A2 C2']])]],
+  obvious: [['The twenty corners at the same moment', { building: WO, goal: 'stands', prep: [], charges: [13, 12, 11, 10, 9].flatMap((s) => ['A1', 'A3', 'C1', 'C3'].map((n) => ({ id: `${n}-${s}`, type: 'cut', delay: 0 }))) }]],
+  few: [['Too few: only the top corners', list(WO, 'stands', floors('A1 A3 C1 C3', 13))]],
+  wrong: [['The corners of the lowest five floors', list(WO, 'stands', floors('A1 A3 C1 C3', 4, 3, 2, 1, 0))]],
+}, lean: {
+  good: [['The left line of the 6th and the 5th floor', list(WO, 'lean', floors('A1 A2 A3', 6, 5))]],
+  second: [['The same, one floor higher', list(WO, 'lean', floors('A1 A2 A3', 7, 6))]],
+  obvious: [['The left line of the ground floor', list(WO, 'lean', floors('A1 A2 A3', 0))]],
+  few: [['Too high up', list(WO, 'lean', floors('A1 A2 A3', 13))]], wrong: [['The right line', list(WO, 'lean', floors('C1 C2 C3', 7, 6))]],
+} };
+export const teePlans = { front: {
+  good: [['The front row, the middle row, then one column at the back', list(TE, 'front', [[0, 'B4 C4 D4'], [0, 'B3 C3 D3'], [0, 'C2']])]],
+  obvious: obvious(TE, 'front'), few: [['Too few: only the front row', list(TE, 'front', [[0, 'B4 C4 D4']])]], wrong: [['From the back', list(TE, 'front', [[0, 'B2 C2 D2'], [0, 'B3 C3 D3'], [0, 'B4 C4 D4']])]],
+}, right: {
+  good: [['The right and the middle line at the same moment', list(TE, 'right', [[0, 'D2 D3 D4 C2 C3 C4']])]],
+  obvious: obvious(TE, 'right'), few: [['Too few: only the right line', list(TE, 'right', [[0, 'D2 D3 D4']])]], wrong: [['From the left', list(TE, 'right', [[0, 'B2 B3 B4'], [0, 'C2 C3 C4'], [0, 'D2 D3 D4']])]],
+} };
 export const examplesOf = (plans) => Object.fromEntries(Object.entries(plans).map(([goal, { obvious, good }]) => [goal, { bad: obvious[0][1], good: good[0][1] }]));
 export const dominoPlans = { right: {
   good: [['The first domino: the side next to the row, then the far side', list(N, 'right', [[0, 'B1 B2 B3'], [0, 'A1 A2 A3']])]],

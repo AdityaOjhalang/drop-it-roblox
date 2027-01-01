@@ -28,6 +28,7 @@ function rules(p, o, k) {
   }
   if (p.k === 'cyl' && p.st === 'slab') { k.plates({ ...p, k: 'box', c, s: [p.r * 1.5, p.b[1] - p.a[1], p.r * 1.5] }, 1, 2, 2, 'slab'); return true; } // its round floor
   if (p.k !== 'box') return false;
+  if (o.kind === 'column' && p.face) { k.loose('thing', c); return true; } // a wooden block of the Wobbly Tower: it flies out whole
   if (o.kind === 'column') { k.lengths(p, 1, [k.r(-0.25, -0.6), k.r(0.6, 0.25)], 'column', 1.1, k.few ? 2 : 5); return true; } // three lengths, broken slantwise: no cubes
   if (o.kind !== 'slab') return false;
   if (p.m === 'panel' && k.edge && thin !== 1 && s[long] > 1) { k.face(k.plates(p, thin, k.few ? 2 : Math.max(2, Math.round(s[long] / 1.5)), 1, 'block', p.m, 0.5, EDGE)); return true; } // the bands and the edge of a roof

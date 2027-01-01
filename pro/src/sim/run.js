@@ -6,12 +6,15 @@ import { explainDrum } from './explain-drum.js';
 import { explainStreet } from './explain-street.js';
 import { explainTowers, towerLog } from './explain-towers.js';
 import { explainTheatre } from './explain-theatre.js';
+import { explainGolf, explainWobble } from './explain-task.js';
 import { createFront } from './front.js';
+import { createBall, golfGround } from './golf.js';
 import { createRocks, waitOf } from './rocks.js';
 import { tame } from './toys.js';
 import { G } from './load.js';
 import { checkPlan, prepared } from './plan.js';
 import { KNOCK, LOAD, PHYS } from './tune.js';
+import { createWobble } from './wobble.js';
 
 // Everything stands still (fixed bodies) until the load rules say that something is loose. Then all pieces above that
 // storey become moving bodies, tied together by joints that bend at a set force and tear at a set angle.
@@ -49,7 +52,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   const B = bodies.length, M = members.length, S = grid.storeys, levels = grid.levels, first = bodies0 * POSE_STRIDE;
   const NZ = grid.z.length, NODES = ring ? ring.nodes : grid.x.length * NZ;
   const wide = [grid.x.at(-1) - grid.x[0], grid.z.at(-1) - grid.z[0]], bay = ring?.bay ?? [wide[0] / (grid.x.length - 1), wide[1] / (NZ - 1)];
-  const centre = [(grid.x[0] + grid.x.at(-1)) / 2, (grid.z[0] + grid.z.at(-1)) / 2], load = prepared(plan, BUILDING);
+  const centre = [(grid.x[0] + grid.x.at(-1)) / 2, (grid.z[0] + grid.z.at(-1)) / 2], load = prepared(plan, BUILDING), wobble = BUILDING.wobble && createWobble(BUILDING, load);
 
   // the order of the entries in the plan must not matter
   const charges = (plan.charges ?? []).filter((c) => BUILDING.index.has(c.id)).map((c) => ({ m: memberIndex(c.id), type: c.type, tick: LEAD + Math.round(c.delay * 10) * 6 }))
@@ -152,13 +155,20 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   };
 
   // --- things that happen -------------------------------------------------------------------
-  const wake = (i) => { if (!moving[i] && !absent[i]) { moving[i] = 1; rigid[i].setBodyType(RAPIER.RigidBodyType.Dynamic, true); } };
+  const wake = (i) => { if (!moving[i] && !absent[i]) { moving[i] = 1; if (wobble) lend(i); rigid[i].setBodyType(RAPIER.RigidBodyType.Dynamic, true); } };
+  /** a piece of the wobbly tower leaves its storey where it is now, as fast as that swings */
+  function lend(i) {
+    const p = P(i), o = p - stride, v = (k) => (tick ? (poses[p + k] - poses[o + k]) * TICK_HZ : 0);
+    rigid[i].setTranslation({ x: poses[p], y: poses[p + 1], z: poses[p + 2] }, false); rigid[i].setRotation({ x: poses[p + 3], y: poses[p + 4], z: poses[p + 5], w: poses[p + 6] }, false);
+    if (!wobble.held) thrown.push([i, v(0), v(2)]);
+  }
   let released = S; // everything above this storey moves
   const cut = new Uint8Array(S); // storeys that let go before a lower one did
   function release(s) {
     if (s >= released) return;
     bodies.forEach((b, i) => { if (b.storey > s || (b.storey === s && b.kind === 'slab')) wake(i); });
     released = s; cut[s] = 1;
+    if (wobble && !wobble.held) { bodies.forEach((b, i) => { if (!moving[i] && !absent[i]) lend(i); }); wobble.hold(); }
     emit('release', -1, 1, null, s, [centre[0], levels[s + 1], centre[1]]);
     log.push({ type: 'release', tick, storey: s });
     if (chain) give(s);
@@ -267,6 +277,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   function fire(c) {
     const m = members[c.m], i = m.body;
     emit('blast', i, 1, m.id);
+    wobble?.bang(m.storey, tick);
     if (c.type === 'mega') { events.at(-1).boost = 2.4; log.push({ type: 'boom', tick, member: c.m }); hurt[c.m] = 9; bang(m.pos, 15, 16); return; }
     log.push({ type: 'boom', tick, member: c.m });
     if (load.gone[c.m]) { log.push({ type: 'wasted', tick, member: c.m }); return; }
@@ -322,7 +333,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   }
   function quake(k) {
     if (levels[S] - levels[k + 1] < ties.shakeHigh) return;
-    for (const n of hits) if (n.hit < 0.2 && max(n.x0 - grid.x.at(-1), grid.x[0] - n.x1, n.z0 - grid.z.at(-1), grid.z[0] - n.z1) < LOAD.shakeFar) { n.hit = 0.2; if (!n.tick) { n.tick = tick; n.first = -1; n.shaken = k; } }
+    if (!BUILDING.golf) for (const n of hits) if (n.hit < 0.2 && max(n.x0 - grid.x.at(-1), grid.x[0] - n.x1, n.z0 - grid.z.at(-1), grid.z[0] - n.z1) < LOAD.shakeFar) { n.hit = 0.2; if (!n.tick) { n.tick = tick; n.first = -1; n.shaken = k; } }
   }
   const together = new Float64Array(S), flat = new Uint8Array(S), thrown = [];
   const supports = members.filter((m) => m.storey === 0 && m.kind !== 'partition' && m.kind !== 'stair' && m.kind !== 'ramp').length; // a turn is no support of its own in these counts
@@ -356,7 +367,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   const feels = (s) => {
     // rule "spiral": two or more turns in a row lock their floors and take the knock. One turn alone, loose at both ends, takes little
     if (spiral && load.whole(s)) return load.whole(s - 1) || load.whole(s + 1) ? spiral.feel.chain : spiral.feel.single;
-    if (!belts) return 1;
+    if (!belts) return BUILDING.sturdy ?? 1; // sturdy: made of thick pieces, a landing breaks less of it
     const k = belts.section[s];
     if (!open[k] && belts.section.some((o, l) => o === k && belts.over[l] < 0 && lost[l].length > supports * belts.share)) { open[k] = 1; log.push({ type: 'open', tick, section: k }); }
     return open[k] ? 1 : belts.feel;
@@ -400,7 +411,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
     let energy = 0, downward = 0;
     for (let i = 0; i < B; i++) {
       const p = P(i), body = rigid[i];
-      if (!moving[i]) { if (tick) for (let k = 0; k < POSE_STRIDE; k++) poses[p + k] = poses[p + k - stride]; else { poses.set(bodies[i].pos, p); if (absent[i]) poses[p + 1] = -50; poses[p + 6] = 1; } continue; }
+      if (!moving[i]) { if (wobble && !wobble.held && !absent[i]) { wobble.place(bodies[i], poses, p); if (tick % 6 === 0) rigid[i].setTranslation({ x: poses[p], y: poses[p + 1], z: poses[p + 2] }, false); } else if (tick) for (let k = 0; k < POSE_STRIDE; k++) poses[p + k] = poses[p + k - stride]; else { poses.set(bodies[i].pos, p); if (absent[i]) poses[p + 1] = -50; poses[p + 6] = 1; } continue; }
       const t = body.translation(at), q = body.rotation(), v = body.linvel(at2), k = i * 3;
       poses[p] = t.x; poses[p + 1] = t.y; poses[p + 2] = t.z; poses[p + 3] = q.x; poses[p + 4] = q.y; poses[p + 5] = q.z; poses[p + 6] = q.w;
       old[k] = vel[k]; old[k + 1] = vel[k + 1]; old[k + 2] = vel[k + 2];
@@ -554,6 +565,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   function loads() {
     load.flow();
     if (chain) lever();
+    wobble?.press();
     for (let m = 0; m < M; m++) {
       const u = load.use[m];
       if (u > 0.7 && told[m] < 1) { told[m] = 1; emit('creak', members[m].body, u - 0.4, members[m].id); }
@@ -580,7 +592,8 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
   }
   function after() {
     tick++;
-    const quiet = read();
+    wobble?.step();
+    const quiet = read() && (!wobble || wobble.still);
     lean();
     crumble();
     unlay();
@@ -592,7 +605,7 @@ function createHouse(BUILDING, { plan, world, hits, poses, uses, stride, many, e
     if ((calm === 15 || tick > lastCharge + 600 && tick % 60 === 0) && dangle()) calm = 0;
   }
   return {
-    before, after, feel, burstAt, drive, log, knocks, swing, knock, load, absent, smashed, joints, early, rest, moving, rigid, nodeBodies,
+    before, after, feel, burstAt, drive, log, knocks, swing, knock, wobble, load, absent, smashed, joints, early, rest, moving, rigid, nodeBodies,
     get calm() { return calm; },
     get hash() { return hash; },
     mass: bodies.reduce((s, b, i) => s + (absent[i] ? 0 : b.mass), 0),
@@ -607,22 +620,24 @@ export function createRun(plan, { ghost = false } = {}) {
   const BUILDING = getBuilding(plan.building), parts = BUILDING.houses ?? BUILDING.towers, chain = !!parts, wall = BUILDING.front ?? null, stride = BUILDING.bodies.length * POSE_STRIDE, M = BUILDING.members.length;
   const lastCharge = LEAD + max(0, ...(plan.charges ?? []).map((c) => Math.round(c.delay * 10) * 6));
   const chaos = plan.chaos ?? null, gravity = chaos?.moon ? G * 0.22 : G;
-  const MAX_TICKS = chaos ? lastCharge + Math.round(((chaos.moon ? 34 : 24) + waitOf(chaos.rocks)) * TICK_HZ) : chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6)) * TICK_HZ;
+  const golf = BUILDING.golf, goal = plan.goal ?? Object.keys(BUILDING.goals)[0];
+  const MAX_TICKS = chaos ? lastCharge + Math.round(((chaos.moon ? 34 : 24) + waitOf(chaos.rocks)) * TICK_HZ) : chain || wall ? lastCharge + (chain ? 22 : 20) * TICK_HZ : (18 + floor(BUILDING.grid.levels.at(-1) / 6) + (golf ? 12 : 0)) * TICK_HZ;
   const poses = new Float32Array((MAX_TICKS + 1) * stride), uses = new Float32Array((MAX_TICKS + 1) * M), events = [], changes = [];
-  const hits = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(plan.goal ?? Object.keys(BUILDING.goals)[0])).map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
+  const hits = BUILDING.neighbours.filter((n) => !n.goals || n.goals.includes(goal)).map((n) => ({ ...n, hit: 0, tick: 0, by: new Set() }));
 
   const world = new RAPIER.World({ x: 0, y: -gravity, z: 0 });
   world.timestep = DT;
   world.numSolverIterations = BUILDING.ties.iterations ?? PHYS.iterations;
   const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  world.createCollider(RAPIER.ColliderDesc.cuboid(chain ? 300 : 200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
+  if (golf) golfGround(RAPIER, world, fixed, golf.greens[goal]); else world.createCollider(RAPIER.ColliderDesc.cuboid(chain ? 300 : 200, 5, 200).setTranslation(0, -5, 0).setFriction(0.8), fixed);
   for (const n of hits) world.createCollider(RAPIER.ColliderDesc.cuboid((n.x1 - n.x0) / 2, n.height / 2, (n.z1 - n.z0) / 2).setTranslation((n.x0 + n.x1) / 2, n.height / 2, (n.z0 + n.z1) / 2), fixed);
   const owner = new Map(), queue = chain || wall ? new RAPIER.EventQueue(true) : null; // owner: collider -> [house, body], or ['front', piece]
   // the rule for neighbours also counts what rubble does to the wall that must stay. It has its own bodies
   if (wall) { const wide = wall.width * wall.strips.length / 2; hits.push({ id: 'front', name: wall.name, x0: -wide, x1: wide, z0: wall.z - wall.thick / 2, z1: wall.z + wall.thick / 2, height: wall.storeys * wall.height, blow: wall.blow, hit: 0, tick: 0, by: new Set(), list: [] }); }
   const houses = (parts ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost, bang }));
-  function bang(...a) { return [...houses.map((h) => h.burstAt(...a)), front && typeof a[0] === 'function' && front.strike(a[0])].some(Boolean); }
-  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); }, events, BUILDING, goal: plan.goal, ticks: MAX_TICKS, lead: LEAD });
+  const ball = golf && createBall(BUILDING, { RAPIER, world, goal, ticks: MAX_TICKS, events });
+  function bang(...a) { if (ball && typeof a[0] !== 'function') ball.kick(...a); return [...houses.map((h) => h.burstAt(...a)), front && typeof a[0] === 'function' && front.strike(a[0])].some(Boolean); }
+  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); ball?.drive(fn); }, events, BUILDING, goal: plan.goal, ticks: MAX_TICKS, lead: LEAD });
   const front = wall && createFront(BUILDING, { plan, world, owner, poses, stride, events, changes });
   let tick = 0, done = false, result = null;
 
@@ -639,20 +654,22 @@ export function createRun(plan, { ghost = false } = {}) {
   function step() {
     for (const h of houses) h.before();
     front?.before(houses[0]);
+    ball?.before(tick, houses[0].moving.some(Boolean));
     rocks?.before(tick);
     if (queue) { world.step(queue); queue.drainContactForceEvents(meet); } else world.step();
     tick++;
     for (const h of houses) h.after();
     front?.after();
+    ball?.after(tick);
     rocks?.after(tick);
     if (chaos) tame(world);
-    if ((!rocks || rocks.done) && houses.every((h) => h.calm > 50) && (!front || front.calm > 50) || tick === MAX_TICKS) finish();
+    if ((!rocks || rocks.done) && (houses.every((h) => h.calm > 50) || (ball?.loose && tick > lastCharge + 10 * TICK_HZ)) && (!front || front.calm > 50) && (!ball || ball.done) || tick === MAX_TICKS) finish();
   }
 
   function finish() {
     events.push({ tick, type: 'settled', x: 0, y: 0, z: 0, strength: 0, body: -1, member: null, storey: 0 });
     const facts = { plan, check, BUILDING, poses, tick, stride, hits, LEAD };
-    result = BUILDING.towers ? explainTowers({ ...facts, houses, log: towerLog(BUILDING, houses) }) : chain ? explainStreet({ ...facts, houses }) : front ? explainTheatre({ ...facts, front, house: houses[0], events }) : BUILDING.spiral ? explainDrum({ ...facts, ...houses[0] }) : explain({ ...facts, ...houses[0] });
+    result = BUILDING.towers ? explainTowers({ ...facts, houses, log: towerLog(BUILDING, houses) }) : chain ? explainStreet({ ...facts, houses }) : golf ? explainGolf({ ...facts, ...houses[0], ball }) : houses[0].wobble ? explainWobble({ ...facts, ...houses[0] }) : front ? explainTheatre({ ...facts, front, house: houses[0], events }) : BUILDING.spiral ? explainDrum({ ...facts, ...houses[0] }) : explain({ ...facts, ...houses[0] });
     done = true;
     dispose();
   }
@@ -664,14 +681,14 @@ export function createRun(plan, { ghost = false } = {}) {
     get done() { return done; },
     get progress() { return done ? 1 : min(0.99, tick / max(lastCharge + 420, tick + 30)); },
     get ticks() { return tick; },
-    fireTick: LEAD, goal: plan.goal ?? Object.keys(BUILDING.goals)[0],
+    fireTick: LEAD, goal,
     pose: (t) => poses.subarray(max(0, min(tick, floor(t))) * stride, (max(0, min(tick, floor(t))) + 1) * stride),
     use: (t) => uses.subarray(max(0, min(tick, floor(t))) * M, (max(0, min(tick, floor(t))) + 1) * M),
-    events, changes, houses, front, rocks: rocks?.list ?? [], moon: !!chaos?.moon,
+    events, changes, houses, front, ball, rocks: rocks?.list ?? [], moon: !!chaos?.moon,
     get log() { return BUILDING.towers ? towerLog(BUILDING, houses) : houses[0].log; }, // in a street every house has its own: houses[k].log
     knocks: houses[0].knocks, swing: houses[0].swing,
     get result() { return result; },
-    get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } if (front) x = imul(imul(0x811c9dc5 ^ houses[0].hash, 16777619) ^ front.hash, 16777619); return (x >>> 0).toString(16).padStart(8, '0'); },
+    get hash() { let x = houses[0].hash; if (chain) { x = 0x811c9dc5; for (const h of houses) x = imul(x ^ h.hash, 16777619); } if (front) x = imul(imul(0x811c9dc5 ^ houses[0].hash, 16777619) ^ front.hash, 16777619); if (ball) x = imul(x ^ ball.hash, 16777619); return (x >>> 0).toString(16).padStart(8, '0'); },
     dispose,
   };
 }

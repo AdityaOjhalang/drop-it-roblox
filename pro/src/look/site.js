@@ -851,11 +851,12 @@ export function* buildSite(M, { detail = 1, trees = detail, building = null, goa
     }
 
     // shared perimeter fences (front, west, back), cones, barriers, equipment clear of neighbours & drop zones
-    fence(L, 33, 4, 33); fence(11, 33, R, 33); fence(L, -14, R, -14);
+    const open = !!building.golf; // the fairway begins at the tower: nothing in front of it
+    fence(L, -14, R, -14); if (!open) { fence(L, 33, 4, 33); fence(11, 33, R, 33); }
     if (!building.houses) fence(L, -14, L, 33);
-    for (let x = 4.6; x < 11; x += 1.5) cone(x, 33);
-    for (let i = 0; i < 9; i++) cone(-19 + i * 5.2 + r(0.5), frontRoadZ + 0.5 + r(0.3), 0.02);
-    for (let i = 0; i < 6; i++) {
+    if (!open) for (let x = 4.6; x < 11; x += 1.5) cone(x, 33);
+    if (!open) for (let i = 0; i < 9; i++) cone(-19 + i * 5.2 + r(0.5), frontRoadZ + 0.5 + r(0.3), 0.02);
+    for (let i = 0; i < (open ? 0 : 6); i++) {
       const x = -18 + i * 2.1;
       hull([[x, 0, 30.8], [x + 1.9, 0, 30.8], [x, 0, 31.4], [x + 1.9, 0, 31.4], [x, 0.8, 31], [x + 1.9, 0.8, 31], [x, 0.8, 31.2], [x + 1.9, 0.8, 31.2]], 'paving', i % 2 ? 0xffffff : 0xd9a08c);
     }
@@ -863,7 +864,7 @@ export function* buildSite(M, { detail = 1, trees = detail, building = null, goa
     if (isBrick) excavator(-15.5, 21.5, -0.55);
     // water cannon on front-right staging lot
     {
-      const x = 16.5, z = 19;
+      const [x, z] = open ? [22, 24] : [16.5, 19]; // not in the wall of the golf job
       add(box(x - 1.1, 0.5, z - 0.6, x + 1.1, 0.8, z + 0.6, 'paintflat', { t: 0x2f6c8f }));
       for (const dx of [-0.6, 0.6]) for (const dz of [-0.75, 0.6]) add(bar([x + dx, 0.38, z + dz], [x + dx, 0.38, z + dz + 0.18], 0.38, 'rubber'));
       add(bar([x, 0.8, z], [x, 1.45, z], 0.18, 'steel'));

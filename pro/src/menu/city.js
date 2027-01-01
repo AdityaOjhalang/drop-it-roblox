@@ -5,6 +5,7 @@ import { loadMaterials, loadPictures } from '../look/materials.js';
 import { atOnce, breath, slowly } from '../look/breath.js';
 import { quiet, warmUp } from '../look/warm.js';
 import { harbourHouse } from '../look/harbour.js';
+import { golfBall } from '../look/golf.js';
 import { box, merge, merging } from '../look/geo.js';
 import { createPost } from '../look/post.js';
 import { HASH, LOW_SUN, dawnSky, skyLight } from './dawn.js';
@@ -16,7 +17,7 @@ import { calm as reduced } from '../film/motion.js';
 const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], street: [2, 0], theatre: [-1, 0], drum: [-1, 1],
   // the odd quarter, further along the quay: a board of its own
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
-  dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1], cake: [10, 0], throne: [10, 1] }; // random: the surprise building of the chaos mode, when there is one
+  dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1], cake: [10, 0], throne: [10, 1], golf: [11, 0], wobble: [11, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
 let kept = 1; // how far a slow screen went down: the next city begins there
 export const GRADES = { // most: pixels, for screens with very many
@@ -102,6 +103,8 @@ function* stand(k, lv) {
   const { group, size } = yield* shell(lv.building(), k.M), [x, z] = blockAt(...PLOTS[lv.id]), place = new THREE.Group();
   place.position.set(x, 0.16, z);
   place.add(group);
+  const { golf } = lv.building();
+  if (golf) { const ball = golfBall(golf.radius); ball.position.set(0, size.h + golf.radius, 0); place.add(ball); size.h += golf.radius * 2; size.roofTop = size.h; }
   k.scene.add(place);
   const hit = new THREE.Box3(new THREE.Vector3(x - size.w / 2 - 2.4, 0, z - size.d / 2 - 2.4), new THREE.Vector3(x + size.w / 2 + 2.4, size.roofTop, z + size.d / 2 + 2.4));
   k.houses[lv.id] = { id: lv.id, level: lv, place, size, x, z, hit, lift: 0, scaffold: null, closed: false };
@@ -188,7 +191,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   function pose(to) {
     const tall = shape() < 1;
     if (to === 'odd') { const low = innerHeight <= 520, more = tall ? 3 : 1, rows = Math.max(0, (under - 112) / 56); // room for the last column and the surprise building, and on a phone for more rows of buttons
-      return low ? { target: [388, 20, -90], yaw: -0.2, pitch: 0.6 + 0.2 * more, dist: fit(292, 66, 0.9, 0.9) } : tall ? { target: [380 + 20 * more + 40 * rows, 20, -60], yaw: -1.5, pitch: Math.min(1.25, 0.9 + 0.1 * more + 0.25 * rows), dist: fit(108.5 + 14.5 * more + 20.5 * rows, 40, 0.92, 0.9) } : { target: [350, 20, 0], yaw: -0.3, pitch: 0.42 + 0.08 * more, dist: fit(226, 74, 0.9, 0.84) }; }
+      return low ? { target: [424, 20, -90], yaw: -0.2, pitch: 0.6 + 0.2 * more, dist: fit(334, 66, 0.9, 0.9) } : tall ? { target: [426 + 20 * more + 40 * rows, 20, -60], yaw: -1.5, pitch: Math.min(1.25, 0.9 + 0.1 * more + 0.25 * rows), dist: fit(126 + 14.5 * more + 20.5 * rows, 40, 0.92, 0.9) } : { target: [402, 20, -14], yaw: -0.3, pitch: 0.42 + 0.08 * more, dist: fit(250, 74, 0.9, 0.84) }; }
     if (to === 'start') return tall ? { target: [44, 40, -30], yaw: -0.30, pitch: 0.055, dist: 330 } : { target: [18, 31, -20], yaw: -0.36, pitch: 0.075, dist: 205 };
     const h = to.house && k?.houses[to.house], low = innerHeight <= 520;
     if (!h && low) return { target: [46, 54, -30], yaw: -0.36, pitch: 0.15, dist: fit(70, 74, 0.9, 0.9) };

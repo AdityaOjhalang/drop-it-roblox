@@ -97,18 +97,19 @@ export function score(job, plan, fired, protect, m, prices) {
   const tall = !m.front && !m.spiral && job.maxHeightPct == null && (m.heightLeftPct ?? 0) > STANDS; // every floor sank, but the house is as high as before
   const down = m.fallenPct >= 75 && !tall && !m.houses?.some((h) => !h.down); // in a street every house has to come down
   const pileOk = job.maxHeightPct == null || (m.heightLeftPct ?? 0) <= job.maxHeightPct;
-  const goal = down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk && !(m.front ?? m.spiral)?.why; // fell during the preparation: the contract is lost. A wall that must stay, a house that hangs in its ramp: the simulation says why it is lost
-  const clean = down && !m.early && windows === 0 && m.neighbours === 0;
+  const task = m.task; // a job where the fall is not what counts (explain-task.js): the simulation gave the stars, one after the other
+  const goal = task ? task.stars > 0 : down && !m.early && !m.blow && m.inZonePct >= job.need && pileOk && !(m.front ?? m.spiral)?.why; // fell during the preparation: the contract is lost. A wall that must stay, a house that hangs in its ramp: the simulation says why it is lost
+  const clean = task ? task.stars > 1 : down && !m.early && windows === 0 && m.neighbours === 0;
   const spent = m.price + protectPrice(plan, protect, prices) + (m.surcharge ?? 0);
   const wishRaw = !!job.wishMet({ spent, charges: plan.charges.length });
-  const wish = goal && wishRaw;
+  const wish = task ? task.stars > 2 : goal && wishRaw;
   const lines = [
     goal ? ['Budget', job.budget] : ['Budget, the part you used', Math.min(job.budget, spent)], ['Charges and preparation', -m.price], ['Protection', -protectPrice(plan, protect, prices)],
-    ['Extra round', -(m.surcharge ?? 0)], ['Fee for the job', goal ? job.fee : 0], ['Your bet', goal && m.betPays ? m.betPct * prices.bet : 0],
+    ['Extra round', -(m.surcharge ?? 0)], ['Fee for the job', goal ? job.fee : 0], ...(task?.pays ? [[`${task.pays[0]}, ${task.pays[1]} of them`, task.pays[1] * (job.each ?? 0)]] : []), ['Your bet', goal && m.betPays ? m.betPct * prices.bet : 0],
     ['Broken windows', -windows * prices.window], ['Dust cleaning', -dust], ['Damage next door', -m.neighbours * prices.damage],
   ].filter((l, i) => i === 0 || l[1] !== 0);
   return {
-    goal, clean, wish, wishRaw, down, pileOk, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
+    goal, clean, wish, wishRaw: task ? wish : wishRaw, down: down || (task?.kind === 'stands' && goal), pileOk, windows, spent, betPaid: goal && m.betPays ? m.betPct * prices.bet : 0,
     stars: (goal ? 1 : 0) + (goal && clean ? 1 : 0) + (wish ? 1 : 0),
     lines, pay: lines.reduce((s, l) => s + l[1], 0),
   };

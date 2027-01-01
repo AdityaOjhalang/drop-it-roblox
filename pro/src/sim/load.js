@@ -127,7 +127,7 @@ export function createLoad(building) {
     const out = [], line = Array.from({ length: S }, (_, s) => oneLine(s));
     for (let i = 0; i < M; i++) {
       if (load.gone[i] || load.use[i] <= 1) continue;
-      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest) / (line[members[i].storey] ? LOAD.hinge : 1) * (feel ? feel(i) : 1);
+      load.harm[i] += dt * min((load.use[i] - 1) / LOAD.crush, 1 / LOAD.quickest) / (line[members[i].storey] ? building.hinge ?? LOAD.hinge : 1) * (feel ? feel(i) : 1);
       if (load.harm[i] >= 1) out.push(i);
     }
     return out;

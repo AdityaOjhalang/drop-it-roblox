@@ -43,6 +43,8 @@ export const DARES = {
   pins: { text: 'Strike with one MEGA. No toys.', asks: [mega, down] },
   throne: { text: 'The top of the cistern goes. The seat stays.', asks: [height(50, 65, 'top of the cistern', 'seat')] },
   cake: { text: 'Top tier off. The rest stays.', asks: [height(65, 80, 'top tier', 'rest')] },
+  wobble: { text: 'Twelve bombs, no toys, and it still stands.', asks: [(f) => (f.toys ? 'No toys, please.' : f.bombs < 12 ? `Only ${some(f.bombs, 'bomb')}.` : ''), (f) => (f.fallen < 3 ? '' : 'It did not survive that.')] },
+  golf: { text: 'A hole in one. No toys, no MEGA.', asks: [(f) => (f.toys ? 'No toys, please.' : f.megas ? 'No MEGA, please.' : ''), (f) => (f.lie === 'hole' ? '' : 'The ball is not in the hole.')] },
 };
 
 /** the dares of the surprise buildings: no names, they fit any house. Picked by the number (not by no % 7: that chooses the kind of house). */
@@ -62,7 +64,7 @@ export function factsOf(building, fired, run, m, d) {
   const bombs = new Map(fired.charges.map((c) => [c.id, c.type])), near = building.neighbours;
   return {
     bombs: bombs.size, megas: [...bombs.values()].filter((t) => t === 'mega').length, toys: (fired.chaos?.rocks?.length ?? 0) + (fired.chaos?.moon ? 1 : 0),
-    fallen: m.fallenPct, left: m.heightLeftPct, seconds: run.ticks / 60, medal: medalsOf(building).filter((o) => d.total >= o.at).length, houses: m.houses?.filter((h) => h.down).length ?? 0,
+    lie: m.task?.lie, fallen: m.fallenPct, left: m.heightLeftPct, seconds: run.ticks / 60, medal: medalsOf(building).filter((o) => d.total >= o.at).length, houses: m.houses?.filter((h) => h.down).length ?? 0,
     hit: Object.fromEntries(m.neighbourHits.map((n) => [n.id, n.hit > 0.02])), names: Object.fromEntries(near.map((n) => [n.id, n.name])), // hit: from here on it stands on the bill
   };
 }

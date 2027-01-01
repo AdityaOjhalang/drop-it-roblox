@@ -86,7 +86,7 @@ STYLES['the-chair'] = { ...ODD, tints: [[0, WOOD], [4, 0xc93434], [6, WOOD]] };
 STYLES['the-arch'] = { ...ODD, tints: [[0, 0xf2f5f7], [5, 0x38a08a]] };
 STYLES['the-zigzag'] = { ...ODD, tints: RAINBOW.map((c, i) => [i * 2, c]) };
 STYLES['the-hourglass'] = { ...ODD, tints: [[0, 0x7a4a8c], [2, 0xf0d9a0], [6, 0x7a4a8c]] };
-// extras: what is bolted to a floor: [storey, bay, box, material, tint, live: of a face that moves (faces.js)]
+// extras: what is bolted to a floor: [storey, bay (or the name of a column), box, material, tint, live: of a face that moves (faces.js)]
 STYLES['the-robot'] = { ...ODD, tints: [[0, 0x5f7280], [4, STEEL], [8, 0xe08a2c], [10, STEEL]], extras: [
   ...[-1, 1].flatMap((s) => { const j = 1, i = s < 0 ? 3 : 4, eye = (w, h, z, m, t) => [11, [i, j], [s * 2.25 - w, 38.6 - h, 5.2, s * 2.25 + w, 38.6 + h, z], m, t]; return [eye(1.75, 1.75, 5.62, 'paintflat', 0x20272c), eye(1.45, 1.45, 5.74, 'lobbyGlow'), eye(0.55, 0.55, 5.86, 'paintflat', 0x15191c)]; }),
   ...[3, 4].map((i) => [10, [i, 1], [i === 3 ? -3 : 0, 33.4, 5.2, i === 3 ? 0 : 3, 35, 5.62], 'paintflat', 0x20272c]),
@@ -149,6 +149,24 @@ STYLES['the-cake'] = { ...ODD, bandHeight: 1.9, tints: [[0, 0xf2a0bc], [4, 0xf6d
   })),
   ...[[-1.15, INK, [0.75, 0.6]], [1.15, 0xffffff, [1.35, 0.4]]].flatMap(([x, c, r]) => [[10, [2, 2], [x, 35.2, 0, x, 39, 0, r], 'paintflat', c], [10, [2, 2], [x, 39, 0, x, 40.3, 0, 0.62], 'paintflat', 0xf0bd8c]]),
   [10, [2, 2], [-1.15, 40.2, 0, -1.15, 40.4, 0, 0.95], 'paintflat', INK], [10, [2, 2], [-1.15, 40.4, 0, -1.15, 41.5, 0, 0.6], 'paintflat', INK], [10, [2, 2], [1.15, 40.2, -0.1, 1.15, 40.7, -0.1, [0.75, 0.3]], 'paintflat', 0xffffff],
+] };
+// a tower of wooden blocks: three to a storey, each storey a quarter turn on and never quite straight. A block hangs on its column and goes with it, so a hole is a hole
+const BLOCKS = [0xd0a067, 0xc48c4c, 0xdab27c, 0xb98043, 0xcb985b], GRAIN = 0x96632f, own = (n) => { const v = Math.sin(n * 91.7 + 1.3) * 43758.5453; return v - Math.floor(v); };
+STYLES['the-wobble'] = { ...ODD, bandHeight: 1.2, tints: [[0, 0x7a5230]], extras: Array.from({ length: 14 }, (_, s) => s).flatMap((s) => {
+  const turn = (own(s + 3) - 0.5) * 0.11, sx = (own(s + 20) - 0.5) * 0.5, sz = (own(s + 40) - 0.5) * 0.5, y0 = s * 3.2 + 0.2, y1 = y0 + 2.75, c = Math.cos(turn), sn = Math.sin(turn), flip = s % 2;
+  // u across the three ends, v outward; the ends look to the front and the back on even storeys, to the sides on odd ones
+  const put = (name, u, v, w, d, a, b, t) => { const [x, z, dx, dz] = flip ? [v, u, d, w] : [u, v, w, d]; return [s, name, [x * c + z * sn + sx - dx / 2, a, z * c - x * sn + sz - dz / 2, x * c + z * sn + sx + dx / 2, b, z * c - x * sn + sz + dz / 2, { ry: turn }], 'paintflat', t]; };
+  const at = (k, e) => (flip ? `${'ABC'[e + 1]}${k + 1}` : `${'ABC'[k]}${e + 2}`), tint = (k) => BLOCKS[Math.floor(own(s * 5 + k) * 5)];
+  return [-1, 1].flatMap((e) => [
+    ...[0, 1, 2].flatMap((k) => { const out = 5.75 + own(s * 9 + k * 2 + e) * 0.55, u = (k - 1) * 3.84, n = at(k, e); return [put(n, u, e * (out - 0.35), 3.7, 0.7, y0, y1, tint(k)), put(n, u, e * out, 2.9, 0.06, y0 + 0.4, y1 - 0.4, GRAIN), put(n, u, e * (out + 0.03), 2.3, 0.06, y0 + 0.7, y1 - 0.7, tint(k)), put(n, u, e * (out + 0.06), 1.1, 0.06, y0 + 1.1, y1 - 1.1, GRAIN)]; }),
+    put(flip ? `B${e + 2}` : `${'ABC'[e + 1]}2`, e * 5.55, 0, 0.5, 10.6, y0, y1, tint(e + 1)),
+  ]);
+}) };
+// a golf tee: a thin stem that opens into a cup, and in the cup lies the ball (golf.js)
+const TEE = 0xe8622c, PALE = 0xf7efe0;
+STYLES['the-tee'] = { ...ODD, bandHeight: 1.7, tints: [[0, TEE], [1, PALE], [2, TEE]], extras: [
+  ...[[6, 20.4, 21.1, 5.3], [6, 21.1, 21.8, 6.3], [6, 21.8, 22.6, 7.5]].flatMap(([s, a, b, w]) => [[-1, 0], [1, 0], [0, -1], [0, 1]].flatMap(([x, z]) => [0, 1].map((h) => { const u = h ? [0, w] : [-w, 0], v = (n) => (n > 0 ? [3.9, w] : [-w, -3.9]), [x0, x1] = x ? v(x) : u, [z0, z1] = z ? v(z) : u; return [s, [(x0 + x1) / 2 < 0 ? 1 : 2, (z0 + z1) / 2 < 0 ? 1 : 2], [x0, a, z0, x1, b, z1], 'paintflat', TEE]; }))),
+  ...Array.from({ length: 20 }, (_, k) => { const p = (n) => [Math.cos(n / 10 * Math.PI) * 4, 29.5, Math.sin(n / 10 * Math.PI) * 4], u = p(k), w = p(k + 1), at = (v) => Math.floor(((u[v] + w[v]) / 2 + 8) / 4); return [8, [at(0), at(2)], [...u, ...w, 0.75], 'paintflat', PALE]; }),
 ] };
 STYLES['training-house'] = { ...STYLES['harbour-house'], sign: 'trainingSign', bands: 0xe0a81c, roof: { ...STYLES['harbour-house'].roof, waterTank: false, liftHouse: false, vents: 4, drains: false } };
 
@@ -374,7 +392,7 @@ export function harbourHouse(building) {
     }
   }
 
-  for (const [s, [i, j], [x0, y0, z0, x1, y1, z1, round], m, t, live] of style.extras ?? []) { use(slabId(i, j, s)); f = s; const more = { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }) }; add(round ? bar([x0, y0, z0], [x1, y1, z1], round[0] ?? round, m, { ...more, r1: round[1], seg: round < 1 || round[0] < 1 ? 10 : 20 }) : box(x0, y0, z0, x1, y1, z1, m, more)); }
+  for (const [s, on, [x0, y0, z0, x1, y1, z1, round], m, t, live] of style.extras ?? []) { use(typeof on === 'string' ? `${on}-${s}` : slabId(on[0], on[1], s)); f = s; const more = { ...(t !== undefined && { t }), skin: 0.6, face: 1, ...(live && { live }), ...(round?.ry && { ry: round.ry }) }; add(round && !round.ry ? bar([x0, y0, z0], [x1, y1, z1], round[0] ?? round, m, { ...more, r1: round[1], seg: round < 1 || round[0] < 1 ? 10 : 20 }) : box(x0, y0, z0, x1, y1, z1, m, more)); }
 
   // ---------------- structural belt storeys (open steel outrigger trusses from core to outer columns, visible inside & outside)
   if (beltSet.size) {

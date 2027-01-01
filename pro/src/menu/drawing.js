@@ -8,12 +8,13 @@ const n = (v) => +v.toFixed(1);
 
 export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where the words stand above it
   const b = level.building(), front = b.front, side = front ? 'z-' : laySideOf(b, job.goal), zone = b.zones[job.goal], tall = b.grid.levels.at(-1);
+  const ball = job.task === 'golf' && b.golf, stays = job.task && !ball; // Hole in One: a ball and its green; The Wobbly Tower: it must not fall
   // seen from the front, or from the side when it falls to the front
   const alongZ = side === 'z+' || side === 'z-', axis = alongZ ? 'z' : 'x', other = alongZ ? 'x' : 'z';
   const u = b.grid[axis], v = b.grid[other], a = u[0], c = u.at(-1), z0 = zone[`${axis}0`], z1 = zone[`${axis}1`];
   const near = activeNeighbours(b, job.goal).filter((o) => o[`${other}0`] < v.at(-1) && o[`${other}1`] > v[0]);
   const lo = Math.min(a, z0, ...near.map((o) => o[`${axis}0`])), hi = Math.max(c, z1, ...near.map((o) => o[`${axis}1`]));
-  const s = Math.min((W - 74) / (hi - lo), (H - 72) / tall), ground = H - 40, mid = (W + 22) / 2 - ((lo + hi) / 2) * s;
+  const s = Math.min((W - 74) / (hi - lo), (H - 72) / (tall + (ball ? ball.radius * 2 : 0))), ground = H - 40, mid = (W + 22) / 2 - ((lo + hi) / 2) * s;
   const X = (m) => n(mid + m * s), Y = (m) => n(ground - m * s);
   const line = (x0, y0, x1, y1, more = '') => `<path d="M${n(x0)} ${n(y0)}L${n(x1)} ${n(y1)}" ${more}/>`;
   // an outline as a draughtsman pulls it: the strokes cross at the corners
@@ -24,9 +25,12 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   for (let i = 1; i < H / 12; i++) out += line(0, i * 12, W, i * 12, `stroke="#7fa3c4" stroke-width="${i % 5 ? 0.35 : 0.8}" opacity=".45"`);
 
   // the landing zone, hatched
+  const green = ball ? ball.greens[job.goal] : null;
   const p0 = X(z0), p1 = X(z1), hatch = [];
   for (let x = p0 + 4; x < p1; x += 7) hatch.push(`M${n(x)} ${ground + 1}l-6 9`);
-  out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="${RED}" opacity=".16"/><path d="${hatch.join('')}" stroke="${RED}" stroke-width="1.2"/>`
+  if (stays) out += `<text x="${n((p0 + p1) / 2)}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${job.task === 'lean' ? 'IT LEANS, IT STAYS' : 'IT MUST NOT FALL'}</text>`;
+  else if (ball) out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="#7fc450" opacity=".55"/><text x="${n((p0 + p1) / 2)}" y="${ground + 27}" text-anchor="middle" fill="#a9e07c">THE GREEN</text>`;
+  else out += `<path d="M${p0} ${ground + 1}H${p1}V${ground + 10}H${p0}Z" fill="${RED}" opacity=".16"/><path d="${hatch.join('')}" stroke="${RED}" stroke-width="1.2"/>`
     + `<path d="M${p0} ${ground - 3}V${ground + 14}M${p1} ${ground - 3}V${ground + 14}" stroke="${RED}" stroke-width="1.8"/>`
     + `<text x="${n(Math.max((p0 + p1) / 2, b.ring && side ? X(b.vault.x1) + 82 : 0))}" y="${ground + 27}" text-anchor="middle" fill="${RED}">${side ? 'LAND HERE' : 'ON ITS OWN GROUND'}${front ? '' : ` · ${Math.round(z1 - z0)} m`}</text>`;
   out += line(6, ground, W - 6, ground, `stroke="${INK}" stroke-width="2"`);
@@ -82,6 +86,15 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
     const y0 = top - 8, y1 = Y(front.storeys * front.height) - 8, room = job.goal === 'yard';
     if (room) way = `<path d="M${n(x0 + 6)} ${n(y0)}Q${n(X(a - 8))} ${n(y0 - 6)} ${n(X(a - 12))} ${n(Y(8))}" stroke="${RED}" stroke-width="2.4"/>${arrow(X(a - 12), Y(7), 100)}`;
     else for (const m of [(u[1] + u[2]) / 2, (u[2] + u[3]) / 2]) way += line(X(m), y1 - 4, X(m), Y(5), `stroke="${RED}" stroke-width="2.4"`) + arrow(X(m), Y(4), 90);
+  } else if (ball) { // the ball flies over, touches the ground before the green and rolls
+    const R = ball.radius * s, cx = (x0 + x1) / 2, dir = side.endsWith('+') ? 1 : -1, hole = X(green[axis]), half = green.hole * s, land = hole - dir * 17 * s, w = green.wall;
+    way += `<path d="M${n(cx + dir * R * 1.4)} ${n(top - R * 1.5)}Q${n(land - dir * 2 * s)} ${n(top - R * 1.5)} ${n(land)} ${n(ground - R * 0.6)}Q${n(land + dir * 5 * s)} ${n(ground - R * 2)} ${n(hole - dir * 4)} ${n(ground - 5)}" stroke="${RED}" stroke-width="2.4" stroke-dasharray="6 4"/>${arrow(hole - dir * 2, ground - 3, dir > 0 ? 42 : 138)}`
+      + `<path d="M${n(hole - half)} ${ground}V${n(ground + 9)}H${n(hole + half)}V${ground}" fill="#0b2239"/>${line(hole + dir * half, ground, hole + dir * half, ground - 17 * s, 'stroke-width="2"')}<path d="M${n(hole + dir * half)} ${n(ground - 17 * s)}l${dir * 15} 5l${-dir * 15} 5Z" fill="#d8402f" stroke="none"/>`
+      + `<circle cx="${n(cx)}" cy="${n(top - R)}" r="${n(R)}" fill="#f4f7fa"/>${[[-0.4, -0.3], [0.1, -0.5], [0.45, -0.1], [-0.1, 0], [-0.5, 0.25], [0.2, 0.4]].map(([p, q]) => `<circle cx="${n(cx + p * R)}" cy="${n(top - R + q * R)}" r="${n(R * 0.1)}" fill="#9db2c6" stroke="none"/>`).join('')}`
+      + (w ? `<rect x="${X(w[`${axis}0`])}" y="${Y(w.height)}" width="${n(Math.max(4, (w[`${axis}1`] - w[`${axis}0`]) * s))}" height="${n(ground - Y(w.height))}" fill="#c98a62"/>` : '');
+  } else if (stays) { // as it swings: leaning a little to both sides, or to the left
+    for (const deg of job.task === 'lean' ? [-5] : [-3.5, 3.5]) way += `<g transform="rotate(${deg} ${n((x0 + x1) / 2)} ${ground})" stroke="${RED}" stroke-width="1.6" stroke-dasharray="5 4"><path d="M${x0} ${ground}V${top}H${x1}V${ground}"/></g>`;
+    way += `<path d="M${n(x0 - 12)} ${n(top + 20)}q-9 12 0 24M${n(x0 - 21)} ${n(top + 17)}q-12 15 0 30${job.task === 'lean' ? '' : `M${n(x1 + 12)} ${n(top + 20)}q9 12 0 24M${n(x1 + 21)} ${n(top + 17)}q12 15 0 30`}" stroke="${RED}" stroke-width="1.8"/>`;
   } else if (side) {
     // it turns round its foot; the arc shows the way, not how far it reaches
     const dir = side.endsWith('+') ? 1 : -1, foot = dir > 0 ? x1 : x0, back = dir > 0 ? x0 : x1, lean = 26;
@@ -99,5 +112,5 @@ export function jobDrawing(level, job, H = 250) { // H: lower on a phone, where 
   const m = 22;
   const size = `<g stroke="${INK}" stroke-width=".9">${line(m, top, m, ground)}${line(m - 5, top + 5, m + 5, top - 5)}${line(m - 5, ground + 5, m + 5, ground - 5)}${line(m + 6, top, x0 - 6, top, 'opacity=".45" stroke-dasharray="2 3"')}</g><text x="${m}" y="${n(top - 10)}" text-anchor="middle">${Math.round(tall)} m</text>`;
   const y0 = b.houses ? n(top - 48) : front ? n(Math.min(0, top - 44)) : 0; // words over the house need their room
-  return `<svg class="drawing" viewBox="0 ${y0} ${W} ${n(H - y0)}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !b.houses && !front ? way + house : house + way}</g>${size}</svg>`;
+  return `<svg class="drawing" viewBox="0 ${y0} ${W} ${n(H - y0)}" role="img" aria-label="Drawing: ${level.name}, ${job.title}" fill="none" stroke-linecap="round">${out}<g stroke="${INK}" stroke-width="1.6">${side && !ball && !b.houses && !front ? way + house : house + way}</g>${size}</svg>`;
 }

@@ -4,6 +4,7 @@ import { COLORS } from './rigs.js';
 import { TOOLS } from './tools.js';
 import { step } from './voices.js';
 import { calm as reduced } from '../film/motion.js';
+import { spring } from '../look/spring.js';
 
 /** game: { tool() → 'cut'|'push'|'brush'|'saw'|'look'|null, floor(), free(id), has(id), begin(), put(id), take(id), done(), refuse(id), name(id), crew() → somebody else brings it } */
 export function createHand({ view, building, canvas, planView, planCanvas, rigs, sounds, signal, game }) {
@@ -13,7 +14,7 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
   document.body.append(el);
   signal.addEventListener('abort', () => el.remove());
   const [lens, toy, tag] = el.children, glass = lens.getContext('2d');
-  const at = { x: -200, y: 0, vx: 0, vy: 0, tilt: 0, spin: 0 };
+  const at = { x: -200, y: 0, lean: { x: 0, v: 0 } };
   let p = null, aim = null, row = null, press = null, tool = '', shown = '', kick = 0, second = new Set();
 
   // ---------------- which part is meant
@@ -174,12 +175,12 @@ export function createHand({ view, building, canvas, planView, planCanvas, rigs,
       if (!see) { shown = ''; return; }
       const tx = p.touch ? Math.max(66, Math.min(innerWidth - 66, p.x)) : p.x + 20, ty = p.touch ? Math.max(130, p.y - (p.on === 'plan' ? 96 : 78)) : p.y + 12;
       if (!shown) { at.x = tx; at.y = ty; }
-      const vx = (tx - at.x) * k, was = at.tilt;
+      const vx = (tx - at.x) * k;
       at.x += vx; at.y += (ty - at.y) * k;
-      if (!reduced) { at.spin += (-was * 190 - at.spin * 13 - vx * 26) * dt; at.tilt = Math.max(-38, Math.min(38, was + at.spin * dt * 10)); }
+      if (!reduced && dt) spring(at.lean, Math.max(-32, Math.min(32, -vx / dt * 0.011)), 15, dt, 0.35); // heavy: it lags behind the hand and swings out
       kick *= Math.exp(-dt * 16);
       el.style.transform = `translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px)`;
-      toy.style.transform = `rotate(${at.tilt.toFixed(1)}deg) scale(${(p.down ? 0.9 : 1) - kick * 0.28})`;
+      toy.style.transform = `rotate(${at.lean.x.toFixed(1)}deg) scale(${(p.down ? 0.9 : 1) - kick * 0.28})`;
       const text = aim ? tool === 'aim' ? 'Meteor: here' : `${game.name(aim)}${off ? ' · take off' : ''}` : '';
       if (shown !== `${tool} ${text}`) { shown = `${tool} ${text}`; tag.textContent = text; tag.hidden = !text; }
       if (p.touch && p.on === 'plan') loupe();

@@ -472,6 +472,13 @@ export function createSoundEngine(ctx, destination = ctx.destination, seed = 420
         noiseBurst({ buf: white, type: 'bandpass', freq: f * 3.4, q: 2, gain: g * 0.8, at: s, attack: 0.001, decay: 0.018, pan, from: dice(1.4) });
       }
     },
+    /** the golf ball drops into the hole: a hollow plop, as from a very large cup */
+    plop({ dist = 40, pan = 0, at = ctx.currentTime } = {}) {
+      const t = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1, 60 / Math.max(14, dist));
+      pitchTone({ freq: 130, to: 42, gain: 0.9 * near, at: t, attack: 0.004, decay: 0.5, pan });
+      pitchTone({ freq: 210, to: 520, gain: 0.5 * near, at: t + 0.06, attack: 0.008, decay: 0.16, pan });
+      for (let i = 0; i < 3; i++) pitchTone({ type: 'triangle', freq: 150 - i * 22, to: 60, gain: 0.34 * near * 0.6 ** i, at: t + 0.42 + i * 0.26, attack: 0.003, decay: 0.2, pan });
+    },
     /** the meteor lands: under its fire a very deep hit, and the ground that goes on */
     meteorHit({ dist = 40, at = ctx.currentTime } = {}) {
       const t = at + Math.max(0, dist) / SPEED_OF_SOUND, near = Math.min(1.1, 60 / Math.max(14, dist));
@@ -779,6 +786,7 @@ export function createSound(enabled = true) {
     whistle(opts) { if (start()) engine.whistle(opts); },
     roll(opts) { if (start()) engine.roll(opts); },
     pins(opts) { if (start()) engine.pins(opts); },
+    plop(opts) { if (start()) engine.plop(opts); },
     meteorHit(opts) { if (start()) engine.meteorHit(opts); },
     toy(opts) { if (!document.hidden && (opts.over ? ctx : start())) engine.toy(opts); }, // a hidden tab gets no new loop
     toyCue(opts) { if (!document.hidden && start()) engine.toyCue(opts); },
@@ -801,7 +809,7 @@ export function createSound(enabled = true) {
   };
   let taped = null;
   // the calls of a fall go through here
-  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'meteorHit', 'moon', 'toy', 'toyCue', 'toysOff']) {
+  for (const name of ['town', 'slow', 'hush', 'film', 'cut', 'trickle', 'blast', 'glassRain', 'groan', 'crack', 'fallRoar', 'impact', 'hall', 'whistle', 'roll', 'pins', 'plop', 'meteorHit', 'moon', 'toy', 'toyCue', 'toysOff']) {
     const play = live[name];
     live[name] = (...a) => { if (held && name !== 'cut' && name !== 'toysOff') return; if (taped) taped.list.push([taped.clock(), name, a]); else return play(...a); };
   }
