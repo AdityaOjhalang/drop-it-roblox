@@ -1,4 +1,4 @@
-// The two jobs that turn the game round: The Wobbly Tower must not fall, Hole in One is about a ball. The proofs by eye are in proofs/.
+// The two jobs that turn the game round: The Wobbly Tower must not fall, Hole in One is about a ball.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRun, getBuilding, levelPlans, liveUse, loadSim } from '../src/sim/index.js';

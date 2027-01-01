@@ -1,5 +1,5 @@
 // Pure data. Level 5: four empty old houses in a row, a bakery that stays. Each one has its own supports and its own load; they only meet when one falls on the next.
-// Street and numbers are those of the proof (domino/PROOF.md). Every change has to be measured again.
+// Street and numbers are those of the proof. Every change has to be measured again.
 const common = { cores: [], partitions: [], taper: 0.3, facade: { ground: 'brick', upper: 'brick' } };
 /** A slim concrete frame: four rows of two columns. Every house has its own letters, so a column is named once in the street. */
 const frame = (id, name, x, letters, size, [inner, edge, corner], more) => ({

@@ -1,5 +1,5 @@
 // Pure data. Level 7: a round, empty car park with a ramp winding up in the middle. Who only takes the columns gets a building that hangs in its spiral.
-// Measures and numbers are those of the proof (proofs/drum/PROOF.md). The strength of the columns (column.use) is the sensitive one: 3 % weaker and every good plan loses. Every change has to be measured again.
+// Measures and numbers are those of the proof. The strength of the columns (column.use) is the sensitive one: 3 % weaker and every good plan loses. Every change has to be measured again.
 // x+ is east (the park), x- west (the old vault), z+ south, z- north. Axes A to H go around the ring, A in the east, C in the south.
 const R = 14.5, block = (id, name, goal, x, z, w, d) => ({ id, name, x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2, height: 9, goals: [goal] });
 export default {

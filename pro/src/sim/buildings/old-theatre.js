@@ -1,5 +1,5 @@
 // Pure data. Level 6: an old, empty theatre. The front wall must stay, everything behind it must go.
-// Measures and numbers are those of the proof (proofs/theatre/PROOF.md), moved so that the house stands around x = z = 0; only the workshop stands closer (4.7 m, so that the order counts more). Every change has to be measured again.
+// Measures and numbers are those of the proof, moved so that the house stands around x = z = 0; only the workshop stands closer (4.7 m, so that the order counts more). Every change has to be measured again.
 // x: along the street, A to D. z: the street lies in front of the wall (+z), the yard behind the stage tower (-z).
 // Rows: 1 back wall of the stage tower, 2 stage opening, 3 middle of the hall, 4 and 5 foyer, then the front wall.
 const side = { z0: -14.8, z1: 15.2, height: 12 };
