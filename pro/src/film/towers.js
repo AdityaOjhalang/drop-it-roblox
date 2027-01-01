@@ -89,8 +89,9 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
     film.shots = [];
     const rest = endings(hand);
     if (!rest) { why?.push('no end'); continue; }
+    let sunk = 0; if (tall && !held) while (sunk < f.end && roof(sunk)[1] > f.high - 30) sunk += 5; // a second later the cloud is at the camera in the street
     film.place = { ...place, rest: { pos: rest.pos, at: rest.at, fov: rest.fov } };
-    const restKey = [...rest.pos, ...rest.at, log(tan(rest.fov * RAD / 2))], gone = held ? seconds - 2.4 : when(phone && lies ? f.land + 88 : tall ? min(grey + 40, f.land - 100) : grey + 40), after = held ? seconds - 2.4 : gone;
+    const restKey = [...rest.pos, ...rest.at, log(tan(rest.fov * RAD / 2))], gone = held ? seconds - 2.4 : when(phone && lies ? f.land + 88 : tall ? min(f.land - 100, sunk + 60) : grey + 40), after = held ? seconds - 2.4 : gone;
 
     /** the long shot: with the fall, backwards, into the dust. late: seconds the eye is behind */
     const fall = (from, to, sides, late = 0) => first(sides.flatMap(([a0, a1, side, y0, y1]) => [() => {

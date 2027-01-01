@@ -282,8 +282,8 @@ export function planDust(run, H, high, { seed = 917, n = 0 } = {}) {
     const age = t - main;
     return age <= 0 ? { x: cx, z: cz, radius: 0, amount: 0 } : { x: cx, z: cz, radius: Math.max(spanX, spanZ) + dustFront(age, h, flow).r * 0.5, amount: strength * (1 - Math.exp(-age / 4)) };
   };
-  // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows
-  const clearFrom = isTower && H.size.h <= 100 ? Math.min(endT, main + 1.5) : endT;
+  // a slim tower of the middle height lies still long before its run ends: its cloud starts to thin by the landing, so the pile shows. The high one: when nearly all of it is down
+  const clearFrom = isTower ? Math.min(endT, high_ ? hitAt(0.9).tick / 60 + 1 : main + 1.5) : endT;
   const plan = { list, cx, cz, spanX, spanZ, end: endT, clearFrom, ground, strength, crash, late: isTower ? main + 3.5 : Infinity, low: !!high_ };
   if (broken) { const o = broken.near(broken.S - 1, 0, 0) * 7 + 1, over = 8; plan.roof = Array.from({ length: Math.ceil(run.ticks / 6) + 1 }, (_, k) => run.pose(Math.min(run.ticks, k * 6))[o] + over); } // how high the house stands, every tenth of a second
 
