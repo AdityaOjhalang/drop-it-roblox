@@ -1513,7 +1513,7 @@ function trayJob() {
   const first = teaching() && !state.stars(state.key), floors = help() === 'hard' ? '' : bombFloors(job, building, FLOOR);
   // the jobs of this house; the other houses stand in the city
   const jobs = first ? '' : `<div class="jobs">${level.jobs.map((j, i) => `<button class="card ${j === job ? 'now' : ''}" data-act="job ${level.id} ${j.id}" aria-pressed="${j === job}"><b>Job ${i + 1}</b>${starText(state.stars(`${level.id}:${j.id}`))}</button>`).join('')}</div>`;
-  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend. You keep what is left.`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Extra star', job.wish]];
+  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend. You keep what is left.`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Stars', `★ It falls as asked<br>★ Nothing breaks next door<br>★ ${job.wish}`]];
   return `${jobs}<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
     <p class="brief">${job.brief}</p>
     ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}
@@ -1719,19 +1719,19 @@ function trayInspect() {
       : r.pileOk === false && r.inZonePct >= state.job.need
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
-  const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '✓' : '✗'}</i><b>${name}</b><span>${text}</span></li>`;
-  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Goal', goalDetail)}${goalRow(r.clean, 'Street', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Wish', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '★' : '☆'}</i><b>${name}</b><span>${text}</span></li>`;
+  const starNote = `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const told = !r.ball && r.stars < 3 || ui.showWhy; // a star is missing: say at once what each one is for
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
     : (r.tryThis ? `<p class="tryline"><b>Try this:</b> ${r.tryThis}</p>` : '');
   return `<p class="verdict">${headline}</p>${subSummary}
     ${award.html(r, (state.job.neighbour ?? level.neighbour))}
-    ${sideways() ? '' : picture}
+    ${told ? starNote : sideways() ? '' : picture}
     ${won && r.wish && r.used < ringCharges() ? `<p class="tryline"><b>Only ${r.used} charge${r.used > 1 ? 's' : ''}.</b> Show-off.</p>` : ''}
     ${tipBlock}
-    <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${wrap}${sideways() ? picture : ''}${stuck}
+    <div class="row keys">${next}${again}${next ? '' : btn('step job', 'Jobs', 'steel')}</div>${wrap}${told || sideways() ? picture : ''}${stuck}
     <div class="row details">${next ? btn('step job', 'Jobs', 'steel small') : ''}${btn('why', 'Details', ui.showWhy ? 'on steel small' : 'steel small')}${reduced ? '' : btn('again', 'Watch again', 'steel small')}${o ? btn('picture', 'Save picture', 'steel small') : ''}</div>
-    ${ui.showWhy ? starNote : ''}
     ${r.ball || !ui.showWhy ? '' : `<table>${r.lines.map(([a, b]) => `<tr><td>${a}</td><td>${money(b)}</td></tr>`).join('')}<tr class="total"><td>Your pay</td><td>${money(r.pay)}</td></tr></table>`}
     ${whyList}
     ${r.secret ? `<p class="quote"><b>${level.mentor}:</b> “${r.secret}”</p>` : ''}
