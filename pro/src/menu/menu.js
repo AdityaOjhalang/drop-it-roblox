@@ -7,7 +7,7 @@ import { DARED, dareFor } from '../game/dares.js';
 import { dayOf, dayText } from '../game/today.js';
 import { STAMPS } from '../feel/moment.js';
 import { createCity } from './city.js';
-import { pauseWork } from '../look/breath.js';
+import { built, pauseWork } from '../look/breath.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
 import { calm as reduced, setCalm } from '../film/motion.js';
@@ -34,7 +34,7 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     <section id="contract" aria-live="polite" hidden></section>
     <section id="settings" class="paper" aria-label="Settings" hidden></section>
     <section id="book" class="paper" aria-label="Stamp book" hidden></section>
-    <p id="wait" class="paper" hidden>Unrolling the drawings…</p>
+    <p id="wait" class="paper" hidden>Unrolling the drawings…<i></i></p>
     <p id="keyhelp" class="paper"></p>`;
   document.body.append(root);
   const music = createMusic(() => state.settings.music !== false); // the start screen and the board
@@ -266,11 +266,14 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
       skip = null;
     }
     if (live) { city.land(); await pictures(2); }
+    else if (!reduced) pauseWork(wait(620)); // the letters and the buttons leave smoothly, then the building goes on
     const game = host.load(levelId);
     if (live) city.hold(true); // softly to a stop, then the house gets all the time
-    const note = setTimeout(() => { $('#wait', root).hidden = false; }, 150);
+    const bar = $('#wait i', root), tell = () => { bar.style.scale = `${built.part} 1`; };
+    tell();
+    const note = setTimeout(() => { $('#wait', root).hidden = false; }, 150), ticks = setInterval(tell, 100);
     await game.ready;
-    clearTimeout(note);
+    clearTimeout(note); clearInterval(ticks);
     $('#wait', root).hidden = true;
     host.enter(levelId, jobId, live ? city.local(spot(levelId)) : null);
     if (live || still) {

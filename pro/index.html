@@ -468,7 +468,7 @@ body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
 .plate.red{min-width:330px;min-height:78px}
 .plate.red b{display:block;font:var(--t-head)}
 .plate small{display:block;margin-top:4px;font:var(--t-text);line-height:1.2}
-#menu.leaving #mainkeys{translate:-60vw 0}
+#menu.leaving #mainkeys{translate:-110vw 0}
 #menu.leaving #bar,#menu.leaving #keyhelp,#menu.leaving #tags{opacity:0;transition:opacity .15s}
 #menu[data-scene=coming] #bar,#menu[data-scene=coming] #keyhelp,#menu[data-scene=coming] #tags{display:none}
 #bar{position:absolute;left:20px;top:16px;display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
@@ -565,7 +565,8 @@ body.menu>:not(#menu):not(#view):not(#loading){display:none!important}
 .wipe .btn{min-height:48px}
 #settings footer{margin-top:16px;text-align:right}
 #settings footer .btn{min-width:130px}
-#wait{position:absolute;left:50%;bottom:9vh;translate:-50% 0;padding:12px 24px;font:var(--t-button);animation:sheet .2s}
+#wait{position:absolute;white-space:nowrap;left:50%;bottom:9vh;translate:-50% 0;padding:12px 24px;font:var(--t-button);animation:sheet .2s}
+#wait i{display:block;height:6px;margin-top:10px;border-radius:3px;background:var(--main);transform-origin:0 50%;transition:scale .3s}
 #keyhelp{position:absolute;left:50%;bottom:12px;translate:-50% 0;padding:5px 14px;font:var(--t-label);white-space:nowrap;display:none}
 #menu.keys #keyhelp:not(:empty){display:block}
 #menu.leaving #keyhelp,#menu[data-scene=coming] #keyhelp{display:none!important}

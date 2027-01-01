@@ -40,31 +40,34 @@ float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
 float fbm(vec2 p){ return vnoise(p) * 0.55 + vnoise(p * 2.7) * 0.3 + vnoise(p * 7.1) * 0.15; }
 `;
 
-/** stains, faded patches, rain streaks on walls, dirt creeping up from the ground */
+/** stains, faded patches, rain streaks on walls, dirt creeping up from the ground. The numbers are uniforms: one shader for all walls, a phone makes them slowly */
 function weather(mat, { blotch = 0.25, streak = 0, grime = 0, chip = null, chipAt = 0.7, sat = 1 }) {
+  const uWear = { value: new THREE.Vector4(blotch, streak, grime, sat) }, uChip = { value: new THREE.Vector4(...(chip ?? '0,0,0').split(',').map(Number), chipAt) };
+  mat.userData.wear = [blotch, streak, grime, sat];
   mat.onBeforeCompile = (s) => {
+    s.uniforms.uWear = uWear; s.uniforms.uChip = uChip;
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
       .replace('#include <fog_vertex>', '#include <fog_vertex>\n  { vec4 wp = vec4(position, 1.0); vec3 wn = vec3(normal);\n  #ifdef USE_INSTANCING\n  wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;\n  #endif\n  vWPos = (modelMatrix * wp).xyz; vWNorm = normalize(mat3(modelMatrix) * wn); }');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform vec4 uWear, uChip; varying vec3 vWPos; varying vec3 vWNorm;\n${NOISE}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   {
     float wall = 1.0 - abs(vWNorm.y);
     vec2 wp = vec2(vWPos.x + vWPos.z, vWPos.y);
     vec2 q = wall > 0.5 ? wp : vWPos.xz;
     float big = fbm(q * 0.23 + 3.1), small = fbm(q * 1.7);
-    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, ${sat.toFixed(3)});
-    diffuseColor.rgb *= 1.0 + (big - 0.5) * ${(blotch * 2).toFixed(3)} + (small - 0.5) * ${blotch.toFixed(3)};
-    ${chip ? `float ch = smoothstep(${chipAt.toFixed(3)}, ${(chipAt + 0.03).toFixed(3)}, fbm(q * 0.55 + 11.0) + (small - 0.5) * 0.25);
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${chip}) * (0.8 + small * 0.4), ch);` : ''}
+    diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), diffuseColor.rgb, uWear.w);
+    diffuseColor.rgb *= 1.0 + (big - 0.5) * uWear.x * 2.0 + (small - 0.5) * uWear.x;
+    ${chip ? `float ch = smoothstep(uChip.w, uChip.w + 0.03, fbm(q * 0.55 + 11.0) + (small - 0.5) * 0.25);
+    diffuseColor.rgb = mix(diffuseColor.rgb, uChip.rgb * (0.8 + small * 0.4), ch);` : ''}
     float st = vnoise(vec2(wp.x * 5.0, wp.y * 0.22)) * vnoise(vec2(wp.x * 1.3 + 7.0, wp.y * 0.6));
-    diffuseColor.rgb *= 1.0 - wall * ${streak.toFixed(3)} * smoothstep(0.18, 0.7, st);
+    diffuseColor.rgb *= 1.0 - wall * uWear.y * smoothstep(0.18, 0.7, st);
     float gr = (1.0 - smoothstep(0.0, 1.6 + small * 1.4, vWPos.y)) * wall;
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), gr * ${grime.toFixed(3)});
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.09, 0.075, 0.055), gr * uWear.z);
   }`);
   };
-  mat.customProgramCacheKey = () => `w${blotch}-${streak}-${grime}-${chip}-${chipAt}-${sat}`;
+  mat.customProgramCacheKey = () => (chip ? 'wear-chip' : 'wear');
   return mat;
 }
 

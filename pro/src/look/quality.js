@@ -47,6 +47,8 @@ export function createAuto(storage, device) {
   let frames = [], sum = 0, rest = 0;
   return {
     limit,
+    /** nothing is known of this device yet: true once, then the guess is kept */
+    first() { if (saved) return false; saved = { step }; keep(); return true; },
     get step() { return step; },
     /**
      * The measure behind the loading picture: `time()` gives the ms of one picture of the real scene with a test cloud at the

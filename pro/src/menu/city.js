@@ -40,9 +40,8 @@ const PATINA = /* glsl */`
 function onePatina(M) {
   for (const m of Object.values(M)) {
     if (!m?.isMeshStandardMaterial) continue;
-    const key = /^w([\d.]+)-([\d.]+)-([\d.]+)-.*-([\d.]+)$/.exec(m.customProgramCacheKey());
-    if (!key) continue;
-    const uW = { value: new THREE.Vector4(...key.slice(1).map(Number)) };
+    if (!m.userData.wear || !/^wear/.test(m.customProgramCacheKey())) continue;
+    const uW = { value: new THREE.Vector4(...m.userData.wear) };
     m.onBeforeCompile = (s) => {
       s.uniforms.uW = uW;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')

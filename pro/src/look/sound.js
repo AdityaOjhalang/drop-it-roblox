@@ -760,7 +760,7 @@ export function createSound(enabled = true) {
   }
 
   let hushed = 0, loud = 0, birds = 0; // the town, and when its birds sing next
-  const unlock = () => { if (!silent) ctx?.resume?.().catch(() => {}); };
+  const unlock = () => { start(); }; // made at the first touch, woken when the finger lifts (menu/sounds.js): a context made at the blast would stay silent on an iPhone
   addEventListener('pointerdown', unlock, true);
   addEventListener('keydown', unlock, true);
   const hidden = () => { if (document.hidden) { engine?.toysOff(); ctx?.suspend?.().catch(() => {}); } else unlock(); };

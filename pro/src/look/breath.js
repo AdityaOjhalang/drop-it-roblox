@@ -1,5 +1,7 @@
 // Long work in small pieces: a builder is a generator that yields wherever it may pause, and the page draws its next picture there.
 // So the photo, the buttons and the living city never stand still while a house or a town is built.
+/** how far the house is that is being built, 0..1, for the bar of the waiting message */
+export const built = { part: 0 };
 const PIECE = 9, MOST = 60; // ms of work before the page gets its turn. A slow page draws long pictures: then the work gets as long a turn as they, or it never ends
 let piece = PIECE;
 let from = 0, ready = null, gate = null;

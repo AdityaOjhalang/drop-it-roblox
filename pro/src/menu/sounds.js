@@ -10,9 +10,21 @@ let level = 1;
 export function tapAudio() {
   const Real = window.AudioContext ?? window.webkitAudioContext;
   if (!Real || Real.tapped) return;
+  // An iPhone wakes a context only inside a lifted finger or a key, never at the touch itself, and after a call or another app its
+  // state is "interrupted". So every lifted finger wakes all that should sound. And without the line below the ring switch mutes the game.
+  const awake = new Set();
+  const wake = () => {
+    if (document.hidden) return;
+    try { if (level && navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch { /* not on this browser */ }
+    for (const ctx of awake) if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  };
+  for (const what of ['pointerup', 'touchend', 'click', 'keydown']) addEventListener(what, wake, true); // the contexts are made when the finger comes down
   window.AudioContext = class extends Real {
     static tapped = true;
     #bus = null;
+    constructor(...a) { super(...a); awake.add(this); }
+    suspend() { awake.delete(this); return super.suspend(); } // silent on purpose
+    resume() { awake.add(this); return super.resume(); }
     get destination() {
       if (!this.#bus) {
         const bus = this.#bus = this.createGain();
@@ -22,7 +34,7 @@ export function tapAudio() {
       }
       return this.#bus;
     }
-    close() { buses.delete(this.#bus); return super.close(); }
+    close() { awake.delete(this); buses.delete(this.#bus); return super.close(); }
   };
 }
 /** volume 0..1 as the slider shows it; the ear wants the square */

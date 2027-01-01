@@ -20,7 +20,7 @@ import { shownAt } from './blast/wave.js';
 import { createRocks } from './rocks.js';
 import { createGolf } from './golf.js';
 import { SHAPES } from './toys.js';
-import { breath, slowly } from './breath.js';
+import { breath, built as way, slowly } from './breath.js';
 import { compileScene, quiet, warmUp } from './warm.js';
 import { dustNoise } from './dust/volume.js';
 import { grit } from './blast/light.js';
@@ -195,7 +195,9 @@ export function createView(canvas, building, options = {}) {
   }
 
   const ready = (async () => {
+    way.part = 0.02;
     M = await loadMaterials(renderer);
+    way.part = 0.12;
     await breath();
     for (const m of Object.values(M)) if (m?.isMaterial) bodies.patch(burns(m));
     for (const [k, color, opacity] of [['skin', '#8fb6cc', 0.045], ['slab', '#c4d6de', 0.11], ['beam', '#d8d2c4', 0.32]]) {
@@ -232,6 +234,7 @@ export function createView(canvas, building, options = {}) {
     chunks = [...map.values()];
     for (let i = 0; i < chunks.length; i++) {
       rebuild(chunks[i]);
+      way.part = 0.18 + 0.07 * i / chunks.length;
       await breath();
     }
     dirtyShadow = true;
@@ -240,6 +243,7 @@ export function createView(canvas, building, options = {}) {
     await sprayTexture.slowly();
     site = await slowly(buildSite(M, { detail: built.detail ? 1 : 0.35, trees: built.trees, building, goal }));
     scene.add(site);
+    way.part = 0.36;
     await breath();
     scene.add((screens = buildScreens(M, building)));
     marks = (building.ring ? (o) => drumMarks(building, o) : createMarks)({ scene, camera, H, removed, onRemovedChange: (id) => rebuildAll((c) => c.parts.some((p) => p.id === id)) });
@@ -260,13 +264,14 @@ export function createView(canvas, building, options = {}) {
     // every shader and GPU buffer (including broken slabs, dust, flashes, rubble pools) is warmed up before the first collapse
     await Promise.all([post.compile(), fx.compile(renderer)]);
     used = materials();
-    await warmUp(renderer, scene, camera);
+    await warmUp(renderer, scene, camera, undefined, (k) => { way.part = 0.42 + 0.45 * k; });
+    way.part = 0.92;
     await warmUp(renderer, overlay, camera);
     fx.warm(() => { renderer.shadowMap.needsUpdate = true; post.render(scene, camera, overlay); });
     await breath();
     drawAll();
     await breath();
-    if (chooser) await measure();
+    if (chooser && !(isPhone() && chooser.first())) await measure(); // the first visit on a phone: no second set of shaders, it is slow enough
     else post.render(scene, camera, overlay);
     renderer.setAnimationLoop(loop);
     return api;
