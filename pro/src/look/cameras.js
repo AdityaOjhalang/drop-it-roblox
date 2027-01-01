@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { calm } from '../film/motion.js';
 import { soundDelay } from './real.js';
+import { spring } from './spring.js';
 
 export const HOME = { target: [0, 8.2, 3], yaw: 0.66, pitch: 0.2, dist: 60 };
 
@@ -14,6 +15,14 @@ export function createCameras(camera, canvas, controls) {
   const s = { mode: 'orbit', target: new THREE.Vector3(...HOME.target), pos: new THREE.Vector3(), yaw: HOME.yaw, pitch: HOME.pitch, dist: HOME.dist };
   let aspect = 16 / 9, tween = null, time = 0, follow = null;
   let film = null, filmed = null, glass = 0, kept = 0; // the director's camera (src/film); degrees that its lens differs from ours, they fade when somebody takes over; what the result keeps of them
+  // a way that is broken off runs out softly, and the next one begins with its speed
+  const COAST = 18, values = () => [...s.target.toArray(), ...s.pos.toArray(), s.yaw, s.pitch, s.dist], speed = new Array(9).fill(0), thrown = new Array(9).fill(0), stride = new THREE.Vector3();
+  let zoomLeft = 0, moved = 0, fade = 0; // of the wheel, still to come; when the finger moved last; how fast the degrees of another lens (glass) go now
+  const halt = () => { speed.fill(0); stride.set(0, 0, 0); zoomLeft = 0; };
+  const base = () => (s.mode === 'orbit' ? lens(s.pitch) : aspect < 1 ? 78 : 62);
+  /** walking has a wider lens: it opens softly */
+  function enter(mode) { const was = camera.fov; halt(); s.mode = mode; glass = was - base(); fade = 0; }
+  function put(a) { s.target.fromArray(a); s.pos.fromArray(a, 3); [s.yaw, s.pitch, s.dist] = a.slice(6); s.dist = Math.max(0.5, s.dist); }
   // Two-band physical camera shake: short high-frequency blast hit + long low-frequency seismic landing tremble
   let hit = 0, tremble = 0, shakeScale = 1, pushed = 0;
   const air = new THREE.Vector3(); // the push of a pressure wave, shake.js
@@ -30,11 +39,11 @@ export function createCameras(camera, canvas, controls) {
       camera.position.copy(s.target).addScaledVector(back(), s.dist * spread());
       if (camera.position.y < 0.6) camera.position.y = 0.6;
       camera.lookAt(s.target);
-      camera.fov = lens(s.pitch) + glass;
+      camera.fov = base() + glass;
     } else {
       camera.position.copy(s.pos);
       camera.lookAt(v.copy(s.pos).addScaledVector(back(fwd).negate(), 1));
-      camera.fov = aspect < 1 ? 78 : 62;
+      camera.fov = base() + glass;
     }
     const allowShake = shakeScale > 0 && !calm;
     if (allowShake && (hit > 0.002 || tremble > 0.002)) {
@@ -113,10 +122,10 @@ export function createCameras(camera, canvas, controls) {
   }
 
   /** a hand on the camera: from here on the player holds it, from the same place */
-  function grab() { tween = follow = null; kept = 0; if (film) { const f = film; film = null; f.taken?.(); } }
+  function grab() { if (follow) halt(); tween = follow = null; kept = 0; if (film) { const f = film; film = null; f.taken?.(); } }
   function toWalk() {
     if (s.mode === 'walk') return;
-    s.mode = 'walk';
+    enter('walk');
     s.pos.copy(camera.position);
   }
 
@@ -141,13 +150,16 @@ export function createCameras(camera, canvas, controls) {
   if (controls) {
     canvas.style.touchAction = 'none';
     on(canvas, 'contextmenu', (e) => e.preventDefault());
-    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); if (!film) tween = follow = null; });
-    const up = (e) => pointers.delete(e.pointerId);
+    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); thrown.fill(0); if (film) return; if (!tween) halt(); tween = follow = null; });
+    const up = (e) => {
+      pointers.delete(e.pointerId);
+      if (!pointers.size && !film && !calm && e.timeStamp - moved < 60) thrown.forEach((v, i) => { speed[i] = v; }); // not when the hand had stopped before it let go
+    };
     on(canvas, 'pointerup', up); on(canvas, 'pointercancel', up);
     on(canvas, 'pointermove', (e) => {
       const p = pointers.get(e.pointerId);
       if (!p) return;
-      const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      const dx = e.clientX - p.x, dy = e.clientY - p.y, was = values(), since = Math.max(0.004, (e.timeStamp - moved) / 1000);
       if (film && Math.hypot(dx, dy) < 4) return; // a tap is no drag
       grab();
       if (pointers.size === 1) (p.pan ? pan : look)(dx, dy);
@@ -157,9 +169,12 @@ export function createCameras(camera, canvas, controls) {
         if (before > 10 && after > 10) zoom(before / after);
         pan(dx / 2, dy / 2);
       }
+      const k = 1 - Math.exp(-since / 0.03);
+      values().forEach((v, i) => { thrown[i] += ((v - was[i]) / since - thrown[i]) * k; });
+      moved = e.timeStamp;
       p.x = e.clientX; p.y = e.clientY;
     });
-    on(canvas, 'wheel', (e) => { e.preventDefault(); grab(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); grab(); if (calm) zoom(Math.exp(e.deltaY * 0.001)); else zoomLeft += e.deltaY * 0.001; }, { passive: false });
     on(window, 'keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
@@ -201,7 +216,7 @@ export function createCameras(camera, canvas, controls) {
     },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
-      tween = follow = film = null; glass = kept = 0;
+      tween = follow = film = null; glass = kept = 0; halt();
       const p = new THREE.Vector3(...position), t = new THREE.Vector3(...target), d = p.clone().sub(t), len = d.length();
       const inside = Math.abs(p.x) < box.x && Math.abs(p.z) < box.z && p.y < box.y;
       s.mode = inside ? 'walk' : 'orbit';
@@ -212,9 +227,11 @@ export function createCameras(camera, canvas, controls) {
     },
     jump(to, H, seconds) {
       let goal;
+      if (follow || film) halt();
+      zoomLeft = 0; stride.set(0, 0, 0);
       follow = film = null; kept = 0;
       // the director's camera: at() tells every frame where it is, { pos, at, fov }; taken(): the player has taken it over
-      if (to.film) { film = to.film; filmed = null; tween = null; s.mode = 'orbit'; return; }
+      if (to.film) { film = to.film; filmed = null; tween = null; halt(); s.mode = 'orbit'; return; }
       // close and low by the ground floor: where the charges are seen one by one
       if (to === 'street') { this.set([H.size.w * 0.62, 1.9, H.size.d / 2 + 17], [0, 3.6, 0]); return; }
       // low at the foot of the building looking dramatically up into the sky (keeps ground/street in frame for scale)
@@ -245,16 +262,17 @@ export function createCameras(camera, canvas, controls) {
         goal = { mode: 'orbit', target: t, yaw: Math.atan2(d.x, d.z), pitch: Math.asin(Math.max(-0.99, Math.min(0.99, d.y / len))), dist: len / spread() };
       }
       if (goal.mode === 'walk') {
-        if (s.mode !== 'walk') { s.mode = 'walk'; s.pos.copy(camera.position); }
+        toWalk();
       } else if (s.mode === 'walk') {
-        s.mode = 'orbit';
+        enter('orbit');
         back(fwd);
         s.target.copy(s.pos).addScaledVector(fwd, -6);
         s.dist = 6 / spread();
       }
       let dy = goal.yaw - s.yaw;
       dy -= Math.round(dy / (Math.PI * 2)) * Math.PI * 2;
-      tween = { t: 0, seconds: Math.max(0.001, seconds), from: { target: s.target.clone(), pos: s.pos.clone(), yaw: s.yaw, pitch: s.pitch, dist: s.dist }, goal: { ...goal, yaw: s.yaw + dy } };
+      tween = { t: 0, seconds: Math.max(0.001, seconds), from: values(), speed: [...speed], goal: { ...goal, yaw: s.yaw + dy } };
+      tween.to = [...(goal.target ?? s.target).toArray(), ...(goal.pos ?? s.pos).toArray(), tween.goal.yaw, goal.pitch, goal.dist];
       if (follow) follow.from.yaw = tween.goal.yaw;
     },
     /** what the director says about this picture; null when he is not there */
@@ -268,32 +286,43 @@ export function createCameras(camera, canvas, controls) {
       for (let i = late.length - 1; i >= 0; i--) if (late[i].at <= time) this.trembleHere(late.splice(i, 1)[0]);
       if (hit < 0.001) hit = 0;
       if (tremble < 0.001) tremble = 0;
-      if (keys.size && [...keys].some((k) => k.startsWith('Key'))) {
-        grab();
-        toWalk();
-        const speed = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 6) * dt;
+      const walks = keys.size && [...keys].some((k) => k.startsWith('Key'));
+      if (walks || stride.lengthSq() > 1e-4) {
+        if (walks) { grab(); toWalk(); speed.fill(0); }
+        const pace = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 16 : 6), run = (1 - Math.exp(-dt * 14)) / 14;
         back(fwd).negate();
         right.crossVectors(fwd, camera.up).normalize();
         const axis = (a, b) => (keys.has(a) ? 1 : 0) - (keys.has(b) ? 1 : 0);
-        s.pos.addScaledVector(fwd, axis('KeyW', 'KeyS') * speed).addScaledVector(right, axis('KeyD', 'KeyA') * speed);
-        s.pos.y = Math.max(0.5, s.pos.y + axis('KeyE', 'KeyQ') * speed);
+        v.set(0, axis('KeyE', 'KeyQ') * pace, 0).addScaledVector(fwd, axis('KeyW', 'KeyS') * pace).addScaledVector(right, axis('KeyD', 'KeyA') * pace);
+        s.pos.addScaledVector(v, dt).addScaledVector(stride.sub(v), run); // from the speed it has to the one it wants
+        stride.multiplyScalar(Math.exp(-dt * 14)).add(v);
+        s.pos.y = Math.max(0.5, s.pos.y);
+      }
+      if (zoomLeft) {
+        const part = Math.abs(zoomLeft) < 0.0005 ? zoomLeft : zoomLeft * (1 - Math.exp(-dt * 18)), was = s.dist;
+        zoomLeft -= part; zoom(Math.exp(part));
+        if (s.mode === 'orbit' && s.dist === was) zoomLeft = 0; // at the end of the way
       }
       if (film) {
         const c = filmed = film.at(), len = s.target.set(...c.at).distanceTo(s.pos.set(...c.pos));
         v.copy(s.pos).sub(s.target).divideScalar(len);
         s.yaw = Math.atan2(v.x, v.z); s.pitch = Math.asin(v.y); s.dist = len / spread();
-        glass = c.fov - lens(s.pitch);
-      } else glass = kept + (glass - kept) * Math.exp(-dt * 3);
+        glass = c.fov - lens(s.pitch); fade = 0;
+      } else if (glass !== kept) { const o = { x: glass, v: fade }; spring(o, kept, 7, dt); glass = Math.abs(o.x - kept) < 1e-3 ? kept : o.x; fade = o.v; }
       if (tween) {
         tween.t += dt;
-        const k = Math.min(1, tween.t / tween.seconds), e = k * k * (3 - 2 * k), { from, goal } = tween;
-        if (goal.target) s.target.lerpVectors(from.target, goal.target, e);
-        if (goal.pos) s.pos.lerpVectors(from.pos, goal.pos, e);
-        s.yaw = from.yaw + (goal.yaw - from.yaw) * e;
-        s.pitch = from.pitch + (goal.pitch - from.pitch) * e;
-        s.dist = from.dist + (goal.dist - from.dist) * e;
+        const { seconds: T, from, to, speed: v0 } = tween, k = Math.min(1, tween.t / T), e = k * k * (3 - 2 * k), run = T * k * (1 - k) * (1 - k);
+        put(from.map((a, i) => a + (to[i] - a) * e + v0[i] * run));
+        from.forEach((a, i) => { speed[i] = (to[i] - a) * 6 * k * (1 - k) / T + v0[i] * (1 - k) * (1 - 3 * k); });
         if (k >= 1) tween = null;
       } else if (follow && s.mode === 'orbit') chase(dt);
+      else if (!film && speed.some(Boolean)) {
+        const way = (1 - Math.exp(-dt * COAST)) / COAST, was = values(), a = was.map((v, i) => v + speed[i] * way);
+        for (const [i, least] of [[1, 0.5], [4, 0.5], [8, 4]]) a[i] = Math.max(Math.min(least, was[i]), a[i]);
+        a[7] = Math.max(s.mode === 'orbit' ? -0.75 : -1.3, Math.min(1.45, a[7]));
+        put(a);
+        speed.forEach((v, i) => { const next = v * Math.exp(-dt * COAST); speed[i] = Math.abs(next) < 1e-4 ? 0 : next; });
+      }
       apply();
     },
     dispose() { offs.forEach((f) => f()); },

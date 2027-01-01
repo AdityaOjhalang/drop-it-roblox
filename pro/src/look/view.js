@@ -11,6 +11,7 @@ import { createMarks } from './marks.js';
 import { drumMarks } from './drum-marks.js';
 import { createFx } from './fx.js';
 import { pushOf } from './shake.js';
+import { spring } from './spring.js';
 import { createBodies } from './bodies.js';
 import { burns } from './blast/burns.js';
 import { createSound } from './sound.js';
@@ -470,6 +471,8 @@ export function createView(canvas, building, options = {}) {
     draw();
   }
 
+  const HIGH = () => Math.min(60, Math.max(30, H.size.h * 0.9)); // so far up the lifted floors are out of the picture
+  const SOFT = () => { const l = Math.log(HIGH() / 0.25); return l / Math.hypot(Math.PI, l); }; // the spring that bounces a quarter of a metre from there
   /** what is still to be made for this run, a moment after setRun, while the siren sounds; all of it at once when the fall begins sooner */
   function finish() { while (later.length) later.shift()(); }
 
@@ -482,12 +485,16 @@ export function createView(canvas, building, options = {}) {
     cameras.push(run ? pushOf(fx.shocks(), tick / 60, camera.position, jolt) : 0, jolt);
     cameras.update(dt);
     // floors above the cut lift away
-    for (let f = 0; f < floors.length; f++) {
-      const g = floors[f], away = cut !== null && f > cut;
-      const goal = away ? 26 : 0, y = g.position.y + (goal - g.position.y) * Math.min(1, dt * 7);
-      if (Math.abs(y - g.position.y) > 0.002) dirtyShadow = true;
-      g.position.y = Math.abs(goal - y) < 0.05 ? goal : y;
-      g.visible = !(away && g.position.y > 22);
+    for (let f = 0, below = 0; f < floors.length; f++) {
+      const g = floors[f], away = cut !== null && f > cut, lift = g.userData.lift ??= { x: 0, v: 0 }, goal = away ? HIGH() : 0, k = f / floors.length;
+      if (calm) { lift.x = goal; lift.v = 0; } else if (lift.x !== goal || lift.v) {
+        spring(lift, goal, (away ? 10 + 4 * k : 15 - 3 * k) * 30 / HIGH(), dt, away ? 1 : SOFT()); // the roof goes first and comes last; a high house is no faster, it takes longer
+        if (Math.abs(lift.x - goal) < 0.01 && Math.abs(lift.v) < 0.2) { lift.x = goal; lift.v = 0; }
+      }
+      const y = below = Math.max(below, Math.abs(lift.x)); // it sets down with a small bounce, and never goes through the floor below
+      if (y !== g.position.y) dirtyShadow = true;
+      g.position.y = y;
+      g.visible = !(away && y > goal * 0.94);
     }
     if (antics?.update(dt, tick, calm, cut === null && !xray && !betGhost)) dirtyShadow = true; // it hops, sweats, shivers
     clearScreens(dt);
@@ -501,7 +508,7 @@ export function createView(canvas, building, options = {}) {
     const inside = cameras.inside();
     const film = cameras.filmed();
     if (film?.movie) exposure = (film.shot.light ?? 0.96) * (tick >= film.shot.charge?.go ? 0.32 : 1); // the charge at the lens fires: the lens closes, so one sees fire and no white picture. A film keeps its light, also over a cut
-    else exposure += ((inside ? 1.75 : 0.96) - exposure) * Math.min(1, dt * 3);
+    else exposure += ((inside ? 1.75 : 0.96) - exposure) * (1 - Math.exp(-dt * 3));
     post.final.exposure.value = exposure * (1 + fx.exposureKick());
     post.final.uWaves.value = fx.rings.at; post.final.uWaveK.value = fx.rings.strength; post.final.uToWorld.value = camera.matrixWorld;
     post.final.time.value = clock % 10;

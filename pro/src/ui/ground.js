@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { BAND } from './bands.js';
 import { lettering } from './type.js';
+import { calm as reduced } from '../film/motion.js';
 
 export function createGround(view, building) {
   const root = new THREE.Group();
@@ -78,10 +79,25 @@ export function createGround(view, building) {
     mesh.setMatrixAt(k, M.compose(P, Q, S));
   };
   const nothing = new THREE.Matrix4().makeScale(0, 0, 0);
+  let want = null, now = null, rest = []; // the bet: where it is, and where one sees it
 
   return {
     zone: (r, text) => zone.set(r, text),
-    bet: (r, text, big) => bet.set(r, text, true, big),
+    bet(r, text, big) {
+      want = r && [r.x0, r.x1, r.z0, r.z1]; rest = [text, true, big];
+      if (!want) { now = null; bet.set(null); return; }
+      if (reduced) now = [...want];
+      now ??= want.map((v, i) => v * 0.7 + (want[i ^ 1] + v) * 0.15); // it opens from the middle
+      this.glide(0);
+    },
+    /** the box follows the hand softly, though it lies on half metres */
+    glide(dt) {
+      if (!want) return;
+      const far = now.some((v, i) => v !== want[i]);
+      if (dt && !far) return;
+      now = now.map((v, i) => { const n = want[i] + (v - want[i]) * Math.exp(-dt * 26); return Math.abs(n - want[i]) < 0.01 ? want[i] : n; });
+      bet.set({ x0: now[0], x1: now[1], z0: now[2], z1: now[3] }, ...rest);
+    },
     house: (r, text) => house.set(r, text),
     /** run null: hide. tick may be fractional. lit: member ids that shine white */
     loads(run, tick, lit) {

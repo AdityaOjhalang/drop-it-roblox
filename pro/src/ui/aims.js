@@ -7,12 +7,15 @@ import { plot } from '../sim/toys.js';
 const RED = '#ff3b2f', GREEN = '#7dff9a', WHITE = '#ffffff', GAP = 2.6;
 
 export function createAims(view, building, still) {
-  const { grid, members, bodies } = building, H = grid.levels.at(-1), z1 = grid.z.at(-1), root = new THREE.Group(), size = Math.max(2.4, Math.min(9, H * 0.09));
-  root.renderOrder = 30;
-  view.scene.add(root);
+  const { grid, members, bodies } = building, H = grid.levels.at(-1), z1 = grid.z.at(-1), all = new THREE.Group(), size = Math.max(2.4, Math.min(9, H * 0.09));
+  all.renderOrder = 30;
+  view.scene.add(all);
   const paint = (color, opacity = 0.95) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthTest: false, depthWrite: false, toneMapped: false, fog: false });
   const add = (geometry, material, [x, y, z] = [0, 0, 0]) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.renderOrder = 30; root.add(m); return m; };
-  let key = '', moves = [];
+  let root = null, moves = null, last = 0; // of the toy that is being drawn
+  const toys = new Map(); // text of the toy -> { root, moves, k: how far it is there, 0 to 1 }
+  const grown = (k) => 1 + 2.7 * (k - 1) ** 3 + 1.7 * (k - 1) ** 2; // a little too big, then right
+  const grows = (mesh, full = mesh.material.opacity) => { moves.push((t, k) => { mesh.material.opacity = full * k; }); return mesh; };
 
   /** a target on the front, or lying on the ground */
   function target(at, r) {
@@ -20,13 +23,13 @@ export function createAims(view, building, still) {
     [[1, WHITE], [0.86, RED], [0.6, WHITE], [0.36, RED]].forEach(([k, color], i) => { const m = add(new THREE.CircleGeometry(r * k, 40), paint(color, 1)); m.renderOrder = 31 + i; g.add(m); });
     g.position.set(...at);
     root.add(g);
-    moves.push((t) => g.scale.setScalar(1 + Math.sin(t * 5) * 0.07));
+    moves.push((t, k) => g.scale.setScalar(Math.max(0.001, grown(k) * (1 + Math.sin(t * 5) * 0.07))));
   }
   /** a band round the house at this floor */
   function band(storey, color) {
     const own = members.filter((m) => m.storey === storey && m.charges).map((m) => [m.pos, bodies[m.body].size]), edge = (i, s) => s * Math.max(...own.map(([p, q]) => s * p[i] + q[i] / 2)) + s * 0.4;
     const [a, b, c, d] = [edge(0, -1), edge(0, 1), edge(2, -1), edge(2, 1)], y = (grid.levels[storey] + grid.levels[storey + 1]) / 2, h = Math.max(0.5, size * 0.16);
-    for (const [x, z, w, l] of [[(a + b) / 2, d, b - a, 0.2], [b, (c + d) / 2, 0.2, d - c]]) add(new THREE.BoxGeometry(w, h, l), paint(color, 0.7), [x, y, z]);
+    for (const [x, z, w, l] of [[(a + b) / 2, d, b - a, 0.2], [b, (c + d) / 2, 0.2, d - c]]) grows(add(new THREE.BoxGeometry(w, h, l), paint(color, 0.7), [x, y, z]));
     return d + 0.3;
   }
   /** dots that walk along a way */
@@ -37,7 +40,15 @@ export function createAims(view, building, still) {
     const n = Math.floor(list.length / 6), mesh = new THREE.InstancedMesh(flat ? new THREE.CircleGeometry(r, 20).rotateX(-Math.PI / 2) : new THREE.SphereGeometry(r, 12, 8), paint(color), n), M = new THREE.Matrix4();
     mesh.frustumCulled = false; mesh.renderOrder = 30;
     root.add(mesh);
-    moves.push((t) => { const s = Math.floor(t * 9) % 6; for (let i = 0; i < n; i++) mesh.setMatrixAt(i, M.makeTranslation(...list[i * 6 + s])); mesh.instanceMatrix.needsUpdate = true; });
+    // the row is laid out from its beginning; a dot grows at the first place and shrinks at the last
+    moves.push((t, k) => {
+      const u = t * 9 % 6, s = Math.floor(u), f = u - s;
+      for (let i = 0; i < n; i++) {
+        const a = list[i * 6 + s], b = list[Math.min(list.length - 1, i * 6 + s + 1)], big = Math.max(0, Math.min(1, k * (n + 4) / 4 - i / 4)) * Math.min(1, i + u / 2) * Math.min(1, n - i - 1 + (6 - u) / 2);
+        mesh.setMatrixAt(i, M.makeScale(big, big, big).setPosition(a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f));
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    });
   }
   const way = (from, to, at, n = 90) => Array.from({ length: n + 1 }, (_, i) => at(from + (to - from) * i / n));
   const ground = ([x, , z]) => [x, 0.15, z];
@@ -52,8 +63,8 @@ export function createAims(view, building, still) {
     },
     ufo() {
       const o = plot('ufo', building), [x, , z] = o.at(3);
-      add(new THREE.RingGeometry(o.radius * 0.88, o.radius * 0.95, 72).rotateX(-Math.PI / 2), paint(GREEN), [x, 0.2, z]);
-      add(new THREE.CircleGeometry(o.radius * 0.88, 72).rotateX(-Math.PI / 2), paint(GREEN, 0.16), [x, 0.18, z]);
+      grows(add(new THREE.RingGeometry(o.radius * 0.88, o.radius * 0.95, 72).rotateX(-Math.PI / 2), paint(GREEN), [x, 0.2, z]));
+      grows(add(new THREE.CircleGeometry(o.radius * 0.88, 72).rotateX(-Math.PI / 2), paint(GREEN, 0.16), [x, 0.18, z]));
       band(o.storey, GREEN);
     },
     tornado() { const o = plot('tornado', building); dots(way(0, o.end, (t) => ground(o.at(t))), WHITE, 0.9); },
@@ -76,19 +87,25 @@ export function createAims(view, building, still) {
       root.add(print);
       g.add(add(new THREE.ConeGeometry(r, r * 1.5, 24).rotateX(Math.PI), paint(RED, 1), [0, r * 0.75, 0]), add(new THREE.CylinderGeometry(r * 0.4, r * 0.4, r * 1.6, 20), paint(RED, 1), [0, r * 2.2, 0]));
       root.add(g);
-      moves.push((t) => g.position.set(x, H + 1.5 + Math.abs(Math.sin(t * 3)) * r * 0.5, z));
+      moves.push((t, k) => { g.position.set(x, H + 1.5 + Math.abs(Math.sin(t * 3)) * r * 0.5 + (1 - k) ** 2 * r * 3, z); g.scale.setScalar(Math.max(0.001, k)); print.scale.setScalar(Math.max(0.001, grown(k)) * o.length / 10); });
     },
   };
   return {
     /** rocks: the toys of the plan, or null: nothing to see */
     frame(rocks, now) {
-      const next = JSON.stringify(rocks ?? []);
-      if (next !== key) {
-        root.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); o.dispose?.(); });
-        root.clear(); moves = []; key = next;
-        for (const o of rocks ?? []) show[o.kind](o);
-      } else if (still()) return;
-      for (const f of moves) f(still() ? 0 : now);
+      const want = new Map((rocks ?? []).map((o) => [JSON.stringify(o), o])), calm = still(), dt = Math.min(0.05, now - last);
+      last = now;
+      for (const [key, o] of want) if (!toys.has(key)) {
+        root = new THREE.Group(); moves = []; all.add(root);
+        show[o.kind](o);
+        toys.set(key, { root, moves, k: 0 });
+      }
+      for (const [key, o] of toys) {
+        const there = want.has(key), was = o.k;
+        o.k = calm ? +there : Math.max(0, Math.min(1, o.k + (there ? dt / 0.3 : -dt / 0.15)));
+        if (!there && o.k <= 0) { o.root.traverse((m) => { m.geometry?.dispose(); m.material?.dispose(); m.dispose?.(); }); o.root.removeFromParent(); toys.delete(key); continue; }
+        if (!calm || o.k !== was) for (const f of o.moves) f(calm ? 0 : now, o.k);
+      }
     },
   };
 }

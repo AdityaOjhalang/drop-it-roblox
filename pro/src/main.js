@@ -4,6 +4,7 @@ import * as sim from './sim/index.js';
 import { createView } from './ui/view-source.js';
 import { createGround } from './ui/ground.js';
 import { createAims } from './ui/aims.js';
+import { spring } from './look/spring.js';
 import { createLastFrame } from './ui/lastframe.js';
 import { createTally } from './ui/tally.js';
 import { createPlan } from './ui/plan2d.js';
@@ -264,7 +265,7 @@ function choose(id) {
 // ---------------- camera
 let caught = null; // while it is set, camera() only tells where it would go
 const jump = (to, seconds) => { if (caught) caught.to = to; else if (reduced) view.jump(to.follow ? { ...to, follow: undefined } : to, 0.01); else view.jump(to, seconds); };
-function camera(name, seconds = 0.9) {
+function camera(name, seconds = name === 'floor' ? 0.55 : 0.7) {
   const portrait = innerWidth / innerHeight < 1;
   const k = portrait ? 1.18 : 1;
   const flat = WIDE / 30, size = Math.max(flat, TALL / 19.2); // how much bigger than a house of six floors
@@ -892,7 +893,7 @@ const actions = {
     ui.betting = !ui.betting;
     if (ui.betting) {
       if (!protect().bet) { state.push(); protect().bet = { x0: xs[0] - 4, x1: xs.at(-1) + 4, z0: zs[0] - 4, z1: zs.at(-1) + 4 }; } // a box to begin with, around the house
-      setFloor(null); view.offset = { x: 0, y: 0 }; camera('bet', 0.01);
+      setFloor(null); camera('bet', 0.45);
     } else { canvas.style.cursor = ''; camera('home'); }
     render();
   },
@@ -1031,7 +1032,18 @@ function press(dt) {
   if (plunge.at >= 0.985) fire();
 }
 /** all is quiet for the half second before the first blast; then the plunger goes */
-function putAway() { plunger.hidden = true; plunger.classList.remove('down'); dark.style.opacity = 0; }
+function putAway() {
+  dark.style.opacity = 0;
+  slideOut(plunger, '0 340px', () => plunger.classList.remove('down'));
+}
+/** it leaves the picture the way it came, and is hidden then */
+function slideOut(el, to, then) {
+  const done = () => { el.hidden = true; then?.(); };
+  if (el.hidden || reduced) { done(); return; }
+  if (el.leaving) return;
+  el.leaving = el.animate([{ translate: '0' }, { translate: to }], { duration: 170, easing: 'cubic-bezier(.5,0,.9,.5)' });
+  el.leaving.onfinish = el.leaving.oncancel = () => { el.leaving = null; done(); };
+}
 /**
  * The browser makes its own shaders for shadows and gradients the first time it paints them, about 100 ms on a fresh profile.
  * So while the siren sounds, a twin of the plunger is painted under the picture of the town, through its whole stroke.
@@ -2060,6 +2072,7 @@ function settle() {
   if (ui.run.events.some((e) => e.type === 'release')) stage.now?.trickle({ dist: view.camera.position.length() });
   stage.now?.town(1, 5);
 }
+const slide = { x: { x: 0, v: 0 }, y: { x: 0, v: 0 } };
 /** the picture moves aside for what lies on the screen */
 function aside(dt, deskH) {
   // the picture's middle sits in the free part of the screen
@@ -2075,11 +2088,11 @@ function aside(dt, deskH) {
   else if (ui.phase === 'idle' && chaos() && ui.floor === null) dx = 130;
   else if (ui.phase === 'idle') { dx = 40; dy = ui.step === 'fire' ? Math.min(70, ($('#tray').offsetHeight || 0) / 2) : Math.min(150, ($('#tray').offsetHeight || 0) / 2); }
   view.offset ??= { x: 0, y: 0 };
-  if (ui.betting) { view.offset.x = 0; view.offset.y = 0; }
-  else if (filming()) { view.offset.x = dx; view.offset.y = dy; }
-  else {
-    view.offset.x += (dx - view.offset.x) * Math.min(1, dt * 5);
-    view.offset.y += (dy - view.offset.y) * Math.min(1, dt * 5);
+  for (const [k, goal] of [['x', dx], ['y', dy]]) {
+    const o = slide[k];
+    if (o.x !== view.offset[k]) { o.x = view.offset[k]; o.v = 0; } // somebody put it elsewhere
+    if (filming() || reduced) { o.x = goal; o.v = 0; } else spring(o, goal, 10, dt);
+    view.offset[k] = o.x;
   }
   ui.shake *= Math.exp(-5 * dt);
   const jolt = reduced ? 0 : ui.shake * 14;
@@ -2104,14 +2117,14 @@ function frame(now) {
     dark.style.opacity = Math.min(0.25, ((now - c.t0) / 1000) * 0.2).toFixed(3);
     // the plunger comes up only when everything is ready: on a slow machine the fall is computed later than the siren ends,
     // and getting ready then would stand in the picture at the very press
-    if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run && !view.preparing) { $('#count').hidden = true; ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
+    if (left <= 0 && ui.run?.done && ui.reel?.run === ui.run && !view.preparing) { slideOut($('#count'), '0 -70vh'); ui.phase = 'plunger'; plunger.hidden = false; plunger.style.setProperty('--at', 0); sound.beep(true); render(); }
     else if (ui.run?.done && ui.making !== ui.run && (c.skipped || left < c.seconds - 0.5)) make(ui.making = ui.run);
   }
   if (ui.phase === 'plunger') {
     press(dt);
   }
   view.mind(ui.phase === 'plunger' ? plunge.at : ui.phase === 'count' ? 0 : null, plan().charges.at(-1)?.id);
-  if (ui.phase === 'playing' && !plunger.hidden && (film ? filmT > 0.22 : chaos() ? ui.tick > 14 : ui.tick >= (ui.runDamage?.blastTick ?? 0) - 2)) putAway();
+  if (ui.phase === 'playing' && !plunger.hidden && (film ? filmT > 0.22 : chaos() ? ui.tick > 14 : ui.tick >= (ui.runDamage?.blastTick ?? 0) - 14)) putAway(); // it has slid out before the first fire
   if (ui.playing && ui.run) roll(dt);
   if (SCHOOL && ui.phase === 'playing' && !ui.picture && ui.tick >= ui.telling) { ui.picture = photo(ui.runDamage.hits.filter((h) => h.hit > 0.1)); if (!reduced) ui.slowUntil = performance.now() + 1200; } // and one has time to see it
   if (ui.step === 'inspect' && ui.run && !ui.showing) {
@@ -2134,6 +2147,7 @@ function frame(now) {
   crews.forEach((c, k) => c.update(dt, secs, onSite() && k === (ui.house ?? 0) ? ui.floor : null, hand.aim, plan().prep.length));
   marks?.(ui.phase === 'idle' && !ui.betting ? pushes(building, plan()) : null, ui.floor === null);
   tally.frame(chaos() && ui.phase === 'playing' && !ui.replay ? ui.damage(ui.tick) : null, dt);
+  ground.glide(dt);
   aims.frame(chaos() && ui.phase === 'idle' && ui.step === 'charges' && ui.floor === null && !away ? wild().rocks : null, secs);
   fitted();
   rigs.update(secs);
