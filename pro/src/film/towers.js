@@ -46,13 +46,13 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
   }
   function endings(hand) {
     let best = null;
-    for (const deg of [20, 34, 48, 8, 62, 76, -8, -22]) for (const up of held ? [2, 6, 14, 24] : phone ? [15, 19, 24, 30, 40] : [22, 29, 37, 46]) for (let r = held ? f.high * 0.8 : 34; r < 190; r += 6) {
+    for (const deg of [20, 34, 48, 8, 62, 76, -8, -22]) for (const up of held ? [2, 6, 14, 24] : phone ? [15, 19, 24, 30, 40] : tall ? [29, 37, 46] : [22, 29, 37, 46]) for (let r = held ? f.high * 0.8 : tall ? 105 : 34; /* the dust of a tower is sixty metres thick: from nearer one sees nothing else */ r < 190; r += 6) {
       const a = atan2(d[0], d[1]) + deg * RAD * hand, c = held ? [0, 0, 0] : [mid[0], 0, mid[2]], pos = held ? [sin(a) * r, up, cos(a) * r] : [c[0] + sin(a) * cos(up * RAD) * r, sin(up * RAD) * r + 3, c[2] + cos(a) * cos(up * RAD) * r];
       const v = look(pos, seen, place, held ? 4 : 3);
       if (v.half > tan((tall ? 33 : 29) * RAD)) continue; // still too near
       if (!roomy(g, pos) || seen.filter((p) => clear(g, pos, [p[0], p[1] + 1.5, p[2]])).length < seen.length - (held ? 2 : 1)) continue;
-      const cost = r + abs(deg - (phone ? 66 : 34)) * 0.3 + (held ? up * 0.6 : abs(up - (phone ? 17 : 29)) * 0.8) + hidden(pos, v) * 150;
-      if (!best || cost < best.cost) best = { cost, pos, at: v.at, fov: 2 * Math.atan(v.half) / RAD };
+      const cost = r + abs(deg - (phone ? 66 : 34)) * 0.3 + (held ? up * 0.6 : abs(up - (phone ? 17 : tall ? 37 : 29)) * 0.8) + hidden(pos, v) * 150;
+      if (!best || cost < best.cost) best = { cost, pos, at: v.at, fov: 2 * Math.atan(tall && !held ? max(v.half * 2.2, tan(32 * RAD)) : v.half) / RAD }; // a tower: the town round the cloud is in the picture too
       break;
     }
     return best;
@@ -90,7 +90,7 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
     const rest = endings(hand);
     if (!rest) { why?.push('no end'); continue; }
     film.place = { ...place, rest: { pos: rest.pos, at: rest.at, fov: rest.fov } };
-    const restKey = [...rest.pos, ...rest.at, log(tan(rest.fov * RAD / 2))], gone = held ? seconds - 2.4 : when(phone && lies ? f.land + 88 : grey + 40), after = held ? seconds - 2.4 : gone;
+    const restKey = [...rest.pos, ...rest.at, log(tan(rest.fov * RAD / 2))], gone = held ? seconds - 2.4 : when(phone && lies ? f.land + 88 : tall ? min(grey + 40, f.land - 100) : grey + 40), after = held ? seconds - 2.4 : gone;
 
     /** the long shot: with the fall, backwards, into the dust. late: seconds the eye is behind */
     const fall = (from, to, sides, late = 0) => first(sides.flatMap(([a0, a1, side, y0, y1]) => [() => {
@@ -111,7 +111,7 @@ export function plan(run, building, place, { take = 0, slow = true, cut = 'A' } 
       const g0 = held ? 0.12 : 0.4, len = seconds - after, go = min(away(rest.pos, rest.at) * g0, len * 4), v = rest.at.map((q, k) => q - rest.pos[k]), l = hypot(...v), flat = held ? 0 : go * 0.35;
       const start = rest.pos.map((q, k) => (k === 1 && !held ? max(min(q, 13), q - go * 0.75) : q + v[k] / l * go * (held ? 1 : 0.8))), side = [v[2] / l * flat * hand, 0, -v[0] / l * flat * hand], a = start.map((q, k) => q + side[k]);
       for (const m of [1, 0.6, 0.3, 0.1]) {
-        const p0 = mix3(rest.pos, a, m), v0 = look(p0, seen, full, 0), w = away(p0, mid), edge = [mix(mid[0], p0[0], min(0.5, 14 / w)), 2, mix(mid[2], p0[2], min(0.5, 14 / w))], at0 = held ? rest.at : edge, z0 = held ? restKey[6] : lens(v0.half * 0.66), n = max(4, Math.round(len / STEP)), keys = [];
+        const p0 = mix3(rest.pos, a, m), v0 = look(p0, seen, full, 0), w = away(p0, mid), edge = [mix(mid[0], p0[0], min(0.5, 14 / w)), 2, mix(mid[2], p0[2], min(0.5, 14 / w))], at0 = held || tall ? rest.at : edge, z0 = held || tall ? restKey[6] : lens(v0.half * 0.66), n = max(4, Math.round(len / STEP)), keys = [];
         for (let i = 0; i <= n; i++) { const k = 1 - (1 - i / n) ** 1.7; const e = soft((i / n - 0.2) / 0.8); keys.push([...mix3(p0, rest.pos, k), ...mix3(at0, rest.at, e), mix(z0, restKey[6], e)]); }
         const s = { name: 'after', from: after, to: seconds, keys };
         if (!wrong(s, { sight: 0, crowd: 0.2 })) return s;

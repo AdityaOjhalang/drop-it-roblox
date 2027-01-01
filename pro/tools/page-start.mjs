@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [mode = 'pc', file = 'out/train/try.html'] = process.argv.slice(2), touch = mode !== 'pc', url = pathToFileURL(resolve(file)).href;
+const [mode = 'pc', file = 'out/train/try.html'] = process.argv.slice(2), touch = mode !== 'pc', url = file.startsWith('http') ? file : pathToFileURL(resolve(file)).href;
 const [width, height] = { pc: [1600, 900], phone: [390, 796], side: [796, 390] }[mode];
 mkdirSync('out/start', { recursive: true });
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });

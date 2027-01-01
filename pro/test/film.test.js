@@ -120,7 +120,8 @@ test('the two cuts of a high house: the fall is one shot from before it moves un
       check(film, run, place, what);
       assert.ok(film.seconds > 12 && film.seconds < 16, `${what}: ${film.seconds} s`);
       const main = film.shots.at(-2);
-      assert.ok(main.from < film.t.land - 3 && main.to > film.t.land + 1.2, `${what}: cuts into the fall`);
+      // the landing of the Glass Tower is seen from above the dust: from the street it was four seconds of plain brown
+      assert.ok(main.from < film.t.land - 3 && main.to > film.t.land + (level === 'glass' ? -2.5 : 1.2), `${what}: cuts into the fall`);
       if (cut === 'A') for (const s of film.shots) for (let t = s.from; t + 2 < s.to - 0.01; t += 0.5) { const a = poseAt(film, t), b = poseAt(film, t + 2); assert.ok(far(a.pos, b.pos) > 0.25 || far(a.at, b.at) > 0.5, `${what}: ${s.name} stands still at ${t}`); }
     }
   }
