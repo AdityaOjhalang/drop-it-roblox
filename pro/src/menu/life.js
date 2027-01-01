@@ -40,6 +40,8 @@ export function createWater(mirror) {
   const geo = new THREE.PlaneGeometry(1600, 700);
   const water = mirror ? new Reflector(geo, { shader, textureWidth: 960, textureHeight: 540, clipBias: 0.02, multisample: 0 }) : new THREE.Mesh(geo, new THREE.ShaderMaterial(shader));
   if (!mirror) water.material.uniforms.textureMatrix.value = new THREE.Matrix4();
+  const mirrored = water.onBeforeRender; let turn = 0; // the mirror draws the whole town once more: every second picture is enough for waves
+  if (mirror) water.onBeforeRender = (...a) => { if (turn++ % 2 && !water.userData.empty) return; water.userData.empty = false; mirrored.apply(water, a); };
   water.rotation.x = -Math.PI / 2;
   water.position.set(60, -1.3, QUAY + 0.2 + 350);
   water.userData.tick = (t) => { water.material.uniforms.time.value = t; };

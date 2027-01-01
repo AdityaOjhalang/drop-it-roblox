@@ -677,6 +677,9 @@ export function createView(canvas, building, options = {}) {
     /** cameras: 'home', {floor}, {column: id}, or {position, target}. With follow: {fx, fy, end: {yaw, pitch}}
      *  the picture goes with the falling house from there: whole and in the free part (fx, fy: half sizes, 1 = all) */
     jump(to, seconds = 0.9) { cameras.jump(to.follow ? { ...to, follow: { ...to.follow, mass } } : to, H, seconds); },
+    /** see cameras.firm */
+    firm() { cameras.firm(); },
+    get moving() { return cameras.moving; },
     inside(floor, seconds = 0.9) { cameras.jump({ inside: floor }, H, seconds); },
     setCamera(position, target) { cameras.set(position, target); },
 

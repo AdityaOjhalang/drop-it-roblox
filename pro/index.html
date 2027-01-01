@@ -217,6 +217,7 @@ body.inspect #clip{display:none}
 /* the goals as short rows: tick or cross, which, what happened */
 .starlist{list-style:none;margin-top:10px;border-top:1px solid var(--line)}
 .starlist li{display:grid;grid-template-columns:24px 62px 1fr;gap:6px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);line-height:1.25}
+.starlist.task li{grid-template-columns:24px auto 1fr}.starlist.task b{white-space:nowrap}
 .starlist i{font:var(--t-main);font-style:normal}
 .starlist b{font:var(--t-button)}
 .starlist li.miss{color:var(--ink)}

@@ -44,7 +44,7 @@ export function explainWobble({ plan, check, BUILDING, log, poses, tick, stride,
     if (next && asks) { why = 'more'; tip = `The next star needs ${next} m. ${out < asks[0] ? 'Take a whole line on the left side.' : 'The same holes lower down make it lean more.'}`; }
     else if (next) { why = 'more'; tip = `${next - n} more for the next star. ${lowest < 4 && stars < 2 ? 'The load view shows who has little to do.' : 'The upper floors carry little.'}`; }
     const load = members.map((m, i) => i).filter((i) => !gone.has(members[i].body)), most = load.reduce((a, b) => (wobble.peak[b] > wobble.peak[a] ? b : a));
-    say(tick - 1, `${members[most].name} worked hardest: ${round(wobble.peak[most] * 100)} %.`, [most]);
+    say(tick - 1, `${members[most].name} worked hardest: ${wobble.peak[most] > 2 ? 'more than twice what it can carry' : `${round(wobble.peak[most] * 100)} %`}.`, [most]);
   }
   for (const h of hits) if (h.hit > 0.01) { h.text = `A piece of the tower hit the ${h.name.toLowerCase()}.`; say(h.tick, h.text); }
   causes.sort((a, b) => a.tick - b.tick);

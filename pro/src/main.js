@@ -84,7 +84,7 @@ const schoolState = () => Object.create(createState(null, { level: TRAINING.id }
 /** One house and everything around it. It loads asleep; `show` wakes it up. The menu makes it and throws it away.
  *  (The body keeps its old indent, so that the history of the lines stays readable.) */
 function createGame(levelId, state = levelId === TRAINING.id ? schoolState() : saved) {
-let asleep = true, dead = false, away = false;
+let asleep = true, dead = false, away = false, rested = null;
 const off = new AbortController(), signal = off.signal;
 // everything this game listens to stops with it, and pauses while the city is on the screen
 const addEventListener = (type, fn, capture = false) => window.addEventListener(type, (e) => { if (!asleep) fn(e); }, { capture, signal });
@@ -621,7 +621,7 @@ function go(step) {
   if (step === 'job') camera('home');
   if (step === 'look') camera(ui.floor === null ? 'home' : 'floor');
   if (step === 'prepare' && (FRONT || RING)) { ui.floor = null; view.setCut(null); camera(FRONT ? 'front' : 'home'); }
-  else if (step === 'prepare' || step === 'charges') { if (ui.floor === null && !chaos()) { ui.floor = 0; view.setCut(0); } camera(ui.floor === null ? 'home' : 'floor'); }
+  else if (step === 'prepare' || step === 'charges') { if (ui.floor === null && !chaos()) { ui.floor = 0; view.setCut(0); } const spots = step === 'charges' && state.job.task && !plan().charges.length ? rings() : []; if (spots.length && !spots.some(onFloor)) { ui.floor = member.get(spots[0]).storey; view.setCut(ui.floor); } camera(ui.floor === null ? 'home' : 'floor'); }
   if (step === 'protect') camera('home');
   if (step === 'fire') { setFloor(null); fireView(); }
   if (phone()) ui.drawer = FRONT && step === 'prepare' ? 'full' : 'mid'; // the bars and all the ties at one look
@@ -1761,7 +1761,7 @@ function trayInspect() {
         ? `too much stayed up (${Math.round(r.heightLeftPct)} %, at most ${state.job.maxHeightPct} %)`
         : `${Math.round(r.inZonePct)} % in the zone, need ${state.job.need} %`;
   const goalRow = (ok, name, text) => `<li class="${ok ? 'ok' : 'miss'}"><i>${ok ? '★' : '☆'}</i><b>${name}</b><span>${text}</span></li>`;
-  const starNote = r.task ? `<ul class="starlist">${r.task.rows.map((o) => goalRow(...o)).join('')}</ul>` : `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${/charges/.test(state.job.wish) ? ` You used ${r.used}.` : ''}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
+  const starNote = r.task ? `<ul class="starlist task">${r.task.rows.map((o) => goalRow(...o)).join('')}</ul>` : `<ul class="starlist">${goalRow(r.goal, 'Fall', goalDetail)}${goalRow(r.clean, 'Clean', r.clean ? `no windows broken, ${(r.neighbourHits ?? []).length ? 'only a light touch next door' : 'no damage next door'}${r.goal ? '' : ' (needs the goal)'}` : street)}${goalRow(r.wish, 'Extra', `${state.job.wish}${/charges/.test(state.job.wish) ? ` You used ${r.used}.` : ''}${!r.goal && r.wishRaw ? ' (needs the goal)' : ''}`)}</ul>`;
   const told = !r.ball; // say at once what each star is for
   const tipBlock = !r.ball && r.stars >= 3
     ? `<p class="tryline cleanjob"><b>Clean job.</b>${next ? ' Ready for the next contract.' : ''}</p>`
@@ -2318,14 +2318,23 @@ const api = {
     if (SCHOOL) school = createSchool(lessonDesk);
     view.render(0); // fit() sets the canvas aspect before the distances of the camera are worked out
     actions.job(`${level.id} ${jobId}`);
-    if (from) { view.setCamera(from.position, from.target); view.offset = { x: 0, y: 0 }; away = true; setTimeout(() => { if (asleep || !away) return; away = false; if (ui.step === 'job' || (chaos() && ui.floor === null)) camera('home', reduced ? 0.01 : 1.3); }, reduced ? 0 : 420); } // it stands still while the city fades
+    if (from) { view.setCamera(from.position, from.target); view.offset = { x: 0, y: 0 }; away = true; } // it stands still until the city has faded: arrive()
     else camera('home', 0.01);
     render();
     school?.show();
     requestAnimationFrame(frame);
   },
-  /** towards the place where the city takes over */
-  leave(to, seconds) { away = true; view.setCut(null); view.jump(to, Math.max(0.01, seconds)); },
+  /** the city has faded: nearer, to where one works */
+  arrive() { if (asleep || !away) return; away = false; if (!SCHOOL && (ui.step === 'job' || (chaos() && ui.floor === null))) { camera('home', reduced ? 0.01 : 1.3); view.firm(); } },
+  /** the last picture stays while the city is made; leave() goes on from exactly there */
+  rest() { rested = { ...view.offset }; view.pause(true); },
+  /** towards the place where the city takes over. Done when the camera is there */
+  async leave(to, seconds) {
+    if (rested) view.offset = rested;
+    rested = null; away = true; view.setCut(null); view.pause(false); view.jump(to, Math.max(0.01, seconds));
+    for (const t0 = performance.now(); view.moving && performance.now() - t0 < seconds * 1000 + 1200;) await new Promise((ok) => setTimeout(ok, 16));
+    view.pause(true); // only the city is drawn while it fades in
+  },
   sleep() { asleep = true; drawRings([]); view.watch(false); stage.now?.town(0, 0.5); dark.style.opacity = 0; works?.clear(); sound.update(10); view.pause(true); },
   dispose() {
     asleep = dead = true;
@@ -2350,7 +2359,7 @@ const menu = createMenu({
   host: {
     load, enter,
     has: (id) => game?.level === findLevel(id),
-    leave: (to, seconds) => game.leave(to, seconds),
+    leave: (to, seconds) => game.leave(to, seconds), rest: () => game.rest(), arrive: () => game.arrive(),
     sleep: () => { game.sleep(); if (game.level === TRAINING) forget(); }, // the next training is a new one
     drop: forget, // another surprise building
     graphics: forget, // the next job is built with the new choice

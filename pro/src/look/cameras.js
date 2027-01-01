@@ -122,7 +122,7 @@ export function createCameras(camera, canvas, controls) {
   }
 
   /** a hand on the camera: from here on the player holds it, from the same place */
-  function grab() { if (follow) halt(); tween = follow = null; kept = 0; if (film) { const f = film; film = null; f.taken?.(); } }
+  function grab() { if (tween?.firm) return; if (follow) halt(); tween = follow = null; kept = 0; if (film) { const f = film; film = null; f.taken?.(); } }
   function toWalk() {
     if (s.mode === 'walk') return;
     enter('walk');
@@ -130,6 +130,7 @@ export function createCameras(camera, canvas, controls) {
   }
 
   function look(dx, dy) {
+    if (tween?.firm) { const { to } = tween; to[6] -= dx * 0.005; to[7] = Math.max(-0.75, Math.min(1.45, to[7] + dy * 0.004)); return; }
     s.yaw -= dx * 0.005;
     s.pitch = Math.max(s.mode === 'orbit' ? -0.75 : -1.3, Math.min(1.45, s.pitch + dy * 0.004));
   }
@@ -142,6 +143,7 @@ export function createCameras(camera, canvas, controls) {
     at.y = Math.max(0.5, at.y);
   }
   function zoom(factor) {
+    if (tween?.firm) { tween.to[8] = Math.max(4, Math.min(Math.max(140, box.y * 4), tween.to[8] * factor)); return; }
     if (s.mode === 'orbit') s.dist = Math.max(4, Math.min(Math.max(140, box.y * 4), s.dist * factor));
     else s.pos.addScaledVector(back(), Math.log(factor) * 6);
   }
@@ -150,7 +152,7 @@ export function createCameras(camera, canvas, controls) {
   if (controls) {
     canvas.style.touchAction = 'none';
     on(canvas, 'contextmenu', (e) => e.preventDefault());
-    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); thrown.fill(0); if (film) return; if (!tween) halt(); tween = follow = null; });
+    on(canvas, 'pointerdown', (e) => { canvas.setPointerCapture?.(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.button === 1 || e.shiftKey }); thrown.fill(0); if (film || tween?.firm) return; if (!tween) halt(); tween = follow = null; });
     const up = (e) => {
       pointers.delete(e.pointerId);
       if (!pointers.size && !film && !calm && e.timeStamp - moved < 60) thrown.forEach((v, i) => { speed[i] = v; }); // not when the hand had stopped before it let go
@@ -174,7 +176,7 @@ export function createCameras(camera, canvas, controls) {
       moved = e.timeStamp;
       p.x = e.clientX; p.y = e.clientY;
     });
-    on(canvas, 'wheel', (e) => { e.preventDefault(); grab(); if (calm) zoom(Math.exp(e.deltaY * 0.001)); else zoomLeft += e.deltaY * 0.001; }, { passive: false });
+    on(canvas, 'wheel', (e) => { e.preventDefault(); grab(); if (calm || tween?.firm) zoom(Math.exp(e.deltaY * 0.001)); else zoomLeft += e.deltaY * 0.001; }, { passive: false });
     on(window, 'keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       const k = e.code;
@@ -214,6 +216,9 @@ export function createCameras(camera, canvas, controls) {
       home.target = [0, Math.max(HOME.target[1], size.h * 0.48), HOME.target[2]];
       s.target.set(...home.target); s.dist = home.dist; s.pitch = home.pitch;
     },
+    /** the way in: a click, a drag or a turn of the wheel does not stop it half way, it changes where it ends */
+    firm() { if (tween && tween.goal.mode === 'orbit') tween.firm = true; },
+    get moving() { return !!tween; },
     distance() { return s.mode === 'orbit' ? s.dist * spread() : 8; },
     set(position, target) {
       tween = follow = film = null; glass = kept = 0; halt();

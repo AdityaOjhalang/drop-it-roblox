@@ -101,7 +101,8 @@ try {
   await until(() => window.game.ui.phase === 'done');
   await until(() => window.menu.scene === 'off');
   let m = await memory();
-  note('the closed menu holds nothing on the graphics card', m.held === 1 && m.canvases === 0, JSON.stringify(m));
+  const city = touch ? 0 : 1; // a computer keeps the city asleep behind the game, a phone has no room for it
+  note(touch ? 'the closed menu holds nothing on the graphics card' : 'the closed menu keeps one sleeping city', m.held === 1 + city && m.canvases === city, JSON.stringify(m));
 
   // ------------------------------------------------------------ back to the city from the result
   await wait(1500);
@@ -199,7 +200,7 @@ try {
   await page.evaluate(() => { window.game.ui.result = null; window.menu.back({ level: 'pencil', job: 'strip' }); });
   await until(() => window.game?.level.id === 'pencil' && window.menu.scene === 'off' && !window.menu.busy);
   m = await memory();
-  note('three houses later: one picture on the graphics card', m.held === 1 && m.canvases === 0, JSON.stringify(m));
+  note('three houses later: still one game, and the city', m.held === 1 + city && m.canvases === city, JSON.stringify(m));
   await page.context().close();
 
   // ------------------------------------------------------------ keys only

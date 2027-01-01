@@ -2,6 +2,7 @@
 // It has its own canvas and renderer, so closing the menu gives everything back to the graphics card.
 import * as THREE from 'three';
 import { loadMaterials, loadPictures } from '../look/materials.js';
+import { lensOf } from '../look/cameras.js';
 import { atOnce, breath, slowly } from '../look/breath.js';
 import { quiet, warmUp } from '../look/warm.js';
 import { harbourHouse } from '../look/harbour.js';
@@ -19,7 +20,8 @@ const PLOTS = { harbour: [0, 0], brick: [1, 0], pencil: [0, 1], glass: [1, 1], s
   mushroom: [4, 0], hourglass: [5, 0], stairs: [6, 0], pyramid: [7, 0], arch: [8, 0], dino: [9, 0],
   dominoes: [3, 0], chair: [3, 1], zigzag: [4, 1], donut: [5, 1], robot: [6, 1], bigt: [7, 1], twins: [8, 1], pins: [2, 1], random: [9, 1], cake: [10, 0], throne: [10, 1], golf: [11, 0], wobble: [11, 1] }; // random: the surprise building of the chaos mode, when there is one
 const FOV = 36, TAN = Math.tan((FOV * Math.PI) / 360);
-let kept = 1; // how far a slow screen went down: the next city begins there
+const LEAST = 0.55, ROOM = 16; // the smallest picture, share of its sides; ms for one picture
+let kept = 0; // how far a slow screen went down: the next city begins there. 0: not measured yet
 export const GRADES = { // most: pixels, for screens with very many
   high: { ratio: 2, most: 4.5e6, shadow: 4096, ao: 14, bloom: true, mirror: true, detail: 1 },
   middle: { ratio: 1.6, shadow: 2048, ao: 10, bloom: true, mirror: true, detail: 1 },
@@ -174,16 +176,17 @@ async function scaffolds(k, locked) {
 /** options: { levels, locked(level), guest(): the surprise building or null, quality: 'auto'|'high'|'middle'|'low', step: what Auto chose in a house } */
 export function createCity(canvas, { levels, locked, guest, quality = 'auto', step }) {
   const coarse = matchMedia('(pointer: coarse)').matches || innerWidth < 700;
-  const gradeOf = (q) => { const s = q === 'auto' ? step ?? (coarse ? 'low' : 'high') : q; return s === 'low' ? 'light' : s; }, grade = gradeOf(quality);
+  // on Auto a step between high and middle never builds the whole town again
+  const gradeOf = (q, now = step) => { const s = q === 'auto' ? now ?? (coarse ? 'low' : 'high') : q, g = s === 'low' ? 'light' : s; return q === 'auto' && kit && g !== 'light' && kit.grade !== 'light' ? kit.grade : g; }, grade = gradeOf(quality);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.info.autoReset = false;
   quiet(renderer);
-  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: kept };
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.5, 2600), post = createPost(renderer, LOW_SUN), stats = { frameMs: 0, calls: 0, triangles: 0, grade, scale: kept || 1 };
   let k = null, env = null, over = false, width = 0, height = 0, clock = 20, pace = 1, last = 0, slow = [], shadow = true, hover = null, lastLit = null, still = false;
-  let under = 0, free = { x: 0, y: 0 }, offset = { x: 0, y: 0 };
+  let under = 0, free = { x: 0, y: 0 }, offset = { x: 0, y: 0 }, haste = 4.5;
 
   // ---------------- where the camera stands: a point it looks at, two angles, a distance
   const shape = () => (width || innerWidth) / Math.max(1, height || innerHeight);
@@ -200,7 +203,12 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     const fx = low ? 0.4 : small ? 0.86 : 0.52, fy = small && tall ? 0.40 : 0.82;
     return { target: [h.x, top * 0.49, h.z], yaw: h.id === 'drum' || (h.level.odd && PLOTS[h.id][1]) ? -0.03 : -0.52, pitch: h.id === 'pyramid' ? 0.36 : h.size.h > 60 ? 0.10 : 0.17, dist: fit(h.size.w * 0.78 + h.size.d * 0.25, top * 0.54, fx, fy) + h.size.d * 0.4 };
   }
-  let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0;
+  let from = null, now = null, goal = 'start', move = 1, seconds = 1, turn = 0, turnTo = 0, lookX = 0, lookY = 0, wantX = 0, wantY = 0;
+  /** a hand-held camera: a pose with the slow drift, the turn and the look to the mouse */
+  function live(p) {
+    const drift = reduced ? 0 : 1;
+    return [p.yaw + turn + drift * (Math.sin(clock * 0.07) * 0.045 + lookX * 0.03), p.pitch + drift * (Math.sin(clock * 0.05 + 1) * 0.008 - lookY * 0.012)];
+  }
   const mix = (a, b, t) => a + (b - a) * t;
   function place(dt) {
     const to = pose(goal);
@@ -214,8 +222,8 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
       k.sun.target.position.set(far ? 402 : 58, 30, -40);
       k.sun.position.copy(LOW_SUN).multiplyScalar(420).add(k.sun.target.position);
     }
-    const drift = reduced ? 0 : 1;
-    const yaw = now.yaw + turn + drift * (Math.sin(clock * 0.07) * 0.045 + lookX * 0.03), pitch = now.pitch + drift * (Math.sin(clock * 0.05 + 1) * 0.008 - lookY * 0.012);
+    lookX += (wantX - lookX) * Math.min(1, dt * 6); lookY += (wantY - lookY) * Math.min(1, dt * 6);
+    const [yaw, pitch] = live(now);
     camera.position.set(now.target[0] + Math.sin(yaw) * Math.cos(pitch) * now.dist, Math.max(2.2, now.target[1] + Math.sin(pitch) * now.dist), now.target[2] + Math.cos(yaw) * Math.cos(pitch) * now.dist);
     camera.lookAt(...now.target);
   }
@@ -229,8 +237,26 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     post.resize();
-    k.water.getRenderTarget?.().setSize(Math.round(w * 0.6), Math.round(h * 0.6));
+    k.water.getRenderTarget?.().setSize(Math.round(w * 0.6), Math.round(h * 0.6)); k.water.userData.empty = true;
     offset = { ...free };
+  }
+
+  /** behind the photo, before anybody sees it: how large the picture may be. To find that out in the open makes the first seconds choppy */
+  async function measure() {
+    const gl = renderer.getContext(), one = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+    for (let tries = 0; tries < 3 && !over; tries++) {
+      let ms = Infinity, card = 0;
+      for (let i = 0; i < 4 && !over; i++) { // two pictures each: one with the mirror, one without
+        await breath(true); wait();
+        const t = performance.now(); draw(0.016); draw(0.016);
+        const sent = performance.now(); wait();
+        const all = (performance.now() - t) / 2;
+        if (i && all < ms) { ms = all; card = performance.now() - sent; }
+      }
+      if (ms <= ROOM || card < 3 || stats.scale <= LEAST) break;
+      stats.scale = Math.max(LEAST, stats.scale * Math.min(0.95, Math.sqrt(ROOM / ms))); width = 0;
+    }
+    kept = stats.scale;
   }
 
   let stirred = 0; // when something last moved the picture
@@ -238,12 +264,13 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
   function frame(time) {
     if (still && move >= 1 && !shadow && performance.now() - stirred > 1500) { last = 0; return; } // it stands still: the work behind it gets all the time
     const dt = Math.min(0.05, last ? (time - last) / 1000 : 0.016);
-    if (last && time - last < 250) slow.push(time - last);
+    if (still) slow = []; // a house is built behind it: that says nothing about the card
+    else if (last && time - last < 250) slow.push(time - last);
     last = time;
     if (slow.length >= 24) {
       stats.frameMs = slow.reduce((a, b) => a + b, 0) / slow.length;
       slow = [];
-      if (quality === 'auto' && stats.frameMs > 19 && stats.scale > 0.6) { kept = stats.scale -= 0.15; width = 0; } // too slow: fewer pixels
+      if (quality === 'auto' && stats.frameMs > 19 && stats.scale > LEAST) { kept = stats.scale = Math.max(LEAST, stats.scale - 0.15); width = last = 0; } // too slow: fewer pixels. The change itself takes long and does not count
     }
     draw(dt);
   }
@@ -266,8 +293,8 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
       k.key.angle = Math.atan((lit.size.h * 0.62 + 8) / Math.hypot(a, b));
     }
     place(dt);
-    offset.x += (free.x - offset.x) * Math.min(1, dt * 4.5);
-    offset.y += (free.y - offset.y) * Math.min(1, dt * 4.5);
+    offset.x += (free.x - offset.x) * Math.min(1, dt * haste);
+    offset.y += (free.y - offset.y) * Math.min(1, dt * haste);
     camera.setViewOffset(width, height, -offset.x, offset.y, width, height);
     camera.updateMatrixWorld();
     k.sky.material.uniforms.time.value = clock;
@@ -295,6 +322,7 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
     place(0);
     await post.compile();
     if (!over) await warmUp(renderer, k.scene, camera, () => !over);
+    if (quality === 'auto' && !kept) await measure();
     if (over) return false;
     draw(0.016);
     renderer.setAnimationLoop(frame);
@@ -333,24 +361,44 @@ export function createCity(canvas, { levels, locked, guest, quality = 'auto', st
       const v = hitAt.set(h.x, h.size.h + (h.size.h > 100 ? 18 : 4) + h.lift, h.z).project(camera);
       return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
     },
-    look(x, y) { lookX = x; lookY = y; stir(); },
+    look(x, y) { wantX = x; wantY = y; stir(); },
     turn(by) { stir(); turnTo = Math.max(-0.5, Math.min(0.5, turnTo + by)); },
     /** the picture's middle moves by this much, away from the paper that covers a part of it */
-    setFree(x, y) { free = { x, y }; stir(); },
+    setFree(x, y, quick = false) { free = { x, y }; haste = quick ? 9 : 4.5; stir(); },
+    /** the flight is over and the picture stands in its place */
+    get landed() { return move >= 1 && Math.hypot(free.x - offset.x, free.y - offset.y) < 1.5; },
+    /** at the end of the flight at once */
+    land() { move = 1; offset = { ...free }; stir(); },
     /** the buttons cover the picture down to here */
     setTop(y) { under = y; },
     /** where the camera stands in front of a building, as the building sees it: the game takes over at exactly this place */
     local(id) {
-      const p = pose({ house: id }), cp = Math.cos(p.pitch), y = p.target[1];
-      return { target: [0, y, 0], position: [Math.sin(p.yaw) * cp * p.dist, y + Math.sin(p.pitch) * p.dist, Math.cos(p.yaw) * cp * p.dist] };
+      const p = pose({ house: id }), [yaw, pitch] = live(p), cp = Math.cos(pitch), y = p.target[1] - 0.16; // the plots lie a little higher here
+      const dist = p.dist * TAN / Math.tan(lensOf(pitch, shape(), 0) * Math.PI / 360); // on a tall screen the lens of the game is wider
+      return { target: [0, y, 0], position: [Math.sin(yaw) * cp * dist, Math.max(2.04, y + Math.sin(pitch) * dist), Math.cos(yaw) * cp * dist] };
     },
     /** time runs out softly and comes back softly: while something else is built, nobody sees that the picture stands still */
     hold(on) { still = on; stir(); },
     /** false: this needs another city (other textures and shadows) */
     setQuality(q) {
       if (gradeOf(q) !== grade) return false;
-      quality = q; kept = stats.scale = 1; width = 0; slow = [];
+      quality = q; kept = 0; stats.scale = 1; width = 0; slow = [];
       return true;
+    },
+    /** while one plays it waits here, with its shapes and programs but without its large pictures (about 220 MB) */
+    sleep() {
+      renderer.setAnimationLoop(null);
+      renderer.setPixelRatio(1); renderer.setSize(4, 4, false); post.resize(); k.water.getRenderTarget?.().setSize(4, 4); k.sun.shadow.map?.dispose(); k.sun.shadow.map = null;
+      width = 0; hover = lastLit = null; k.key.intensity = 0;
+      for (const h of Object.values(k.houses)) { h.lift = 0; h.place.position.y = 0.16; }
+    },
+    /** it can be used again with these settings */
+    suits: (q, now) => !!k && !over && q === quality && gradeOf(q, now) === grade && !renderer.getContext().isContextLost(),
+    async wake(to) {
+      receive(k, guest()); await scaffolds(k, locked);
+      from = now = null; goal = to; move = 1; turn = turnTo = lookX = lookY = wantX = wantY = 0; free = { x: 0, y: 0 }; offset = { x: 0, y: 0 };
+      still = false; pace = 1; last = 0; slow = []; shadow = true;
+      draw(0.016);
     },
     pause(on) { renderer.setAnimationLoop(on || !k || over ? null : frame); last = 0; slow = []; },
     /** everything back to the graphics card */

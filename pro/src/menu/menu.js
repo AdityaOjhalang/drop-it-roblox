@@ -7,18 +7,21 @@ import { DARED, dareFor } from '../game/dares.js';
 import { dayOf, dayText } from '../game/today.js';
 import { STAMPS } from '../feel/moment.js';
 import { createCity } from './city.js';
+import { pauseWork } from '../look/breath.js';
 import { jobDrawing } from './drawing.js';
 import { titleSvg } from './title.js';
 import { calm as reduced, setCalm } from '../film/motion.js';
 
 const $ = (s, from = document) => from.querySelector(s);
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+/** so many pictures later; a page in the background draws none */
+const pictures = (n) => Promise.race([new Promise((ok) => { const f = () => { if (n-- > 0) requestAnimationFrame(f); else ok(); }; f(); }), wait(400)]);
 const starText = (n) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<i>${'★'.repeat(3 - n)}</i></span>`;
 const LOCK = '<svg class="lock" viewBox="0 0 16 18" aria-hidden="true"><path d="M4 8V5.5a4 4 0 0 1 8 0V8" fill="none" stroke="currentColor" stroke-width="2.2"/><rect x="1.5" y="8" width="13" height="9" rx="1.2" fill="currentColor"/></svg>';
 
 export const DICE = '<svg class="dice" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M9 3h14a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6V9a6 6 0 0 1 6-6zM7.3 10a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM19.3 10a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM13.3 16a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM7.3 22a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0zM19.3 22a2.7 2.7 0 1 0 5.4 0a2.7 2.7 0 1 0-5.4 0z"/></svg>';
 
-/** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), sleep(), graphics(), drop() } */
+/** host: { load(levelId) → { ready }, has(levelId), enter(levelId, jobId, cameraPose), leave(cameraPose, seconds), rest(), arrive(), sleep(), graphics(), drop() } */
 export function createMenu({ levels, training, state, sounds, host, setSound }) {
   const root = document.createElement('div');
   root.id = 'menu';
@@ -58,27 +61,35 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   const btn = (act, text, cls = '', more = '') => `<button class="btn ${cls}" data-go="${act}" ${more}>${text}</button>`;
 
   // ---------------- the city behind it all
-  function openCity(first) {
-    const old = city, canvas = document.createElement('canvas');
+  /** before: what has to be over before one sees it */
+  function openCity(first, before = null) {
+    const ready = asleep?.suits(state.settings.graphics, host.step?.()) ? asleep : null;
+    if (asleep && !ready) drop(asleep);
+    asleep = null;
+    const old = city, canvas = ready?.renderer.domElement ?? document.createElement('canvas');
     canvas.className = 'city';
     hold.append(canvas);
-    const mine = city = createCity(canvas, { levels, locked: (l) => !open(l), guest: () => state.guest, quality: state.settings.graphics, step: host.step?.() });
-    mine.fly(first);
+    const mine = city = ready ?? createCity(canvas, { levels, locked: (l) => !open(l), guest: () => state.guest, quality: state.settings.graphics, step: host.step?.() });
+    if (!ready) mine.fly(first);
     live = false;
     root.classList.add('blind'); // until the city can be seen the name tags stand in a list
     mine.gone = mine.ready.then(async (ok) => {
       if (!ok || city !== mine) return false;
+      if (ready) await mine.wake(first);
+      if (before) { mine.pause(true); await before(); if (city !== mine) return false; }
+      if (before || ready) { mine.pause(false); await pictures(2); }
       live = true;
       free();
       root.classList.remove('blind');
       canvas.classList.add('seen');
-      if (old || still) await wait(reduced ? 0 : 420);
+      if (old || still || before) await wait(reduced ? 0 : 420);
       if (old) drop(old);
       still?.remove(); still = null;
       return true;
     }).catch((e) => { console.warn('The city cannot be drawn here:', e.message); return false; });
     return mine;
   }
+  let asleep = null; // the city behind the game: made once, so the way back is free. A phone has no room for it
   function drop(c) { const canvas = c.renderer.domElement; c.dispose(); canvas.remove(); }
   /** the picture's middle goes where no paper lies */
   function free() {
@@ -243,14 +254,19 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     busy = true;
     music.play(false); // the work begins
     clearTimeout(loadSoon);
-    const far = scene !== 'house' || at !== levelId, game = host.load(levelId);
+    const far = scene !== 'house' || at !== levelId;
     root.classList.add('leaving');
     sounds.play(scene === 'house' ? 'stamp' : 'slab');
     if (!live) { if (city) drop(city); city = null; } // Play never waits for the city
-    else { scene = 'going'; city.setFree(0, 0); city.fly({ house: spot(levelId) }, far ? 1.5 : 0.7); }
-    const flight = live && !reduced ? Promise.race([wait(far ? 1550 : 720), new Promise((ok) => { skip = ok; })]) : null;
-    await flight;
-    skip = null;
+    else { scene = 'going'; city.hover(null); city.setFree(0, 0, true); city.fly({ house: spot(levelId) }, far ? 1.5 : 0.7); }
+    if (live && !reduced) { // first the flight, then the building of the house: both at once make it stutter
+      const t0 = performance.now(), flight = Promise.race([(async () => { while (!city.landed && performance.now() - t0 < 3000) await wait(16); })(), new Promise((ok) => { skip = ok; })]);
+      pauseWork(flight);
+      await flight;
+      skip = null;
+    }
+    if (live) { city.land(); await pictures(2); }
+    const game = host.load(levelId);
     if (live) city.hold(true); // softly to a stop, then the house gets all the time
     const note = setTimeout(() => { $('#wait', root).hidden = false; }, 150);
     await game.ready;
@@ -258,14 +274,16 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
     $('#wait', root).hidden = true;
     host.enter(levelId, jobId, live ? city.local(spot(levelId)) : null);
     if (live || still) {
-      city?.pause(true); // its last picture fades over the first one of the game
+      city?.pause(true); await pictures(2); // its last picture fades over the first one of the game
       hold.classList.add('fading');
       root.classList.add('through'); // the hands are already in the game
       scene = 'off';
       await wait(reduced ? 0 : 560);
-      if (city) drop(city);
+      if (city && live && host.roomy()) { asleep = city; city.sleep(); city.renderer.domElement.classList.remove('seen'); } else if (city) drop(city);
       city = null;
       still?.remove(); still = null;
+      await pictures(2); // giving back the large pictures may take a moment: the camera still stands
+      host.arrive();
     }
     live = false;
     hold.classList.remove('fading');
@@ -277,24 +295,18 @@ export function createMenu({ levels, training, state, sounds, host, setSound }) 
   async function back(next = null, to = 'board') {
     if (busy || scene !== 'off') return;
     busy = true; came = !next;
-    const here = state.level.id;
+    const here = spot(state.level.id);
     wild = !!state.job.chaos && !next;
     root.hidden = false;
     root.dataset.scene = 'coming';
     document.body.classList.add('menu');
     sounds.play('sheet');
-    openCity({ house: here });
-    const ok = await city.ready.catch(() => false);
-    if (ok) {
-      const seconds = reduced ? 0 : 0.6;
-      host.leave(city.local(here), seconds);
-      await wait(seconds * 1000);
-      await city.gone;
-      await wait(reduced ? 0 : 380); // faded in
-    }
+    host.rest(); // one standing picture, and the city gets all the time
+    const mine = openCity({ house: here }, () => host.leave(mine.local(here), reduced ? 0 : 0.7));
+    await mine.gone; // the camera of the game goes to its place first, then the city fades in there
     host.sleep();
     busy = false;
-    if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); await wait(reduced ? 0 : 900); await take(next.level, next.job); return; }
+    if (next) { show('house', next.level); job = level(next.level).jobs.find((j) => j.id === next.job); root.classList.add('leaving'); for (const t0 = performance.now(); city && !city.landed && performance.now() - t0 < 3000;) await wait(16); await take(next.level, next.job); return; }
     if (to === 'another') { came = false; does.another(); return; }
     if (to === 'today') came = false;
     if (to === 'start') came = false;
