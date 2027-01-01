@@ -2,4 +2,14 @@ out/
 node_modules/
 tools/bin/
 roblox/studio/raw/
-pro/release/look.html
+roblox/studio/results/
+pro/release/
+notes/
+*.md
+!/README.md
+!/SOURCES.md
+!/pro/assets/SOURCES.md
+release/*
+!release/trailer/
+release/trailer/*-short.mp4
+release/trailer/*-tall-*.mp4
