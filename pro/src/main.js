@@ -1536,14 +1536,14 @@ const coreUp = () => building.members.filter((m) => m.kind === 'core' && m.prep.
 function prepButtons() {
   const f = planFloor(), out = [];
   const two = (title, text) => `<span>${title}<small>${text}</small></span>`, undo = `Done. ${isTouch() ? 'Tap' : 'Click'} to undo.`;
-  const DOES = { stair: 'The stairs hold the core walls upright. Without them these walls carry a fifth less.', wall: 'Its load moves to the supports beside it.', partition: 'It only divides rooms. Hardly anything changes.', core: 'It holds only half, and one bomb breaks it instead of two.', weaken: 'It holds only half. Its neighbours must help.' };
+  const DOES = { stair: 'The core walls then carry a fifth less.', wall: 'Its load moves to the supports beside it.', partition: 'It only divides rooms. Hardly matters.', core: 'Holds half. One bomb breaks it, not two.', weaken: 'Holds half. Its neighbours must help.' };
   const opt = (id, action, text) => { const kind = member.get(id).kind, does = DOES[action === 'weaken' && kind !== 'core' ? 'weaken' : kind]; return prepOf(id) ? btn(`putback ${id}`, two(text, undo), 'on') : btn(`preview ${id}:${action}`, two(`${text} · ${money(building.prices[action][kind])}`, does), ui.preview?.id === id && ui.preview.action === action ? 'on' : 'steel'); };
   const sel = member.get(ui.selected);
   const coreAll = coreUp(), where = f ? `from the ${FLOOR[f]} up` : 'on every floor';
   if (FLOORS > 6 && coreAll.length > 2) {
     const allWeak = coreAll.every((m) => prepOf(m.id) === 'weaken');
     const cost = coreAll.filter((m) => prepOf(m.id) !== 'weaken').length * (building.prices.weaken.core ?? 0);
-    out.push(btn('coreall', allWeak ? two(`Weaken the core ${where}`, undo) : two(`Weaken the core ${where} · ${money(cost)}`, 'The core is the thick walls around the stairs, the strongest part. Thinned out, it holds only half.'), allWeak ? 'on' : ''));
+    out.push(btn('coreall', allWeak ? two(`Weaken the core ${where}`, undo) : two(`Weaken the core ${where} · ${money(cost)}`, 'The thick walls around the stairs: then half as strong.'), allWeak ? 'on' : ''));
   }
   if (HOUSES) {
     const list = open().members.filter((m) => m.storey === f && m.prep.includes('weaken')), left = list.filter((m) => !prepOf(m.id));
@@ -1597,7 +1597,7 @@ function trayPrepare() {
     foot = `<div class="info">${worst.length ? `Loads would move: ${worst.join(' · ')}. ` : 'Hardly any load would move. '}${warnText}
       <div class="row">${btn('doit', 'Do it', p.warning === 'falls' ? 'red' : '')}${btn('cancel', 'Leave it', 'steel')}</div></div>`;
   }
-  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><p class="note">You can skip this. It makes the house weaker before the blast, so it falls more easily. Too weak, and it falls too early: keep the needle out of the red.</p><div class="row does">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
+  return `${streetTabs()}<div id="chargeBox"><div id="planslot"></div><div class="side"><h2>Prepare${FLOOR[planFloor()].includes(' to ') ? ':' : ' the'} ${FLOOR[planFloor()]}</h2><p class="note">Optional. A weaker house falls more easily. Too weak, and it falls too early: watch the needle.</p><div class="row does">${prepButtons()}</div><div class="foot">${foot}</div></div></div>`;
 }
 /** so many charges, their numbers, and the red button */
 function trayCharges() {
