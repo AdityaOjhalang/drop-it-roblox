@@ -67,7 +67,7 @@ export async function open({ page: file, shape, store = {}, query = '', long = 4
         if (each) await each((i + 1) / n, i);
         await page.evaluate(() => window.tape.step(1000 / 60));
         if (!film) { if (i % 4 === 0) await page.evaluate(() => window.tape.real(1)); continue; }
-        const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true });
+        const { data } = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 95, optimizeForSpeed: true, clip: { x: 0, y: 0, ...SHAPES[shape].viewport, scale: SHAPES[shape].deviceScaleFactor } });
         this.n++;
         if (!this.ff.stdin.write(Buffer.from(data, 'base64'))) await new Promise((ok) => this.ff.stdin.once('drain', ok));
       }
