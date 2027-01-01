@@ -18,7 +18,7 @@ import { LEVELS, TRAINING, findLevel } from './game/levels.js';
 import { createSchool } from './ui/school.js';
 import { telling as tellingTick } from './game/training.js';
 import { delayOf } from './game/wave.js';
-import { asked, floorsAsked, groupsOf, isRamp, numbered } from './game/order.js';
+import { asked, bombFloors, floorsAsked, groupsOf, isRamp, numbered } from './game/order.js';
 import { activeNeighbours, brokenWindows, lane, money, protectPrice, rubbleBox, fitPct, score, simPlan } from './game/rules.js';
 import { findNeighbourHits, laySideOf, measure, report } from './game/report.js';
 import { theatreDone } from './game/theatre.js';
@@ -190,8 +190,8 @@ const ringsLeft = () => rings().filter((id) => takes(id) && !full(id));
 const ringCharges = () => rings().reduce((n, id) => n + need(id), 0);
 /** how much the desk tells: easy has rings and the number for each floor, normal only the number, hard nothing */
 const help = () => (SCHOOL || chaos() ? 'hard' : state.settings.help);
-const HELP = [['easy', 'Easy', 'Yellow rings show every spot. You choose the order.'], ['normal', 'Normal', 'You see how many charges each floor needs. You find the spots.'], ['hard', 'Hard', 'You choose the floors, the spots and the order.']];
-const helpKeys = () => `<div class="row"><b>Difficulty</b><span class="seg">${HELP.map(([k, t]) => btn(`help ${k}`, t, help() === k ? 'on' : 'steel', `aria-pressed="${help() === k}"`)).join('')}</span></div><p class="note">${HELP.find(([k]) => k === help())[2]}</p>`;
+const HELP = [['easy', 'Easy', 'Shows every spot'], ['normal', 'Normal', 'Shows how many per floor'], ['hard', 'Hard', 'Shows nothing']];
+const helpKeys = () => `<div class="levels">${HELP.map(([k, t, text]) => `<button class="card ${help() === k ? 'now' : ''}" data-act="help ${k}" aria-pressed="${help() === k}"><b>${t}</b>${text}</button>`).join('')}</div>`;
 const perFloor = () => floorsAsked(state.job, building, plan().charges, full, inHouse);
 /** the floors that still need charges, as far as the desk tells */
 const floorsLeft = () => (help() === 'easy' ? new Set(ringsLeft().filter(inHouse).map((id) => member.get(id).storey)) : new Set([...perFloor()].filter(([, n]) => n.have < n.want).map(([f]) => f)));
@@ -662,31 +662,43 @@ canvas.addEventListener('pointerup', (e) => {
   tap = { t: now, x: e.clientX, y: e.clientY };
 });
 
-// the bet: one drag on the ground draws the outline. It comes before the view's own camera drag.
-let betFrom = null;
+// the bet: a box that lies on the ground from the start. Drag it, pull a corner, or draw a new one beside it. It stays in sight until "Done".
+let hold = null;
+/** what the finger is on: a corner (the one across stays), the box, or the bare ground */
+function betGrip(x, y) {
+  const b = protect().bet, p = onPlane(x, y, 0);
+  if (!p) return null;
+  for (const [cx, cz, ox, oz] of b ? [[b.x0, b.z0, b.x1, b.z1], [b.x1, b.z0, b.x0, b.z1], [b.x0, b.z1, b.x1, b.z0], [b.x1, b.z1, b.x0, b.z0]] : []) {
+    const at = toScreen([cx, 0, cz]);
+    if (at && Math.hypot(at[0] - x, at[1] - y) < (isTouch() ? 34 : 24)) return { from: { x: ox, z: oz }, cursor: (cx < ox) === (cz < oz) ? 'nwse-resize' : 'nesw-resize' };
+  }
+  return b && p.x > b.x0 && p.x < b.x1 && p.z > b.z0 && p.z < b.z1 ? { move: { ...b }, p, cursor: 'move' } : { from: p, cursor: 'crosshair' };
+}
 addEventListener('pointerdown', (e) => {
   if (!ui.betting || e.target !== canvas) return;
-  const p = onPlane(e.clientX, e.clientY, 0);
-  if (!p) return;
+  hold = betGrip(e.clientX, e.clientY);
+  if (!hold) return;
   e.stopPropagation(); e.preventDefault();
   state.push();
-  betFrom = p;
+  hold.before = protect().bet;
 }, true);
 addEventListener('pointermove', (e) => {
-  if (!betFrom) return;
+  if (ui.betting && !hold && e.target === canvas) canvas.style.cursor = betGrip(e.clientX, e.clientY)?.cursor ?? '';
+  if (!hold) return;
   const p = onPlane(e.clientX, e.clientY, 0);
   if (!p) return;
   e.stopPropagation();
-  const c = (v) => Math.max(-40, Math.min(40, Math.round(v * 2) / 2));
-  protect().bet = { x0: c(Math.min(p.x, betFrom.x)), x1: c(Math.max(p.x, betFrom.x)), z0: c(Math.min(p.z, betFrom.z)), z1: c(Math.max(p.z, betFrom.z)) };
+  const c = (v) => Math.max(-60, Math.min(60, Math.round(v * 2) / 2)), m = hold.move, dx = m && c(p.x - hold.p.x), dz = m && c(p.z - hold.p.z);
+  protect().bet = m ? { x0: m.x0 + dx, x1: m.x1 + dx, z0: m.z0 + dz, z1: m.z1 + dz } : { x0: c(Math.min(p.x, hold.from.x)), x1: c(Math.max(p.x, hold.from.x)), z0: c(Math.min(p.z, hold.from.z)), z1: c(Math.max(p.z, hold.from.z)) };
+  ground.bet(protect().bet, 'your bet', true);
 }, true);
-addEventListener('pointerup', (e) => {
-  if (!betFrom) return;
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
+  if (!hold) return;
   e.stopPropagation();
-  betFrom = null;
   const b = protect().bet;
-  if (b && (b.x1 - b.x0 < 3 || b.z1 - b.z0 < 3)) protect().bet = null;
-  else { ui.betting = false; camera('home'); sound.click(); }
+  if (b && (b.x1 - b.x0 < 3 || b.z1 - b.z0 < 3)) protect().bet = hold.before; // only a tap
+  else sound.click();
+  hold = null;
   changed();
 }, true);
 
@@ -878,11 +890,13 @@ const actions = {
   },
   bet: () => {
     ui.betting = !ui.betting;
-    if (ui.betting) { setFloor(null); view.offset = { x: 0, y: 0 }; camera('bet', 0.01); }
-    else camera('home');
+    if (ui.betting) {
+      if (!protect().bet) { state.push(); protect().bet = { x0: xs[0] - 4, x1: xs.at(-1) + 4, z0: zs[0] - 4, z1: zs.at(-1) + 4 }; } // a box to begin with, around the house
+      setFloor(null); view.offset = { x: 0, y: 0 }; camera('bet', 0.01);
+    } else { canvas.style.cursor = ''; camera('home'); }
     render();
   },
-  nobet: () => edit(() => { protect().bet = null; }),
+  nobet: () => { edit(() => { protect().bet = null; }); if (ui.betting) actions.bet(); },
   clear: () => allClear(),
   cam: (v) => { if (film) cutFilm(); camera(v); },
   skip: () => skipFilm(),
@@ -1496,21 +1510,16 @@ function trayJob() {
   const hintBox = job.hintNotes?.length
     ? `<details class="hints-box"><summary>Hints (${job.hintNotes.length})</summary><ol>${job.hintNotes.map((t) => `<li>${t}</li>`).join('')}</ol></details>`
     : '';
+  const first = teaching() && !state.stars(state.key), floors = help() === 'hard' ? '' : bombFloors(job, building, FLOOR);
   // the jobs of this house; the other houses stand in the city
-  const board = [level].map((l) => {
-    const totalStars = l.jobs.reduce((sum, j) => sum + state.stars(`${l.id}:${j.id}`), 0);
-    const maxStars = l.jobs.length * 3;
-    const flCount = l.building().grid.floors;
-    const head = `<div class="level-head"><b>${l.name}</b><span class="level-meta">${flCount} floors · ★ ${totalStars} / ${maxStars}</span></div>`;
-    return `<div class="sheet level-card">${head}<div class="cards">${l.jobs.map((j, i) => `<button class="card ${l === level && j === job ? 'now' : ''}" data-act="job ${l.id} ${j.id}"><b>${i + 1}. ${j.title}</b>${j.taught ? `With ${l.mentor} beside you` : 'On your own'} ${starText(state.stars(`${l.id}:${j.id}`))}</button>`).join('')}</div></div>`;
-  }).join('');
-  return `<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
-    <p class="goal"><b>Goal:</b> ${job.brief}${job.maxHeightPct ? ` The pile may be ${Math.round(job.maxHeightPct)} % of the old height at most.` : ''}<br><b>Wish:</b> ${job.wish}<br><b>Budget:</b> ${money(job.budget)} · <b>Fee:</b> ${money(job.fee)}. What you do not spend is yours.</p>
-    ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}${intro}${found}${hintBox}
-    ${helpKeys()}
-    <div class="row keys">${btn('step charges', 'Place the charges', 'red big')}</div>
-    ${teaching() && !state.stars(state.key) ? '' : `<h2 class="board">Contracts for this house</h2>${board}
-    <div class="row">${btn('city', 'All contracts', 'steel')}</div>`}`;
+  const jobs = first ? '' : `<div class="jobs">${level.jobs.map((j, i) => `<button class="card ${j === job ? 'now' : ''}" data-act="job ${level.id} ${j.id}" aria-pressed="${j === job}"><b>Job ${i + 1}</b>${starText(state.stars(`${level.id}:${j.id}`))}</button>`).join('')}</div>`;
+  const facts = [['Bombs', floors], ['Money', `<b>${money(job.budget)}</b> to spend. You keep what is left.`], ['Pay', `<b>${money(job.fee)}</b> when it works`], ['Pile', job.maxHeightPct ? `At most ${Math.round(job.maxHeightPct)} % of the old height` : ''], ['Extra star', job.wish]];
+  return `${jobs}<h2>${job.title}</h2><p class="level-meta">${job.client} · ${job.place}</p>
+    <p class="brief">${job.brief}</p>
+    ${HOUSES || FRONT || RING ? `<figure class="streetsketch">${jobDrawing(level, job)}</figure>` : ''}
+    <dl class="facts">${facts.filter(([, t]) => t).map(([k, t]) => `<dt>${k}</dt><dd>${t}</dd>`).join('')}</dl>
+    <p class="ask">How much help do you want?</p>${helpKeys()}${intro}${found}${hintBox}
+    <div class="row keys">${btn('step charges', 'Place the charges', 'red big')}${first ? '' : btn('city', 'All contracts', 'steel')}</div>`;
 }
 function trayLook() {
   const sel = ui.selected;
@@ -1617,7 +1626,7 @@ function trayChaos() {
   const toy = (act, icon, name, on) => `<button class="btn toy ${on ? 'on' : 'steel'}" data-act="${act}" ${on === null ? '' : `aria-pressed="${on}"`}>${toyIcon(icon)}<b>${name}</b></button>`;
   const fire = btn('firenow', n ? `Fire! · ${n} bomb${n > 1 ? 's' : ''}` : 'Fire!', 'red big', n || w.rocks.length ? '' : 'disabled');
   const slot = ui.floor === null ? '' : RING ? '<div class="drumdesk"><div id="planslot"></div></div>' : '<div id="planslot"></div>';
-  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p><p id="dare">${dareLine()}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.</p>
+  return `${ui.floor === null ? '' : streetTabs()}<div id="chargeBox" class="chaosbox">${slot}<div class="side"><div class="chaoshead"><div><h2>Chaos</h2><p class="goal">${next ? `${medalDot(next)} ${next.name} at <b>${money(next.at)}</b>` : `${medalDot(got)} ${got.name}. All medals won.`}</p><p id="dare">${dareLine()}</p></div>${phone() ? fire : ''}</div><p class="note">${touch} the building ${aim ? 'where the meteor must hit' : 'to place bombs'}.${aim || n || RING ? '' : ' Low floors bring down the most: no need to fill them all.'}</p>
     <div class="toys">${kind('mega', 'MEGA', 'big bang')}${kind('cut', 'Bomb', 'breaks one')}${kind('push', 'Push', 'and shoves')}</div>
     <div class="toys four">${TOYS.map(([kind, name]) => toy(`rock ${kind}`, kind, name, w.rocks.some((r) => r.kind === kind))).join('')}${toy('moon', 'moon', 'Moon gravity', !!w.moon)}${ui.floor === null ? toy('fillall', 'bombs', 'Bombs everywhere', null) : toy('fillfloor', 'bombs', 'Fill this floor', null)}</div>
     ${meteor ? `<div class="row aim"><span>Meteor hits: <b>${FLOOR[meteor.storey]}</b></span>${btn('aimrock 1', '▲', 'steel small', 'aria-label="higher"')}${btn('aimrock -1', '▼', 'steel small', 'aria-label="lower"')}</div>` : ''}
@@ -1651,9 +1660,9 @@ function trayProtect() {
     ${sw('wrap', `Wrap ${NOUNS} · ${money(wraps * prices.wrap)}`, 'holds back flying bits')}
     ${sw('screen', `Screen · ${money(prices.screen)}`, `stops the bang at the ${(state.job.neighbour ?? level.neighbour)}`)}
     ${sw('water', `Water · ${money(prices.water)}`, 'no dust cleaning bill')}</div>
-    <div class="row">${btn('bet', ui.betting ? 'Drag on the ground…' : protect().bet ? 'Draw the bet again' : 'Bet: draw where it lands', ui.betting ? 'on' : '')}
+    <div class="row">${btn('bet', ui.betting ? 'Done' : protect().bet ? 'Change the bet' : 'Bet where it lands', ui.betting ? 'on' : '')}
     ${protect().bet ? btn('nobet', 'No bet', 'steel') : ''}</div>
-    <p class="note">The bet is optional. It pays only on the first firing of a job, and only if the goal is met.</p>
+    <p class="note">${protect().bet ? 'The red box on the ground is your bet.' : 'A bet is extra money: put a red box where you think the rubble will lie.'} The better it fits, the more it pays, up to ${money(100 * prices.bet)}. Only for the first firing, and only if the goal is met.</p>
     <div class="row keys">${btn('firenow', 'Fire!', wraps ? 'red big' : 'big', wraps ? '' : 'disabled')}</div>`;
 }
 function trayFire() {
@@ -1844,7 +1853,7 @@ function render() {
   if (ui.phase === 'idle' && step !== 'inspect') {
     syncLoads();
     ground.zone(chaos() || (SCHOOL && !['see', 'order', 'again', 'done'].includes(school?.id)) ? null : building.zones[state.job.goal], 'landing zone');
-    ground.bet(step === 'protect' ? protect().bet : null, 'your bet');
+    ground.bet(step === 'protect' ? protect().bet : null, 'your bet', ui.betting);
     ground.house(ui.betting ? { x0: xs[0] - 0.3, x1: xs[xs.length - 1] + 0.3, z0: zs[0] - 0.3, z1: zs[zs.length - 1] + 0.3 } : null, ui.betting ? 'house' : '');
     view.setCut(ui.floor);
   }
@@ -1855,10 +1864,10 @@ let ladder = '';
 const floorsKey = (guide, needs) => (guide ? [...needs].map(([f, n]) => `${f}:${n.have}/${n.want}`).join() : '');
 function floorsWidget(count) {
   const all = `<button class="roof ${ui.floor === null ? 'now' : ''}" data-act="floor all">All</button>`;
-  const guide = ui.step === 'charges' && !SCHOOL && !chaos(), tells = guide && help() !== 'hard', needs = guide ? perFloor() : new Map(), wanted = tells ? floorsLeft() : new Set();
+  const guide = ui.step === 'charges' && !SCHOOL && !chaos(), tells = guide && help() !== 'hard', needs = guide ? perFloor() : new Map(), wanted = tells ? floorsLeft() : new Set(chaos() && !RING && !plan().charges.length ? [0] : []); // in chaos mode the ground floor shines until the first bomb: it brings down the most
   // beside each floor: how many charges it has of those it needs; a floor that needs none says so
   const tag = (f) => { const n = needs.get(f) ?? { want: 0, have: 0 }; return !guide ? '' : tells && n.want ? `<small>${n.have} / ${n.want}</small>` : n.have ? `<small>${n.have}</small>` : tells ? '<small>none</small>' : ''; };
-  const said = floorsKey(guide, needs) + help();
+  const said = floorsKey(guide, needs) + help() + wanted.size;
   $('#floors').classList.toggle('guide', guide);
   const cls = (f) => (wanted.has(f) ? 'want ' : '') + (tells && !needs.get(f)?.want ? 'none ' : '') + (ui.floor === f ? 'now' : ui.floor !== null && f > ui.floor ? 'lifted' : '');
   const floors = [...Array(count).keys()].reverse();

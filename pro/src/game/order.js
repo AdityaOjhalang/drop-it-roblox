@@ -45,6 +45,12 @@ export function floorsAsked({ spots }, building, charges, full, counts = () => t
   return out;
 }
 
+/** which floors the bombs belong on, in a sentence: nobody has to fill a whole tower */
+export function bombFloors({ spots }, building, names) {
+  const list = [...new Set(spots.flat().filter((id) => !isRamp(building, id)).map((id) => Number(id.split('-')[1])))].sort((a, b) => a - b).map((f) => (names[f].includes(' to ') ? names[f] : `the ${names[f]}`)), one = list.length === 1;
+  return list.length ? `Only on <b>${one ? list[0] : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`}</b>. The rest falls with ${one ? 'it' : 'them'}.` : '';
+}
+
 /** job.spots, one way that works, tells how many charges are asked for: { count, text: 'Place 10 charges on the ground floor' } */
 export function asked({ spots }, building, names) {
   const floors = new Map();

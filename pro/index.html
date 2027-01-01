@@ -80,19 +80,25 @@ button{font:var(--t-button);color:inherit;cursor:pointer;touch-action:manipulati
 .note{line-height:1.38}
 p.note{margin-top:12px}
 .row+p.note{margin-top:14px}
-.board{margin-top:10px}
 .quote{margin-top:6px;color:var(--soft)}
 .hints-box{margin-top:6px}
 .hints-box summary{cursor:pointer;font:var(--t-button)}
 .hints-box ol{margin:4px 0 0 18px;line-height:1.35}
-.level-card{margin-top:8px;padding:8px 10px;border-radius:var(--rb);background:var(--inset)}
-.level-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
-.level-head>b{font:var(--t-button)}
 .level-meta{font:var(--t-label);color:var(--soft)}
-.cards{display:flex;gap:12px;margin-top:6px}
 .card{flex:1;max-width:300px;padding:12px 14px;text-align:left;font:var(--t-text);color:var(--ink);border:2px solid transparent;border-radius:var(--rb);background:var(--inset)}
 .card.now{border-color:var(--main)}
 .card b{display:block;font:var(--t-button)}
+/* the job: what to do in big letters, then a small table, then how much help */
+.brief{margin:10px 0 12px;font:700 20px/1.3 var(--f-text)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:1px 0;border-radius:var(--rb);overflow:hidden}
+.facts>*{padding:8px 12px;background:var(--inset)}
+.facts dt{color:var(--soft)}
+.ask{margin-top:14px;font:var(--t-button)}
+.levels,.jobs{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px;margin-top:6px}
+.levels .card,.jobs .card{max-width:none;padding:8px 10px;font:var(--t-label)}
+.jobs{margin:0 0 12px}.jobs .card b{display:inline;margin-right:8px}
+#tray.job .quote,#tray.job .hints-box{margin-top:12px}
+@media (min-width:821px) and (min-height:521px){#tray.job .keys{position:sticky;bottom:-18px;margin:12px -20px -18px;padding:12px 20px 18px;background:#161a20;z-index:2}}
 .stars{color:var(--star);font:var(--t-main);letter-spacing:2px}
 /* a street of houses: side by side, filled as far as their ground floors work */
 .street{display:flex;gap:6px;align-items:flex-end;margin:4px 0 8px;max-width:640px}
@@ -177,8 +183,6 @@ input[type=range]{width:150px;height:32px;accent-color:var(--main)}
 /* the job: at the left below the clipboard, the house stays free */
 @media (min-width:901px) and (min-height:700px){
   #tray.job{left:16px;transform:none;width:440px;min-width:0;max-height:calc(100vh - var(--clip-h,384px) - 42px)}
-  #tray.job .cards{gap:8px}
-  #tray.job .card{padding:8px 9px}
 }
 /* a lower screen: a card with a drawing stands beside the clipboard, over the whole height, so drawing and words are seen */
 @media (min-width:901px) and (min-height:700px) and (max-height:1000px){
@@ -324,8 +328,6 @@ body.betting #clip,body.betting #top,body.betting #floors,body.betting #tray,bod
   #planwrap{width:calc(100% - 12px);margin:6px;height:auto;aspect-ratio:1.75/1}
   #tray.plan .side{width:auto;min-height:0}
   #tray.plan{padding-bottom:16px}
-  .cards{flex-direction:column}
-  .card{max-width:none}
   input[type=range]{height:48px}
   .switch{min-width:0;flex:1 1 100%}
   #top{right:6px;top:6px;left:6px;justify-content:space-between;pointer-events:none;gap:6px}
@@ -713,7 +715,7 @@ html.calm *{animation:none!important;transition:none!important}
 <div id="lastframe" class="paper" hidden><b>Last time <span>same moment</span></b><canvas id="lastcanvas"></canvas></div>
 <div id="whichTag" class="paper" hidden>Showing: last time</div>
 <div id="legend" class="paper" hidden><b>Weight on each part</b><span><i style="background:#1f8f8a"></i>light</span><span><i style="background:#f2cf3a"></i>half full</span><span><i style="background:#f5832a"></i>heavy</span><span><i style="background:#ef2b2d"></i>close to breaking</span></div>
-<div id="betbar" class="paper" hidden><span>Drag on the ground to draw your bet</span><button class="btn steel small" data-act="bet">Cancel</button></div>
+<div id="betbar" class="paper" hidden><span>Where will the rubble lie? Drag the red box there. Pull a corner to change its size.</span><button class="btn small" data-act="bet">Done</button><button class="btn steel small" data-act="nobet">No bet</button></div>
 <div id="hint" class="paper" hidden></div>
 <div id="pointer" hidden></div>
 <div id="rings"></div>

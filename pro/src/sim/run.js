@@ -622,7 +622,7 @@ export function createRun(plan, { ghost = false } = {}) {
   if (wall) { const wide = wall.width * wall.strips.length / 2; hits.push({ id: 'front', name: wall.name, x0: -wide, x1: wide, z0: wall.z - wall.thick / 2, z1: wall.z + wall.thick / 2, height: wall.storeys * wall.height, blow: wall.blow, hit: 0, tick: 0, by: new Set(), list: [] }); }
   const houses = (parts ?? [BUILDING.inner ?? BUILDING]).map((h) => createHouse(h, { plan, world, hits, poses, uses, stride, many: M, events, changes, owner, lastCharge, chain, wall, ghost, bang }));
   function bang(...a) { return [...houses.map((h) => h.burstAt(...a)), front && typeof a[0] === 'function' && front.strike(a[0])].some(Boolean); }
-  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); }, events, BUILDING, ticks: MAX_TICKS, lead: LEAD });
+  const rocks = createRocks(chaos?.rocks, { RAPIER, world, bang, drive: (fn) => { for (const h of houses) h.drive(fn); front?.drive(fn); }, events, BUILDING, goal: plan.goal, ticks: MAX_TICKS, lead: LEAD });
   const front = wall && createFront(BUILDING, { plan, world, owner, poses, stride, events, changes });
   let tick = 0, done = false, result = null;
 

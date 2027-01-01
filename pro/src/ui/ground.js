@@ -34,8 +34,9 @@ export function createGround(view, building) {
     const knobs = [0, 1, 2, 3].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.2, 16), flat(color, 1)); g.add(m); return m; });
     g.add(inner, ...sides);
     let tag = null, shown = '';
-    g.set = (r, text, ends = false) => {
+    g.set = (r, text, ends = false, big = false) => {
       g.visible = !!r;
+      if (big !== g.big) { g.big = big; for (const m of [inner, ...sides, ...knobs]) { m.material.depthTest = !big; m.material.needsUpdate = true; m.renderOrder = big ? 20 : 0; } inner.material.opacity = big ? 0.38 : fill; for (const k of knobs) k.scale.set(big ? 3 : 1, 1, big ? 3 : 1); } // in the hand: over everything, with fat corners
       if (!r) return;
       const w = r.x1 - r.x0, d = r.z1 - r.z0, x = (r.x0 + r.x1) / 2, z = (r.z0 + r.z1) / 2;
       inner.position.set(x, 0.06, z); inner.scale.set(w, 1, d);
@@ -43,6 +44,7 @@ export function createGround(view, building) {
       [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]].forEach(([px, pz], i) => { knobs[i].position.set(px, 0.14, pz); knobs[i].visible = ends; });
       if (text !== shown) { if (tag) { g.remove(tag); tag.material.map.dispose(); tag.material.dispose(); tag.geometry.dispose(); tag = null; } if (text) g.add((tag = groundLabel(text, color))); shown = text; }
       if (tag) {
+        tag.material.depthTest = !big; tag.renderOrder = big ? 21 : 6;
         if (labelAt === 'back') tag.position.set(x, 0.11, r.z0 - 1.7);
         else tag.position.set(Math.min(x, r.x1 - 5.5), 0.11, r.z1 > 40 ? r.z1 + 1.8 : Math.min(r.z1 + 1.8, 31.2)); // a long strip ends beyond the car park
         if (labelAt === 'corner') tag.position.set(Math.max(r.x0 + 5.8, r.x1 - 5.8), 0.11, Math.min(r.z1 + 1.8, 31.2));
@@ -79,7 +81,7 @@ export function createGround(view, building) {
 
   return {
     zone: (r, text) => zone.set(r, text),
-    bet: (r, text) => bet.set(r, text, true),
+    bet: (r, text, big) => bet.set(r, text, true, big),
     house: (r, text) => house.set(r, text),
     /** run null: hide. tick may be fractional. lit: member ids that shine white */
     loads(run, tick, lit) {
