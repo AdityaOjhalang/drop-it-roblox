@@ -7,6 +7,7 @@ const [file, slow = 4, engine = 'chrome', before = 0.3] = process.argv.slice(2),
 const b = web ? await pw.webkit.launch() : await pw.chromium.launch({ channel: 'chrome', args: ['--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio', '--disable-gpu-shader-disk-cache', '--disable-gpu-program-cache'] });
 const p = await (await b.newContext({ viewport: { width: 393, height: 660 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true })).newPage();
 p.on('pageerror', (e) => console.log('page', e.stack.slice(0, 300)));
+if (process.argv.includes('--apple')) await p.addInitScript(() => { const P = WebGL2RenderingContext.prototype, g = P.getParameter; P.getParameter = function (k) { return k === 37446 ? 'Apple GPU' : g.call(this, k); }; });
 await p.addInitScript(() => { window.gaps = []; let last = performance.now(); requestAnimationFrame(function f() { const n = performance.now(); if (n - last > 120) window.gaps.push([Math.round(last), Math.round(n - last), window.menu?.scene ?? '-']); last = n; requestAnimationFrame(f); }); });
 if (!web) { const c = await p.context().newCDPSession(p); await c.send('Emulation.setCPUThrottlingRate', { rate: Number(slow) }); }
 const t0 = Date.now(), s = () => ((Date.now() - t0) / 1000).toFixed(1);
@@ -19,5 +20,6 @@ await p.waitForTimeout(4000);
 const gaps = await p.evaluate(() => window.gaps); const after = gaps.filter((g) => g[0] + g[1] > tap);
 console.log('stood still (from ms, for ms, scene):', gaps.map((g) => g.join(' ')).join(' | '));
 console.log(`longest after the tap ${Math.max(0, ...after.map((g) => g[1]))} ms, together ${after.reduce((n, g) => n + g[1], 0)} ms, tap at ${tap}`);
+console.log('picture', await p.evaluate(() => { const c = window.game.view.renderer.domElement; return `${c.width} x ${c.height} on ${innerWidth} x ${innerHeight}, ${localStorage.getItem('dropit-pro-quality-2') ?? localStorage.getItem('dropit-pro-quality')}`; }));
 console.log('gpu', await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), d = g?.getExtension('WEBGL_debug_renderer_info'); return g ? [g.getParameter(d ? d.UNMASKED_RENDERER_WEBGL : g.RENDERER), !!g.getExtension('KHR_parallel_shader_compile')].join() : 'no webgl2'; }));
 await b.close();

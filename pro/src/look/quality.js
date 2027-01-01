@@ -22,13 +22,13 @@ export const isPhone = () => matchMedia('(pointer: coarse)').matches;
 
 /** the first guess, before anything was measured: from the card's name, the pixels of the screen, and phone or not */
 export function guess({ card = '', pixels = 2e6, phone = false }) {
-  if (phone) return 'low';
+  if (phone) return /apple/i.test(card) ? 'middle' : 'low'; // an iPhone draws the sharper picture easily, and a first visit does not measure
   if (/swiftshader|llvmpipe|software|basic render|mali|adreno|powervr|videocore|intel.*\bu?hd\b/i.test(card)) return 'low';
   const strong = /rtx\s?(a[4-6]000|[345]0[6-9]0|[6-9]0[6-9]0)|rx\s?(6[6-9]|7[6-9]|9[0-9])\d\d|apple m\d+ (pro|max|ultra)/i.test(card);
   return strong && pixels < 9e6 ? 'high' : 'middle';
 }
 
-const KEY = 'dropit-pro-quality';
+const KEY = 'dropit-pro-quality-2'; // 2: older saves may hold the blurred step
 /** ms of a picture: slower than `slow` in the game goes down a step; a measure under `up` behind the loading picture goes up */
 export const LIMITS = { pc: { slow: 1000 / 50, down: 15, up: 7 }, phone: { slow: 1000 / 28, down: 28, up: 12 } };
 
@@ -38,12 +38,14 @@ export const savedStep = (storage) => { try { const s = JSON.parse(storage.getIt
 /** What Auto knows of this device. `hold`: so many levels are opened before it dares to go up again after a slow one. */
 export function createAuto(storage, device) {
   const limit = LIMITS[device.phone ? 'phone' : 'pc'], top = device.phone ? 1 : 2;
+  // a strong card is only slow while something else uses it, another game for example: never the blurred step, and nothing of it is remembered
+  const strong = guess(device) === 'high', bottom = strong ? 1 : 0;
   let saved = null;
   try { saved = JSON.parse(storage.getItem(KEY)); } catch { /* none */ }
   if (!saved || !QUALITY[saved.step]) saved = null;
-  let step = saved?.step ?? guess(device), hold = saved?.hold ?? 0;
-  const keep = () => { try { storage.setItem(KEY, JSON.stringify({ step, hold })); } catch { /* no storage */ } };
-  const move = (by) => { const i = Math.max(0, Math.min(top, STEPS.indexOf(step) + by)), next = STEPS[i], moved = next !== step; step = next; return moved; };
+  let step = strong ? 'high' : saved?.step ?? guess(device), hold = strong ? 0 : saved?.hold ?? 0;
+  const keep = () => { try { storage.setItem(KEY, JSON.stringify(strong ? { step: 'high', hold: 0 } : { step, hold })); } catch { /* no storage */ } };
+  const move = (by) => { const i = Math.max(bottom, Math.min(top, STEPS.indexOf(step) + by)), next = STEPS[i], moved = next !== step; step = next; return moved; };
   let frames = [], sum = 0, rest = 0;
   return {
     limit,

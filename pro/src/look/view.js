@@ -65,7 +65,8 @@ export function createView(canvas, building, options = {}) {
   let level = chooser ? chooser.step : stepName(options.quality);
   if (!QUALITY[level]) level = 'high';
   // what is built into the house and its town stays as it was built, also when Auto steps down later
-  const built = QUALITY[level], px = options.px || 1;
+  const newPhone = isPhone() && !!chooser?.first(); // its first house is built simple: it is there sooner
+  const built = QUALITY[newPhone ? 'low' : level], px = options.px || 1;
   const rocks = createRocks(scene, renderer);
   let set = null, seen = new Map(), shots = [], shot = 0, goalTick = null, warmed = null, later = [], laterAt = 0, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false, rushing = false, heard = 0;
 
@@ -271,7 +272,7 @@ export function createView(canvas, building, options = {}) {
     await breath();
     drawAll();
     await breath();
-    if (chooser && !(isPhone() && chooser.first())) await measure(); // the first visit on a phone: no second set of shaders, it is slow enough
+    if (chooser && !newPhone) await measure(); // the first visit on a phone: no second set of shaders, it is slow enough
     else post.render(scene, camera, overlay);
     renderer.setAnimationLoop(loop);
     return api;
