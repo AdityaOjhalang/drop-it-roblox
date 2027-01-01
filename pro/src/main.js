@@ -42,6 +42,7 @@ import { createRigs } from './feel/rigs.js';
 import { createWorks } from './feel/works.js';
 import { step as note } from './feel/voices.js';
 import { plan as direct, poseAt, tickAt } from './film/director.js';
+import { hurry } from './film/wait.js';
 import { plan as directStreet } from './film/street.js';
 import { plan as directIdeas } from './film/ideas.js';
 import { readGround } from './film/ground.js';
@@ -1147,7 +1148,7 @@ async function triggerEarlyFall() {
   ui.runDamage = { windows: 0, blastTick: 0, hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal) };
   view.setRun(ui.run);
   view.setSiteDamage?.(ui.runDamage);
-  ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0; ui.take = -1;
+  ui.tick = 0; ui.playing = true; ui.speed = 1; ui.event = 0; ui.slowUntil = 0; ui.waits = null; ui.take = -1;
   ui.settled = false;
   if (wantsFilm() && !reduced) rollFilm(makeFilm(run, filmOf(run)));
   sound.thump();
@@ -1185,6 +1186,8 @@ function prepareView() {
     hits: findNeighbourHits(building, ui.run, FLOOR, state.job.goal),
   };
   if (SCHOOL) { ui.picture = null; ui.telling = tellingTick(building, ui.run, ui.runDamage.hits.filter((h) => h.hit > 0.1)); }
+  ui.waits = chaos() ? hurry(ui.run, building) : null;
+  if (chaos() && !reduced) groundNow(); // the best moment asks for it: made there, it stops the picture for a tenth of a second
   if (chaos()) { const m = measure(building, ui.run, state.job.goal, FLOOR); ui.damage = counter(building, ui.run, m, damage(building, ui.run, m, ui.runDamage.windows)); }
   // the cords and charges as the film's close look shows them: there when everything is drawn once (view.setRun), gone again
   rigs.sync(new Map(ui.fired.charges.map((c) => [c.id, { type: c.type, delay: c.delay }])), 99);
@@ -1218,7 +1221,7 @@ function events(from, to) {
   for (const ev of ui.run.events) {
     if (ev.tick < from) continue;
     if (ev.tick >= to) break;
-    if (ev.type === 'release' && ui.phase === 'playing' && state.settings.slow && !reduced) ui.slowUntil = performance.now() + 1800; // the view makes the sounds and the shake
+    if (ev.type === 'release' && !ui.slowUntil && ui.phase === 'playing' && state.settings.slow && !reduced) ui.slowUntil = performance.now() + 1800; // once in a fall, for the first floor that lets go. The view makes the sounds and the shake
   }
 }
 const activeRun = () => (ui.step === 'inspect' && ui.showLast && ui.last ? ui.last : ui.run);
@@ -2072,8 +2075,9 @@ let rate = 1; // how fast time goes: it changes softly
 /** the fall goes on by dt seconds */
 function roll(dt) {
   const cur = activeRun(), from = ui.tick, end = cur.ticks;
-  rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.3 : 1)) - rate) * (1 - Math.exp(-dt * 7));
+  rate += ((film ? ui.speed : ui.speed * (performance.now() < ui.slowUntil ? 0.65 : ui.phase === 'playing' && ui.waits?.[Math.floor(from)] || 1)) - rate) * (1 - Math.exp(-dt * 7));
   if (film) { filmT = Math.min(film.seconds, filmT + dt * rate); ui.tick = tickAt(film, filmT); } else ui.tick = Math.min(end + 90, ui.tick + dt * 60 * rate);
+  view.rush?.(rate > 1.3);
   if (!ui.showLast) events(from, ui.tick);
   if (ui.phase === 'playing' || ui.showing) heard(from, dt, end);
   // in a film with cuts the time may leap: what lies between is caught up at once

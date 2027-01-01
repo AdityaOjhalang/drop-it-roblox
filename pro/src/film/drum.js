@@ -34,9 +34,9 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
     const list = Array((short ? 3 : PRE * HZ + 0.99) | 0).fill(0); let speed = 1;
     for (let tick = 0; tick < last && list.length < 20 * HZ;) {
       const k = slow && !f.stands ? min(soft((tick - f.tick + 34) / 20), soft((f.tick + 30 - tick) / 20)) : 0, free = tick > f.tick + 30, wait = free && !busy.slice(floor(tick / 10), floor(tick / 10) + 6).some(Boolean);
-      const wish = f.stands ? clamp((last - tick) / 20, 0.05, 1) : free ? (wait ? min(8, 1 + (fast - 1) * 3) : fast) : 1 - (1 - SLOW) * k;
+      const wish = f.stands ? clamp((last - tick) / 20, 0.05, 1) : free ? (wait ? min(8, 1 + (fast - 1) * 3) : fast) : 1 - (1 - (short ? kit.LIVE : SLOW)) * k;
       speed = free ? clamp(wish, speed / 1.1, speed * 1.1) : wish;
-      tick = min(last, tick + speed); // a house that hangs comes softly to a stop
+      tick = min(f.end, tick + speed); // a house that hangs comes softly to a stop
       list.push(tick);
     }
     return list;

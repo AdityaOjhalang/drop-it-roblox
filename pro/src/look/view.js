@@ -67,7 +67,7 @@ export function createView(canvas, building, options = {}) {
   // what is built into the house and its town stays as it was built, also when Auto steps down later
   const built = QUALITY[level], px = options.px || 1;
   const rocks = createRocks(scene, renderer);
-  let set = null, seen = new Map(), shots = [], shot = 0, goalTick = null, warmed = null, later = [], laterAt = 0, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false;
+  let set = null, seen = new Map(), shots = [], shot = 0, goalTick = null, warmed = null, later = [], laterAt = 0, ratio = 0, wanted = 0, ratioWait = 0, late = false, watching = false, rushing = false, heard = 0;
 
   const post = createPost(renderer, SUN_DIR, LIGHT.low);
   const cameras = createCameras(camera, canvas, options.controls !== false);
@@ -331,9 +331,9 @@ export function createView(canvas, building, options = {}) {
     cameras.setAspect(w / h);
     setSize();
   }
-  /** after a step down: the size of the picture first, a little at a time; then the rest; the dust waits for the fall to end */
+  /** after a step down: the size of the picture first, a little at a time; then the rest. All of it waits for the fall to end */
   function settleQuality(dt) {
-    if (!late || (ratioWait -= dt) > 0) return;
+    if (!late || falling() || (ratioWait -= dt) > 0) return;
     if (ratio !== wanted) {
       ratio = Math.abs(wanted - ratio) <= 0.1 ? wanted : ratio + Math.sign(wanted - ratio) * 0.08;
       ratioWait = 0.2;
@@ -341,7 +341,7 @@ export function createView(canvas, building, options = {}) {
       return;
     }
     applyRest(QUALITY[level]);
-    if (!(run && playing && tick < run.ticks)) { applyDust(QUALITY[level]); late = false; }
+    applyDust(QUALITY[level]); late = false;
   }
 
   function show(next) {
@@ -396,8 +396,8 @@ export function createView(canvas, building, options = {}) {
     }
   }
 
-  /** never in the middle of the first blast (the first four seconds of the fall), and only in a game that is being played */
-  const calmEnough = () => watching && !(run && tick > 0 && tick < (run.fireTick ?? 0) + 240);
+  /** never while a house falls: new buffers for the picture stop it. And only in a game that is being played */
+  const falling = () => !!run && tick > 0 && tick < run.ticks, calmEnough = () => watching && !falling();
 
   function loop(now) {
     const ms = last ? now - last : 0, dt = ms ? Math.min(0.05, ms / 1000) : 0.016;
@@ -571,6 +571,7 @@ export function createView(canvas, building, options = {}) {
   const at = new THREE.Vector3(), side = new THREE.Vector3(), jolt = new THREE.Vector3();
   function feel({ type, x, y, z, strength = 1, body = -1, boost = 0, toy, what }, power = 1) {
     if (type === 'settled') return;
+    if (rushing && type !== 'blast') { if (clock - heard < 0.3) return; heard = clock; } // the time runs faster: the small sounds stay as far apart as ever
     const d = camera.position.distanceTo(at.set(x, y, z)), reach = Math.max(30, H.size.h * 0.95), isTower = H.size.h > 50;
     const pan = Math.max(-0.7, Math.min(0.7, at.sub(camera.position).normalize().dot(side.setFromMatrixColumn(camera.matrixWorld, 0)) * 0.9));
     at.set(x, y, z);
@@ -742,6 +743,8 @@ export function createView(canvas, building, options = {}) {
       shown = tick; leapt = false; goalTick = null; dirtyShadow = true;
     },
     get tick() { return tick; },
+    /** the time of the fall runs faster than life (film/wait.js) */
+    rush(on) { rushing = on; },
     /** a house with a face: how far the plunger is down (null: it is not there), the newest charge (faces.js) */
     mind(at, id) { faces?.mind(at, id); antics?.mind(at); },
     play(on = true) { playing = on; },

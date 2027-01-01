@@ -80,7 +80,9 @@ export function planConcrete(run, building) {
     if (frame.tick === tick) return frame;
     const a = max(0, min(last, floor(tick))), k = min(1, max(0, tick - a)), p = run.pose(a), n = run.pose(min(last, a + 1)), y = (i, c) => p[i * 7 + c] + (n[i * 7 + c] - p[i * 7 + c]) * k;
     const hinge = (s, back) => { const h = [0, 0, 0]; for (const i of slabs[s]) for (let c = 0; c < 3; c++) h[c] += y(i, c) / slabs[s].length; spin(p, slabs[s][0] * 7 + 3, -dir[0] * back, 0, -dir[1] * back, mids1); return h.map((m, c) => m + mids1[c]); };
-    const k1 = bump(tick, t1), k2 = bump(tick, t2), A = over ? 0.15 : -0.075, B = over ? 0.12 : 0.13;
+    const A = over ? 0.15 : -0.075, B = over ? 0.12 : 0.13; let k1 = bump(tick, t1), k2 = bump(tick, t2);
+    // the bend lifts the roof a little: never by more than a fifth of what it has sunk, or a low house seems to stop and to rise again
+    if (over && k1 + k2 > 0) { const sunk = top.reduce((m, i) => m + list[i].pos[1] - y(i, 1), 0) / top.length, most = max(0, sunk) * 0.2 / ((A * k1 + B * k2) * W); if (most < 1) { k1 *= most; k2 *= most; } }
     frame = { tick, on: k1 > 0 || k2 > 0, k1, k2 };
     if (frame.on) { frame.c1 = hinge(tear1, W); frame.q1 = vecTurn(axis[0] * A * k1, 0.05 * k1, axis[2] * A * k1); frame.c2 = hinge(tear2, over ? W : -W); frame.q2 = vecTurn(axis[0] * B * k2, -0.13 * k2, axis[2] * B * k2); }
     return frame;

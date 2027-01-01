@@ -21,7 +21,7 @@ const { abs, atan, atan2, ceil, cos, exp, floor, hypot, log, max, min, PI, sin, 
 /** the levels with two films of their own */
 const OWN = { 'brick-house': { onetake: brickOneTake, blockbuster: brickBlockbuster }, 'harbour-house': { onetake: harbourOneTake, blockbuster: harbourBlockbuster } };
 const HZ = 60, STEP = 0.2, RAD = PI / 180;
-const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, distance of the big moment from a cut
+const PRE = 0.68, TAIL = 0.7, SLOW = 0.34, LIVE = 0.7, KEEP = 0.9; // seconds before the clock of the fall starts, seconds after its end, slow motion, and how little of it in the fall itself (more looks as if it had stopped), distance of the big moment from a cut
 const LEAP = 13; // ticks: more than this from one picture to the next is a cut in the time (blockbuster.js), not a speed
 const FASTEST = 7; // m/s: a drone. A dolly and a crane are slower
 const clamp = (v, a = 0, b = 1) => max(a, min(b, v));
@@ -209,7 +209,7 @@ function clockOf(f, slowly, whole, short) {
   for (let tick = 0; tick < last;) {
     // softly in, a moment of slow motion, softly out
     const k = min(soft((tick - from + 14) / 18), soft((from + wide - tick + 14) / 18));
-    tick = min(last, tick + 1 - (1 - SLOW) * k);
+    tick = min(f.end, tick + 1 - (1 - (short ? LIVE : SLOW)) * k);
     list.push(tick);
   }
   for (let i = 0; i < (f.stands ? 1.5 : whole ? min(2, f.end / HZ + 2.95 - list.length / HZ) : TAIL) * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));
@@ -229,7 +229,7 @@ export function poseAt(film, t) {
 }
 
 /** the tools of this crew, for the films of a street, a theatre and a drum */
-export const kit = { clamp, soft, mix, mix3, away, look, outline, project, roomy, clear, clutter, dusty, untouched, whenOf };
+export const kit = { LIVE, clamp, soft, mix, mix3, away, look, outline, project, roomy, clear, clutter, dusty, untouched, whenOf };
 
 // ---------------- the film
 const TASTE = [ // what the three versions of a film like: low tripods; from above, a crane or a drone; far away with a long lens

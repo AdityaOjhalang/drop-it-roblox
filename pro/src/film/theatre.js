@@ -30,7 +30,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   for (let i = 0; i < (short ? 0.05 : PRE) * HZ; i++) list.push(0);
   for (let tick = 0; tick < last && list.length < (LONGEST - TAIL) * HZ;) {
     const k = slow && !f.stands ? min(soft((tick - f.tick + 44) / 20), soft((f.tick + 14 - tick) / 18)) : 0;
-    tick = min(last, tick + 1 - (1 - SLOW) * k);
+    tick = min(f.end, tick + 1 - (1 - (short ? kit.LIVE : SLOW)) * k);
     list.push(tick);
   }
   for (let i = 0; i < TAIL * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));

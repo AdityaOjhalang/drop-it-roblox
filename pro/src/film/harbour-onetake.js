@@ -20,7 +20,7 @@ export function plan(run, building, place, { short = false } = {}) {
   // ---------------- the clock: as in life; on the way up it runs faster, up to the end of the run: the dust thins
   const down = held ? f.end : f.when(0.15), end = held ? f.end : min(f.end, down + 75), clock = [...new Array(Math.round(lead * HZ)).fill(0), ...runClock(0, end, () => 1)];
   const tUp = (clock.length - 1) / HZ, T = min(MOST, max(short ? 8 : 12.6, tUp + REST)), n = Math.round(T * HZ) - clock.length + 1, more = f.end - end;
-  for (let i = 1; i <= n; i++) clock.push(held ? f.end : Math.round(end + min(more, i + (more - n) * (i / n) ** 1.7)));
+  for (let i = 1; i <= n; i++) clock.push(held ? f.end : end + min(more, i + (more - n) * (i / n) ** 1.7));
   for (let i = 1; i < clock.length; i++) clock[i] = max(clock[i], clock[i - 1]);
   const at = (tick) => { let i = 0; while (i < clock.length - 1 && clock[i] < tick) i++; return i / HZ; }, tickOf = (t) => clock[max(0, min(clock.length - 1, Math.round(t * HZ)))];
 

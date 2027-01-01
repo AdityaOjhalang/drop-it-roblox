@@ -41,7 +41,7 @@ export function plan(run, building, place, { short = false, cut = 'onetake' } = 
     { t: T - 0.7, pos: near(C, [80, 90, 210], 0.05), at: near(cityAt, [0, 40, 0], 0.1), fov: wide }, { t: T, pos: C, at: cityAt, fov: wide }, { t: T + 1, pos: C, at: cityAt, fov: wide },
   );
   // on the way up the time runs faster, up to the end of the run: the dust thins and one sees what is left
-  if (!held && !short) { const a = Math.round(tUp * HZ), n1 = clock.length - 1 - a, more = f.end - clock.at(-1); if (more > 0) for (let i = 1; i <= n1; i++) clock[a + i] = Math.round(clock[a + i] + more * (i / n1) ** 1.5); }
+  if (!held && !short) { const a = Math.round(tUp * HZ), n1 = clock.length - 1 - a, more = f.end - clock.at(-1); if (more > 0) for (let i = 1; i <= n1; i++) clock[a + i] += more * (i / n1) ** 1.5; }
   const shots = [{ name: 'one take', from: 0, to: T, clear: held ? null : f.crash.tick / HZ + 3, keys: camera(0, T, list, 0.34), shake: 0.35, hear: { wind: 0.25, loud: [1, 0.16, tUp, T - 0.8] } }];
   return reel(f, place, clock, shots, { cut, short, settle: [T - 1.4, T], marks: { lead, go: tGo, low: tLow, hit: tHit, up: tUp } });
 }

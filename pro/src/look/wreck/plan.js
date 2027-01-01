@@ -44,7 +44,7 @@ export function planWreck(run, building) {
   list.forEach((b, i) => { if (hit[i] < Infinity) { const t = Math.max(6, hit[i]); speed[i] = Math.max(0, (run.pose(t - 6)[i * 7 + 1] - run.pose(t)[i * 7 + 1]) * 10); } });
 
   // ---------------- the part that falls whole is cut for the eye into big parts: two halves, the head, the crown with its mast, and corners that
-  // break off. It leans when its floor breaks, stops for a moment at every hard knock (the time of its fall is held back and catches up), the
+  // break off. It leans when its floor breaks, slows for a moment at every hard knock (the time of its fall is held back a little and catches up), the
   // head tips over, the parts gap, corners go, the crown falls over. All of it is nothing before the last charge has fired and where a piece
   // comes to rest. A tower that falls over by itself (or stands) keeps the small bends only.
   const slabMid = (s) => slabs[s].map((i) => hit[i]).sort((a, b) => a - b)[slabs[s].length >> 1];
@@ -64,19 +64,19 @@ export function planWreck(run, building) {
   const corners = (falls ? [[-1, 1, base + 1, half - 1, J[0] + 14], [1, -1, base + 2, half, J[1]], [1, 1, half, headAt, J[1] + 10], [-1, 1, headAt + 1, S - 1, J[1] + 34], [1, 1, headAt + 1, S - 1, J[1] + 66], [1, -1, headAt + 1, S - 1, J[1] + 92], [-1, -1, half + 1, headAt, J[1] + 50]] : [])
     .map(([sx, sz, a, b, t]) => ({ sx, sz, a, b, t, all: slabs.slice(a, b + 1).flat().filter((i) => list[i].pos[0] * sx > 5 && list[i].pos[2] * sz > 5), foot: near(a, sx * 8, sz * 8), mid: [sx * 8, (levels[a] + levels[b + 1]) / 2, sz * 8] }));
   const cornerOf = list.map((b) => corners.find((c) => b.kind !== 'core' && b.storey >= c.a && b.storey <= c.b && b.pos[0] * c.sx > 3 && b.pos[2] * c.sz > 3 && (b.kind === 'slab' ? b.pos[0] * c.sx > 5 && b.pos[2] * c.sz > 5 : Math.abs(b.pos[0]) + Math.abs(b.pos[2]) > 12)));
-  /** how many ticks the fall of a part lags behind: it stands still for a moment at each knock, then it catches up */
-  const lag = (tick, more) => { let l = 0; for (let k = 0; k < J.length; k++) { const h = [12, 17, 10][k] + more * [2, 7, 9][k], s1 = tick - J[k], s = s1 - 6 * (1 - Math.exp(-s1 / 6)); if (s1 > 0) l += (s < h ? s : h * (1 - soft(0, 62, s - h))) * 0.94; } return l; };
+  /** how many ticks the fall of a part lags behind: each knock slows it for a moment, then it catches up. It never stands still: that looked as if the game had stopped */
+  const lag = (tick, more) => { let l = 0; for (let k = 0; k < J.length; k++) { const h = [12, 17, 10][k] + more * [2, 7, 9][k], s1 = tick - J[k], s = s1 - 6 * (1 - Math.exp(-s1 / 6)); if (s1 > 0) l += (s < h ? s : h * (1 - soft(0, 62, s - h))) * 0.2; } return l; };
   const shove = (tick, k, long = 26) => { const s = tick - (J[k] ?? 1e9); return s > 0 ? ((1 - Math.exp(-s / long * 3)) + 0.5 * Math.sin(Math.min(Math.PI * 3, s * 0.3)) * Math.exp(-s / 14)) * (1 - Math.exp(-s * s / 50)) : 0; };
   const spin = ([dx, dz], a, twist = 0) => { const x = dz * a, z = -dx * a, l = Math.hypot(x, twist, z), k = l > 1e-6 ? Math.sin(l / 2) / l : 0; return [x * k, twist * k, z * k, Math.cos(l / 2)]; };
   const mulQ = (a, b) => [a[3] * b[0] + b[3] * a[0] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] + b[3] * a[1] + a[2] * b[0] - a[0] * b[2], a[3] * b[2] + b[3] * a[2] + a[0] * b[1] - a[1] * b[0], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
   const about = (q, c, p) => { const x = p[0] - c[0], y = p[1] - c[1], z = p[2] - c[2], tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); p[0] = c[0] + x + q[3] * tx + q[1] * tz - q[2] * ty; p[1] = c[1] + y + q[3] * ty + q[2] * tx - q[0] * tz; p[2] = c[2] + z + q[3] * tz + q[0] * ty - q[1] * tx; };
-  const poseY = (i, t) => { const a = Math.max(0, Math.floor(t)), k = t - a, y = run.pose(a)[i * 7 + 1]; return k > 0.001 ? y + (run.pose(Math.min(run.ticks, a + 1))[i * 7 + 1] - y) * k : y; };
+  const poseC = (i, t, c) => { const a = Math.max(0, Math.floor(t)), k = t - a, y = run.pose(a)[i * 7 + c]; return k > 0.001 ? y + (run.pose(Math.min(run.ticks, a + 1))[i * 7 + c] - y) * k : y; }, poseY = (i, t) => poseC(i, t, 1);
   let frame = { tick: -1 };
   /** where the big parts are at a tick: their hinges and turns */
   function frameAt(tick) {
     if (frame.tick === tick) return frame;
-    const f = frame = { tick, lag: [0, lag(tick, 0), lag(tick, 0.25), lag(tick, 1), lag(tick, 1)] }, p = run.pose(Math.min(run.ticks, Math.round(tick)));
-    const hinge = (s, part, dx, dz) => { let x = 0, y = 0, z = 0; for (const i of slabs[s]) { x += p[i * 7]; y += poseY(i, tick - f.lag[part]); z += p[i * 7 + 2]; } const n = slabs[s].length; return [x / n + dx, y / n, z / n + dz]; };
+    const f = frame = { tick, lag: [0, lag(tick, 0), lag(tick, 0.25), lag(tick, 1), lag(tick, 1)] };
+    const hinge = (s, part, dx, dz) => { let x = 0, y = 0, z = 0; for (const i of slabs[s]) { x += poseC(i, tick, 0); y += poseY(i, tick - f.lag[part]); z += poseC(i, tick, 2); } const n = slabs[s].length; return [x / n + dx, y / n, z / n + dz]; };
     const u = Math.max(0, (tick - from) / (J[1] - from)), after = tick - J[1];
     f.q1 = spin(LEAN, 0.010 * soft(4, 60, tick - leans[1]) + Math.min(0.165, 13 / (levels[S] - pivot)) * Math.min(1.25, u ** 1.7) + 0.018 * shove(tick, 0) + 0.03 * shove(tick, 1), 0.05 * soft(0, 1.4, u));
     f.c1 = hinge(base + 1, 1, LEAN[0] * 7, LEAN[1] * 7); f.c1[1] -= levels[base + 2] - levels[base + 1];
@@ -85,7 +85,7 @@ export function planWreck(run, building) {
     f.q4 = spin([0.96, 0.28], 0.05 * shove(tick, 0) + 0.09 * shove(tick, 1) + 0.8 * Math.min(1, Math.max(0, after - 4) / 110) ** 1.8); f.c4 = hinge(S - 1, 4, 8.6, 2.5); // over the edge of the roof
     f.corners = corners.map((c) => {
       const s = (tick - c.t) / 60; if (s <= 0) return null;
-      const m = [0, 0, 0]; for (const i of c.all) { m[0] += p[i * 7]; m[1] += poseY(i, tick - f.lag[partOf[i]]); m[2] += p[i * 7 + 2]; }
+      const m = [0, 0, 0]; for (const i of c.all) { m[0] += poseC(i, tick, 0); m[1] += poseY(i, tick - f.lag[partOf[i]]); m[2] += poseC(i, tick, 2); }
       const d = [c.sx * 0.707, c.sz * 0.707], out = (2.6 * s + 1.7 * s * s) * (c.sx > 0 ? 0.6 : 1); // the tower leans to the right: there is less room
       return { q: spin(d, Math.min(0.9, 0.12 * s + 0.2 * s * s), 0.25 * s * c.sx), c: m.map((v) => v / c.all.length), move: [d[0] * out, -1.6 * s - 3.4 * s * s, d[1] * out], s, d };
     });

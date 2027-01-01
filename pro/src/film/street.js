@@ -1,7 +1,7 @@
 // The film of a street: the camera goes along the row with the push. It shows the house that falls and the next one, takes a breath before each hit,
 // and a row that stops ends on the house that stopped it. Same rules and the same shape of result as director.js: pure data, no chance.
 import { kit, poseAt, proof } from './director.js';
-const { clamp, soft, mix, mix3, away, look, project, roomy, clear, clutter, untouched, whenOf } = kit;
+const { LIVE, clamp, soft, mix, mix3, away, look, project, roomy, clear, clutter, untouched, whenOf } = kit;
 const { abs, atan2, ceil, exp, floor, hypot, log, max, min, PI, sin, cos, tan } = Math;
 const HZ = 60, STEP = 0.2, RAD = PI / 180, PRE = 0.68, TAIL = 0.7, SLOW = 0.4, KEEP = 0.9, FASTEST = 7;
 const TASTE = [{ y: 4, z: 26, yaw: 0.5 }, { y: 14, z: 34, yaw: -0.5 }, { y: 2, z: 40, yaw: 0 }]; // low beside the row; from a crane; far away with a long lens
@@ -50,7 +50,7 @@ export function plan(run, building, place, { take = 0, short = false, slow = tru
   const breaths = slow ? (f.stands ? [] : f.beats.map((h) => h.tick)) : [];
   for (let tick = 0; tick < last;) {
     const k = max(0, ...breaths.map((b) => min(soft((tick - b + 38) / 18), soft((b + 12 - tick) / 16))));
-    tick = min(last, tick + 1 - (1 - SLOW) * k);
+    tick = min(f.end, tick + 1 - (1 - (short ? LIVE : SLOW)) * k);
     list.push(tick);
   }
   for (let i = 0; i < (f.stands ? 1.5 : TAIL) * HZ - 0.5; i++) list.push(min(f.end, list.at(-1) + 1));
